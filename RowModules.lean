@@ -9,6 +9,7 @@ import RowModules.UnifyFacts
 import RowModules.JoinFacts
 import RowModules.Matching
 import RowModules.NormalForm
+import RowModules.Metatheory
 import RowModules.Layer1Facts
 import RowModules.Proto
 import RowModules.ProtoTests
