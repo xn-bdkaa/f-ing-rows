@@ -6,6 +6,7 @@ import RowModules.RowsTests
 import RowModules.Join
 import RowModules.JoinTests
 import RowModules.UnifyFacts
+import RowModules.JoinFacts
 import RowModules.Layer1Facts
 import RowModules.Proto
 import RowModules.ProtoTests
