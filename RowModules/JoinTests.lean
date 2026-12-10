@@ -50,4 +50,28 @@ open RowModules RowModules.RowsTests
 #guard render ((closed [("t", .typ (v 0))]).join (.ex 1 (rec [("t", .typ (v 0))]))) ==
   "{t : [= ?0]}"
 
+/-! ## `[= Ξ]` components: structural unification through binders -/
+
+-- sharing through a nested signature solves the outer variable
+#guard render ((ASig.ex 1 (rec [("M", .sig (.ex 1 (rec [("t", .typ (v 0)), ("f", .val (v 0 ⟶ v 1))])))])).join
+    (.ex 0 (rec [("M", .sig (.ex 1 (rec [("f", .val (v 0 ⟶ .int)), ("t", .typ (v 0))])))]))) ==
+  "{M : [= ∃a. {f : [a → int], t : [= a]}]}"
+-- escape: an outer variable cannot be equated with a bound one
+#guard render ((ASig.ex 1 (rec [("M", .sig (.ex 1 (rec [("t", .typ (v 0)), ("u", .typ (v 1))])))])).join
+    (.ex 0 (rec [("M", .sig (.ex 1 (rec [("t", .typ (v 0)), ("u", .typ (v 0))])))]))) == "error"
+
+/-! ## Functor components: checked for equivalence, never used to solve variables -/
+
+-- equivalent after the sharing forced by `t`
+#guard render ((ASig.ex 1 (rec [("t", .typ (v 0)), ("F", .fct 0 (rec []) (.ex 0 (rec [("y", .val (v 0))])))])).join
+    (.ex 0 (rec [("t", .typ .int), ("F", .fct 0 (rec []) (.ex 0 (rec [("y", .val .int)])))]))) ==
+  "{F : ∀0. {} → {y : [int]}, t : [= int]}"
+-- equal functors with their own binder
+#guard render ((ASig.ex 0 (rec [("F", .fct 1 (rec [("t", .typ (v 0))]) (.ex 0 (rec [("x", .val (v 0))])))])).join
+    (.ex 0 (rec [("F", .fct 1 (rec [("t", .typ (v 0))]) (.ex 0 (rec [("x", .val (v 0))])))]))) ==
+  "{F : ∀1. {t : [= x0]} → {x : [x0]}}"
+-- the J2 counterexample: unifying through `f` would force α = β = int, which is not a glb
+#guard render ((ASig.ex 1 (rec [("f", .fct 0 (rec [("x", .val (v 0))]) (.ex 0 (rec [("y", .val (v 0))])))])).join
+    (.ex 1 (rec [("f", .fct 0 (rec [("x", .val .int)]) (.ex 0 (rec [("y", .val (v 0))])))]))) == "error"
+
 end RowModules.JoinTests
