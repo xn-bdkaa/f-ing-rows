@@ -212,6 +212,48 @@ def Tm.infer (Γ : List FTy) : Tm → Option FTy
       | _, _ => none
   | .proj e l => (Tm.infer Γ e).bind (·.lookup l)
 
+/-! ## The typing rules, as lemmas -/
+
+namespace Tm
+
+theorem infer_var {Γ : List FTy} {i : Nat} {A : FTy} (h : Γ[i]? = some A) :
+    infer Γ (.var i) = some A := h
+
+theorem infer_lam {Γ : List FTy} {A B : FTy} {e : Tm} (h : infer (A :: Γ) e = some B) :
+    infer Γ (.lam A e) = some (.arr A B) := by simp [infer, h]
+
+theorem infer_app {Γ : List FTy} {A B : FTy} {f e : Tm} (hf : infer Γ f = some (.arr A B))
+    (he : infer Γ e = some A) : infer Γ (.app f e) = some B := by simp [infer, hf, he]
+
+theorem infer_tlam {Γ : List FTy} {n : Nat} {B : FTy} {e : Tm}
+    (h : infer (FCtx.shift n Γ) e = some B) : infer Γ (.tlam n e) = some (.all n B) := by
+  simp [infer, h]
+
+theorem infer_tapp {Γ : List FTy} {n : Nat} {B : FTy} {e : Tm} {ts : List Ty}
+    (h : infer Γ e = some (.all n B)) (hl : ts.length = n) :
+    infer Γ (.tapp e ts) = some (B.subst (Subst.inst n 0 (Subst.ofList ts))) := by
+  simp [infer, h, hl]
+
+theorem infer_pack {Γ : List FTy} {A B : FTy} {e : Tm} {ts : List Ty}
+    (h : infer Γ e = some A) (hA : A = B.subst (Subst.inst ts.length 0 (Subst.ofList ts))) :
+    infer Γ (.pack ts e B) = some (.ex ts.length B) := by
+  simp [infer, h, hA]
+
+theorem infer_unpack {Γ : List FTy} {n : Nat} {B C : FTy} {e₁ e₂ : Tm}
+    (h₁ : infer Γ e₁ = some (.ex n B)) (h₂ : infer (B :: FCtx.shift n Γ) e₂ = some (C.shift n)) :
+    infer Γ (.unpack n e₁ e₂) = some C := by
+  simp only [infer, h₁, ite_true, h₂, Option.bind_some, FTy.unshift_shift]
+
+theorem infer_rcons {Γ : List FTy} {A R : FTy} {l : Label} {e r : Tm}
+    (he : infer Γ e = some A) (hr : infer Γ r = some R) :
+    infer Γ (.rcons l e r) = some (.rcons l A R) := by simp [infer, he, hr]
+
+theorem infer_proj {Γ : List FTy} {A R : FTy} {l : Label} {e : Tm}
+    (he : infer Γ e = some R) (hl : R.lookup l = some A) : infer Γ (.proj e l) = some A := by
+  simp [infer, he, hl]
+
+end Tm
+
 /-! ## Type substitution on terms -/
 
 def Tm.tsubst (σ : Subst) : Tm → Tm

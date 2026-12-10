@@ -21,3 +21,4 @@ import RowModules.Proto
 import RowModules.ProtoTests
 import RowModules.Target
 import RowModules.Translate
+import RowModules.Coerce

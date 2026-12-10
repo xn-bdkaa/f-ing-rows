@@ -562,8 +562,9 @@ theorem Ctx.idx_frame {k j : Nat} : ∀ {ctx : Ctx}, Ctx.idx ctx k = some j →
         obtain ⟨fr, hfr, h1, h2⟩ := Ctx.idx_frame h'
         exact ⟨fr, by simp [hfr], h1, h2⟩
 
-theorem ASig.matchG_sound {k n : Nat} {s t : Sig} {ts : Nat → Ty} (ws : s.WF) (wt : t.WF)
-    (h : ASig.matchG (.ex k s) (.ex n t) = some ts) : ASub (.ex k s) (.ex n t) := by
+/-- Soundness with the returned witnesses: `Σ ≤ Σ'[ts]`. -/
+theorem ASig.matchG_sound' {k n : Nat} {s t : Sig} {ts : Nat → Ty} (ws : s.WF) (wt : t.WF)
+    (h : ASig.matchG (.ex k s) (.ex n t) = some ts) : Sub s (t.subst (Subst.inst n k ts)) := by
   simp only [ASig.matchG] at h
   generalize hst₀ : ({ next := n, flex := (List.range n).map fun i => (slotId i, []), eqs := [] } : GSt) = st₀ at h
   cases hg : gSub [] matchEnvS (matchEnvT n k) s t st₀ with
@@ -647,8 +648,12 @@ theorem ASig.matchG_sound {k n : Nat} {s t : Sig} {ts : Nat → Ty} (ws : s.WF) 
             simp only [back, outerId, Ctx.depth, show (2 * (i - n + k) + 1) % 2 = 1 by omega,
               show (2 * (i - n + k) + 1) / 2 = i - n + k by omega, ite_true, List.map_nil,
               List.sum_nil, Nat.add_zero]
-        rw [es, et] at d
-        exact .ex _ d
+        rw [es, et, hθ'] at d
+        exact d
       · cases h
+
+theorem ASig.matchG_sound {k n : Nat} {s t : Sig} {ts : Nat → Ty} (ws : s.WF) (wt : t.WF)
+    (h : ASig.matchG (.ex k s) (.ex n t) = some ts) : ASub (.ex k s) (.ex n t) :=
+  .ex ts (ASig.matchG_sound' ws wt h)
 
 end RowModules
