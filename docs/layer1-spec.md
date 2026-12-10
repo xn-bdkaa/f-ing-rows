@@ -249,9 +249,12 @@ Let all signatures be well-formed and closed under Γ.
 * **(N1)**, §5.
 * **(O1) Override is not below `where`.** Concretely,
   `∃α.{t : [= int], f : [α → α]}  ≰  {t : [= int], f : [int → int]}`, while the reverse holds.
-* **(E1) Elaboration soundness.** If `Γ ⊢ M : Ξ ⇝ e` then `Γ ⊢_Fω e : Ξ`.
-* **(I1) Representation.** Every value produced by elaboration has exactly the fields of its
-  semantic signature (immediate from using only `restrict` and `concat`, and needed for Layer 2).
+* **(E1) Elaboration soundness.** If `Γ ⊢ M : Ξ ⇝ e` then `⟦Γ⟧ ⊢ e : ⟦Ξ⟧`. The target is
+  Fω at kind Ω, i.e. System F with n-ary `∀`/`∃`, exact records and the core types: every
+  binder of the fragment has kind Ω and functors are generative.
+* **(I1) Representation.** Every value of type `⟦∃ᾱ.Σ⟧` is a package whose record has exactly
+  the fields of `Σ` (recursively through substructures, in order). Record types in the target
+  are exact, so this follows from E1 by canonical forms. It is needed for Layer 2.
 
 Suggested order (Lean): W1–W3 and O1 → J1–J3 → N1 and M1 → E1 and I1.
 
@@ -274,7 +277,25 @@ independent named-variable prototype (`Proto.lean`).
 | J3 (restated, §4) | `JoinGen.lean`: `ASig.join_defined`, `join_defined_noFunctors` | all well-formed signatures |
 | M1 | `MatchGenSound.lean`: `ASig.matchG_sound`; `MatchGenComplete.lean`: `ASig.matchG_complete` | all well-formed signatures |
 | M1, unique witnesses | `Matching.lean`: `Sub.witness_unique` | first-order target (false beyond, see below) |
-| E1, I1 | not yet | |
+| coercions (C1) | `Coerce.lean`: `coe_typed` (well-typed by construction), `coeA_complete'` (exists for every valid subtyping) | all signatures; completeness for well-formed ones |
+| E1 | `ElabSound.lean`: `elabM_sound`, `elab_sound` | all modules of the source language (`Source.lean`) |
+| I1 | `Representation.lean`: `representation`, `elab_representation` | values of the elaborated type |
+
+**Elaboration (§6–§7, `Target.lean` … `Representation.lean`).** The target is System F at
+kind Ω with a type checker `Tm.infer`, so E1 reads `infer ⟦Γ⟧ e = some ⟦Ξ⟧`. Encoding:
+`⟦[τ]⟧ = τ`, `⟦[= τ]⟧ = τ → {}`, `⟦[= Ξ]⟧ = ⟦Ξ⟧ → {}`, records in field order,
+`⟦∀n.Σ → Ξ⟧ = ∀n.⟦Σ⟧ → ⟦Ξ⟧`, `⟦∃n.Σ⟧ = ∃n.⟦Σ⟧`. Notes:
+* One coercion generator (`coe`, `coeA`) implements matching, sealing, functor application
+  and `nf` (`nf` reorders fields and quantifiers, so it is a coercion, not a no-op).
+* The witnesses for a functor's `∀` are found from the domain **and** the codomain together:
+  the problem `Σ' ≤ Σ[τ̄] ∧ Ξ[τ̄] ≤ Ξ'` is encoded as one matching problem, with a functor
+  field flipping the codomain's variance (`fctProbSrc`, `fctProbTgt`). The domain alone can
+  leave a variable unconstrained that the codomain needs.
+* E1 needs no well-formedness hypothesis. The term-level row operations check each projected
+  field, and elaboration fails if a check fails. On well-formed input the checks succeed.
+* Not formalized: kinding (type-variable scoping) of target types, and subject reduction of
+  the target. I1 is therefore stated for values *of the elaborated type*; that evaluation
+  produces such values is standard type preservation for System F.
 
 **Matching (§7.3) for all targets** (`MatchGen.lean`). Inside a functor, subtyping
 instantiates the functor's own `∀` and the codomain's `∃` with witnesses that may mention the

@@ -3,8 +3,9 @@
 Status: design draft (2026-12-10). Layer 1's signature-level properties (W1–W3, O1, J1–J3,
 M1, N1) are proved in Lean (`RowModules/`) for all well-formed kind-Ω signatures, functors and
 nested signatures included. J3 is restated: shared functor components are checked, not
-unified. See the status table in [`layer1-spec.md`](layer1-spec.md) §9. Elaboration (E1, I1)
-is not formalized yet.
+unified. Elaboration into System F at kind Ω is formalized too: elaborated terms have the
+translated signature (E1), and values have exactly their signature's fields (I1). See the
+status table in [`layer1-spec.md`](layer1-spec.md) §9.
 
 **Current focus (2026-12-10): Layer 1 only.** Layer 2 (row polymorphism, `layer2.md`) is
 **deferred**, and its decisions D1–D6 stay open. Layer 1 is specified precisely in

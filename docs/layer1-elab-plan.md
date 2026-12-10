@@ -1,6 +1,6 @@
 # Layer 1, final step: elaboration soundness (E1) and representation (I1)
 
-Status: in progress (2026-12-10). Spec: `layer1-spec.md` §6–§8.
+Status: done (2026-12-10); see `layer1-spec.md` §9. Spec: `layer1-spec.md` §6–§8.
 
 ## Decisions
 
