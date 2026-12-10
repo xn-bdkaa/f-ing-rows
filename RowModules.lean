@@ -13,6 +13,7 @@ import RowModules.Metatheory
 import RowModules.NormalFormGen
 import RowModules.NormalFormN1
 import RowModules.JoinGen
+import RowModules.MatchGen
 import RowModules.Layer1Facts
 import RowModules.Proto
 import RowModules.ProtoTests
