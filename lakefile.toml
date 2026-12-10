@@ -1,0 +1,5 @@
+name = "RowModules"
+defaultTargets = ["RowModules"]
+
+[[lean_lib]]
+name = "RowModules"
