@@ -272,14 +272,20 @@ independent named-variable prototype (`Proto.lean`).
 | J1 (+ W1 for join) | `JoinGen.lean`: `ASig.join_sub` | all well-formed signatures |
 | J2 | `JoinGen.lean`: `ASig.join_glb` | all well-formed signatures |
 | J3 (restated, §4) | `JoinGen.lean`: `ASig.join_defined`, `join_defined_noFunctors` | all well-formed signatures |
-| M1 | `Matching.lean`: `ASig.subCheck_sound`, `subCheck_complete`, `Sub.witness_unique` | first-order target |
+| M1 | `MatchGenSound.lean`: `ASig.matchG_sound`; `MatchGenComplete.lean`: `ASig.matchG_complete` | all well-formed signatures |
+| M1, unique witnesses | `Matching.lean`: `Sub.witness_unique` | first-order target (false beyond, see below) |
 | E1, I1 | not yet | |
 
-**Remaining gap: M1 beyond first-order targets.** Matching into a target with functor
-components needs unification with variables introduced under binders (mixed prefix). A
-functor's own `∀` witnesses and the codomain's `∃` witnesses may mention the binders around
-them, but outer variables may not. Witnesses are also no longer unique: a variable that occurs
-only in a functor domain the source does not inspect is unconstrained.
+**Matching (§7.3) for all targets** (`MatchGen.lean`). Inside a functor, subtyping
+instantiates the functor's own `∀` and the codomain's `∃` with witnesses that may mention the
+binders around them; the target's outer variables may not. The matcher generates first-order
+equations over global variables:
+* rigid constants for binders that stay abstract;
+* flexible variables for witnesses, each recording the constants in its scope.
+
+It solves the equations once, grounds leftover unknowns, and checks scopes. Witnesses are unique
+only on first-order targets. For example, a variable that occurs only in a functor domain the
+source does not inspect is unconstrained (`MatchGenTests`).
 
 **Implementation choices that differ from the text above:**
 * `join` keeps solved variables in the prefix (they no longer occur); `nf` collects them.
@@ -287,3 +293,5 @@ only in a functor domain the source does not inspect is unconstrained.
   constants and rejecting solutions that mention them (escape check).
 * Matching (§7.3) treats *all* target variables as unification variables. Rooted ones are
   solved by the equation `[= τ] ≤ [= α]` emits, so the lookup step is a special case.
+* "Deterministic" in M1 now means the matcher is a function; the witnesses themselves are not
+  unique beyond first-order targets.
