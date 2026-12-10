@@ -1,8 +1,8 @@
 # Layer 1 on paper: row operations on F-ing signatures and modules
 
 Status: worked design (2026-12-10). This refines `design.md` §3. It is argued on paper, with
-nothing mechanised. New decision points are named **L1–L5** (§7). Like D1–D6 of `layer2.md`,
-each has a proposed default and can be postponed.
+nothing mechanised. New decision points are named **L0–L5** (§7). All were **decided on
+2026-12-10 by accepting the proposed defaults** (§7). D1–D6 of `layer2.md` remain open.
 
 Notation as in `layer2.md`: `[τ]` value, `[= τ]` type (kind Ω), `[= Ξ]` signature component,
 `{r}` structure, `∃α.Σ` abstract signature. A variable of the `∃` prefix is **rooted** if some
@@ -373,21 +373,25 @@ rows (`design.md` §5).
 
 ---
 
-## 7. Decision points (all postponable; proposed defaults)
+## 7. Decision points
 
-* **L0 (new). Dependent forms.** Add `S with D`, with D in S's scope and allowed to redeclare
+> **Decided 2026-12-10: all proposed defaults accepted.** L0–L3 were genuine choices, accepted
+> as proposed. L4 and L5 were effectively forced by the review. The alternatives are kept below
+> for the record.
+
+* **L0 (new). Dependent forms.** **[decided]** Add `S with D`, with D in S's scope and allowed to redeclare
   S's labels (proposed). `//` stays for independent operands.
-* **L1. Unrooted abstract types.** (b) unification on value types for kind Ω, existence only
+* **L1. Unrooted abstract types.** **[decided]** (b) unification on value types for kind Ω, existence only
   (by parametricity), with invariant (R) "rooted or kind Ω". Higher kinds must stay rooted.
   Alternative: (c) hidden roots.
-* **L2. Join.** Defined as *sharing* (unify hoisted variables, value specifications equal after
+* **L2. Join.** **[decided]** Defined as *sharing* (unify hoisted variables, value specifications equal after
   substitution), *deep* on substructures. Glb claimed only without core polymorphism.
   Alternative: shallow.
-* **L3. Override disconnection.** *Allow with warning*, mainly on `S with D` (proposed); path
+* **L3. Override disconnection.** **[decided]** *Allow with warning*, mainly on `S with D` (proposed); path
   syntax for `−` and `with`. Alternatives: forbid, or silent.
-* **L4. Normal form.** gc + sorted fields + F-ing quantifier order (rooted occurrences first),
+* **L4. Normal form.** **[decided]** gc + sorted fields + F-ing quantifier order (rooted occurrences first),
   applied recursively inside `[= Ξ]` and functors, including `∀` order (proposed).
-* **L5. Elaboration primitives.** `restrict` and `concat` only (proposed); removing an unnamed
+* **L5. Elaboration primitives.** **[decided]** `restrict` and `concat` only (proposed); removing an unnamed
   label from an open record is an error.
 
 ## 8. What to prove (feeds `design.md` §7, Layer 1)
