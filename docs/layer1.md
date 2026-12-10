@@ -1,6 +1,6 @@
 # Layer 1 on paper: row operations on F-ing signatures and modules
 
-Status: worked design (2026-12-10). This refines `design.md` §3. It is argued on paper, with
+Status: worked design (2026-12-10). The precise rules are in [`layer1-spec.md`](layer1-spec.md). This refines `design.md` §3. It is argued on paper, with
 nothing mechanised. New decision points are named **L0–L5** (§7). All were **decided on
 2026-12-10 by accepting the proposed defaults** (§7). D1–D6 of `layer2.md` remain open.
 

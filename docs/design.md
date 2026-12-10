@@ -4,6 +4,10 @@ Status: design draft (2026-12-10). Nothing here is proved yet. `RowModules/` has
 Lean skeleton (semantic signatures, substitution, F-ing subtyping and its reflexivity), to be
 resumed once the design settles.
 
+**Current focus (2026-12-10): Layer 1 only.** Layer 2 (row polymorphism, `layer2.md`) is
+**deferred**, and its decisions D1–D6 stay open. Layer 1 is specified precisely in
+[`layer1-spec.md`](layer1-spec.md).
+
 **Scope:** the design is based on **F-ing modules**. 1ML (which elaborates into the same
 semantic signatures, and is where row polymorphism was first suggested) is **future work**
 (§9). Prior art is collected in [`prior-art.md`](prior-art.md).
