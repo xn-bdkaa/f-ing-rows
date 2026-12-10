@@ -202,6 +202,9 @@ proof obligations are only that the elaborated terms have the elaborated types.
 
 ## 4. Layer 2: row polymorphism in functor signatures
 
+> Worked out in detail (rules, matching, `include`, examples, decision points) in
+> [`layer2.md`](layer2.md). This section is the overview.
+
 Layer 1 gives an *algebra* of signatures. The bigger expressive gain is **row variables**, which
 let a functor pass through components it does not know about:
 
@@ -227,7 +230,8 @@ add or override some methods, keep the rest.
   As in F-ing, the matched module's existentials are already unpacked into Γ, so ρ is
   instantiated with a row *over Γ*. Generativity propagates as before: the functor result
   `∃β.{…, ..ρ}` is repacked together with the argument's unpacked variables. No new mechanism
-  is needed. (Check this carefully: it is the main interaction to validate.)
+  is needed. (Validated in `layer2.md`, Example 3: module variables are bound with concrete
+  signatures, so abstract types in ρ are ordinary Γ-variables.)
 
 ### 4.2 Matching with row variables
 
