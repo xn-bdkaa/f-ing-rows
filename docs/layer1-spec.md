@@ -93,7 +93,7 @@ equations:
     meetΣ([τ₁], [τ₂])         = [τ₁]                   E += {τ₁ ≐ τ₂}
     meetΣ({r₁}, {r₂})         = {meet(r₁, r₂)}         (deep, L2)
     meetΣ([= Ξ₁], [= Ξ₂])     = [= Ξ₁]                 E += {nf(Ξ₁) ≐ nf(Ξ₂)}   (structural, below)
-    meetΣ(F₁, F₂)             = F₁                     E += {nf(F₁) ≐ nf(F₂)}   (functors; structural)
+    meetΣ(F₁, F₂)             = F₁                     check nf(θF₁) = nf(θF₂) after solving E  (functors; see below)
     meetΣ(Σ₁, Σ₂)             = error "component l has different sorts"         otherwise
 
 **Unification problem.**
@@ -108,10 +108,23 @@ equations:
 * Result: θ = mgu(E). On failure, report an error naming the label path of the first failing
   equation, e.g. "`A.t` is `int` in one signature and `bool` in the other".
 
-**Properties** (fragment of §0; to prove):
+**Functor components are checked, not unified** (revised 2026-12-10). Shared functor
+components do not emit equations. After θ = mgu(E), the join requires `nf(θF₁) = nf(θF₂)`.
+Unifying through functors would break the glb property:
+`S₁ = ∃α.{f : ∀.{x:[α]} → {y:[α]}}` and `S₂ = ∃β.{f : ∀.{x:[int]} → {y:[β]}}`.
+Unifying through `f` forces `α = β = int`, yet `{f : ∀.{} → {y:[bool]}}` is below both and not
+below that result. Shared `[= Ξ]` components can drive unification safely, because subtyping
+already forces them to be equivalent.
+
+**Properties** (all proved, §9):
 * (J1) `join(S₁, S₂) ≤ S₁` and `≤ S₂`.
 * (J2) Glb: if `Ξ ≤ S₁` and `Ξ ≤ S₂`, then `Ξ ≤ join(S₁, S₂)`.
-* (J3) Join fails only if no Ξ is below both.
+* (J3, restated) If some `Ξ` is below both, the meet and the unification succeed. The join is
+  then defined exactly when the shared functor components are equivalent under θ. In
+  particular, a join without shared functor components is defined whenever a common lower
+  bound exists. (The original J3, "fails only if no Ξ is below both", is false for functor
+  components: `{f : ∀.{} → {a:[int]}}` and `{f : ∀.{} → {b:[int]}}` have the common lower bound
+  `{f : ∀.{} → {a:[int], b:[int]}}`.)
 
 ## 5. Normal form
 
@@ -121,8 +134,9 @@ equations:
 2. **Sort** every row by label (canonical representative).
 3. **Order the prefix:** traverse the sorted Σ depth-first, left to right. First list variables in
    order of their first *rooted* occurrence (`[= α]`), then the remaining ones in order of first
-   occurrence anywhere. A functor's `∀ᾱ` is ordered by the same rule applied to its domain then
-   codomain.
+   occurrence anywhere. A functor's `∀ᾱ` is ordered the same way: variables rooted in the
+   (normalised) domain, then by first occurrence in the domain, then in the codomain. Unused
+   `∀` variables are dropped too.
 4. Rename bound variables canonically (e.g. de Bruijn).
 
 **Property (N1).** If `S ≤ S'` and `S' ≤ S`, then `nf(S) = nf(S')`.
@@ -251,22 +265,25 @@ independent named-variable prototype (`Proto.lean`).
 |---|---|---|
 | W1–W3 | `Layer1Facts.lean`: `ASig.remove_sub`, `diff_sub`, `ext_sub`, `override_sub`, `Sig.removePath_sub` | all well-formed signatures |
 | O1 | `Layer1Facts.lean`: `O1.where_le_override`, `O1.not_override_le_where` | the spec's example |
-| unifier | `UnifyFacts.lean`: `unify_spec` (sound, most general, rigid variables untouched), `unify_complete` | first-order types |
-| J1 (+ W1 for join) | `JoinFacts.lean`: `ASig.join_sub` | all well-formed signatures |
-| J2 | `JoinFacts.lean`: `ASig.join_glb` | all signatures |
-| J3 | `JoinFacts.lean`: `ASig.join_defined` | first-order fragment |
+| subtyping metatheory | `Metatheory.lean`: `Sub.subst`, `Sub.trans`, `Sub.inj` | all signatures |
+| unifier | `UnifyFacts.lean`: `unify_spec`, `unify_complete`; under binders `JoinGen.lean`: `unifyD_spec`, `unifyD_complete` | first-order types |
+| nf | `NormalFormGen.lean`: `ASig.nf_subst` (commutes with substitution), `ASig.nf_good` (well-formed, equivalent) | all well-formed signatures |
+| N1 | `NormalFormN1.lean`: `ASig.nf_unique`; converse `ASig.equiv_of_nf` | all well-formed signatures |
+| J1 (+ W1 for join) | `JoinGen.lean`: `ASig.join_sub` | all well-formed signatures |
+| J2 | `JoinGen.lean`: `ASig.join_glb` | all well-formed signatures |
+| J3 (restated, §4) | `JoinGen.lean`: `ASig.join_defined`, `join_defined_noFunctors` | all well-formed signatures |
 | M1 | `Matching.lean`: `ASig.subCheck_sound`, `subCheck_complete`, `Sub.witness_unique` | first-order target |
-| N1 | `NormalForm.lean`: `ASig.nf_canonical` | first-order fragment |
 | E1, I1 | not yet | |
 
-**First-order fragment** (`Sig.FO`) means no `[= Ξ]` and no functor components. Outside it:
-* the formal join accepts shared `[= Ξ]`/functor components only when they are syntactically
-  equal. §4 asks for structural unification through binders; that is not implemented, so J3 is
-  stated for the fragment.
-* N1 for nested `[= Ξ]`/functor components needs equivalence of their normal forms
-  (a recursive N1). That remains open.
+**Remaining gap: M1 beyond first-order targets.** Matching into a target with functor
+components needs unification with variables introduced under binders (mixed prefix). A
+functor's own `∀` witnesses and the codomain's `∃` witnesses may mention the binders around
+them, but outer variables may not. Witnesses are also no longer unique: a variable that occurs
+only in a functor domain the source does not inspect is unconstrained.
 
-**Implementation choices that differ from the text above** (all equivalent in the fragment):
+**Implementation choices that differ from the text above:**
 * `join` keeps solved variables in the prefix (they no longer occur); `nf` collects them.
+* Structural equations under binders are solved by moving bound variables to fresh rigid
+  constants and rejecting solutions that mention them (escape check).
 * Matching (§7.3) treats *all* target variables as unification variables. Rooted ones are
   solved by the equation `[= τ] ≤ [= α]` emits, so the lookup step is a special case.
