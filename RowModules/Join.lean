@@ -161,9 +161,9 @@ def Ty.size : Ty → Nat
 /-- Does flexible variable `x` occur in the problem? -/
 def Eqn.occurs (x : Nat) (E : List Eqn) : Bool := E.any fun (a, b) => x ∈ a.fv || x ∈ b.fv
 
-/-- Number of flexible variables (`< N`) occurring in `E`. -/
-def Eqn.flexCount (N : Nat) (E : List Eqn) : Nat :=
-  ((List.range N).filter fun x => Eqn.occurs x E).length
+/-- Number of flexible variables (`< M` and satisfying `p`) occurring in `E`. -/
+def Eqn.flexCount (M : Nat) (p : Nat → Bool) (E : List Eqn) : Nat :=
+  ((List.range M).filter fun x => p x && Eqn.occurs x E).length
 
 def Eqn.size (E : List Eqn) : Nat := (E.map fun (a, b) => a.size + b.size).sum
 
@@ -248,24 +248,29 @@ theorem Eqn.not_occurs_subst_single {x : Nat} {t : Ty} (hx : x ∉ t.fv) (E : Li
     · exact key b h
 
 /-- Binding a flexible variable eliminates it. -/
-theorem Eqn.flexCount_bind {N x : Nat} {t : Ty} {E : List Eqn} {a b : Ty} (hxN : x < N)
+theorem Eqn.flexCount_bind {M : Nat} {p : Nat → Bool} {x : Nat} {t : Ty} {E : List Eqn}
+    {a b : Ty} (hxN : x < M ∧ p x = true)
     (hx : x ∉ t.fv) (hocc : x ∈ a.fv ∨ x ∈ b.fv) (ht : ∀ y ∈ t.fv, y ∈ a.fv ∨ y ∈ b.fv) :
-    Eqn.flexCount N (Eqn.subst (Subst.single x t) E) < Eqn.flexCount N ((a, b) :: E) := by
+    Eqn.flexCount M p (Eqn.subst (Subst.single x t) E) < Eqn.flexCount M p ((a, b) :: E) := by
   unfold Eqn.flexCount
   apply filter_length_lt
   · intro y _ hy
+    simp only [Bool.and_eq_true] at hy ⊢
+    refine ⟨hy.1, ?_⟩
     rw [Eqn.occurs_cons]
-    rcases Eqn.occurs_subst_single hy with h | h
+    rcases Eqn.occurs_subst_single hy.2 with h | h
     · simp [h]
     · rcases ht y h with h | h <;> simp [h]
-  · refine ⟨x, List.mem_range.mpr hxN, ?_, ?_⟩
-    · rw [Eqn.occurs_cons]; rcases hocc with h | h <;> simp [h]
+  · refine ⟨x, List.mem_range.mpr hxN.1, ?_, ?_⟩
+    · simp only [Bool.and_eq_true, hxN.2, true_and]
+      rw [Eqn.occurs_cons]; rcases hocc with h | h <;> simp [h]
     · simp [Eqn.not_occurs_subst_single hx]
 
-theorem Eqn.flexCount_le_of {N : Nat} {E E' : List Eqn}
+theorem Eqn.flexCount_le_of {M : Nat} {p : Nat → Bool} {E E' : List Eqn}
     (h : ∀ x, Eqn.occurs x E' = true → Eqn.occurs x E = true) :
-    Eqn.flexCount N E' ≤ Eqn.flexCount N E :=
-  filter_length_le fun x _ hx => h x hx
+    Eqn.flexCount M p E' ≤ Eqn.flexCount M p E :=
+  filter_length_le fun x _ hx => by
+    simp only [Bool.and_eq_true] at hx ⊢; exact ⟨hx.1, h x hx.2⟩
 
 theorem lex_of_le_lt {a a' b b' : Nat} (ha : a' ≤ a) (hb : b' < b) :
     Prod.Lex (· < ·) (· < ·) (a', b') (a, b) := by
@@ -276,34 +281,37 @@ theorem lex_of_le_lt {a a' b b' : Nat} (ha : a' ≤ a) (hb : b' < b) :
 theorem Ty.size_pos (t : Ty) : 0 < t.size := by cases t <;> simp [Ty.size]
 
 set_option linter.unusedVariables false in
-/-- Robinson unification. Variables `< N` are flexible; the result is a substitution on all
-indices (identity on rigid ones). The `h…` names are used by `decreasing_by`. -/
-def unify (N : Nat) : List Eqn → Option Subst
+/-- Robinson unification. The flexible variables are those `x < M` with `p x`; all others are
+rigid. The result is a substitution on all indices (identity on rigid ones). The `h…` names are
+used by `decreasing_by`. -/
+def unifyP (M : Nat) (p : Nat → Bool) : List Eqn → Option Subst
   | [] => some Ty.var
   | (a, b) :: E =>
-    if a = b then unify N E
+    if a = b then unifyP M p E
     else
       match a, b with
       | .var x, t =>
-        if hxN : x < N then
+        if hxN : x < M ∧ p x = true then
           if hx : x ∈ t.fv then none
-          else (unify N (Eqn.subst (Subst.single x t) E)).map fun θ i => (Subst.single x t i).subst θ
+          else (unifyP M p (Eqn.subst (Subst.single x t) E)).map
+            fun θ i => (Subst.single x t i).subst θ
         else
           match t with
           | .var y =>
-            if hyN : y < N then
-              (unify N (Eqn.subst (Subst.single y (.var x)) E)).map
+            if hyN : y < M ∧ p y = true then
+              (unifyP M p (Eqn.subst (Subst.single y (.var x)) E)).map
                 fun θ i => (Subst.single y (.var x) i).subst θ
             else none
           | _ => none
       | t, .var y =>
-        if hyN : y < N then
+        if hyN : y < M ∧ p y = true then
           if hy : y ∈ t.fv then none
-          else (unify N (Eqn.subst (Subst.single y t) E)).map fun θ i => (Subst.single y t i).subst θ
+          else (unifyP M p (Eqn.subst (Subst.single y t) E)).map
+            fun θ i => (Subst.single y t i).subst θ
         else none
-      | .arr a₁ a₂, .arr b₁ b₂ => unify N ((a₁, b₁) :: (a₂, b₂) :: E)
+      | .arr a₁ a₂, .arr b₁ b₂ => unifyP M p ((a₁, b₁) :: (a₂, b₂) :: E)
       | _, _ => none
-termination_by E => (Eqn.flexCount N E, Eqn.size E)
+termination_by E => (Eqn.flexCount M p E, Eqn.size E)
 decreasing_by
   · -- delete
     refine lex_of_le_lt (Eqn.flexCount_le_of fun y hy => ?_) ?_
@@ -314,8 +322,9 @@ decreasing_by
     exact .left _ _ (Eqn.flexCount_bind hxN hx (.inl (by simp [Ty.fv]))
       fun y hy => .inr hy)
   · -- bind y := var x (x rigid)
-    exact .left _ _ (Eqn.flexCount_bind hyN (by simp [Ty.fv]; omega) (.inr (by simp [Ty.fv]))
-      fun z hz => .inl hz)
+    exact .left _ _ (Eqn.flexCount_bind hyN
+      (fun h => hxN (by simp only [Ty.fv, List.mem_singleton] at h; subst h; exact hyN))
+      (.inr (by simp [Ty.fv])) fun z hz => .inl hz)
   · -- bind y := t
     exact .left _ _ (Eqn.flexCount_bind hyN hy (.inr (by simp [Ty.fv]))
       fun z hz => .inl hz)
@@ -325,6 +334,9 @@ decreasing_by
         decide_eq_true_eq] at hy ⊢
       rcases hy with (h | h) | (h | h) | h <;> simp [h]
     · simp only [Eqn.size, List.map_cons, List.sum_cons, Ty.size]; omega
+
+/-- Robinson unification with the variables `< N` flexible. -/
+def unify (N : Nat) : List Eqn → Option Subst := unifyP N fun _ => true
 
 /-! ## Equations under binders -/
 

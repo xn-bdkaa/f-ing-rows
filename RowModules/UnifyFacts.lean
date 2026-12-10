@@ -77,6 +77,18 @@ def Unifies (ρ : Subst) (E : List Eqn) : Prop := ∀ e ∈ E, e.1.subst ρ = e.
 def RigidInj (N : Nat) (ρ : Subst) : Prop :=
   (∀ i, N ≤ i → ∃ j, ρ i = .var j) ∧ (∀ i i', N ≤ i → N ≤ i' → ρ i = ρ i' → i = i')
 
+/-- `x` is flexible: below `M` and satisfying `p`. -/
+abbrev Flex (M : Nat) (p : Nat → Bool) (x : Nat) : Prop := x < M ∧ p x = true
+
+/-- ρ maps rigid variables injectively to variables (general flexibility predicate). -/
+def RigidInjP (M : Nat) (p : Nat → Bool) (ρ : Subst) : Prop :=
+  (∀ i, ¬ Flex M p i → ∃ j, ρ i = .var j) ∧
+  (∀ i i', ¬ Flex M p i → ¬ Flex M p i' → ρ i = ρ i' → i = i')
+
+theorem RigidInj.toP {N : Nat} {ρ : Subst} (h : RigidInj N ρ) : RigidInjP N (fun _ => true) ρ :=
+  ⟨fun i hi => h.1 i (by simp [Flex] at hi; omega),
+   fun i i' hi hi' e => h.2 i i' (by simp [Flex] at hi; omega) (by simp [Flex] at hi'; omega) e⟩
+
 theorem Unifies.cons {ρ : Subst} {a b : Ty} {E : List Eqn} :
     Unifies ρ ((a, b) :: E) ↔ a.subst ρ = b.subst ρ ∧ Unifies ρ E := by
   simp [Unifies]
@@ -153,11 +165,18 @@ structure UnifySpec (N : Nat) (E : List Eqn) (θ : Subst) : Prop where
   rigid : ∀ i, N ≤ i → θ i = .var i
   mgu : ∀ ρ, Unifies ρ E → ∀ i, (θ i).subst ρ = ρ i
 
+/-- The same, for a general flexibility predicate. -/
+structure UnifySpecP (M : Nat) (p : Nat → Bool) (E : List Eqn) (θ : Subst) : Prop where
+  sound : Unifies θ E
+  rigid : ∀ i, ¬ Flex M p i → θ i = .var i
+  mgu : ∀ ρ, Unifies ρ E → ∀ i, (θ i).subst ρ = ρ i
+
 /-- The bind step preserves the specification, for any equation equivalent to `x = t`. -/
-theorem UnifySpec.bind {N x : Nat} {t a b : Ty} {E : List Eqn} {θ' : Subst} (hxN : x < N)
+theorem UnifySpecP.bind {M : Nat} {p : Nat → Bool} {x : Nat} {t a b : Ty} {E : List Eqn}
+    {θ' : Subst} (hxN : Flex M p x)
     (hx : x ∉ t.fv) (heq : ∀ ρ : Subst, a.subst ρ = b.subst ρ ↔ ρ x = t.subst ρ)
-    (ih : UnifySpec N (Eqn.subst (Subst.single x t) E) θ') :
-    UnifySpec N ((a, b) :: E) ((Subst.single x t).comp θ') where
+    (ih : UnifySpecP M p (Eqn.subst (Subst.single x t) E) θ') :
+    UnifySpecP M p ((a, b) :: E) ((Subst.single x t).comp θ') where
   sound := by
     refine Unifies.cons.mpr ⟨(heq _).mpr ?_, Unifies.subst.mp ih.sound⟩
     show (Subst.single x t x).subst θ' = t.subst ((Subst.single x t).comp θ')
@@ -165,7 +184,7 @@ theorem UnifySpec.bind {N x : Nat} {t a b : Ty} {E : List Eqn} {θ' : Subst} (hx
     simp [Subst.single]
   rigid := fun i hi => by
     show (Subst.single x t i).subst θ' = _
-    simp only [Subst.single, show i ≠ x by omega, ite_false]
+    simp only [Subst.single, show i ≠ x from fun e => hi (e ▸ hxN), ite_false]
     exact ih.rigid i hi
   mgu := fun ρ hρ i => by
     obtain ⟨h₁, hE⟩ := Unifies.cons.mp hρ
@@ -178,66 +197,69 @@ theorem UnifySpec.bind {N x : Nat} {t a b : Ty} {E : List Eqn} {θ' : Subst} (hx
     rw [Ty.subst_comp, Ty.subst_ext (σ := θ'.comp ρ) (τ := ρ) (ih.mgu ρ hE')]
     exact Subst.single_comp hx' i
 
-theorem unify_spec (N : Nat) : ∀ E θ, unify N E = some θ → UnifySpec N E θ := by
+theorem unifyP_spec (M : Nat) (p : Nat → Bool) :
+    ∀ E θ, unifyP M p E = some θ → UnifySpecP M p E θ := by
   intro E
-  induction E using unify.induct (N := N) with
+  induction E using unifyP.induct (M := M) (p := p) with
   | case1 =>
       intro θ h
-      simp [unify] at h; subst h
+      simp [unifyP] at h; subst h
       exact ⟨fun _ h => by simp at h, fun _ _ => rfl, fun _ _ _ => rfl⟩
   | case2 b E ih =>
       intro θ h
-      rw [unify.eq_def] at h; simp only [ite_true] at h
+      rw [unifyP.eq_def] at h; simp only [ite_true] at h
       have s := ih θ h
       exact ⟨Unifies.cons.mpr ⟨rfl, s.sound⟩, s.rigid,
         fun ρ hρ => s.mgu ρ (Unifies.cons.mp hρ).2⟩
   | case3 E x t hxN hx hne =>
       intro θ h
-      rw [unify.eq_def] at h; simp [hne, hxN, hx] at h
+      rw [unifyP.eq_def] at h; simp [hne, hxN, hx] at h
   | case4 E x t hxN hx hne ih =>
       intro θ h
-      rw [unify.eq_def] at h; simp only [hne, hxN, hx, ite_false, dite_true, dite_false] at h
+      rw [unifyP.eq_def] at h; simp only [hne, hxN, hx, ite_false, dite_true, dite_false] at h
       obtain ⟨θ', h', rfl⟩ := Option.map_eq_some_iff.mp h
-      exact UnifySpec.bind hxN hx (fun ρ => by simp [Ty.subst]) (ih θ' h')
+      exact UnifySpecP.bind hxN hx (fun ρ => by simp [Ty.subst]) (ih θ' h')
   | case5 E x hxN y hyN hne ih =>
       intro θ h
-      rw [unify.eq_def] at h; simp only [hne, hxN, hyN, ite_false, dite_true, dite_false] at h
+      rw [unifyP.eq_def] at h; simp only [hne, hxN, hyN, ite_false, dite_true, dite_false] at h
       obtain ⟨θ', h', rfl⟩ := Option.map_eq_some_iff.mp h
-      exact UnifySpec.bind hyN (by simp [Ty.fv]; omega) (fun ρ => by simp [Ty.subst]; exact eq_comm)
+      exact UnifySpecP.bind hyN
+        (fun h => hxN (by simp only [Ty.fv, List.mem_singleton] at h; subst h; exact hyN))
+        (fun ρ => by simp [Ty.subst]; exact eq_comm)
         (ih θ' h')
   | case6 E x hxN y hyN hne =>
       intro θ h
-      rw [unify.eq_def] at h; simp [hne, hxN, hyN] at h
+      rw [unifyP.eq_def] at h; simp [hne, hxN, hyN] at h
   | case7 E x t hxN ht hne =>
       intro θ h
-      rw [unify.eq_def] at h; simp only [hne, hxN, ite_false, dite_false] at h
+      rw [unifyP.eq_def] at h; simp only [hne, hxN, ite_false, dite_false] at h
       cases t with
       | var y => exact absurd rfl (ht y)
       | _ => simp at h
   | case8 E t y ht hyN hy hne =>
       intro θ h
-      rw [unify.eq_def] at h
+      rw [unifyP.eq_def] at h
       cases t with
       | var x => exact absurd rfl (ht x)
       | _ => simp [hne, hyN, hy] at h
   | case9 E t y ht hyN hy hne ih =>
       intro θ h
-      rw [unify.eq_def] at h
+      rw [unifyP.eq_def] at h
       cases t with
       | var x => exact absurd rfl (ht x)
       | _ =>
         simp only [hne, hyN, hy, ite_false, dite_true, dite_false] at h
         obtain ⟨θ', h', rfl⟩ := Option.map_eq_some_iff.mp h
-        exact UnifySpec.bind hyN hy (fun ρ => by simp [Ty.subst]; exact eq_comm) (ih θ' h')
+        exact UnifySpecP.bind hyN hy (fun ρ => by simp [Ty.subst]; exact eq_comm) (ih θ' h')
   | case10 E t y ht hyN hne =>
       intro θ h
-      rw [unify.eq_def] at h
+      rw [unifyP.eq_def] at h
       cases t with
       | var x => exact absurd rfl (ht x)
       | _ => simp [hne, hyN] at h
   | case11 E a₁ a₂ b₁ b₂ hne ih =>
       intro θ h
-      rw [unify.eq_def] at h; simp only [hne, ite_false] at h
+      rw [unifyP.eq_def] at h; simp only [hne, ite_false] at h
       have s := ih θ h
       obtain ⟨h₁, h₂⟩ := Unifies.cons.mp s.sound
       obtain ⟨h₂, hE⟩ := Unifies.cons.mp h₂
@@ -248,7 +270,7 @@ theorem unify_spec (N : Nat) : ∀ E θ, unify N E = some θ → UnifySpec N E �
   | case12 a b E hne ha hb hab =>
       intro θ h
       exfalso
-      rw [unify.eq_def] at h
+      rw [unifyP.eq_def] at h
       cases a with
       | var x => exact ha x rfl
       | arr a₁ a₂ =>
@@ -269,14 +291,14 @@ theorem Ty.subst_ne_var_of_not_var {ρ : Subst} {t : Ty} (ht : ∀ y, t ≠ .var
   | var y => exact absurd rfl (ht y)
   | _ => simp [Ty.subst]
 
-theorem unify_complete (N : Nat) (ρ : Subst) (hρ : RigidInj N ρ) :
-    ∀ E, Unifies ρ E → ∃ θ, unify N E = some θ := by
+theorem unifyP_complete (M : Nat) (p : Nat → Bool) (ρ : Subst) (hρ : RigidInjP M p ρ) :
+    ∀ E, Unifies ρ E → ∃ θ, unifyP M p E = some θ := by
   intro E
-  induction E using unify.induct (N := N) with
-  | case1 => intro _; exact ⟨Ty.var, by rw [unify.eq_def]⟩
+  induction E using unifyP.induct (M := M) (p := p) with
+  | case1 => intro _; exact ⟨Ty.var, by rw [unifyP.eq_def]⟩
   | case2 b E ih =>
       intro h
-      rw [unify.eq_def]; simp only [ite_true]
+      rw [unifyP.eq_def]; simp only [ite_true]
       exact ih (Unifies.cons.mp h).2
   | case3 E x t hxN hx hne =>
       intro h
@@ -288,7 +310,7 @@ theorem unify_complete (N : Nat) (ρ : Subst) (hρ : RigidInj N ρ) :
       obtain ⟨θ', h'⟩ := ih (Unifies.subst.mpr fun e he => by
         rw [Ty.subst_ext (Subst.single_comp hx') e.1, Ty.subst_ext (Subst.single_comp hx') e.2]
         exact hE e he)
-      rw [unify.eq_def]; simp only [hne, hxN, hx, ite_false, dite_true, dite_false, h']
+      rw [unifyP.eq_def]; simp only [hne, hxN, hx, ite_false, dite_true, dite_false, h']
       exact ⟨_, rfl⟩
   | case5 E x hxN y hyN hne ih =>
       intro h
@@ -297,16 +319,16 @@ theorem unify_complete (N : Nat) (ρ : Subst) (hρ : RigidInj N ρ) :
       obtain ⟨θ', h'⟩ := ih (Unifies.subst.mpr fun e he => by
         rw [Ty.subst_ext (Subst.single_comp hy') e.1, Ty.subst_ext (Subst.single_comp hy') e.2]
         exact hE e he)
-      rw [unify.eq_def]; simp only [hne, hxN, hyN, ite_false, dite_true, dite_false, h']
+      rw [unifyP.eq_def]; simp only [hne, hxN, hyN, ite_false, dite_true, dite_false, h']
       exact ⟨_, rfl⟩
   | case6 E x hxN y hyN hne =>
       intro h
       have h₁ : ρ x = ρ y := by simpa [Ty.subst] using (Unifies.cons.mp h).1
-      exact absurd (by rw [hρ.2 x y (by omega) (by omega) h₁]) hne
+      exact absurd (by rw [hρ.2 x y hxN hyN h₁]) hne
   | case7 E x t hxN ht hne =>
       intro h
       have h₁ : ρ x = t.subst ρ := by simpa [Ty.subst] using (Unifies.cons.mp h).1
-      obtain ⟨j, hj⟩ := hρ.1 x (by omega)
+      obtain ⟨j, hj⟩ := hρ.1 x hxN
       exact absurd (hj ▸ h₁).symm (Ty.subst_ne_var_of_not_var (fun y e => ht y e) j)
   | case8 E t y ht hyN hy hne =>
       intro h
@@ -319,7 +341,7 @@ theorem unify_complete (N : Nat) (ρ : Subst) (hρ : RigidInj N ρ) :
       obtain ⟨θ', h'⟩ := ih (Unifies.subst.mpr fun e he => by
         rw [Ty.subst_ext (Subst.single_comp hy') e.1, Ty.subst_ext (Subst.single_comp hy') e.2]
         exact hE e he)
-      rw [unify.eq_def]
+      rw [unifyP.eq_def]
       cases t with
       | var x => exact absurd rfl (ht x)
       | _ =>
@@ -328,13 +350,13 @@ theorem unify_complete (N : Nat) (ρ : Subst) (hρ : RigidInj N ρ) :
   | case10 E t y ht hyN hne =>
       intro h
       have h₁ : t.subst ρ = ρ y := by simpa [Ty.subst] using (Unifies.cons.mp h).1
-      obtain ⟨j, hj⟩ := hρ.1 y (by omega)
+      obtain ⟨j, hj⟩ := hρ.1 y hyN
       exact absurd (hj ▸ h₁) (Ty.subst_ne_var_of_not_var (fun y e => ht y e) j)
   | case11 E a₁ a₂ b₁ b₂ hne ih =>
       intro h
       obtain ⟨h₁, hE⟩ := Unifies.cons.mp h
       simp only [Ty.subst, Ty.arr.injEq] at h₁
-      rw [unify.eq_def]; simp only [hne, ite_false]
+      rw [unifyP.eq_def]; simp only [hne, ite_false]
       exact ih (Unifies.cons.mpr ⟨h₁.1, Unifies.cons.mpr ⟨h₁.2, hE⟩⟩)
   | case12 a b E hne ha hb hab =>
       intro h
@@ -351,5 +373,16 @@ theorem unify_complete (N : Nat) (ρ : Subst) (hρ : RigidInj N ρ) :
           cases b with
           | var y => exact hb y rfl
           | _ => simp_all [Ty.subst]
+
+/-! ## The special case: variables `< N` flexible -/
+
+theorem unify_spec (N : Nat) (E : List Eqn) (θ : Subst) (h : unify N E = some θ) :
+    UnifySpec N E θ :=
+  let s := unifyP_spec N (fun _ => true) E θ h
+  ⟨s.sound, fun i hi => s.rigid i (by simp [Flex]; omega), s.mgu⟩
+
+theorem unify_complete (N : Nat) (ρ : Subst) (hρ : RigidInj N ρ) (E : List Eqn)
+    (h : Unifies ρ E) : ∃ θ, unify N E = some θ :=
+  unifyP_complete N (fun _ => true) ρ hρ.toP E h
 
 end RowModules
