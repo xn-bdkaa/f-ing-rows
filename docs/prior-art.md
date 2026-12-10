@@ -5,7 +5,10 @@ search. Verification is marked per entry. Entries tagged *(abstract/snippet)* ar
 from abstracts or search summaries; check them before relying on details.
 
 **Bottom line:** no published work found applies row types or row polymorphism to ML-style
-module signatures with abstract type components. The closest results either have rows over
+module signatures with abstract type components. The three closest leads were checked against
+their full texts on 2026-12-10 (§3, §4): Rose/Rω mentions modules only in passing, Martini's
+authors list ML-style type abstraction as future work, and Ur has rows *inside* signatures but
+no row operations *on* signatures. The closest results either have rows over
 records or classes *without* abstract types, or have ML modules *without* rows. Two results
 mark the edges of the design space:
 
@@ -91,13 +94,21 @@ No follow-up extending 1ML or F-ing with rows was found (2015–2026).
   any optimisation that erases coercions. See `design.md` §4.5.
 - Also: Typed Racket's typed *units* are experimental and have no row polymorphism (docs).
 
-**Makholm, Wells. *Type inference, principal typings, and let-polymorphism for first-class mixin modules.* ICFP 2005** *(abstract)*
-- Types first-class mixin modules with a record-concatenation-style system (Martini) that has no
-  subtyping, has principal typings and supports let-polymorphism. Typability is NP-complete for
-  the naive approach of earlier mixin type systems.
-- Mixins of **values**, apparently without abstract type components. The closest "rows for
-  modules" result. It is evidence that concatenation-based module typing can have principal
-  types.
+**Makholm, Wells. *Type inference, principal typings, and let-polymorphism for first-class mixin modules.* ICFP 2005; long version *Type Inference and Principal Typings for Symmetric Record Concatenation and Mixin Modules*, TR HW-MACS-TR-0030, 2005.** *(TR checked: abstract, introduction, §5 end, conclusion)*
+- **Bowtie:** simple types for symmetric record concatenation, using row variables, with
+  principal typings and no subtyping. Constraint solving for safe concatenation and selection is
+  separated from unification. The naive system ("Casino") has NP-complete typability.
+  **Martini** generalises Bowtie to mixin modules (imports, exports, symmetric linking, hiding),
+  with type inference in O(n²) and let-polymorphism.
+- **Verified: no type abstraction.** The authors say "further work is needed to add to Martini
+  encapsulation and parameterization capabilities like those of the ML module language". Also:
+  "let-polymorphism is not enough to support ML-style modules. Entire mixin modules can be
+  polymorphic, but individual module components can not … ML-style modules also have features
+  to address type abstraction and the diamond import problem. More work is needed to add such
+  features to Martini."
+- Relevance: the closest "rows for modules" result. It names **exactly this design's gap**
+  (rows/concatenation plus ML-style type abstraction) as open. It is also evidence that
+  concatenation-based module typing can have principal types without subtyping.
 
 **Leijen. *Extensible records with scoped labels.* TFP 2005.** *(snippet)*
 - Row-typed records; reportedly used to encode first-class modules in the MLF-based Morrow
@@ -117,14 +128,30 @@ No follow-up extending 1ML or F-ing with rows was found (2015–2026).
 **Hubers, Morris. *Generic Programming with Extensible Data Types* (Rω, an Fω extension with rows). ICFP 2023.** *(abstract)*
 **Hubers, Ingle, Marmaduke, Morris. *Abstracting Extensible Recursive Functions* (Rωμ).** 2024. *(abstract)*
 **(anon. snippet) *Extensible Data Types with Ad-Hoc Polymorphism.*** ACM 2025/26. *(snippet)*
-- A general row theory abstracting over which row operations exist. Rω is the candidate
-  elaboration target for Layer 2. A Hubers–Morris report reportedly mentions "modules" as a case
-  Rose covers. **Not verified; worth checking.**
+- A general row theory abstracting over which row operations exist (containment and
+  combination predicates, instantiated to e.g. overwriting or shadowing row theories). Rω is the
+  candidate elaboration target for Layer 2.
+- **Verified: modules are only mentioned in passing.** The ICFP 2023 paper (§2.2) says Rose
+  "encompasses all of the above cases, as well as both simpler (e.g., unlabeled) and more
+  complex (e.g. modules) cases", with no further development. Hubers's survey report *Records,
+  Variants, and Row Types* says only that "records model objects and modules", and cites
+  Makholm–Wells for first-class mixin modules. Neither treats signatures, abstract types or
+  functors.
+- Note: Rose's *overwriting* and *shadowing* row theories correspond to our `//` and to F-ing's
+  binding-sequence shadowing. This is useful vocabulary if Layer 2 targets Rω.
 
-**Chlipala. *Ur: Statically-Typed Metaprogramming with Type-Level Record Computation.* PLDI 2010.** *(abstract/snippet)*
-- Type-level records with first-class names, disjointness proofs, and maps and folds over rows.
-  The most developed type-level row algebra in a real language. Whether and how it interacts
-  with Ur's module system is not checked.
+**Chlipala. *Ur: Statically-Typed Metaprogramming with Type-Level Record Computation.* PLDI 2010; Ur/Web manual.** *(paper's module section and the manual's signature grammar checked)*
+- Type-level records (kind `{κ}`) with first-class names, disjointness proofs, and maps and
+  folds over rows. The most developed type-level row algebra in a real language.
+- **Verified: rows live *inside* signatures, not as signatures.** Ur has an ML-inspired module
+  system. Its signature language is standard (`sig … end`, `functor`, `where con`, `include`,
+  `structure`, `signature`), plus a signature item `constraint c ~ c` (a record-disjointness
+  constraint) and inferable type-level components. Functors such as the ORM `Table` take
+  modules whose *components* are type-level records (`val cols = {A = …, B = …}`). There are no
+  row operations on signatures and no row variables over signature components.
+- Relevance: the nearest real system. It shows (a) disjointness constraints as signature items
+  (cf. `ρ # L`), and (b) an alternative *encoding* of Layer 2: put the passed-through part in a
+  row-kinded component instead of making the signature itself row-polymorphic.
 
 **Ohori; SML#.** *(manual snippet)*
 - Record polymorphism (kinded record type variables) in the **core** language of SML#. No
@@ -148,6 +175,10 @@ No follow-up extending 1ML or F-ing with rows was found (2015–2026).
 - **OCaml *Modular Explicits*** (Rémy et al.). *(snippet)* Core-level first-class modules require *named* signatures, the opposite of anonymous row-shaped signatures.
 
 ## 7. Gaps this design targets
+
+(Re-checked 2026-12-10 against Rose/Rω, Hubers's survey, Makholm–Wells's TR and Ur. None covers
+items 1–3. Martini's authors explicitly leave 3 open for ML-style type abstraction.)
+
 
 1. Named row operations (`+ − \\ // \/`) on signatures **with abstract types**: semantics, and
    the override-vs-`where` distinction (no prior work found).
