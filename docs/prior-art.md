@@ -124,21 +124,93 @@ No follow-up extending 1ML or F-ing with rows was found (2015–2026).
 
 ## 4. Row-type theories (core language)
 
-**Morris, McKinna. *Abstracting Extensible Data Types: Or, Rows by Any Other Name* (Rose). POPL 2019.** *(abstract)*
-**Hubers, Morris. *Generic Programming with Extensible Data Types* (Rω, an Fω extension with rows). ICFP 2023.** *(abstract)*
+**Morris, McKinna. *Abstracting Extensible Data Types: Or, Rows by Any Other Name* (Rose). POPL 2019 (PACMPL 3, Article 12).** *(read: §1–4 in full, §5–7; proofs not checked)*
+
+*What it is.*
+- A Hindley–Milner language with **qualified types** (Jones). It is **not** an Fω calculus;
+  that is Rω, below.
+- Records `Πζ` and variants `Σζ` are built from rows ζ. All row structure is expressed by two
+  predicates:
+  - **containment** `ζ₁ ≲ ζ₂`, which types projection `prj : Πζ₂ → Πζ₁` and injection `inj`;
+  - **combination** `ζ₁ ⊙ ζ₂ ∼ ζ₃`, which types concatenation `⋆ : Πζ₁ → Πζ₂ → Πζ₃` and
+    branching `▽`.
+
+  Labels are singleton records `ℓ ◃ M`.
+- **Row theories** (Def. 1) are triples ⟨R, ∼, ⇒⟩ of syntactic rows, an equivalence, and an
+  entailment for the two predicates. Models are **partial monoids** (Def. 2). Rose is
+  parameterised by the theory:
+  - **simple rows:** unique labels, disjoint combination, partial union of maps;
+  - **scoped rows** (Leijen/Koka): duplicates shadow, combination is non-commutative, with
+    left/right containment;
+  - **unlabeled rows**;
+  - **trivial rows:** plain products and coproducts, used as the semantic target.
+- Note: "overwriting" is *not* a separate theory in the paper. **Update/override is derived in
+  simple rows** as `(x ◃ v) ⋆ prj r`. The caller picks which sub-row `prj` keeps, so the same
+  term types both extension and update (§2.2).
+
+*Semantics and metatheory.*
+- A typing-directed translation into **F⊗⊕**: System F with n-ary products and sums, and no
+  labels or row machinery in the target.
+- **Predicates are interpreted by evidence**: containment evidence is the projection/injection
+  function, and combination evidence is the concatenation/branching function. Qualified types
+  `ψ ⇒ ρ` become functions taking that evidence (dictionary passing).
+- Simple and scoped rows reach F⊗⊕ via **row-theory translations** into trivial rows (Def. 16,
+  Thm 17, Prop. 18). The translations insert mediating permutation terms.
+- **Principality** (Thm 11), **soundness of the translation** (Thm 12) and **coherence** for
+  coherent terms (Thm 15).
+
+*Modules.* The only treatment is in related work, and it is about Makholm–Wells:
+- "Martini can be captured by Rose, by observing that its module types (that is, its pairs of
+  rows) themselves form a partial monoid";
+- "a practical instantiation of Rose might use simple rows to capture extensible data types,
+  while using Martini like rows to capture module structure".
+
+There are no abstract types and no functors.
+
+*What it gives this design.*
+1. **Layer 1 needs only the simple row theory and two primitives**, `prj` (containment) and `⋆`
+   (disjoint combination):
+   - `S − l` and `S₁ \\ S₂` are `prj`;
+   - `S₁ + S₂` is `⋆`;
+   - `S₁ // S₂` is `S₁ ⋆ prj S₂`, Rose's update encoding;
+   - `S₁ \/ S₂` is `S₁ ⋆ prj S₂` plus an agreement (unification) condition on shared labels.
+2. **Option (b) of `design.md` §4.3 is validated.** Rose shows row polymorphism can be
+   compiled *away* into plain System F by passing evidence (projection and concatenation
+   functions), with principality and coherence. So Layer 2 can target **plain Fω**, F-ing's own
+   target, by evidence passing, instead of requiring Rω. The likely shape:
+   - a row-polymorphic functor `∀ρ. named ⊙ ρ ∼ ζ ⇒ Πζ → …` becomes type-polymorphic over the
+     record type;
+   - it takes the concatenation and projection evidence as extra arguments.
+
+   *(This is my reading of the generic translation. The paper's evidence families are indexed
+   by ground row instantiations, and the treatment of row-variable types in Fig. 8 was not fully
+   legible in the text extraction, so check against the PDF.)*
+3. **Lacks constraints become definedness of `⊙`.** `ρ # L` is the satisfiability of
+   `(named) ⊙ ρ ∼ ζ` in the simple theory. The two formulations are interchangeable. Gaster–Jones
+   give lacks a concrete offset evidence; Rose subsumes it.
+4. **Input to decision D1** (`layer2.md` §9). Rose does *not* fix the projected sub-row to an
+   "exact remainder". `prj`'s result row is a type variable chosen by the context (the caller),
+   and principal types are kept as qualified types. This is an alternative to our
+   exact-remainder rule: keep the passed-through part as a constrained variable resolved at the
+   use site. It may dissolve the variance trap of `layer2.md` §4.2, but it needs a module-level
+   analogue of qualified-type inference.
+
+**Hubers, Morris. *Generic Programming with Extensible Data Types; Or, Making Ad Hoc Extensible Data Types Less Ad Hoc* (Rω). ICFP 2023.** *(§2 read)*
+- Rω extends **Fω** with row types in Rose's style. Adds predicates and type-level maps over
+  rows for generic programming (e.g. functoriality constraints on remainders).
+- The "modules" mention is in §2.2: Rose "encompasses all of the above cases, as well as both
+  simpler (e.g., unlabeled) and more complex (e.g. modules) cases". It is not developed. §2.2
+  also names *overwriting* and *shadowing* as alternative row theories.
+- Relevance: option (a) for Layer 2 (an Fω-with-rows target), if evidence-passing into plain Fω
+  (point 2 above) turns out insufficient.
+
 **Hubers, Ingle, Marmaduke, Morris. *Abstracting Extensible Recursive Functions* (Rωμ).** 2024. *(abstract)*
 **(anon. snippet) *Extensible Data Types with Ad-Hoc Polymorphism.*** ACM 2025/26. *(snippet)*
-- A general row theory abstracting over which row operations exist (containment and
-  combination predicates, instantiated to e.g. overwriting or shadowing row theories). Rω is the
-  candidate elaboration target for Layer 2.
-- **Verified: modules are only mentioned in passing.** The ICFP 2023 paper (§2.2) says Rose
-  "encompasses all of the above cases, as well as both simpler (e.g., unlabeled) and more
-  complex (e.g. modules) cases", with no further development. Hubers's survey report *Records,
-  Variants, and Row Types* says only that "records model objects and modules", and cites
-  Makholm–Wells for first-class mixin modules. Neither treats signatures, abstract types or
-  functors.
-- Note: Rose's *overwriting* and *shadowing* row theories correspond to our `//` and to F-ing's
-  binding-sequence shadowing. This is useful vocabulary if Layer 2 targets Rω.
+- Follow-ups: recursive types and functions over extensible data; rows plus type classes.
+
+**Hubers. *Records, Variants, and Row Types* (survey report).** *(introduction checked)*
+- Says only that "records model objects and modules", citing Makholm–Wells. No module
+  treatment.
 
 **Chlipala. *Ur: Statically-Typed Metaprogramming with Type-Level Record Computation.* PLDI 2010; Ur/Web manual.** *(paper's module section and the manual's signature grammar checked)*
 - Type-level records (kind `{κ}`) with first-class names, disjointness proofs, and maps and

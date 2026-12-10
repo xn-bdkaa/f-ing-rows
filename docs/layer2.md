@@ -214,6 +214,11 @@ These are a fragment of Rω (Hubers–Morris), instantiated with a *disjoint* (n
 row theory. Soundness of elaboration is then: *if Γ ⊢ M : Ξ ⇝ e, then ⟦Γ⟧ ⊢_Rω e : Ξ*.
 Soundness of the language is inherited from Rω, just as F-ing inherits it from Fω.
 
+**Alternative (D6):** compile rows away into **plain Fω** by evidence passing, following Rose's
+translation into System F (`prior-art.md` §4, `design.md` §4.3 option (b)). Each row variable
+becomes a type variable for the whole record type, plus evidence arguments (restriction /
+concatenation functions). I1 then holds because the evidence functions rebuild records exactly.
+
 **I1 holds by construction:** every value of type `{r, ..ρ}` in the target is a record with
 exactly those fields. All coercions are total record rebuilds (§3), extension requires absence
 (no hidden field can collide), and ρ is instantiated with the exact remainder (§4.1), so no
@@ -355,7 +360,16 @@ is correct: G₂ needs a `b` that G₁'s callers need not provide.
 * **D4. Multiple tails.** Excluded. Revisit with a Rose row theory if mixin-style linking of
   open modules is wanted.
 * **D5. Inferred L.** Infer lacks constraints from all labels next to ρ (proposed), or require
-  annotations.
+  annotations. (In Rose's terms, `ρ # L` is the definedness of `named ⊙ ρ ∼ ζ` in the simple
+  row theory, so lacks constraints and combination predicates are interchangeable.)
+* **D6. Target language.** An Rω fragment (§6), or evidence passing into plain Fω as in Rose's
+  translation into System F. Rose makes the second option credible and keeps F-ing's target.
+
+**Input to D1 from Rose.** Rose does not fix a projected sub-row to an "exact remainder": the
+result row of `prj` is a variable chosen by the context, and principality is kept with qualified
+types. A module-level analogue would keep the passed-through part as a *constrained row variable
+resolved at the use site*. That might remove the variance trap of §4.2, at the cost of
+qualified-type inference at module level.
 
 ## 10. What to prove (feeds `design.md` §7)
 

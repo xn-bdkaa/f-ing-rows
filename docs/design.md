@@ -249,18 +249,32 @@ alternative (allowing ρ := any supertype of the remainder) loses principality.
 
 ### 4.3 Elaboration target
 
-Plain Fω has no rows, so Layer 2 needs one of these:
+Plain Fω has no rows, so Layer 2 needs one of these. **This is pending decision D6**
+(`layer2.md` §9):
 
 * **(a) Target Rω** (Hubers–Morris 2023, an extension of Fω with row types), or a fragment with
   only tail row variables and lacks constraints. Soundness is then inherited from Rω, just as
-  F-ing inherits it from Fω. **Recommended.**
-* **(b) Evidence passing in plain Fω.** Translate `ρ` to an abstract type `α_ρ` and pass
-  *coercions* (`split : {r, ..ρ} → {r} × α_ρ` and `join`) as extra functor arguments. This is
-  in the style of Gaster–Jones label offsets and of F-ing's own coercion terms. It stays inside
-  Fω, but the translation becomes type-directed and heavier.
+  F-ing inherits it from Fω. The slogan becomes *ML modules with rows are a mode of use of Rω*.
+* **(b) Evidence passing into plain Fω.** Row-polymorphic functors become type-polymorphic over
+  the record type, and take the row evidence as extra arguments: projection/restriction and
+  concatenation functions, or equivalently `split : {r, ..ρ} → {r} × α_ρ` and `join`.
+  **Rose (Morris–McKinna 2019) is the precedent:** it gives row polymorphism a typing-directed
+  translation into System F with products and sums, where predicates are interpreted by
+  exactly such evidence, and proves principality, soundness of translation and coherence
+  (`prior-art.md` §4). This keeps **F-ing's own target**, and the slogan *ML modules with rows
+  are still a mode of use of Fω*. The cost is a type-directed, evidence-producing translation
+  (F-ing already synthesises coercion terms, so the machinery is familiar).
 
-(a) keeps the "modules are just a mode of use of X" slogan: *ML modules with rows are a mode of
-use of Rω*.
+Rose shifts the balance towards (b), which was previously listed as the heavier fallback.
+
+**Basis for Layer 1 operations.** In Rose's terms, Layer 1 needs only the *simple* row theory
+and two primitives, `prj` and disjoint `⋆`:
+* `−` and `\\` are `prj`;
+* `+` is `⋆`;
+* `//` is `⋆ ∘ prj` (Rose's update encoding);
+* `\/` is `⋆ ∘ prj` plus agreement.
+
+No overwriting or shadowing theory is needed.
 
 ### 4.4 Rows complement subtyping; they do not replace it
 
