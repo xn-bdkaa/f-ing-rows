@@ -84,6 +84,10 @@ The design adds two layers:
 
 ## 3. Layer 1: row operations on signatures
 
+> Worked out in detail in [`layer1.md`](layer1.md): join, override on type components, normal form,
+> module operations, and a new issue, *unrooted abstract types* (decisions L1–L5). This section
+> is the overview.
+
 ### 3.1 Source syntax
 
     S ::= … | S₁ + S₂          (disjoint extension)
