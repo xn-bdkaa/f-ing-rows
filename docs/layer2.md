@@ -3,6 +3,20 @@
 Status: worked design (2026-12-10). This refines `design.md` §4. Everything here is argued on
 paper; nothing is mechanised yet. The open decision points are collected in §9.
 
+> **Review, 2026-12-10.** A problem-hunting pass over D1–D6 (§9) changed three proposals and
+> sharpened one:
+> * **D2:** forbidding `include` on open rows is kept, and gets a real replacement: module-level
+>   `M with B` (bindings in M's scope, allowed to override; only M's *named* components come
+>   into scope). This mirrors Layer 1's `S with D`.
+> * **D4:** "one tail per record" is too strict for bodies: `X + Y` of two open arguments needs
+>   `{…, ..ρ₁, ..ρ₂}`. Refined: several tails are allowed in *results and bodies* (combined by
+>   Rose's `⊙` with disjointness), but still **one tail per record in functor domains**, where
+>   matching must split the remainder.
+> * **D6:** option (b) made concrete: open records are represented as
+>   `{named} × α_ρ`, with iso coercions `split`/`join` inserted at instantiation.
+> * **D1, D3, D5:** proposals kept. Notes added (non-monotonicity of exact remainder; L for
+>   unannotated results; join on open rows).
+
 Notation follows F-ing:
 
 * `[τ]` is a value component, `[= τ]` a type component (kind Ω only, as in the Lean skeleton);
@@ -197,6 +211,27 @@ Answer: use the Layer 1 **module operations**, which work on whole records:
 the programmer writes `M + struct … end`, or names the components they need (`val run = X.run`).
 This is option 3 of `design.md` §9.2, and it suffices for all the examples below.
 
+**Module-level `M with B` (added in review).** The dependent counterpart of Layer 1's `S with D`
+(`layer1.md` §2a). It is the natural replacement for `include M; B` in functor bodies:
+
+    Γ ⊢ M : ∃α.{r, ..ρ} ⇝ e       Γ, α, (named components of r in scope) ⊢ B : ∃β.{r_B} ⇝ e_B
+    Γ ⊢ ρ lacks (dom r_B ∖ dom r)
+    ─────────────────────────────────────────────────────────────────────────────────── (with-open)
+    Γ ⊢ M with B : ∃αβ.{(r ∖ dom r_B) ⊎ r_B, ..ρ}
+
+* Only the **named** components of M are brought into scope for B. The unknown components in ρ
+  are not, which is exactly why `include` cannot be supported.
+* B may **override** named components (`val getWeatherData = memoise X.getWeatherData`) and
+  **add** new ones, provided ρ lacks them.
+* With it, Example 1's body reads naturally:
+
+      = X with struct
+          val getWeatherData = memoise X.getWeatherData
+          val flush = …
+        end
+
+* It is elaborated with `restrict` and `concat` (`layer1.md` §5), so I1 holds.
+
 **The lacks side-conditions are discharged from Γ.** In `fun X : S ⇒ X + struct val log = … end`,
 the constraint `ρ # {log}` comes from the inferred L of rule (fun), because `log` appears next
 to ρ in the result.
@@ -215,9 +250,30 @@ row theory. Soundness of elaboration is then: *if Γ ⊢ M : Ξ ⇝ e, then ⟦�
 Soundness of the language is inherited from Rω, just as F-ing inherits it from Fω.
 
 **Alternative (D6):** compile rows away into **plain Fω** by evidence passing, following Rose's
-translation into System F (`prior-art.md` §4, `design.md` §4.3 option (b)). Each row variable
-becomes a type variable for the whole record type, plus evidence arguments (restriction /
-concatenation functions). I1 then holds because the evidence functions rebuild records exactly.
+translation into System F (`prior-art.md` §4, `design.md` §4.3 option (b)).
+
+*Made concrete in review: the product representation.*
+* An open record type `{named, ..ρ}` is represented in Fω as the product
+  `{named} × α_ρ`, where `α_ρ` is an ordinary type variable standing for the closed record of
+  ρ's fields.
+* A row-polymorphic functor `∀α ρ. … ⇒ {named, ..ρ} → Ξ` becomes `∀α α_ρ. {named} × α_ρ → Ξ•`.
+  No evidence arguments are needed for the *exact-remainder* discipline.
+* At application with `r = rem(Σ, Σ_dom)`, two **isomorphisms** are inserted, both computable
+  from the (known) concrete signatures:
+  * `split : {named ∪ r} → {named} × {r}` on the argument;
+  * `join : {named'} × {r} → {named' ∪ r}` on every occurrence of ρ in the result.
+
+  For ρ in contravariant positions of the result (e.g. inside a functor component), the
+  coercion is applied in the opposite direction. Since split and join are inverse isos, both
+  directions exist. This is the same kind of type-directed coercion F-ing's matching already
+  synthesises.
+* Several tails in a body (D4 refinement) are products of several `α_ρ`s.
+* **I1 holds trivially:** every value is a closed record or a product of closed records, and
+  split/join rebuild exactly.
+
+Option (a) (an Rω target) needs no coercions, but relies on Rω's metatheory, which has not been
+checked here (whether it is mechanised is unknown). After this review, (b) is the stronger
+proposal.
 
 **I1 holds by construction:** every value of type `{r, ..ρ}` in the target is a record with
 exactly those fields. All coercions are total record rebuilds (§3), extension requires absence
@@ -345,8 +401,12 @@ is correct: G₂ needs a `b` that G₁'s callers need not provide.
 3. **No row variables under `∃`.** `∃ρ.{a, ..ρ}` ("some unknown extra fields") would be a sealed
    open structure. It is not needed for the examples, and it would make first-class packages
    and `include` harder. Excluded for now (D3).
-4. **One row variable per record.** `{..ρ₁, ..ρ₂}` needs a combination predicate (Rose's
-   `ρ₁ ⊙ ρ₂ ∼ ρ₃`). Excluded (D4).
+4. **One row variable per record in functor *domains*.** Matching would otherwise have to split
+   the source's remainder between ρ₁ and ρ₂, which is ambiguous. *(Refined in review:* in
+   *results and bodies*, several tails are allowed, e.g. `X + Y` for `X : {a, ..ρ₁}`,
+   `Y : {b, ..ρ₂}` gives `{a, b, ..ρ₁, ..ρ₂}`. This needs the constraint `ρ₁ # ρ₂` (Rose's
+   `ρ₁ ⊙ ρ₂ ∼ ρ₃` in the simple row theory), inferred like L. It is never solved by matching, so
+   determinism is unaffected.)
 5. **Kind Ω only.** Matching lookup for higher kinds follows F-ing, and `rem` is
    kind-independent. To be checked when higher kinds are added.
 
@@ -354,16 +414,29 @@ is correct: G₂ needs a `b` that G₁'s callers need not provide.
 
 * **D1. Exact remainder.** Declaratively require `r = rem(Σ, Σ_dom)` (proposed), or allow any
   solution and restrict ρ to covariant occurrences in the codomain. *Proposed: exact.*
-* **D2. `include` with open rows.** Forbid (proposed), and use `+`, `−` and `//` instead. The
-  alternative is row-polymorphic environments, which is Rossberg's harder option.
+  *(Review note:* exact remainder makes application **non-monotone** in the argument when ρ
+  occurs contravariantly in the result: a wider argument gives a result that is not a subtype.
+  This is harmless in F-ing, where module variables keep their concrete signature and
+  subsumption is always explicit (sealing). It should be stated as a known property, not
+  "fixed".)
+* **D2. `include` with open rows.** Forbid (proposed), and use module-level **`M with B`** (§5.3,
+  added in review) or `+`, `−`, `//` instead. `M with B` brings only the named components into
+  scope. The alternative is row-polymorphic environments, which is Rossberg's harder option.
 * **D3. `∃ρ`.** Excluded for now. Revisit for first-class packages.
-* **D4. Multiple tails.** Excluded. Revisit with a Rose row theory if mixin-style linking of
-  open modules is wanted.
+* **D4. Multiple tails.** *Refined in review:* allowed in results and bodies (with inferred
+  `ρᵢ # ρⱼ` constraints, Rose's `⊙` in simple rows), but **one tail per record in functor
+  domains**, so matching stays deterministic.
 * **D5. Inferred L.** Infer lacks constraints from all labels next to ρ (proposed), or require
-  annotations. (In Rose's terms, `ρ # L` is the definedness of `named ⊙ ρ ∼ ζ` in the simple
+  annotations. *(Review note:* when the functor's result signature is not annotated, L is
+  collected from the body's `+`, `with` and `//`. For signatures written in interfaces, L is
+  read off the written signature.) (In Rose's terms, `ρ # L` is the definedness of `named ⊙ ρ ∼ ζ` in the simple
   row theory, so lacks constraints and combination predicates are interchangeable.)
-* **D6. Target language.** An Rω fragment (§6), or evidence passing into plain Fω as in Rose's
-  translation into System F. Rose makes the second option credible and keeps F-ing's target.
+* **D6. Target language.** An Rω fragment (§6), or plain Fω with the **product representation**
+  `{named} × α_ρ` and split/join isos at instantiation (§6, made concrete in review).
+  *Proposed after review: plain Fω.* It keeps F-ing's target, needs no new metatheory, and makes
+  I1 trivial.
+* **Join on open rows (review note).** Layer 1's `\/` is defined only on closed signatures, or on
+  open signatures with the *same* tail ρ. Two different tails would need combination, as in D4.
 
 **Input to D1 from Rose.** Rose does not fix a projected sub-row to an "exact remainder": the
 result row of `prj` is a variable chosen by the context, and principality is kept with qualified
