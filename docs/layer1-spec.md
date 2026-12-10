@@ -240,3 +240,33 @@ Let all signatures be well-formed and closed under Γ.
   semantic signature (immediate from using only `restrict` and `concat`, and needed for Layer 2).
 
 Suggested order (Lean): W1–W3 and O1 → J1–J3 → N1 and M1 → E1 and I1.
+
+## 9. Formalization status (Lean, `RowModules/`)
+
+All results below are machine-checked, with no `sorry` and only Lean's standard axioms. The
+operations are executable functions on the de Bruijn syntax. `#guard` tests compare them with the
+independent named-variable prototype (`Proto.lean`).
+
+| Property | Lean | Scope |
+|---|---|---|
+| W1–W3 | `Layer1Facts.lean`: `ASig.remove_sub`, `diff_sub`, `ext_sub`, `override_sub`, `Sig.removePath_sub` | all well-formed signatures |
+| O1 | `Layer1Facts.lean`: `O1.where_le_override`, `O1.not_override_le_where` | the spec's example |
+| unifier | `UnifyFacts.lean`: `unify_spec` (sound, most general, rigid variables untouched), `unify_complete` | first-order types |
+| J1 (+ W1 for join) | `JoinFacts.lean`: `ASig.join_sub` | all well-formed signatures |
+| J2 | `JoinFacts.lean`: `ASig.join_glb` | all signatures |
+| J3 | `JoinFacts.lean`: `ASig.join_defined` | first-order fragment |
+| M1 | `Matching.lean`: `ASig.subCheck_sound`, `subCheck_complete`, `Sub.witness_unique` | first-order target |
+| N1 | `NormalForm.lean`: `ASig.nf_canonical` | first-order fragment |
+| E1, I1 | not yet | |
+
+**First-order fragment** (`Sig.FO`) means no `[= Ξ]` and no functor components. Outside it:
+* the formal join accepts shared `[= Ξ]`/functor components only when they are syntactically
+  equal. §4 asks for structural unification through binders; that is not implemented, so J3 is
+  stated for the fragment.
+* N1 for nested `[= Ξ]`/functor components needs equivalence of their normal forms
+  (a recursive N1). That remains open.
+
+**Implementation choices that differ from the text above** (all equivalent in the fragment):
+* `join` keeps solved variables in the prefix (they no longer occur); `nf` collects them.
+* Matching (§7.3) treats *all* target variables as unification variables. Rooted ones are
+  solved by the equation `[= τ] ≤ [= α]` emits, so the lookup step is a special case.
