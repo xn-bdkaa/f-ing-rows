@@ -23,6 +23,8 @@ abbrev Label := String
 inductive Ty where
   | var : Nat → Ty
   | int : Ty
+  /-- Named base types (`loc`, `day`, …), used by the examples. -/
+  | base : String → Ty
   | arr : Ty → Ty → Ty
   deriving Repr, DecidableEq, Inhabited
 

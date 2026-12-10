@@ -17,6 +17,7 @@ namespace Ty
 def rename (f : Nat → Nat) : Ty → Ty
   | .var i => .var (f i)
   | .int => .int
+  | .base b => .base b
   | .arr a b => .arr (a.rename f) (b.rename f)
 
 def shift (k : Nat) (t : Ty) : Ty := t.rename (· + k)
@@ -24,18 +25,21 @@ def shift (k : Nat) (t : Ty) : Ty := t.rename (· + k)
 def subst (σ : Subst) : Ty → Ty
   | .var i => σ i
   | .int => .int
+  | .base b => .base b
   | .arr a b => .arr (a.subst σ) (b.subst σ)
 
 theorem subst_var (t : Ty) : t.subst Ty.var = t := by
   induction t with
   | var => rfl
   | int => rfl
+  | base => rfl
   | arr a b iha ihb => simp [subst, iha, ihb]
 
 theorem subst_ext {σ τ : Subst} (h : ∀ i, σ i = τ i) (t : Ty) : t.subst σ = t.subst τ := by
   induction t with
   | var i => simp [subst, h]
   | int => rfl
+  | base => rfl
   | arr a b iha ihb => simp [subst, iha, ihb]
 
 end Ty
