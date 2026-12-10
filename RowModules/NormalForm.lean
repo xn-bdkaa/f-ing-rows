@@ -403,13 +403,9 @@ theorem idxOf?_map {g : Nat → Nat} {i : Nat} : ∀ {l : List Nat}, (∀ x ∈ 
 /-- The prefix order computed by `nf`. -/
 def orderOf (n : Nat) (s : Sig) : List Nat := dedupNat ((s.roots ++ s.fv).filter (· < n))
 
-/-- The canonical renaming computed by `nf`. -/
-def canon (n : Nat) (order : List Nat) : Subst :=
-  fun i => if i < n then .var ((order.idxOf? i).getD 0) else .var (i - n + order.length)
-
 theorem ASig.nf_eq (n : Nat) (s : Sig) :
     (ASig.ex n s).nf = .ex (orderOf n s.sorted).length (s.sorted.subst (canon n (orderOf n s.sorted))) := by
-  simp only [ASig.nf, orderOf]; rfl
+  simp only [ASig.nf, orderOf]
 
 theorem mem_orderOf {n : Nat} {u : Sig} (f : u.FO) {i : Nat} (h : i ∈ orderOf n u) : i ∈ u.fv := by
   simp only [orderOf, mem_dedupNat, List.mem_filter, List.mem_append] at h

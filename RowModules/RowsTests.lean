@@ -113,4 +113,15 @@ def closed (xs : List (Label × Sig)) : ASig := .ex 0 (rec xs)
 #guard render (SET.ext (.ex 1 (rec [("u", .typ (v 0))]))) ==
   "∃a b c. {elem : [= a], insert : [a → b → b], set : [= b], u : [= c]}"
 
+/-! ## Functor binders are normalised: unused `∀` variables dropped, the rest ordered -/
+
+-- `∀ a b c. {x : [c], y : [a]} → {}` becomes `∀ x0 x1. {x : [x0], y : [x1]} → {}`
+#guard render (some (.ex 0 (rec [("F", .fct 3 (rec [("y", .val (v 0)), ("x", .val (v 2))])
+    (.ex 0 (rec [])))]))) ==
+  "{F : ∀2. {x : [x0], y : [x1]} → {}}"
+-- a rooted domain variable comes first
+#guard render (some (.ex 0 (rec [("F", .fct 2 (rec [("a", .val (v 0)), ("t", .typ (v 1))])
+    (.ex 0 (rec [("r", .val (v 0))])))]))) ==
+  "{F : ∀2. {a : [x1], t : [= x0]} → {r : [x1]}}"
+
 end RowModules.RowsTests

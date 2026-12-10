@@ -169,14 +169,27 @@ def dedupNat : List Nat → List Nat
   | [] => []
   | x :: xs => x :: (dedupNat xs).filter (· ≠ x)
 
+/-- The canonical renaming of a binder of arity `n` whose used variables, in canonical order,
+are `order`: the `k`-th used variable becomes `k`, outer variables move down past the dropped
+ones. -/
+def canon (n : Nat) (order : List Nat) : Subst :=
+  fun i => if i < n then .var ((order.idxOf? i).getD 0) else .var (i - n + order.length)
+
 mutual
-  /-- Sort every row by label, recursively, normalising nested abstract signatures. -/
+  /-- Sort every row by label, recursively, normalising nested abstract signatures and the
+  `∀` binders of functors. -/
   def Sig.sorted : Sig → Sig
     | .val t => .val t
     | .typ t => .typ t
     | .sig x => .sig x.nf
     | .str r => .str r.sorted
-    | .fct n s x => .fct n s.sorted x.nf
+    | .fct n s x =>
+        let s' := s.sorted
+        let x' := x.nf
+        -- the same rule as for `∃`: variables rooted in the domain, then by first occurrence
+        -- in the domain, then in the codomain; unused ones are dropped
+        let order := dedupNat ((s'.roots ++ s'.fv ++ x'.fv).filter (· < n))
+        .fct order.length (s'.subst (canon n order)) (x'.subst (canon n order))
   def Fields.sorted : Fields → Fields
     | .nil => .nil
     | .cons l s r => r.sorted.insertSorted l s.sorted
@@ -186,9 +199,7 @@ mutual
     | .ex n s =>
         let s' := s.sorted
         let order := dedupNat ((s'.roots ++ s'.fv).filter (· < n))
-        let m := order.length
-        .ex m (s'.subst fun i =>
-          if i < n then .var ((order.idxOf? i).getD 0) else .var (i - n + m))
+        .ex order.length (s'.subst (canon n order))
 end
 
 end RowModules
