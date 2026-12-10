@@ -1,0 +1,94 @@
+# Notes for later (2026-12-10)
+
+Where the project stands, how to work on it, and what is open. Details of each result are in
+`layer1-spec.md` §9; the design is in `design.md`; Layer 2 is in `layer2.md`.
+
+## State
+
+**Layer 1 is fully formalized** (about 9,300 lines of Lean, no `sorry`, standard axioms only):
+
+* signature level: W1–W3, O1, subtyping metatheory (`Sub.subst`, `Sub.trans`, `Sub.inj`),
+  J1–J3 (J3 restated), N1, M1, for all well-formed kind-Ω signatures;
+* elaboration: E1 (`ElabSound.lean`) and I1 (`Representation.lean`) for the source language of
+  `Source.lean`, into System F at kind Ω (`Target.lean`).
+
+**Layer 2 (row polymorphism) has not started.** Decisions D1–D6 in `layer2.md` §9 are open.
+
+## Building
+
+    export PATH=/home/evgenii/Code/lean-projects/lean4/build/release/stage1/bin:$PATH
+    lake build                                            # everything
+    LEAN_PATH=$PWD/.lake/build/lib/lean lean RowModules/X.lean   # one file (deps must be built)
+
+Version control is jj (colocated with git). One commit per step; `main` is moved by hand
+(`jj bookmark set main -r @-`). Nothing has been pushed. No attribution lines in commits.
+
+## File map (dependency order)
+
+| File | Contents |
+|---|---|
+| `Syntax`, `Subst`, `Sub` | semantic signatures (de Bruijn), substitution, F-ing subtyping with explicit witnesses |
+| `Rows`, `Join`, `Layer1Facts` | row operations, `nf`, join; W1–W3, O1 |
+| `UnifyFacts`, `JoinFacts`, `JoinGen` | unification; J1–J3 |
+| `Matching`, `MatchGen`, `MatchGenSound`, `MatchGenComplete` | first-order matcher; general matcher `ASig.matchG` (M1) |
+| `NormalForm`, `NormalFormGen`, `NormalFormN1`, `Metatheory` | `nf` facts, N1, `Sub.trans`/`Sub.inj` |
+| `Target` | System F at kind Ω: `FTy`, `Tm`, `Tm.infer`, typing-rule lemmas, `infer_tsubst`, `infer_wk` |
+| `Translate` | `Sig.tr` (= ⟦·⟧), `Tm.select`, `Tm.updateRec`, `Tm.removePath` |
+| `Coerce` | `coe`/`coeA`/`coeF`; `coe_typed` (C1), `coe_complete` |
+| `Source` | source syntax, `Env`, `elabS`, `elabM`; tests in `SourceTests` |
+| `ElabSound` | E1 |
+| `Representation` | values, canonical forms, I1 |
+| `Proto` | independent named-variable prototype, used only to cross-check in tests |
+
+## Things worth remembering
+
+* **Functor witnesses need the codomain.** For `∀n.Σ→Ξ ≤ ∀m.Σ'→Ξ'`, the domain alone can leave
+  a `∀` variable free that the codomain constrains. `coe` solves both at once by encoding the
+  problem as one `matchG` call (`fctProbSrc`/`fctProbTgt`; `flipField` flips the codomain's
+  variance). The same issue is behind J3's restatement and M1's non-unique witnesses.
+* **Shared functor components in a join are checked, not unified** (unifying breaks J2; the
+  counterexample is in `layer1-spec.md` §4 and `JoinTests`).
+* **`nf` is a coercion at the term level**: it reorders fields and quantifiers.
+* **E1 has no well-formedness hypothesis**: term-level row operations check each projected field
+  and elaboration fails otherwise.
+* **`coe` short-circuits on syntactic equality** (`Sig.beq`), which keeps terms small and the
+  identity cases trivial.
+* `matchG_sound'` states the subtyping *with the returned witnesses*; use it, not the `ASub`
+  version, when the witnesses matter.
+
+## Known gaps (Layer 1)
+
+* **Kinding is not checked** in the target: out-of-scope type variables act as constants.
+  Adding it needs "witnesses from `matchG` are in scope" (the matcher already checks scopes;
+  this would mean proving it).
+* **No subject reduction for the target.** I1 is proved for every *value of the elaborated
+  type*. Closing this means a small-step semantics for `Tm` and progress/preservation
+  (estimated ~800 lines; `infer_tsubst`/`infer_wk` already exist, term substitution does not).
+* **No elaboration completeness.** E1 is soundness only. A completeness statement ("if the
+  declarative rules give `M : Ξ`, `elabM` succeeds") needs a declarative judgement for modules;
+  `coe_complete` is the main ingredient.
+* The source language is a kernel: application takes paths; there are no `let`, signature
+  bindings at the top level, or module-level join (by design, `layer1.md` §2.4).
+
+## Lean gotchas met so far
+
+* No Mathlib: no `tauto`, `by_contra` (use `Classical.byContradiction`), `omega` is fine.
+* `induction` does not work on the mutual `Fields`; recurse by pattern matching instead.
+* Well-founded definitions do not unfold by `rfl`: use `simp only [f]` / `rw [f]`.
+* Mutual WF proofs: in `decreasing_by`, add `all_goals (try subst_vars)` and keep inversion
+  equalities as named hypotheses.
+* `simp` unfolds the `FCtx.shift` abbrev and breaks matching with hypotheses; prefer the
+  `Tm.infer_*` rule lemmas over `simp [Tm.infer]` for nontrivial terms, and introduce contexts
+  with `obtain ⟨Γ, hΓ⟩ : ∃ Γ, Γ = … := ⟨_, rfl⟩` rather than `let`.
+* `(FTy.ex n R).shift n` is only definitionally `ex n (R.subst …)`; rewrite with `FTy.shift_ex`.
+* `Σ` is reserved; combining characters (`ρ̂`) are not valid identifiers.
+
+## Next steps (options)
+
+1. **Layer 2**, starting with **D6** (target language). The review proposed plain Fω with the
+   product representation `{named} × α_ρ`, which keeps this target and makes I1 easy. Then D1
+   (exact remainder vs. Rose-style constrained row variables), D4 (multiple tails), D5.
+2. **Type safety of the target** (closes the I1 caveat). Self-contained, moderate.
+3. **Kinding** in `Tm.infer` (closes the scoping caveat).
+4. Open questions from `design.md` §8: higher kinds, applicative functors, first-class packages
+   (need `nf` on package types, which exists).
