@@ -21,15 +21,17 @@ namespace RowModules
 slots, each in scope of frames allocated before it. -/
 def Ext (st st' : GSt) : Prop :=
   st.next ≤ st'.next ∧ (∀ e ∈ st.eqs, e ∈ st'.eqs) ∧
-  ∀ p ∈ st'.flex, p ∈ st.flex ∨
-    (2 * st.next ≤ p.1 ∧ p.1 % 2 = 0 ∧ p.1 < 2 * st'.next ∧ ∀ fr ∈ p.2, fr.1 + fr.2 ≤ p.1 / 2)
+  (∀ p ∈ st'.flex, p ∈ st.flex ∨
+    (2 * st.next ≤ p.1 ∧ p.1 % 2 = 0 ∧ p.1 < 2 * st'.next ∧ ∀ fr ∈ p.2, fr.1 + fr.2 ≤ p.1 / 2)) ∧
+  ∀ p ∈ st.flex, p ∈ st'.flex
 
-theorem Ext.refl (st : GSt) : Ext st st := ⟨Nat.le_refl _, fun _ h => h, fun p h => .inl h⟩
+theorem Ext.refl (st : GSt) : Ext st st := ⟨Nat.le_refl _, fun _ h => h, fun p h => .inl h, fun _ h => h⟩
 
 theorem Ext.trans {a b c : GSt} (h₁ : Ext a b) (h₂ : Ext b c) : Ext a c := by
-  refine ⟨Nat.le_trans h₁.1 h₂.1, fun e he => h₂.2.1 e (h₁.2.1 e he), fun p hp => ?_⟩
-  rcases h₂.2.2 p hp with h | ⟨h1, h2, h3, h4⟩
-  · rcases h₁.2.2 p h with h | ⟨k1, k2, _, k4⟩
+  refine ⟨Nat.le_trans h₁.1 h₂.1, fun e he => h₂.2.1 e (h₁.2.1 e he), fun p hp => ?_,
+    fun p hp => h₂.2.2.2 p (h₁.2.2.2 p hp)⟩
+  rcases h₂.2.2.1 p hp with h | ⟨h1, h2, h3, h4⟩
+  · rcases h₁.2.2.1 p h with h | ⟨k1, k2, _, k4⟩
     · exact .inl h
     · exact .inr ⟨k1, k2, by have := h₁.1; have := h₂.1; omega, k4⟩
   · exact .inr ⟨by have := h₁.1; omega, h2, h3, h4⟩
@@ -40,7 +42,7 @@ def StWF (st : GSt) : Prop := ∀ p ∈ st.flex, p.1 % 2 = 0 ∧ p.1 < 2 * st.ne
 
 theorem StWF.of_ext {st st' : GSt} (w : StWF st) (h : Ext st st') : StWF st' := by
   intro p hp
-  rcases h.2.2 p hp with h' | ⟨_, h2, h3, h4⟩
+  rcases h.2.2.1 p hp with h' | ⟨_, h2, h3, h4⟩
   · obtain ⟨a, b, c⟩ := w p h'; exact ⟨a, by have := h.1; omega, c⟩
   · exact ⟨h2, h3, h4⟩
 
@@ -55,7 +57,7 @@ theorem not_flex_of_ext {st st' fin : GSt} (w : StWF st) (h : Ext st' fin) {g : 
   cases e : fin.isFlex g
   · rfl
   · obtain ⟨c, hc⟩ := GSt.isFlex_iff.mp e
-    rcases h.2.2 _ hc with h' | ⟨h1, _⟩
+    rcases h.2.2.1 _ hc with h' | ⟨h1, _⟩
     · rw [hflex] at h'; have := (w _ h').2.1; simp at this; omega
     · simp at h1; omega
 
@@ -78,12 +80,17 @@ theorem Fresh.extend {B n : Nat} {env : Subst} (h : Fresh B env) : Fresh (B + n)
   · simp [Ty.fv, slotId] at hg; subst hg; right; omega
   · exact (h _ g hg).elim .inl fun h => .inr (by omega)
 
-theorem Fresh.subst {B : Nat} {env : Subst} {θ : Subst} {fin : GSt} (h : Fresh B env) (g : Good fin θ)
+/-- A solution maps each variable to terms over itself, outer variables, or earlier slots. -/
+def Mono (θ : Subst) : Prop := ∀ g j, j ∈ (θ g).fv → j = g ∨ j % 2 = 1 ∨ (g % 2 = 0 ∧ j / 2 < g / 2)
+
+theorem Good.mono' {fin : GSt} {θ : Subst} (g : Good fin θ) : Mono θ := g.mono
+
+theorem Fresh.subst {B : Nat} {env : Subst} {θ : Subst} (h : Fresh B env) (g : Mono θ)
     (i : Nat) : ∀ j ∈ ((env i).subst θ).fv, j % 2 = 1 ∨ j / 2 < B := by
   intro j hj
   rw [Ty.fv_subst'] at hj
   obtain ⟨x, hx, hj⟩ := List.mem_flatMap.mp hj
-  rcases g.mono x j hj with rfl | h' | ⟨_, h'⟩
+  rcases g x j hj with rfl | h' | ⟨_, h'⟩
   · exact h i _ hx
   · exact .inl h'
   · rcases h i x hx with h'' | h''
@@ -120,8 +127,8 @@ theorem subst_back_push {b m : Nat} {ctx : Ctx} {u : Ty} (hu : ∀ g ∈ u.fv, g
   simp only [Subst.comp]; rw [back_push (hu g hg), Ty.shift_eq_subst]
 
 /-- Pushing a frame of constants is going under a binder. -/
-theorem push_const {b n : Nat} {ctx : Ctx} {env θ : Subst} {fin : GSt} (henv : Fresh b env)
-    (g : Good fin θ) (hrig : ∀ i, i < n → θ (slotId (b + i)) = .var (slotId (b + i))) (i : Nat) :
+theorem push_const {b n : Nat} {ctx : Ctx} {env θ : Subst} (henv : Fresh b env)
+    (g : Mono θ) (hrig : ∀ i, i < n → θ (slotId (b + i)) = .var (slotId (b + i))) (i : Nat) :
     L ((b, n) :: ctx) (extendEnv n b env) θ i = (L ctx env θ).lift n i := by
   by_cases hi : i < n
   · have h1 : extendEnv n b env i = .var (slotId (b + i)) := by simp [extendEnv, hi]
@@ -140,8 +147,8 @@ def tsOf (ctx : Ctx) (base : Nat) (θ : Subst) : Nat → Ty :=
   fun j => (θ (slotId (base + j))).subst (back ctx)
 
 /-- Allocating flexible witnesses is instantiating a binder with them. -/
-theorem push_flex {b m n : Nat} {ctx : Ctx} {env θ : Subst} {fin : GSt} (henv : Fresh b env)
-    (g : Good fin θ) (i : Nat) :
+theorem push_flex {b m n : Nat} {ctx : Ctx} {env θ : Subst} (henv : Fresh b env)
+    (g : Mono θ) (i : Nat) :
     L ((b, m) :: ctx) (extendEnv n (b + m) env) θ i =
       ((L ctx env θ).lift n).comp (Subst.inst n m (tsOf ((b, m) :: ctx) (b + m) θ)) i := by
   simp only [L, extendEnv, Subst.comp, Subst.lift]
@@ -153,14 +160,15 @@ theorem push_flex {b m n : Nat} {ctx : Ctx} {env θ : Subst} {fin : GSt} (henv :
 /-! ## Each generator call extends the state -/
 
 theorem GSt.ext_addEq (st : GSt) (e : Eqn) : Ext st (st.addEq e) :=
-  ⟨Nat.le_refl _, fun _ h => List.mem_cons_of_mem _ h, fun p h => .inl h⟩
+  ⟨Nat.le_refl _, fun _ h => List.mem_cons_of_mem _ h, fun p h => .inl h, fun _ h => h⟩
 
 theorem GSt.ext_alloc (st : GSt) (n : Nat) : Ext st (st.alloc n) :=
-  ⟨by simp [GSt.alloc], fun _ h => h, fun p h => .inl h⟩
+  ⟨by simp [GSt.alloc], fun _ h => h, fun p h => .inl h, fun _ h => h⟩
 
 theorem GSt.ext_allocFlex (st : GSt) (n : Nat) (ctx : Ctx) (hctx : ∀ fr ∈ ctx, fr.1 + fr.2 ≤ st.next) :
     Ext st (st.allocFlex n ctx) := by
-  refine ⟨by simp [GSt.allocFlex], fun _ h => h, fun p hp => ?_⟩
+  refine ⟨by simp [GSt.allocFlex], fun _ h => h, fun p hp => ?_,
+    fun p hp => by simp only [GSt.allocFlex, List.mem_append]; exact .inr hp⟩
   simp only [GSt.allocFlex, List.mem_append, List.mem_map, List.mem_range] at hp ⊢
   rcases hp with ⟨j, hj, rfl⟩ | hp
   · right
@@ -337,8 +345,8 @@ mutual
             (x₂.trans hx) g
           have e₂ := gStructA_sound _ _ x y _ _ h₂ (fs'.mono x₁.1) (ft'.mono x₁.1) (w₁.of_ext x₁)
             ((st.next, n) :: ctx) fin θ hx g
-          rw [Sig.subst_ext (push_const fs g hrig), Sig.subst_ext (push_const ft g hrig)] at e₁
-          rw [ASig.subst_ext (push_const fs g hrig), ASig.subst_ext (push_const ft g hrig)] at e₂
+          rw [Sig.subst_ext (push_const fs g.mono hrig), Sig.subst_ext (push_const ft g.mono hrig)] at e₁
+          rw [ASig.subst_ext (push_const fs g.mono hrig), ASig.subst_ext (push_const ft g.mono hrig)] at e₂
           simp only [Sig.subst, e₁, e₂]
         · cases h
     | _, _, .val _, .typ _, _, _, h, _, _, _, _, _, _, _, _
@@ -373,7 +381,7 @@ mutual
           have hrig := constants_rigid w (x₁.trans hx) g
           have e := gStructS_sound _ _ X Y _ _ h fs.extend ft.extend (w.of_ext (GSt.ext_alloc st n))
             ((st.next, n) :: ctx) fin θ hx g
-          rw [Sig.subst_ext (push_const fs g hrig), Sig.subst_ext (push_const ft g hrig)] at e
+          rw [Sig.subst_ext (push_const fs g.mono hrig), Sig.subst_ext (push_const ft g.mono hrig)] at e
           simp only [ASig.subst, e]
         · cases h
   theorem gStructF_sound : ∀ (es et : Subst) (r r' : Fields) (st st' : GSt),
@@ -453,8 +461,8 @@ mutual
         have d := gSub_sound _ _ _ b a _ _ hc₁ h₁ ft' fa w₀ wt.1 ws.1 fin θ (x₂.trans hx) g
         have c := gASub_sound _ _ _ x y _ _ (fun fr hfr => by have := hc₁ fr hfr; have := x₁.1; omega)
           h₂ (fa.mono x₁.1) (ft'.mono x₁.1) (w₀.of_ext x₁) ws.2 wt.2 fin θ hx g
-        rw [Sig.subst_ext (push_const ft g hrig), Sig.subst_ext (push_flex fs g)] at d
-        rw [ASig.subst_ext (push_const ft g hrig), ASig.subst_ext (push_flex fs g)] at c
+        rw [Sig.subst_ext (push_const ft g.mono hrig), Sig.subst_ext (push_flex fs g.mono)] at d
+        rw [ASig.subst_ext (push_const ft g.mono hrig), ASig.subst_ext (push_flex fs g.mono)] at c
         simp only [Sig.subst]
         refine .fct (tsOf ((st.next, m) :: ctx) (st.next + m) θ) ?_ ?_
         · rw [Sig.subst_comp]; exact d
@@ -507,7 +515,7 @@ mutual
           (ft.mono (Nat.le_add_right _ k)).extend.mono (by omega)
         have d := gSub_sound _ _ _ X Y _ _ hc₁ h fs' ft' (w.of_ext ((GSt.ext_alloc st k).trans x₀))
           wx wy fin θ hx g
-        rw [Sig.subst_ext (push_const fs g hrig), Sig.subst_ext (push_flex ft g)] at d
+        rw [Sig.subst_ext (push_const fs g.mono hrig), Sig.subst_ext (push_flex ft g.mono)] at d
         simp only [ASig.subst]
         refine .ex (tsOf ((st.next, k) :: ctx) (st.next + k) θ) ?_
         rw [Sig.subst_comp]; exact d
