@@ -69,7 +69,9 @@ formalized as one concrete instance (simple rows), with its generalisation point
    one calculus, with Layer 1's results recovered as the row-free instances, so conservativity
    holds by construction. *Started:* the syntax, substitution and translation are in Lean,
    and substitution is proved to preserve well-formedness when the rows fit their lacks
-   constraints. Subtyping with rows is proved reflexive, transitive and stable under substitution. Type and row variables share one
+   constraints. Subtyping with rows is proved reflexive, transitive and stable under substitution.
+   The checker for subtyping and matching, with the exact remainder first and D8's solver second,
+   is proved sound: whatever it accepts is derivable. Type and row variables share one
    index space, so the translation keeps indices and commutes with substitution (proved).
 
 5. *Matching with a tail variable.* Deterministic and decidable; the exact remainder is sound.
