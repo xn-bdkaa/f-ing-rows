@@ -262,3 +262,13 @@ the final check is `subA`. Soundness: `subA_sound`, `asubA_sound`, `matchApp_sou
   unification under binders); completeness for the exact rule (M2's third bullet).
 * `Match2Tests.lean`: sanity `#guard`s (width, tails, Example 2, type lookup, D8's
   counterexample rejected by the exact rule, functor reflexivity).
+
+**D8 solver (2026-12-11).** `Solve2.lean`: `d8Solver` collects upper bounds and required tails
+(flipping polarity in functor domains, moving bounds out of binders and dropping those that
+mention inner-bound variables), and solves each row with `glbS`/`lubS`. `sub2?` is the checker as
+decided (exact remainder first, then the solver); `sub2?_sound` follows from `subA_sound`. The
+solver is unverified by design (M4 is tested, not proved). Differences from the prototype, on
+the stated gap only: polymorphic functors and row components have a glb only when syntactically
+equal (no `nf` for Layer 2 in Lean yet). Tests: `F₃ ≤ F₄` now holds; the D8 extension's
+`{H : {a, b}} ≤ ∃ρ # {a, b}. {H : {a, ..ρ}}`; Example 5 (M3) both ways; Example 4's exact
+remainder.

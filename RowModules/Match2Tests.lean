@@ -1,4 +1,4 @@
-import RowModules.Match2
+import RowModules.Solve2
 
 /-!
 # Tests for the Layer 2 checker (`Match2.lean`)
@@ -59,5 +59,30 @@ def Fm : Sig2 := .fct [] (rec [("a", vI)]) (.ex [] (rec []))
 #guard !subA Solver.none fuel [] F₃ F₄
 -- Reflexivity on a functor.
 #guard subA Solver.none fuel [] F₃ F₃
+
+-- With D8's solver: `F₃ ≤ F₄` with π := ∅ (transitivity restored).
+#guard sub2? fuel [] F₃ F₄
+#guard sub2? fuel [] F₃ Fm
+#guard sub2? fuel [] Fm F₄
+
+-- The D8 extension to (ex): `{H : {a, b}} ≤ ∃ρ # {a, b}. {H : {a, ..ρ}}` with ρ := ∅ (the exact
+-- remainder `{b}` breaks the lacks constraint).
+def H₂ : Sig2 := rec [("H", rec [("a", vI), ("b", vI)])]
+def Hρ : ASig2 := .ex [.row ["a", "b"]] (rec [("H", rec [("a", vI)] (some 0))])
+#guard !asubA Solver.none fuel [] (.ex [] H₂) Hρ
+#guard asubA d8Solver fuel [] (.ex [] H₂) Hρ
+
+-- M3 (`layer2.md` Example 5): `∀ρ # L. {a, ..ρ} → {a, ..ρ} ≤ ∀ρ' # L'. {a, b, ..ρ'} → {a, b, ..ρ'}`
+-- iff `L ⊆ L'` and `b ∉ L`.
+def idF (L : List Label) (fs : List (Label × Sig2)) : Sig2 :=
+  .fct [.row L] (rec fs (some 0)) (.ex [] (rec fs (some 0)))
+#guard sub2? fuel [] (idF ["a"] [("a", vI)]) (idF ["a", "b"] [("a", vI), ("b", vI)])
+#guard !sub2? fuel [] (idF ["a", "b"] [("a", vI)]) (idF ["a", "b"] [("a", vI), ("b", vI)])
+#guard !sub2? fuel [] (idF ["a", "c"] [("a", vI)]) (idF ["a", "b"] [("a", vI), ("b", vI)])
+
+-- Example 4 (O2, D1): application takes the exact remainder, so a wider argument gives a wider
+-- result; here the witness for `{a, b, c}` against `∀ρ # {a}. {a, ..ρ}` is `{b, c}`.
+#guard (matchApp d8Solver fuel [] (rec [("a", vI), ("b", vI), ("c", vI)]) [.row ["a"]]
+    (rec [("a", vI)] (some 0))).map (fun w => (w.2 0).labels) == some ["b", "c"]
 
 end RowModules.Match2Tests

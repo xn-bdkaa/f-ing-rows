@@ -179,12 +179,17 @@ def Row2.tailLeB (r₁ r₂ : Row2) : Bool := r₂.tailVar.isNone || r₂.tailVa
 
 /-! ## The checker -/
 
-/-- A D8 solver: given the binders, the exact candidates' context and the two checks, proposes
-row witnesses. Soundness does not depend on it. -/
-abbrev Solver := Ctx2 → List Kind2 → Sig2 → Sig2 → ASig2 → ASig2 → Option (Nat → Tail2)
+/-- A subtyping problem for the D8 solver: `(a, b, pos)`, where `a` contains the flexible rows
+(the binders being instantiated, at the top of `a`'s context) and `b` is the other side;
+`pos = true` means `a ≤ b`, `false` means `b ≤ a`. Signatures are passed as `∃[]. Σ`. -/
+abbrev Prob := ASig2 × ASig2 × Bool
+
+/-- A D8 solver: given fuel, the context of the witnesses, the binders and the problems,
+proposes row witnesses. Soundness does not depend on it. -/
+abbrev Solver := Nat → Ctx2 → List Kind2 → List Prob → Option (Nat → Tail2)
 
 /-- The solver that proposes nothing: the exact rule. -/
-def Solver.none : Solver := fun _ _ _ _ _ _ => Option.none
+def Solver.none : Solver := fun _ _ _ _ => Option.none
 
 mutual
   /-- `Γ ⊢ s ≤ t`, with fuel. -/
@@ -205,7 +210,7 @@ mutual
             let σ := Subst2.inst ks.length ks'.length ts rs
             witFitsB (ks' ++ Γ) ks rs && subA sv f (ks' ++ Γ) s' (s.subst σ) &&
               asubA sv f (ks' ++ Γ) (x.subst σ) x'
-          try_ rs || match sv (ks' ++ Γ) ks s' s x x' with
+          try_ rs || match sv f (ks' ++ Γ) ks [(x, x', true), (.ex [] s, .ex [] s', false)] with
             | some rs' => try_ rs'
             | none => false
       | _, _ => false
@@ -225,7 +230,7 @@ mutual
         let try_ := fun (rs : Nat → Tail2) =>
           witFitsB (ks ++ Γ) ks' rs &&
             subA sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts rs))
-        try_ rs || match sv (ks ++ Γ) ks' s s' (.ex [] s) (.ex [] s) with
+        try_ rs || match sv f (ks ++ Γ) ks' [(.ex [] s', .ex [] s, false)] with
           | some rs' => try_ rs'
           | none => false
 end
