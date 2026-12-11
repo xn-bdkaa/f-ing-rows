@@ -125,7 +125,10 @@ difference, override, join and dependent extension, and the distinction between 
 <code>where type</code>. <em>Done (Layer 1).</em></p></li><li><p><strong>Join as sharing.</strong> The join as the semantic counterpart of SML <code>sharing</code>, and as the greatest
 lower bound of its operands. <em>Done for a monomorphic core at kind Ω.</em></p></li><li><p><strong>Unrooted abstract types.</strong> Hiding a type's name while keeping it abstract, with matching that
 stays sound and complete. <em>Done at kind Ω.</em></p></li><li><p><strong>Row-polymorphic functors.</strong> Row variables in functor domains, matching with a tail variable,
-lacks constraints, and elaboration into plain Fω. <em>Layer 2, not started.</em></p></li><li><p><strong>The representation invariant.</strong> Coercive subtyping keeps a module's run-time fields exactly
+lacks constraints, and elaboration into plain Fω. <em>Layer 2, not started.</em></p></li><li><p><strong>Abstract rows.</strong> The row counterpart of abstract types: a signature hides which components
+exist, while the implementation still sees them. With row-polymorphic functors, Layer 2 has
+both quantifiers over rows, as F-ing has both over types. <em>Layer 2, after row-polymorphic
+functors.</em></p></li><li><p><strong>The representation invariant.</strong> Coercive subtyping keeps a module's run-time fields exactly
 equal to its static ones; this is what makes rows sound next to width subtyping.
 <em>Proved for Layer 1; to be carried through Layer 2.</em></p></li><li><p><strong>Limits of the design.</strong> How far it extends to a polymorphic core, higher kinds and applicative
 functors, and where principality or the greatest-lower-bound property fail.</p></li></ol></section><section><h2>Deliverables</h2><ul><li><p><strong>A Lean 4 formalization</strong> of Layers 1 and 2: executable operations, matcher and elaborator, with

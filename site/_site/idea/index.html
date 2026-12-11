@@ -152,4 +152,15 @@ signature. With <code>ρ</code>, everything else is passed through. This is the 
 wrapping a Handle: add or override some methods, keep the rest.</p><p>Matching against <code>{ r, ..ρ }</code> matches the named fields as before and sets <code>ρ</code> to the exact
 remainder of the source, which keeps matching deterministic. Row variables <em>complement</em> subtyping
 rather than replace it: named fields keep depth subtyping, and width subtyping remains wherever
-no row variable is used.</p></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>
+no row variable is used.</p><section><h3>Abstract rows</h3><p>F-ing has two quantifiers over types: <code>∀α</code> for functor parameters, chosen by the caller, and
+<code>∃α</code> for abstract types, chosen and hidden by the implementer. Layer 2 has the same two over
+rows. An <em>abstract row</em> <code>∃ρ</code> hides which components exist, while the implementation still sees
+them:</p><pre>signature SERVER = sig
+  row internal
+  structure H : sig val serve : req → resp; ..internal end
+  functor Register (X : sig val serve : req → resp; ..internal end) : sig end
+end
+</pre><p>Clients can wrap <code>H</code> with row-polymorphic middleware and hand the result back to <code>Register</code>,
+which gets its internal components back. They cannot read those components, add one that might
+clash with them, or forge a handler. Without abstract rows, hiding a component means losing it,
+because F-ing's subtyping is coercive.</p></section></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>

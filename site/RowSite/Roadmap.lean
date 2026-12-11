@@ -30,8 +30,9 @@ formalized as one concrete instance (simple rows), with its generalisation point
 1. *Decide the calculus.* Decided: at application, the row variable is the _exact remainder_
    of the argument. This is the ML choice: as in OCaml, row variables are solved by unification
    and subtyping is an explicit coercion. Application is then non-monotone when `ρ` occurs
-   contravariantly in the result: a stated property, not a defect. Still to decide: no
-   existentially bound row variables, and one row tail per record in the first formalization.
+   contravariantly in the result: a stated property, not a defect. Also decided: Layer 2 has
+   _both_ row quantifiers, row-polymorphic functors and abstract rows, mirroring F-ing's two type
+   quantifiers. Still to decide: one row tail per record in the first formalization.
 
 2. *Decide semantics and proof.* Proposed target: plain Fω, with a product representation
    `{named} × α_ρ`. It reuses the existing target, coercions and representation proof, and
@@ -55,6 +56,10 @@ formalized as one concrete instance (simple rows), with its generalisation point
 8. *Conservativity.* With no row variables, every rule coincides with Layer 1.
 
 9. *Examples.* `AddLogging`, and a caching functor over weather providers, as tests.
+
+10. *Abstract rows.* Row variables bound by the existential prefix, with their lacks
+    constraints: a signature can hide which components exist while the implementation still
+    sees them. A conservative extension of steps 4–9.
 
 # M3. Widening the fragment
 

@@ -29,11 +29,16 @@ F-ing's own target, and soundness is inherited.
 4. *Row-polymorphic functors.* Row variables in functor domains, matching with a tail variable,
    lacks constraints, and elaboration into plain Fω. _Layer 2, not started._
 
-5. *The representation invariant.* Coercive subtyping keeps a module's run-time fields exactly
+5. *Abstract rows.* The row counterpart of abstract types: a signature hides which components
+   exist, while the implementation still sees them. With row-polymorphic functors, Layer 2 has
+   both quantifiers over rows, as F-ing has both over types. _Layer 2, after row-polymorphic
+   functors._
+
+6. *The representation invariant.* Coercive subtyping keeps a module's run-time fields exactly
    equal to its static ones; this is what makes rows sound next to width subtyping.
    _Proved for Layer 1; to be carried through Layer 2._
 
-6. *Limits of the design.* How far it extends to a polymorphic core, higher kinds and applicative
+7. *Limits of the design.* How far it extends to a polymorphic core, higher kinds and applicative
    functors, and where principality or the greatest-lower-bound property fail.
 
 # Deliverables

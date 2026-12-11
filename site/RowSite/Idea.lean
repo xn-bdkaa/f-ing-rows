@@ -87,3 +87,23 @@ Matching against `{ r, ..ρ }` matches the named fields as before and sets `ρ` 
 remainder of the source, which keeps matching deterministic. Row variables _complement_ subtyping
 rather than replace it: named fields keep depth subtyping, and width subtyping remains wherever
 no row variable is used.
+
+## Abstract rows
+
+F-ing has two quantifiers over types: `∀α` for functor parameters, chosen by the caller, and
+`∃α` for abstract types, chosen and hidden by the implementer. Layer 2 has the same two over
+rows. An _abstract row_ `∃ρ` hides which components exist, while the implementation still sees
+them:
+
+```
+signature SERVER = sig
+  row internal
+  structure H : sig val serve : req → resp; ..internal end
+  functor Register (X : sig val serve : req → resp; ..internal end) : sig end
+end
+```
+
+Clients can wrap `H` with row-polymorphic middleware and hand the result back to `Register`,
+which gets its internal components back. They cannot read those components, add one that might
+clash with them, or forge a handler. Without abstract rows, hiding a component means losing it,
+because F-ing's subtyping is coercive.

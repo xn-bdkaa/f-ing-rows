@@ -23,10 +23,13 @@ F-ing's own target, and soundness is inherited.
    that stays sound and complete. *(Done at kind Ω.)*
 4. **Row-polymorphic functors.** Row variables in functor domains, matching with a tail
    variable, lacks constraints, elaboration into plain Fω. *(Layer 2, not started.)*
-5. **Representation invariant I1.** Coercive subtyping keeps a module's run-time fields exactly
+5. **Abstract rows** (`∃ρ`). The row counterpart of abstract types: a signature hides which
+   components exist while the implementation still sees them. With `∀ρ`, Layer 2 has both
+   quantifiers over rows, as F-ing has both over types. *(Decided, D3; after `∀ρ`.)*
+6. **Representation invariant I1.** Coercive subtyping keeps a module's run-time fields exactly
    equal to its static ones. This is what makes rows sound next to width subtyping, unlike Typed
    Racket. *(Proved for Layer 1. Must be carried through Layer 2.)*
-6. **Limits of the design.** How far it extends to a polymorphic core, higher kinds and
+7. **Limits of the design.** How far it extends to a polymorphic core, higher kinds and
    applicative functors, and where principality or the glb property fail.
 
 ## Deliverables
@@ -62,7 +65,8 @@ The decisions are grouped by kind in `layer2.md` §9. Only tier 1 narrows the ca
 approach is one concrete instance (simple rows), with its generalisation points stated.
 
 1. **Decide tier 1, the calculus:** D1 (exact remainder; **decided** 2026-12-11, Rose-style
-   constrained row variables recorded as future work, M3.5), D3 (no `∃ρ`; proposed),
+   constrained row variables recorded as future work, M3.5), D3 (both row quantifiers: abstract rows `∃ρ`
+   alongside `∀ρ`; **decided** 2026-12-11, `∃ρ` scheduled as step 10),
    D4 (one tail per record in the first formalization; proposed). Record each alternative as a
    point in the design space. With exact remainder, application is non-monotone when ρ occurs
    contravariantly in the result: a stated property.
@@ -81,6 +85,10 @@ approach is one concrete instance (simple rows), with its generalisation points 
 7. **Elaboration.** Source syntax for row-polymorphic functors; E1 and I1 extended.
 8. **Conservativity.** With no row variables, every rule coincides with Layer 1.
 9. **Examples.** `AddLogging`, `Cached` on the weather providers, as `#guard` tests.
+10. **Abstract rows (`∃ρ`).** Row variables in the existential prefix with packed lacks
+    constraints; sealing by exact remainder; generative abstract rows from functors; I1 with
+    opaque tails; `nf`/N1 extended. A conservative extension of steps 4–9. Example: the
+    `SERVER` library (`layer2.md` §7, Example 6).
 
 ### M3. Widening the fragment
 

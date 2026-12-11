@@ -35,7 +35,8 @@ Notation follows F-ing:
 
 `{r}` with a closed `r` is an ordinary F-ing structure signature. `{l : Σ, ..ρ}` is an *open*
 structure signature. Row variables are bound only by functor signatures (`∀α ρ̄`), and in Γ
-while checking a functor body. They are never bound by `∃`; see §8.3.
+while checking a functor body. Binding them by `∃` (*abstract rows*) is decided (D3) and
+scheduled after `∀ρ`; see §7, Example 6, and §9.1.
 
 **Row-variable occurrences.** ρ may occur in a functor's domain Σ and in its codomain Ξ, at
 any depth, always as the tail of some record.
@@ -392,15 +393,46 @@ Is `G₂ ≤ G₁`? Introduce ρ with `ρ # {a}`. Match `{a, ..ρ} ≤ G₂'s do
 needs `b` in the source, but `b` could only be inside the rigid ρ, so matching **fails**. This
 is correct: G₂ needs a `b` that G₁'s callers need not provide.
 
+### Example 6: abstract rows (D3)
+
+A server library hands out request handlers that carry internals it needs back later. Clients
+wrap handlers with their own middleware, but must not see, use or forge the internals.
+
+    signature SERVER = sig
+      row internal                                  (* abstract row *)
+      structure H : sig val serve : req → resp; ..internal end
+      functor Register (X : sig val serve : req → resp; ..internal end) : sig end
+    end
+    ⟹ ∃ρ. ρ # {serve} ⇒ { H        : {serve : [req → resp], ..ρ},
+                           Register : {serve : [req → resp], ..ρ} → ∃∅.{} }
+
+The implementation seals with `ρ := {metrics : [Metrics.t], trace : [Trace.t]}`. A client's
+middleware is ordinary row-polymorphic code:
+
+    functor Timed (X : sig val serve : req → resp; ..σ end)
+      : sig val serve : req → resp; ..σ end
+      = X with struct val serve = fun r → time (fun () → X.serve r) end
+
+    structure T = Timed S.H         (* σ := ρ: the exact remainder of S.H is the abstract row *)
+    structure _ = S.Register T      (* the library gets metrics and trace back *)
+
+* `Timed S.H` needs `ρ # {serve}`, which is packed in SERVER.
+* `T.metrics` is rejected: ρ is abstract.
+* `T + struct val metrics = … end` is rejected: ρ is not known to lack `metrics`.
+* `S.Register (struct val serve = … end)` is rejected: `{}` is not ρ, so handlers cannot be
+  forged. The library may change its internals without breaking clients.
+* Without `∃ρ`: exposing the internals loses abstraction; sealing `H` to `{serve}` deletes them
+  at run time (coercive subtyping), so `Register` cannot get them back.
+
 ## 8. Things that do *not* change, or are deliberately excluded
 
 1. **Generativity** of functors (`→ ∃β`) is untouched. Row variables are universally bound and
    carry no generativity. Applicative functors (JFP F-ing) are not considered here.
 2. **Avoidance** still never arises. Signatures keep all abstract types (F-ing). `rem` and the
    row operations only rearrange fields over variables already in scope.
-3. **No row variables under `∃`.** `∃ρ.{a, ..ρ}` ("some unknown extra fields") would be a sealed
-   open structure. It is not needed for the examples, and it would make first-class packages
-   and `include` harder. Excluded for now (D3).
+3. **Row variables under `∃` come second.** Abstract rows `∃ρ.{a, ..ρ}` are part of Layer 2
+   (D3, decided), but the rules in §1–§6 cover `∀ρ` only; `∃ρ` is added afterwards as a
+   conservative extension (§9.1).
 4. **One row variable per record in functor *domains*.** Matching would otherwise have to split
    the source's remainder between ρ₁ and ρ₂, which is ambiguous. *(Refined in review:* in
    *results and bodies*, several tails are allowed, e.g. `X + Y` for `X : {a, ..ρ₁}`,
@@ -459,10 +491,31 @@ Extract the generic version afterwards, once the proofs show what they use.
     different calculus: qualified types on module types, constraint inference at module level,
     and the ambiguity problems of type classes. It is the Haskell-style point of the design
     space; exact remainder is the ML-style one. See `roadmap.md` M3.
-* **D3. No row variables under `∃`.** `∃ρ.{a, ..ρ}` ("some unknown extra fields") would be a
-  sealed open structure. Not needed for the examples, and it would make first-class packages and
-  `include` harder. Excluded for now (proposed); a restriction that can be lifted later. Revisit
-  together with first-class packages (M3).
+* **D3. Both row quantifiers: abstract rows.** **[decided 2026-12-11]** Layer 2 has `∃ρ` as
+  well as `∀ρ`, mirroring F-ing's two type quantifiers:
+
+  |  | types (F-ing) | rows (Layer 2) |
+  |---|---|---|
+  | `∀`: the caller chooses | functor parameters `∀α. Σ → Ξ` | row-polymorphic functors `∀ρ. {a, ..ρ} → …` |
+  | `∃`: the implementer chooses and hides | abstract types `∃α. {t : [= α], …}` | abstract rows `∃ρ. {a, ..ρ}` |
+
+  * *Why:* `∃α` hides what a type *is*; `∃ρ` hides which *components exist*, while the
+    implementation still sees them. A lone `∃ρ.{a, ..ρ}` is equivalent to `{a}` up to subtyping
+    (it only avoids the sealing copy); `∃ρ` matters when the hidden row is **shared** between
+    components (Example 6). Without it, hiding a component means losing it: F-ing's subtyping
+    is coercive. The workaround, one field of abstract type, holds only values and reserves a
+    label. OCaml's private row types are the core-level precedent; at module level, our survey
+    found none. Rossberg's 1ML remark ("width subtyping … recast as universal and existential
+    quantification over row variables") is the inference-motivated use of the same pair.
+  * *Shape:* `∃ρ` is hoisted to the outer prefix with the type variables, and its lacks
+    constraints are packed with it: `Ξ ::= ∃ᾱ ρ̄. P ⇒ Σ`. Sealing solves ρ by the exact
+    remainder (D1 covers both quantifiers). Functor results may mint fresh abstract rows
+    (generativity). Under the product representation, `∃ρ` is `∃α_ρ` (no new target feature).
+  * *Costs:* I1 becomes "exact, with some fields behind an opaque tail" (the tail is still a
+    real value); sealing gets a remainder case; `nf`/N1 order and collect row variables too;
+    `include` of a structure with an abstract row is ruled out by D2.
+  * *Timing:* `∀ρ` first; `∃ρ` is the next M2 milestone, as a conservative extension that
+    reuses the remainder, lacks constraints and product representation.
 * **D4. Tails per record.**
   * *First formalization (proposed):* **one tail per record everywhere.** `X + Y` of two open
     arguments is rejected.
@@ -518,3 +571,6 @@ Extract the generic version afterwards, once the proofs show what they use.
    lacks implication (Example 5).
 5. **Elaboration soundness into the Rω fragment, including I1.**
 6. **Conservativity:** with no row variables, every rule reduces to F-ing's.
+7. **Abstract rows (D3):** sealing with `∃ρ` is sound with the exact remainder; packed lacks
+   constraints justify the operations on the abstract row; I1 holds with opaque tails; the
+   `∀ρ` rules are unchanged (conservative extension).

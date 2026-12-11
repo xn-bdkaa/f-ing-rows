@@ -416,12 +416,15 @@ Status as of 2026-12-11. The roadmap is in [`roadmap.md`](roadmap.md).
   is the exact remainder of the argument. This is the ML choice (OCaml's row variables work the
   same way, with explicit subtyping). Rose-style constrained row variables are recorded as
   future work (§8.2).
+* **Layer 2, D3: both row quantifiers.** *Decided 2026-12-11 (`layer2.md` §9.1).* Layer 2 has
+  abstract rows `∃ρ` as well as row-polymorphic functors `∀ρ`, mirroring F-ing's `∃α`/`∀α`.
+  `∀ρ` is formalized first; `∃ρ` follows as a conservative extension.
 * **Recursive modules** stay out of scope.
 
 ### 8.2 Open
 
-* **Layer 2 decisions D3–D6** (`layer2.md` §9), grouped by kind: tier 1 (calculus: D3, D4),
-  tier 2 (proof: D6), tier 3 (surface, deferred: D2, D5). D1 is settled (§8.1).
+* **Layer 2 decisions D3–D6** (`layer2.md` §9), grouped by kind: tier 1 (calculus: D4),
+  tier 2 (proof: D6), tier 3 (surface, deferred: D2, D5). D1 and D3 are settled (§8.1).
 * **Rose-style constrained row variables** (future work, the alternative to D1): more general
   than exact remainder, but needs qualified types on module types.
 * **Higher kinds** for `\/` and for row matching with κ ≠ Ω: restrict to rooted variables as
