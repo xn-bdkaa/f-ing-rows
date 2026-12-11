@@ -68,8 +68,21 @@ to this inventory in the same commit.
     [nf.gc.as] [nf.gc.bs] [nf.order.as] [nf.order.unrooted] [nf.order.rs] [nf.constraint]
     [nf.inner] [nf.nonfct]`
   * `Sig.canon`: `[nf.canon] [nf.canon.depth]`
+  * `ASig.nf`, `subA`: `[nfa.gc] [nfa.order] [nfa.canon] [suba.ok] [suba.no] [suba.rigid]
+    [suba.fresh]`
   * properties on all samples: `[nf.equiv] [nf.idem] [n1.inert] [n1.codneg] [n1.notequiv]
     [n1.domneg]`
+* join (P2.7):
+  * `Ty.res`: `[res.chain] [res.free] [res.arr]`
+  * `unify`: `[unify.same] [unify.vv.l] [unify.vv.r] [unify.vv.rigid] [unify.bind.l]
+    [unify.bind.r] [unify.occurs.l] [unify.occurs.r] [unify.rigid.l] [unify.rigid.r]
+    [unify.base] [unify.base.clash] [unify.arr] [unify.shape] [unify.res]`
+  * `meetSig` / `join`: `[join.disjoint] [join.share] [join.manifest] [join.clash] [join.path]
+    [join.occurs] [join.sort] [join.deep] [join.val] [join.rigid] [join.fct.ok]
+    [join.fct.nounify] [join.fct.theta] [join.rename] [join.notrec] [join.tail.same]
+    [join.tail.same.no] [join.tail.left] [join.tail.left.no] [join.tail.right]
+    [join.tail.right.no] [join.tail.diff] [join.tail.deep] [join.j1]`
+  * `renderA`: `[rendera.ok] [rendera.err]`
 
 ## Findings (P1)
 
@@ -563,5 +576,120 @@ def nfSamples : List Sig :=
 def FdnCollapsed : Sig := .fct [] [] (rec [ia, ("G", .fct [] [] (rec []) [] (rec []))]) [] (rec [])
 #guard ok (sub {} Fdn FdnCollapsed) && !(ok (sub {} FdnCollapsed Fdn)) &&
   Fdn.nf.toStr != FdnCollapsed.nf.toStr                                      -- [n1.domneg]
+
+/-! ### Abstract signatures (P2.7) -/
+
+#guard (ASig.nf (["a", "z"], rec [typ "t" (V "a")])).toStr == "∃[β0]. {t : [= β0]}"  -- [nfa.gc]
+#guard (ASig.nf (["b", "a"], rec [typ "u" (V "b"), typ "t" (V "a")])).toStr ==
+  "∃[β0, β1]. {t : [= β0], u : [= β1]}"                                      -- [nfa.order]
+#guard (ASig.nf (["x"], rec [typ "t" (V "x")])).toStr ==
+  (ASig.nf (["y"], rec [typ "t" (V "y")])).toStr                             -- [nfa.canon]
+#guard ok (subA {} (["a"], rec [typ "t" (V "a"), val "x" (V "a")]) (["b"], rec [typ "t" (V "b")]))  -- [suba.ok]
+#guard err (subA {} ([], rec [typ "t" int]) (["b"], rec [typ "t" (V "b"), val "x" (V "b")])) ==
+  "missing component `x`"                                                    -- [suba.no]
+#guard err (subA {} (["a"], rec [typ "t" (V "a")]) ([], rec [typ "t" int])) ==
+  "t: types differ: a vs int"                                                -- [suba.rigid]
+-- the package's own `a` is not the outer `a`
+#guard err (subA { tvars := ["a"] } (["a"], rec [typ "t" (V "a")]) ([], rec [typ "t" (V "a")])) ==
+  "t: types differ: a' vs a"                                                 -- [suba.fresh]
+
+/-! ### Unification and join (P2.7) -/
+
+def showθ (r : Except String (List (String × Ty))) : String :=
+  match r with
+  | .ok θ => toString (θ.map fun (a, t) => s!"{a}:={t.toStr}")
+  | .error e => s!"error: {e}"
+
+#guard (V "a").res [("a", V "b"), ("b", int)] == int                        -- [res.chain]
+#guard (V "c").res [("a", int)] == V "c"                                     -- [res.free]
+#guard (V "a" ⇒ V "b").res [("a", int)] == (int ⇒ V "b")                    -- [res.arr]
+
+#guard showθ (unify ["a"] [] "p" (V "a") (V "a")) == "[]"                    -- [unify.same]
+#guard showθ (unify ["a"] [] "p" (V "a") (V "c")) == "[a:=c]"                -- [unify.vv.l]
+#guard showθ (unify ["b"] [] "p" (V "c") (V "b")) == "[b:=c]"                -- [unify.vv.r]
+#guard showθ (unify [] [] "p" (V "c") (V "d")) ==
+  "error: `p` is `c` in one signature and `d` in the other"                  -- [unify.vv.rigid]
+#guard showθ (unify ["a"] [] "p" (V "a") (int ⇒ int)) == "[a:=int → int]"   -- [unify.bind.l]
+#guard showθ (unify ["b"] [] "p" int (V "b")) == "[b:=int]"                  -- [unify.bind.r]
+#guard showθ (unify ["a"] [] "p" (V "a") (V "a" ⇒ int)) ==
+  "error: `p`: `a` occurs in `a → int`"                                      -- [unify.occurs.l]
+#guard showθ (unify ["b"] [] "p" (V "b" ⇒ int) (V "b")) ==
+  "error: `p`: `b` occurs in `b → int`"                                      -- [unify.occurs.r]
+#guard showθ (unify [] [] "p" (V "c") int) ==
+  "error: `p` is `c` in one signature and `int` in the other"                -- [unify.rigid.l]
+#guard showθ (unify [] [] "p" int (V "c")) ==
+  "error: `p` is `int` in one signature and `c` in the other"                -- [unify.rigid.r]
+#guard showθ (unify [] [] "p" int int) == "[]"                               -- [unify.base]
+#guard showθ (unify [] [] "p" int bool) ==
+  "error: `p` is `int` in one signature and `bool` in the other"             -- [unify.base.clash]
+#guard showθ (unify ["a", "b"] [] "p" (V "a" ⇒ int) (bool ⇒ V "b")) ==
+  "[a:=bool, b:=int]"                                                        -- [unify.arr]
+#guard showθ (unify [] [] "p" (int ⇒ int) int) ==
+  "error: `p` is `int → int` in one signature and `int` in the other"        -- [unify.shape]
+#guard showθ (unify ["b"] [("a", V "b")] "p" (V "a") int) == "[a:=b, b:=int]"  -- [unify.res]
+
+def j (Γ : Ctx) (a₁ a₂ : ASig) : String := renderA (join Γ a₁ a₂)
+#guard j {} ([], rec [ia]) ([], rec [ib]) == "∃[]. {a : [int], b : [int]}"  -- [join.disjoint]
+#guard j {} (["α"], rec [typ "t" (V "α"), val "x" (V "α")]) (["β"], rec [typ "t" (V "β"), val "y" (V "β")]) ==
+  "∃[β0]. {t : [= β0], x : [β0], y : [β0]}"                                  -- [join.share]
+#guard j {} (["α"], rec [typ "t" (V "α")]) ([], rec [typ "t" int]) == "∃[]. {t : [= int]}"  -- [join.manifest]
+#guard j {} ([], rec [typ "t" int]) ([], rec [typ "t" bool]) ==
+  "error: `t` is `int` in one signature and `bool` in the other"             -- [join.clash]
+#guard j {} ([], rec [("A", rec [typ "t" int])]) ([], rec [("A", rec [typ "t" bool])]) ==
+  "error: `A.t` is `int` in one signature and `bool` in the other"           -- [join.path]
+#guard j {} (["α"], rec [typ "t" (V "α"), typ "u" (V "α")]) (["β"], rec [typ "t" (V "β"), typ "u" (V "β" ⇒ int)]) ==
+  "error: `u`: `β` occurs in `β → int`"                                      -- [join.occurs]
+#guard j {} ([], rec [ia]) ([], rec [typ "a" int]) == "error: component `a` has different sorts"  -- [join.sort]
+#guard j {} ([], rec [("A", rec [val "x" int])]) ([], rec [("A", rec [val "y" int])]) ==
+  "∃[]. {A : {x : [int], y : [int]}}"                                        -- [join.deep]
+#guard j {} ([], rec [val "x" int]) ([], rec [val "x" bool]) ==
+  "error: `x` is `int` in one signature and `bool` in the other"             -- [join.val]
+#guard j { tvars := ["c"] } ([], rec [typ "t" (V "c")]) ([], rec [typ "t" int]) ==
+  "error: `t` is `c` in one signature and `int` in the other"                -- [join.rigid]
+#guard j {} ([], rec [("f", Fclosed)]) ([], rec [("f", Fclosed)]) ==
+  "∃[]. {f : ∀[]. {a : [int]} → ∃[]. {b : [int]}}"                           -- [join.fct.ok]
+-- Layer 1's counterexample: functor components are checked, not unified (J2)
+#guard j {} (["α"], rec [("f", .fct [] [] (rec [val "x" (V "α")]) [] (rec [val "y" (V "α")]))])
+  (["β"], rec [("f", .fct [] [] (rec [val "x" int]) [] (rec [val "y" (V "β")]))]) ==
+  "error: functor components `f` differ"                                     -- [join.fct.nounify]
+#guard j {} (["α"], rec [typ "t" (V "α"), ("f", .fct [] [] (rec [val "x" (V "α")]) [] (rec []))])
+  ([], rec [typ "t" int, ("f", .fct [] [] (rec [val "x" int]) [] (rec []))]) ==
+  "∃[]. {f : ∀[]. {x : [int]} → ∃[]. {}, t : [= int]}"                       -- [join.fct.theta]
+-- the operands' prefixes are distinct even when their names coincide
+#guard j {} (["α"], rec [typ "t" (V "α")]) (["α"], rec [typ "u" (V "α")]) ==
+  "∃[β0, β1]. {t : [= β0], u : [= β1]}"                                      -- [join.rename]
+#guard j {} ([], .val int) ([], .val int) == "error: join: not a structure"  -- [join.notrec]
+#guard renderA (.error "x") == "error: x"                                   -- [rendera.err]
+
+def Γj : Ctx := { rows := [("ρ", ["a", "b"]), ("σ", ["a", "b"]), ("τ", ["a"])] }
+#guard j Γj ([], opn [ia] "ρ") ([], opn [ib] "ρ") == "∃[]. {a : [int], b : [int], ..ρ}"  -- [join.tail.same]
+#guard renderA (.ok ([], rec [])) == "∃[]. {}"                               -- [rendera.ok]
+#guard j Γj ([], opn [ia] "τ") ([], opn [ib] "τ") ==
+  "error: `τ` is not known to lack [a, b]"                                   -- [join.tail.same.no]
+#guard j Γj ([], opn [ia] "ρ") ([], rec [ib]) == "∃[]. {a : [int], b : [int], ..ρ}"  -- [join.tail.left]
+#guard j Γj ([], opn [ia] "τ") ([], rec [ib]) == "error: `τ` is not known to lack [b]"  -- [join.tail.left.no]
+#guard j Γj ([], rec [ib]) ([], opn [ia] "ρ") == "∃[]. {a : [int], b : [int], ..ρ}"  -- [join.tail.right]
+#guard j Γj ([], rec [ib]) ([], opn [ia] "τ") == "error: `τ` is not known to lack [b]"  -- [join.tail.right.no]
+#guard j Γj ([], opn [] "ρ") ([], opn [] "σ") ==
+  "error: different row tails `..ρ` and `..σ`"                               -- [join.tail.diff]
+#guard j Γj ([], rec [("A", opn [ia] "ρ")]) ([], rec [("A", rec [ib])]) ==
+  "∃[]. {A : {a : [int], b : [int], ..ρ}}"                                   -- [join.tail.deep]
+
+-- J1: every successful join above is below both operands
+def joinSamples : List (Ctx × ASig × ASig) :=
+  [({}, ([], rec [ia]), ([], rec [ib])),
+   ({}, (["α"], rec [typ "t" (V "α"), val "x" (V "α")]), (["β"], rec [typ "t" (V "β"), val "y" (V "β")])),
+   ({}, (["α"], rec [typ "t" (V "α")]), ([], rec [typ "t" int])),
+   ({}, ([], rec [("A", rec [val "x" int])]), ([], rec [("A", rec [val "y" int])])),
+   ({}, (["α"], rec [typ "t" (V "α"), ("f", .fct [] [] (rec [val "x" (V "α")]) [] (rec []))]),
+        ([], rec [typ "t" int, ("f", .fct [] [] (rec [val "x" int]) [] (rec []))])),
+   ({}, (["α"], rec [typ "t" (V "α")]), (["α"], rec [typ "u" (V "α")])),
+   (Γj, ([], opn [ia] "ρ"), ([], opn [ib] "ρ")),
+   (Γj, ([], opn [ia] "ρ"), ([], rec [ib])),
+   (Γj, ([], rec [("A", opn [ia] "ρ")]), ([], rec [("A", rec [ib])]))]
+#guard joinSamples.all fun (Γ, a₁, a₂) =>
+  match join Γ a₁ a₂ with
+  | .ok r => ok (subA Γ r a₁) && ok (subA Γ r a₂)
+  | .error _ => false                                                        -- [join.j1]
 
 end RowModules.ProtoRows.Coverage

@@ -446,6 +446,120 @@ partial def Sig.canon (n m : Nat) : Sig → Sig
 /-- `nf` (§5.3) for stage 2a. -/
 def Sig.nf (s : Sig) : Sig := s.flatten.nfCore.canon 0 0
 
+/-! ## Abstract signatures `∃ᾱ. Σ` (top level) -/
+
+abbrev ASig := List String × Sig
+
+/-- `nf` of `∃ᾱ. Σ`: normalise Σ, collect unused ᾱ, order by root then occurrence, and rename
+canonically to `β0, β1, …`. -/
+def ASig.nf (a : ASig) : ASig :=
+  let s := a.2.nf
+  let vs := (s.rootTypes ++ s.ftv).eraseDups.filter a.1.contains
+  let vs' := (List.range vs.length).map fun i => s!"β{i}"
+  (vs', s.subst (vs.zip (vs'.map Ty.var)) [])
+
+/-- `Γ ⊢ ∃ᾱ. Σ ≤ ∃β̄. Σ'`: ᾱ become rigid (renamed apart), then match. -/
+def subA (Γ : Ctx) (a b : ASig) : Except String Unit := do
+  let clash := Γ.tvars ++ b.1 ++ b.2.ftv
+  let (vs, ren) := freshen clash a.2.ftv a.1
+  let s := a.2.subst (ren.map fun (x, y) => (x, Ty.var y)) []
+  let _ ← matchSig { Γ with tvars := vs ++ Γ.tvars } s b.1 [] b.2
+
+def ASig.toStr (a : ASig) : String := s!"∃{a.1}. {a.2.toStr}"
+
+/-! ## Join (§5.2), stage 2a -/
+
+/-- Resolve a type under a triangular substitution. -/
+partial def Ty.res (θ : List (String × Ty)) : Ty → Ty
+  | .var a => match θ.lookup a with
+    | some t => t.res θ
+    | none => .var a
+  | .base b => .base b
+  | .arr a b => .arr (a.res θ) (b.res θ)
+
+/-- First-order unification (Robinson) over the flexible variables `flex`, with occurs check.
+`path` names the component the equation comes from. -/
+partial def unify (flex : List String) (θ : List (String × Ty)) (path : String) (t₁ t₂ : Ty) :
+    Except String (List (String × Ty)) := do
+  let t₁ := t₁.res θ
+  let t₂ := t₂.res θ
+  let clash : Except String (List (String × Ty)) :=
+    throw s!"`{path}` is `{t₁.toStr}` in one signature and `{t₂.toStr}` in the other"
+  match t₁, t₂ with
+  | .var a, .var b =>
+    if a == b then pure θ
+    else if flex.contains a then pure (θ ++ [(a, .var b)])
+    else if flex.contains b then pure (θ ++ [(b, .var a)])
+    else clash
+  | .var a, t =>
+    if !flex.contains a then clash
+    else if t.fv.contains a then throw s!"`{path}`: `{a}` occurs in `{t.toStr}`"
+    else pure (θ ++ [(a, t)])
+  | t, .var b =>
+    if !flex.contains b then clash
+    else if t.fv.contains b then throw s!"`{path}`: `{b}` occurs in `{t.toStr}`"
+    else pure (θ ++ [(b, t)])
+  | .base a, .base b => if a == b then pure θ else clash
+  | .arr a b, .arr a' b' => do
+    let θ ← unify flex θ path a a'
+    unify flex θ path b b'
+  | _, _ => clash
+
+/-- What the meet collects: type equations and functor pairs to check, each with its path. -/
+structure MeetOut where
+  eqs : List (String × Ty × Ty) := []
+  fcts : List (String × Sig × Sig) := []
+
+/-- `meetΣ` (§5.2): the meet of two components at `path`, collecting equations. -/
+partial def meetSig (Γ : Ctx) (path : List String) (s₁ s₂ : Sig) :
+    StateT MeetOut (Except String) Sig := do
+  let here := pathStr path
+  match s₁, s₂ with
+  | .typ t₁, .typ t₂ => modify (fun o => { o with eqs := o.eqs ++ [(here, t₁, t₂)] }); pure s₁
+  | .val t₁, .val t₂ => modify (fun o => { o with eqs := o.eqs ++ [(here, t₁, t₂)] }); pure s₁
+  | .fct .., .fct .. => modify (fun o => { o with fcts := o.fcts ++ [(here, s₁, s₂)] }); pure s₁
+  | .str .., .str .. =>
+    let (f₁, t₁) ← liftM (m := Except String) s₁.flat
+    let (f₂, t₂) ← liftM (m := Except String) s₂.flat
+    let k₁ := (f₁.filter fun (l, _) => !f₂.any (·.1 == l)).map (·.1)
+    let k₂ := (f₂.filter fun (l, _) => !f₁.any (·.1 == l)).map (·.1)
+    let check (ρ : String) (ls : List String) : StateT MeetOut (Except String) Unit := do
+      unless Γ.lacks ρ ls do throw s!"`{ρ}` is not known to lack {ls}"
+    let t ← match t₁, t₂ with
+      | none, none => pure none
+      | some ρ, some ρ' =>
+        if ρ == ρ' then do check ρ (k₁ ++ k₂); pure (some ρ)
+        else throw s!"different row tails `..{ρ}` and `..{ρ'}`"
+      | some ρ, none => do check ρ k₂; pure (some ρ)
+      | none, some ρ => do check ρ k₁; pure (some ρ)
+    let mut fs : Fields := []
+    for (l, c₁) in f₁ do
+      match f₂.lookup l with
+      | some c₂ => fs := fs ++ [(l, ← meetSig Γ (path ++ [l]) c₁ c₂)]
+      | none => fs := fs ++ [(l, c₁)]
+    pure (.str (fs ++ f₂.filter fun (l, _) => !f₁.any (·.1 == l)) (tailSig t))
+  | _, _ => throw s!"component `{here}` has different sorts"
+
+/-- `join(Ξ₁, Ξ₂)` (§5.2) for stage 2a: closed records, or records with the same rigid tail. -/
+def join (Γ : Ctx) (a₁ a₂ : ASig) : Except String ASig := do
+  let (.str .., .str ..) := (a₁.2, a₂.2) | throw "join: not a structure"
+  -- rename the second prefix apart from the first and from Γ
+  let clash := Γ.tvars ++ a₁.1 ++ a₁.2.ftv
+  let (vs₂, ren) := freshen clash a₂.2.ftv a₂.1
+  let s₂ := a₂.2.subst (ren.map fun (x, y) => (x, Ty.var y)) []
+  let flex := a₁.1 ++ vs₂
+  let (m, out) ← (meetSig Γ [] a₁.2 s₂).run {}
+  let mut θ := []
+  for (p, t₁, t₂) in out.eqs do
+    θ ← unify flex θ p t₁ t₂
+  let solved := θ.map fun (a, t) => (a, t.res θ)
+  -- functor components are checked, not unified
+  for (p, f₁, f₂) in out.fcts do
+    unless (f₁.subst solved []).nf.toStr == (f₂.subst solved []).nf.toStr do
+      throw s!"functor components `{p}` differ"
+  let rest := flex.filter fun a => !solved.any (·.1 == a)
+  pure (ASig.nf (rest, m.subst solved []))
+
 /-- Result as text: the canonical signature, or `error: …`. -/
 def render (r : Except String Sig) : String :=
   match r with
@@ -455,6 +569,11 @@ def render (r : Except String Sig) : String :=
 def renderEx (r : Except String (List String × Sig)) : String :=
   match r with
   | .ok (bs, s) => s!"∃{bs}. {s.toStr}"
+  | .error e => s!"error: {e}"
+
+def renderA (r : Except String ASig) : String :=
+  match r with
+  | .ok a => a.toStr
   | .error e => s!"error: {e}"
 
 def ok {α} (r : Except String α) : Bool := match r with | .ok _ => true | .error _ => false

@@ -99,7 +99,8 @@ inventory and the tags agree. Four findings, all fixed or recorded in the file's
    collapse cases. A row under a functor in the domain is correctly not collapsed
    (`[n1.domneg]`).* Flatten, collapse inert rows, collect, sort, order prefixes, merge
    constraints. The polarity function is tested separately.
-7. **Join in stage 2a.** Closed records and the same rigid tail, with the lacks checks of the
+7. **Join in stage 2a.** *Done: Layer 1's meet and unification, plus the four 2a tail cases;
+   functor components are checked, not unified (Layer 1's counterexample reproduced); J1 on the samples.* Closed records and the same rigid tail, with the lacks checks of the
    table's first four rows.
 8. **Laws, stage 2a** (`ProtoRowsLaws.lean`). The enumerator, plus the 2a laws above.
 
