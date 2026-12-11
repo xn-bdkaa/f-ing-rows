@@ -434,20 +434,31 @@ Extract the generic version afterwards, once the proofs show what they use.
 
 ### 9.1 Tier 1: the calculus
 
-* **D1. Exact remainder.** At application, ρ is instantiated with
-  `r = rem(Σ, Σ_dom)`, required by the declarative rule itself (proposed). Matching stays a
-  function, and the declarative and algorithmic relations coincide.
+* **D1. Exact remainder.** **[decided 2026-12-11]** At application, ρ is instantiated with
+  `r = rem(Σ, Σ_dom)`, required by the declarative rule itself. Matching stays a function, and
+  the declarative and algorithmic relations coincide.
+  * *Rationale: it is the ML choice.* ML module systems determine witnesses at the application
+    (F-ing's lookup gives a unique τ; `rem` gives a unique r) and make subtyping explicit
+    (sealing, `X − l`); they do not defer choices to constraints. The precedent is OCaml's
+    objects and polymorphic variants: row variables are solved by unification, i.e. exactly the
+    remainder, and subtyping is a separate explicit coercion `(x :> t)`. The type checker never
+    forgets fields on its own to choose ρ.
   * *Consequence, stated as a property, not fixed:* application is **non-monotone** in the
     argument when ρ occurs contravariantly in the result: a wider argument gives a result that
     is not a subtype (Example 4). This is harmless in F-ing, where module variables keep their
     concrete signature and subsumption is explicit (sealing); a client who wants a coarser ρ
     coerces the argument first.
-  * *Design space:* (i) allow any solution, and restrict ρ to covariant occurrences in the
-    codomain, which keeps a declarative "any solution" rule principal but forbids useful
-    signatures; (ii) **Rose-style constrained row variables**: the result row of `prj` is
-    chosen by the context and principality is kept by qualified types, so the passed-through
-    part stays a constrained variable resolved at the use site. This may remove the variance
-    trap of §4.2, but it is a different calculus, with qualified-type inference at module level.
+  * *Considered, not taken:* allow any solution, and restrict ρ to covariant occurrences in the
+    codomain. This keeps a declarative "any solution" rule principal but forbids useful
+    signatures (Example 4).
+  * *Considered, future work:* **Rose-style constrained row variables.** The passed-through
+    row stays a variable `r'` with a constraint such as `r' ≲ r` (Rose's containment), chosen
+    by whoever uses the result and resolved at the use site; principality is kept by qualified
+    types. It is strictly more general: every exact-remainder typing is the instance `r' = r`,
+    and it removes the variance trap of §4.2 without explicit coercions. The cost is a
+    different calculus: qualified types on module types, constraint inference at module level,
+    and the ambiguity problems of type classes. It is the Haskell-style point of the design
+    space; exact remainder is the ML-style one. See `roadmap.md` M3.
 * **D3. No row variables under `∃`.** `∃ρ.{a, ..ρ}` ("some unknown extra fields") would be a
   sealed open structure. Not needed for the examples, and it would make first-class packages and
   `include` harder. Excluded for now (proposed); a restriction that can be lifted later. Revisit

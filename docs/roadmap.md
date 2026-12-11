@@ -61,7 +61,8 @@ Each is self-contained and can be done before or alongside M2.
 The decisions are grouped by kind in `layer2.md` §9. Only tier 1 narrows the calculus. The
 approach is one concrete instance (simple rows), with its generalisation points stated.
 
-1. **Decide tier 1, the calculus:** D1 (exact remainder; proposed), D3 (no `∃ρ`; proposed),
+1. **Decide tier 1, the calculus:** D1 (exact remainder; **decided** 2026-12-11, Rose-style
+   constrained row variables recorded as future work, M3.5), D3 (no `∃ρ`; proposed),
    D4 (one tail per record in the first formalization; proposed). Record each alternative as a
    point in the design space. With exact remainder, application is non-monotone when ρ occurs
    contravariantly in the result: a stated property.
@@ -91,6 +92,9 @@ Each item: decide, then specify; formalize where it is cheap enough.
    with κ ≠ Ω (open).
 3. **First-class packages** in the source language, using `nf`.
 4. **Applicative functors.** How row variables interact with purity and applicativity.
+5. **Rose-style constrained row variables** (the alternative to D1). The passed-through row is
+   a constrained variable chosen at the use site, with qualified types on module types. Strictly
+   more general than exact remainder, at the price of constraint inference at module level.
 
 ### M4. Beyond F-ing (future work)
 

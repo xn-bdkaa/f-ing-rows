@@ -412,12 +412,18 @@ Status as of 2026-12-11. The roadmap is in [`roadmap.md`](roadmap.md).
 * **Matching with unrooted variables.** *Settled and formalized:* sound and complete for all
   well-formed signatures (M1: `matchG_sound`, `matchG_complete`). Functor witnesses are found
   from the domain and codomain together. Witnesses are unique only on first-order targets.
+* **Layer 2, D1: exact remainder.** *Decided 2026-12-11 (`layer2.md` §9.1).* At application, ρ
+  is the exact remainder of the argument. This is the ML choice (OCaml's row variables work the
+  same way, with explicit subtyping). Rose-style constrained row variables are recorded as
+  future work (§8.2).
 * **Recursive modules** stay out of scope.
 
 ### 8.2 Open
 
-* **Layer 2 decisions D1–D6** (`layer2.md` §9), grouped by kind: tier 1 (calculus: D1, D3, D4),
-  tier 2 (proof: D6), tier 3 (surface, deferred: D2, D5).
+* **Layer 2 decisions D3–D6** (`layer2.md` §9), grouped by kind: tier 1 (calculus: D3, D4),
+  tier 2 (proof: D6), tier 3 (surface, deferred: D2, D5). D1 is settled (§8.1).
+* **Rose-style constrained row variables** (future work, the alternative to D1): more general
+  than exact remainder, but needs qualified types on module types.
 * **Higher kinds** for `\/` and for row matching with κ ≠ Ω: restrict to rooted variables as
   F-ing does, or give up principality?
 * **Applicative functors** (F-ing JFP 2014): how do row variables interact with

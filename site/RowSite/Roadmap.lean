@@ -27,11 +27,11 @@ Each item is self-contained and can be done before or alongside M2.
 The decisions are of three kinds, and only the first narrows the calculus. Layer 2 is
 formalized as one concrete instance (simple rows), with its generalisation points stated.
 
-1. *Decide the calculus.* Exact remainder at application (the alternative, after Rose, keeps the
-   passed-through part as a constrained variable resolved at the use site); no existentially
-   bound row variables; one row tail per record in the first formalization. With exact
-   remainder, application is non-monotone when `ρ` occurs contravariantly in the result: a
-   stated property, not a defect.
+1. *Decide the calculus.* Decided: at application, the row variable is the _exact remainder_
+   of the argument. This is the ML choice: as in OCaml, row variables are solved by unification
+   and subtyping is an explicit coercion. Application is then non-monotone when `ρ` occurs
+   contravariantly in the result: a stated property, not a defect. Still to decide: no
+   existentially bound row variables, and one row tail per record in the first formalization.
 
 2. *Decide semantics and proof.* Proposed target: plain Fω, with a product representation
    `{named} × α_ρ`. It reuses the existing target, coercions and representation proof, and
@@ -70,6 +70,10 @@ Each item: decide, then specify, and formalize where it is cheap enough.
 3. *First-class packages* in the source language, using the normal form.
 
 4. *Applicative functors.* How row variables interact with purity and applicativity.
+
+5. *Rose-style constrained row variables.* The alternative to exact remainder: the passed-through
+   row is a constrained variable chosen by whoever uses the result, with qualified types on
+   module types. Strictly more general, at the price of constraint inference at module level.
 
 # M4. Beyond F-ing
 
