@@ -206,7 +206,7 @@ carries the hypothesis, and it is trivially true for row-free signatures.
 | `NormalForm*`: N1 | N2 | |
 | `Matching`, `MatchGen*`: M1 | M2–M4 (exact remainder, witnesses from bounds) | |
 | `Coerce`: C1 | C2 (nested tails) *(typing done; completeness not yet)* | well-kinded signatures |
-| `Source`, `ElabSound`: E1 | E2 *(kernel done: paths, structures, row-polymorphic functors, application, sealing, signature operations)* | |
+| `Source`, `ElabSound`: E1 | E2 *(done except signature `join`/`where` and stage 2b declarations)* | |
 | `Representation`: I1 | I2 *(done)* | |
 | `Proto`, `ProtoTests` | `ProtoRows*` as the oracle (P5) | |
 
@@ -327,3 +327,13 @@ the witness type `σ j`, at `..(r)` it has `r`'s fields. `representation2`: ever
 `⟦∃ks.Σ⟧` is a package whose record has that shape under its witnesses. `tail_row_witness`: when
 a witness type is a row translation `⟦r⟧`, the tail value has `r`'s fields, so no field hides in a
 tail unaccounted for. `elab_representation2` combines it with E2.
+
+**E2b (2026-12-11).** Module-level `+`, `−`, `//`, `with`; signature `with`; `include` of open
+signatures and structures (binding and declaration sequences carry a tail; at most one, and it
+must lack the other part's labels). One record builder, `Tm.buildR`, replaces Layer 1's
+`select`/`concat`/`updateRec`: fields by access path from the first source that has them,
+optional replacements, the tail from its source, nested tails rebuilt; `Tm.infer_buildR` types
+it. Example 2's "adds `flush`" functor now elaborates, and its rejection of an argument that
+already has `flush` comes from the lacks check, as the spec intends. `with` is not normalised
+(Layer 2 has no `nf` in Lean yet). Remaining for E2: signature `join` and `where` (they need the
+join and `whereType` for Layer 2), and stage 2b declarations.

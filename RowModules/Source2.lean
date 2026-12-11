@@ -19,9 +19,12 @@ from functor headers are named, the rest anonymous), and the environment of term
 **Checks.** Before building a coercion, elaboration checks (decidably) that the signatures
 involved are well-kinded, which C2 needs; this holds for every program that elaborates.
 
-**Not yet (E2b):** module-level `+`, `−`, `//`, `with`; signature `join`, `with`, `where`;
-stage 2b declarations (`row r # L`, `row r = S`, `where row`); `include` of an open signature or
-structure.
+**Also (E2b):** module-level `+`, `−`, `//`, `with`; signature `with`; `include` of open
+signatures and structures (sequences carry a tail, D4: at most one). Records are assembled by one
+builder (`Tm.buildR`). `with` is not normalised (no `nf` for Layer 2 yet).
+
+**Not yet:** signature `join` and `where`; stage 2b declarations (`row r # L`, `row r = S`,
+`where row`).
 
 Layer 1's target-level helpers (`repack1`, `repack2`, `Tm.under`) are reused; they mention no
 signatures and move to a shared file when Layer 1 is retired.
@@ -42,6 +45,8 @@ mutual
     | remove : SigE2 → SPath → SigE2
     | diff : SigE2 → SigE2 → SigE2
     | over : SigE2 → SigE2 → SigE2
+    /-- `S with D₁ … Dₙ` (dependent override; not normalised) -/
+    | with_ : SigE2 → Decls2 → SigE2
   inductive DeclE2 where
     | val : String → TyE → DeclE2
     | typ : String → DeclE2
@@ -62,6 +67,11 @@ mutual
     | fct : List (String × List Label) → String → SigE2 → ModE2 → ModE2
     | app : SPath → SPath → ModE2
     | seal : ModE2 → SigE2 → ModE2
+    | ext : ModE2 → ModE2 → ModE2
+    | remove : ModE2 → SPath → ModE2
+    | over : ModE2 → ModE2 → ModE2
+    /-- `M with B₁ … Bₙ` (not normalised) -/
+    | with_ : ModE2 → Binds2 → ModE2
   inductive BindE2 where
     | val : String → ExpE → BindE2
     | typ : String → TyE → BindE2
@@ -165,15 +175,21 @@ def elabFuel : Nat := 256
 /-- The kinds of a functor header. -/
 def rowKinds (rows : List (String × List Label)) : List Kind2 := rows.map fun r => .row r.2
 
-/-- Append a closed block `∃kd.{fD}` after `∃ks.{fs}` (fields as flat lists, closed). -/
-def seqFields2 (ovr : Bool) (fs fD : List (Label × Sig2)) (b : Nat) :
-    Option (List (Label × Sig2)) :=
-  let keep := if ovr then fs.filter (·.1 ∉ fD.map Prod.fst) else fs
-  if ovr || fs.all (·.1 ∉ fD.map Prod.fst) then
-    some (keep.map (fun p => (p.1, p.2.rename (· + b))) ++ fD)
-  else none
-
 def closedRec (fs : List (Label × Sig2)) : Sig2 := .str (Row2.ofFlat fs none)
+
+/-- Append a block `∃kb.{rB}` after the current record `cur` (already moved under kb, `curS`),
+in the combined context `Γc`. `ovr`: later fields shadow earlier ones (else labels must be
+disjoint). At most one tail, which must lack the other part's labels (spec §5.1, `ext`). -/
+def seqRow (Γc : Ctx2) (ovr : Bool) (curS rB : Row2) : Option Row2 :=
+  let fsY := curS.fields.filter (·.1 ∉ rB.labels)
+  if ovr || fsY.length = curS.fields.length then
+    let tl : Option (Option Nat) := match curS.tailVar, rB.tailVar with
+      | none, none => some none
+      | some k, none => if Ctx2.lacksB Γc k rB.labels then some (some k) else none
+      | none, some k => if Ctx2.lacksB Γc k (fsY.map Prod.fst) then some (some k) else none
+      | some _, some _ => none
+    tl.map (Row2.ofFlat (fsY ++ rB.fields))
+  else none
 
 mutual
   def elabS2 (C : Cx) : SigE2 → Option ASig2
@@ -181,7 +197,7 @@ mutual
         | some (_, .sig x) => some x
         | _ => none
     | .decls Ds tl =>
-        match elabDs2 C false [] [] Ds with
+        match elabDs2 C false [] .nil Ds with
         | some (.ex ks (.str r)) =>
             match tl with
             | none => some (.ex ks (.str r))
@@ -207,6 +223,10 @@ mutual
     | .remove S p => do ASig2.remove p (← elabS2 C S)
     | .diff S₁ S₂ => do ASig2.diff (← elabS2 C S₁) (← elabS2 C S₂)
     | .over S₁ S₂ => do ASig2.override C.kinds (← elabS2 C S₁) (← elabS2 C S₂)
+    | .with_ S Ds =>
+        match elabS2 C S with
+        | some (.ex ks (.str r)) => elabDs2 C true ks r Ds
+        | _ => none
   def elabD2 (C : Cx) : DeclE2 → Option ASig2
     | .val l T => (elabTy2 C.env T).map fun τ => .ex [] (closedRec [(l, .val τ)])
     | .typ l => some (.ex [.ty] (closedRec [(l, .typ (.var 0))]))
@@ -214,37 +234,63 @@ mutual
     | .module l S => (elabS2 C S).map fun | .ex ks s => .ex ks (closedRec [(l, s)])
     | .sig l S => (elabS2 C S).map fun x => .ex [] (closedRec [(l, .sig x)])
     | .include S => elabS2 C S
-  /-- Declarations after `∃ks.{fs}`; each one sees the earlier components. -/
-  def elabDs2 (C : Cx) (ovr : Bool) (ks : List Kind2) (fs : List (Label × Sig2)) :
-      Decls2 → Option ASig2
-    | .nil => some (.ex ks (closedRec fs))
+  /-- Declarations after `∃ks.{cur}`; each one sees the earlier components. -/
+  def elabDs2 (C : Cx) (ovr : Bool) (ks : List Kind2) (cur : Row2) : Decls2 → Option ASig2
+    | .nil => some (.ex ks (.str cur))
     | .cons D Ds =>
-        match elabD2 ((C.bind ks (anon ks.length)).push { name := none, sig := closedRec fs }) D with
+        match elabD2 ((C.bind ks (anon ks.length)).push { name := none, sig := .str cur }) D with
         | some (.ex kd (.str rD)) =>
-            if rD.tailVar = none then
-              match seqFields2 ovr fs rD.fields kd.length with
-              | some fs' => elabDs2 C ovr (kd ++ ks) fs' Ds
-              | none => none
-            else none
+            match seqRow (kd ++ ks ++ C.kinds) ovr (cur.rename (· + kd.length)) rD with
+            | some cur' => elabDs2 C ovr (kd ++ ks) cur' Ds
+            | none => none
         | _ => none
 end
 
-/-! ## Term-building helpers -/
+/-! ## Building records -/
 
-/-- `{l = y.l | (l, _) ∈ fs} ++ tail`, reading `y : ⟦src⟧` by access paths. -/
-def Tm.selectR (src : Row2) (y : Tm) : List (Label × Sig2) → Tm → Option Tm
-  | [], tail => some tail
-  | (l, c) :: fs, tail =>
-      match src.access l with
-      | some (q, c') => if c' = c then (Tm.selectR src y fs tail).map (.rcons l (y.projs q)) else none
+/-- Build the record `R` from source records `srcs` (each term typed by its row's translation):
+a field is taken from `ovr` if listed there, else from the first source that has it (by access
+path); the tail from the first source whose tail it is; nested tails are rebuilt. Each found
+component must be the one `R` expects. -/
+def Tm.buildR (ovr : List (Label × Tm × Sig2)) (srcs : List (Tm × Row2)) : Row2 → Option Tm
+  | .nil => some .rnil
+  | .cons l c rest =>
+      let found : Option Tm := match ovr.find? (·.1 = l) with
+        | some (_, t, c') => if c' = c then some t else none
+        | none => srcs.findSome? fun (y, r) => match r.access l with
+            | some (q, c') => if c' = c then some (y.projs q) else none
+            | none => none
+      match found, Tm.buildR ovr srcs rest with
+      | some t, some tr => some (.rcons l t tr)
+      | _, _ => none
+  | .tail (.var j) => srcs.findSome? fun (y, r) => match r.tailAccess with
+      | some (q, j') => if j' = j then some (.rcons tailLabel (y.projs q) .rnil) else none
       | none => none
+  | .tail (.nest r) => (Tm.buildR ovr srcs r).map fun t => .rcons tailLabel t .rnil
+
+/-- Remove the component at a path from `y : ⟦s⟧`; returns the term and the resulting
+signature (mirrors `Sig2.removePath`). -/
+def Tm.removePath2 : SPath → Sig2 → Tm → Option (Tm × Sig2)
+  | [l], .str r, y =>
+      let R := Row2.ofFlat (r.fields.filter (·.1 ≠ l)) r.tailVar
+      (Tm.buildR [] [(y, r)] R).map fun t => (t, .str R)
+  | l :: p@(_ :: _), .str r, y =>
+      match r.access l with
+      | some (q, c) =>
+          match Tm.removePath2 p c (y.projs q) with
+          | some (t, c') =>
+              let R := Row2.ofFlat (r.fields.map fun f => if f.1 = l then (l, c') else f) r.tailVar
+              (Tm.buildR [(l, t, c')] [(y, r)] R).map fun t' => (t', .str R)
+          | none => none
+      | none => none
+  | _, _, _ => none
 
 /-! ## Modules -/
 
 mutual
   def elabM2 (C : Cx) : ModE2 → Option (ASig2 × Tm)
     | .path p => (C.env.resolve p).map fun (t, s) => (.ex [] s, .pack [] t s.tr)
-    | .struct Bs => elabBs2 C [] [] (.pack [] .rnil .rnil) Bs
+    | .struct Bs => elabBs2 C [] .nil (.pack [] .rnil .rnil) Bs
     | .fct rows X S M =>
         let C₁ := C.bind (rowKinds rows) (rows.map fun r => some r.1)
         match elabS2 C₁ S with
@@ -277,6 +323,44 @@ mutual
               (coeA2 d8Solver elabFuel C.kinds x y).map fun c => (y, .app c e)
             else none
         | _, _ => none
+    | .ext M₁ M₂ =>
+        match elabM2 C M₁, elabM2 C M₂ with
+        | some (.ex ks₁ (.str r₁), e₁), some (.ex ks₂ (.str r₂), e₂) =>
+            match ASig2.ext C.kinds (.ex ks₁ (.str r₁)) (.ex ks₂ (.str r₂)) with
+            | some (.ex ks (.str R)) =>
+                if ks.length = ks₁.length + ks₂.length then
+                  (Tm.buildR [] [(.var 1, ASig2.left ks₂.length r₁),
+                      (.var 0, ASig2.right ks₁.length ks₂.length r₂)] R).map fun body =>
+                    (.ex ks (.str R),
+                     repack2 ks₁.length ks₂.length e₁ (e₂.under ks₁.length) body R.tr)
+                else none
+            | _ => none
+        | _, _ => none
+    | .over M₁ M₂ =>
+        match elabM2 C M₁, elabM2 C M₂ with
+        | some (.ex ks₁ (.str r₁), e₁), some (.ex ks₂ (.str r₂), e₂) =>
+            match ASig2.override C.kinds (.ex ks₁ (.str r₁)) (.ex ks₂ (.str r₂)) with
+            | some (.ex ks (.str R)) =>
+                if ks.length = ks₁.length + ks₂.length then
+                  (Tm.buildR [] [(.var 1, ASig2.left ks₂.length r₁),
+                      (.var 0, ASig2.right ks₁.length ks₂.length r₂)] R).map fun body =>
+                    (.ex ks (.str R),
+                     repack2 ks₁.length ks₂.length e₁ (e₂.under ks₁.length) body R.tr)
+                else none
+            | _ => none
+        | _, _ => none
+    | .remove M p =>
+        match elabM2 C M with
+        | some (.ex ks s, e) =>
+            match ASig2.remove p (.ex ks s), Tm.removePath2 p s (.var 0) with
+            | some (.ex ks' s'), some (t, s'') =>
+                if ks' = ks ∧ s'' = s' then some (.ex ks s', repack1 ks.length e t s'.tr) else none
+            | _, _ => none
+        | none => none
+    | .with_ M Bs =>
+        match elabM2 C M with
+        | some (.ex ks (.str r), e) => elabBs2 C ks r e Bs
+        | _ => none
   def elabB2 (C : Cx) : BindE2 → Option (ASig2 × Tm)
     | .val l E => (elabE2 C.env E).map fun (τ, t) =>
         (.ex [] (closedRec [(l, .val τ)]), .pack [] (.rcons l t .rnil) (closedRec [(l, .val τ)]).tr)
@@ -293,23 +377,19 @@ mutual
         (.ex [] (closedRec [(l, .sig x)]),
          .pack [] (.rcons l (.lam x.tr .rnil) .rnil) (closedRec [(l, .sig x)]).tr)
     | .include M => elabM2 C M
-  /-- Bindings after a structure `e : ∃ks.{fs}`; later bindings shadow earlier ones. -/
-  def elabBs2 (C : Cx) (ks : List Kind2) (fs : List (Label × Sig2)) (e : Tm) :
-      Binds2 → Option (ASig2 × Tm)
-    | .nil => some (.ex ks (closedRec fs), e)
+  /-- Bindings after a structure `e : ∃ks.{cur}`; later bindings shadow earlier ones. -/
+  def elabBs2 (C : Cx) (ks : List Kind2) (cur : Row2) (e : Tm) : Binds2 → Option (ASig2 × Tm)
+    | .nil => some (.ex ks (.str cur), e)
     | .cons B Bs =>
-        match elabB2 ((C.bind ks (anon ks.length)).push { name := none, sig := closedRec fs }) B with
+        match elabB2 ((C.bind ks (anon ks.length)).push { name := none, sig := .str cur }) B with
         | some (.ex kb (.str rB), eB) =>
-            if rB.tailVar = none then
-              let fsS := fs.map fun p => (p.1, p.2.rename (· + kb.length))
-              let fsY := fsS.filter (·.1 ∉ rB.labels)
-              match (Tm.selectR rB (.var 0) rB.fields .rnil).bind
-                  (Tm.selectR (Row2.ofFlat fsS none) (.var 1) fsY) with
-              | some body =>
-                  elabBs2 C (kb ++ ks) (fsY ++ rB.fields)
-                    (repack2 ks.length kb.length e eB body (closedRec (fsY ++ rB.fields)).tr) Bs
-              | none => none
-            else none
+            let curS := cur.rename (· + kb.length)
+            match seqRow (kb ++ ks ++ C.kinds) true curS rB with
+            | some R =>
+                match Tm.buildR [] [(.var 1, curS), (.var 0, rB)] R with
+                | some body => elabBs2 C (kb ++ ks) R (repack2 ks.length kb.length e eB body R.tr) Bs
+                | none => none
+            | none => none
         | _ => none
 end
 

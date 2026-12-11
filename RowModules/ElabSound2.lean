@@ -154,23 +154,96 @@ theorem elabE2_typed : ∀ (E : Env2) (X : ExpE) (τ : Ty) (t : Tm),
 
 /-! ## Records from projections -/
 
-theorem Tm.infer_selectR {G : List FTy} {src : Row2} {y tail : Tm} {T : FTy}
-    (hy : Tm.infer G y = some src.tr) (ht : Tm.infer G tail = some T) :
-    ∀ (fs : List (Label × Sig2)) (t : Tm), Tm.selectR src y fs tail = some t →
-      Tm.infer G t = some (FTy.recOf fs T)
-  | [], t, h => by simp only [Tm.selectR, Option.some.injEq] at h; subst h; exact ht
-  | (l, c) :: fs, t, h => by
-      simp only [Tm.selectR] at h
+theorem Tm.infer_buildR {G : List FTy} {ovr : List (Label × Tm × Sig2)} {srcs : List (Tm × Row2)}
+    (hs : ∀ p ∈ srcs, Tm.infer G p.1 = some p.2.tr)
+    (ho : ∀ q ∈ ovr, Tm.infer G q.2.1 = some q.2.2.tr) :
+    ∀ (R : Row2) (t : Tm), Tm.buildR ovr srcs R = some t → Tm.infer G t = some R.tr
+  | .nil, t, h => by simp only [Tm.buildR, Option.some.injEq] at h; subst h; rfl
+  | .cons l c rest, t, h => by
+      simp only [Tm.buildR] at h
       split at h
-      · rename_i q c' hac
+      · rename_i t₁ tr hf hr
+        simp only [Option.some.injEq] at h
+        subst h
+        refine Tm.infer_rcons ?_ (Tm.infer_buildR hs ho rest tr hr)
+        cases hq : ovr.find? (fun x => decide (x.1 = l)) with
+        | some q =>
+            obtain ⟨l', t', c'⟩ := q
+            simp only [hq] at hf
+            split at hf
+            · rename_i hc
+              simp only [Option.some.injEq] at hf
+              subst hf; subst hc
+              exact ho _ (List.mem_of_find?_eq_some hq)
+            · cases hf
+        | none =>
+            simp only [hq] at hf
+            obtain ⟨⟨y, r⟩, hm, hf2⟩ := List.exists_of_findSome?_eq_some hf
+            split at hf2
+            · rename_i q c' hac
+              split at hf2
+              · rename_i hc
+                subst hc
+                simp only [Option.some.injEq] at hf2
+                rw [← hf2]
+                exact Tm.infer_projs q (hs _ hm) (Row2.access_tr hac)
+              · cases hf2
+            · cases hf2
+      · cases h
+  | .tail (.var j), t, h => by
+      simp only [Tm.buildR] at h
+      obtain ⟨⟨y, r⟩, hm, hf⟩ := List.exists_of_findSome?_eq_some h
+      split at hf
+      · rename_i q j' hta
+        split at hf
+        · rename_i hj
+          subst hj
+          simp only [Option.some.injEq] at hf
+          subst hf
+          exact Tm.infer_rcons (Tm.infer_projs q (hs _ hm) (Row2.tailAccess_tr hta)) rfl
+        · cases hf
+      · cases hf
+  | .tail (.nest r), t, h => by
+      simp only [Tm.buildR] at h
+      obtain ⟨t', ht', rfl⟩ := Option.map_eq_some_iff.mp h
+      exact Tm.infer_rcons (Tm.infer_buildR hs ho r t' ht') rfl
+
+theorem Tm.removePath2_typed {G : List FTy} : ∀ (p : SPath) (s : Sig2) (y t : Tm) (s' : Sig2),
+    Tm.infer G y = some s.tr → Tm.removePath2 p s y = some (t, s') → Tm.infer G t = some s'.tr
+  | [l], .str r, y, t, s', hy, h => by
+      simp only [Tm.removePath2, Option.map_eq_some_iff] at h
+      obtain ⟨t₀, ht₀, h⟩ := h
+      simp only [Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact Tm.infer_buildR (by simpa [Sig2.tr] using hy) (by simp) _ _ ht₀
+  | l :: k :: p, .str r, y, t, s', hy, h => by
+      simp only [Tm.removePath2] at h
+      split at h
+      · rename_i q c hac
         split at h
-        · rename_i hc
-          subst hc
-          obtain ⟨t', ht', rfl⟩ := Option.map_eq_some_iff.mp h
-          exact Tm.infer_rcons (Tm.infer_projs q hy (Row2.access_tr hac))
-            (Tm.infer_selectR hy ht fs t' ht')
+        · rename_i t₁ c' h₁
+          have ht₁ := Tm.removePath2_typed (k :: p) c _ t₁ c'
+            (Tm.infer_projs q hy (Row2.access_tr hac)) h₁
+          obtain ⟨t₀, ht₀, h⟩ := Option.map_eq_some_iff.mp h
+          simp only [Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          exact Tm.infer_buildR (by simpa [Sig2.tr] using hy) (by simpa using ht₁) _ _ ht₀
         · cases h
       · cases h
+  | [], _, _, _, _, _, h | _ :: _, .val _, _, _, _, _, h | _ :: _, .typ _, _, _, _, _, h
+  | _ :: _, .sig _, _, _, _, _, h | _ :: _, .rcomp _, _, _, _, _, h
+  | _ :: _, .fct _ _ _, _, _, _, _, h => by simp [Tm.removePath2] at h
+
+theorem ASig2.left_tr (b : Nat) (r : Row2) : (ASig2.left b r).tr = r.tr.shift b := by
+  have := Sig2.tr_shift b (.str r)
+  simpa [Sig2.rename, Sig2.tr, ASig2.left] using this
+
+theorem ASig2.right_tr (a b : Nat) (r : Row2) :
+    (ASig2.right a b r).tr = r.tr.subst ((Subst.shiftBy a).lift b) := by
+  rw [ASig2.right, Row2.tr_rename, FTy.subst_eq_fsubst]
+  apply FTy.fsubst_ext; intro i
+  simp only [Subst.toF, Subst.shiftBy_lift, Subst.liftShift, Ren.lift]
+  split <;> simp [Ty.toF] <;> omega
 
 /-! ## Instantiation at application (outer context unshifted) -/
 
@@ -179,6 +252,29 @@ theorem FTy.subst_shift0_lift (n : Nat) (A : FTy) : A.subst ((Subst.shiftBy 0).l
     simp only [Subst.lift, Subst.shiftBy]; split
     · rfl
     · simp [Ty.shift, Ty.rename]; omega), FTy.subst_var]
+
+/-- The term of `M₁ + M₂` and `M₁ // M₂`: unpack both, build the result record from the two
+operands (moved into the combined context), repack. -/
+theorem infer_combine {G : List FTy} {ks₁ ks₂ ks : List Kind2} {r₁ r₂ R : Row2} {e₁ e₂ body : Tm}
+    (h₁ : Tm.infer G e₁ = some (.ex ks₁.length r₁.tr))
+    (h₂ : Tm.infer G e₂ = some (.ex ks₂.length r₂.tr))
+    (hl : ks.length = ks₁.length + ks₂.length)
+    (hb : Tm.buildR [] [(.var 1, ASig2.left ks₂.length r₁),
+      (.var 0, ASig2.right ks₁.length ks₂.length r₂)] R = some body) :
+    Tm.infer G (repack2 ks₁.length ks₂.length e₁ (e₂.under ks₁.length) body R.tr) =
+      some (ASig2.ex ks (.str R)).tr := by
+  have h₂' := infer_under (A := r₁.tr) (a := ks₁.length) h₂
+  rw [FTy.shift_ex, ← ASig2.right_tr] at h₂'
+  have hbt := Tm.infer_buildR
+    (G := (ASig2.right ks₁.length ks₂.length r₂).tr :: FCtx.shift ks₂.length
+      (r₁.tr :: FCtx.shift ks₁.length G)) (ovr := []) (by
+      intro p hp
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
+      rcases hp with rfl | rfl
+      · simp [Tm.infer, FCtx.shift, ASig2.left_tr]
+      · rfl) (by simp) R body hb
+  have := infer_repack2 h₁ h₂' hbt
+  simp only [ASig2.tr, Sig2.tr, hl]; exact this
 
 /-! ## E2 -/
 
@@ -193,7 +289,7 @@ mutual
         simpa [ASig2.tr] using infer_pack0 (Env2.resolve_typed hr)
     | C, .struct Bs, x, e, h => by
         simp only [elabM2] at h
-        exact elabBs2_sound C [] [] _ Bs x e (infer_pack0 rfl) h
+        exact elabBs2_sound C [] .nil _ Bs x e (infer_pack0 rfl) h
     | C, .fct rows X S M, x, e, h => by
         simp only [elabM2] at h
         split at h
@@ -256,6 +352,61 @@ mutual
               (ASig2.wkB_sound _ hwk.1) (ASig2.wkB_sound _ hwk.2) hc) (elabM2_sound C M x₀ e₀ hm)
           · cases h
         · cases h
+    | C, .ext M₁ M₂, x, e, h => by
+        simp only [elabM2] at h
+        split at h
+        · rename_i ks₁ r₁ e₁ ks₂ r₂ e₂ hm₁ hm₂
+          split at h
+          · rename_i ks R _
+            split at h
+            · rename_i hl
+              obtain ⟨body, hb, h⟩ := Option.map_eq_some_iff.mp h
+              simp only [Prod.mk.injEq] at h
+              obtain ⟨rfl, rfl⟩ := h
+              exact infer_combine (by simpa [ASig2.tr, Sig2.tr] using elabM2_sound C M₁ _ e₁ hm₁)
+                (by simpa [ASig2.tr, Sig2.tr] using elabM2_sound C M₂ _ e₂ hm₂) hl hb
+            · cases h
+          · cases h
+        · cases h
+    | C, .over M₁ M₂, x, e, h => by
+        simp only [elabM2] at h
+        split at h
+        · rename_i ks₁ r₁ e₁ ks₂ r₂ e₂ hm₁ hm₂
+          split at h
+          · rename_i ks R _
+            split at h
+            · rename_i hl
+              obtain ⟨body, hb, h⟩ := Option.map_eq_some_iff.mp h
+              simp only [Prod.mk.injEq] at h
+              obtain ⟨rfl, rfl⟩ := h
+              exact infer_combine (by simpa [ASig2.tr, Sig2.tr] using elabM2_sound C M₁ _ e₁ hm₁)
+                (by simpa [ASig2.tr, Sig2.tr] using elabM2_sound C M₂ _ e₂ hm₂) hl hb
+            · cases h
+          · cases h
+        · cases h
+    | C, .remove M p, x, e, h => by
+        simp only [elabM2] at h
+        split at h
+        · rename_i ks s e₀ hm
+          split at h
+          · rename_i ks' s' t s'' _ hrp
+            split at h
+            · rename_i hc
+              obtain ⟨rfl, rfl⟩ := hc
+              simp only [Option.some.injEq, Prod.mk.injEq] at h
+              obtain ⟨rfl, rfl⟩ := h
+              have he := elabM2_sound C M _ e₀ hm
+              simp only [ASig2.tr] at he ⊢
+              exact infer_repack1 he (Tm.removePath2_typed p s _ t _ rfl hrp)
+            · cases h
+          · cases h
+        · cases h
+    | C, .with_ M Bs, x, e, h => by
+        simp only [elabM2] at h
+        split at h
+        · rename_i ks r e₀ hm
+          exact elabBs2_sound C ks r e₀ Bs x e (elabM2_sound C M _ e₀ hm) h
+        · cases h
   theorem elabB2_sound : ∀ (C : Cx) (B : BindE2) (x : ASig2) (e : Tm),
       elabB2 C B = some (x, e) → Tm.infer C.env.tr e = some x.tr
     | C, .val l X, x, e, h => by
@@ -297,46 +448,42 @@ mutual
     | C, .include M, x, e, h => by
         simp only [elabB2] at h
         exact elabM2_sound C M x e h
-  theorem elabBs2_sound : ∀ (C : Cx) (ks : List Kind2) (fs : List (Label × Sig2)) (e₀ : Tm)
+  theorem elabBs2_sound : ∀ (C : Cx) (ks : List Kind2) (cur : Row2) (e₀ : Tm)
       (Bs : Binds2) (x : ASig2) (e : Tm),
-      Tm.infer C.env.tr e₀ = some (ASig2.ex ks (closedRec fs)).tr →
-      elabBs2 C ks fs e₀ Bs = some (x, e) → Tm.infer C.env.tr e = some x.tr
-    | C, ks, fs, e₀, .nil, x, e, h₀, h => by
+      Tm.infer C.env.tr e₀ = some (ASig2.ex ks (.str cur)).tr →
+      elabBs2 C ks cur e₀ Bs = some (x, e) → Tm.infer C.env.tr e = some x.tr
+    | C, ks, cur, e₀, .nil, x, e, h₀, h => by
         simp only [elabBs2, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h; exact h₀
-    | C, ks, fs, e₀, .cons B Bs, x, e, h₀, h => by
+    | C, ks, cur, e₀, .cons B Bs, x, e, h₀, h => by
         simp only [elabBs2] at h
         split at h
         · rename_i kb rB eB hb
           split at h
-          · rename_i hcl
+          · rename_i R _
             split at h
             · rename_i body hbody
               have hB := elabB2_sound _ B _ eB hb
               simp only [Cx.push, Env2.tr_cons, Cx.bind_tr, ASig2.tr, Sig2.tr] at hB
-              simp only [ASig2.tr] at h₀
-              obtain ⟨tz, hz, hy⟩ := Option.bind_eq_some_iff.mp hbody
-              -- the two record variables
-              have h1 : Tm.infer (rB.tr :: FCtx.shift kb.length ((closedRec fs).tr ::
-                  FCtx.shift ks.length C.env.tr)) (.var 1) =
-                  some (Row2.ofFlat (fs.map fun p => (p.1, p.2.rename (· + kb.length))) none).tr := by
-                have : (closedRec fs).tr.shift kb.length =
-                    (Row2.ofFlat (fs.map fun p => (p.1, p.2.rename (· + kb.length))) none).tr := by
-                  rw [← Sig2.tr_shift]
-                  simp [closedRec, Sig2.rename, Row2.ofFlat_rename, Sig2.tr]
-                simp [Tm.infer, FCtx.shift, this]
-              have h0 : Tm.infer (rB.tr :: FCtx.shift kb.length ((closedRec fs).tr ::
-                  FCtx.shift ks.length C.env.tr)) (.var 0) = some rB.tr := rfl
-              have htz := Tm.infer_selectR h0 rfl _ tz hz
-              have hbt := Tm.infer_selectR h1 htz _ body hy
-              rw [← FTy.recOf_append, ← closedRec_tr] at hbt
+              simp only [ASig2.tr, Sig2.tr] at h₀
+              have hbt := Tm.infer_buildR
+                (G := rB.tr :: FCtx.shift kb.length (cur.tr :: FCtx.shift ks.length C.env.tr))
+                (ovr := []) (by
+                  intro p hp
+                  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
+                  rcases hp with rfl | rfl
+                  · have := ASig2.left_tr kb.length cur
+                    simp only [ASig2.left] at this
+                    simp [Tm.infer, FCtx.shift, this]
+                  · rfl) (by simp) R body hbody
               have he' := infer_repack2 h₀ hB hbt
-              refine elabBs2_sound C (kb ++ ks) _ _ Bs x e ?_ h
-              simp only [ASig2.tr, List.length_append]
+              refine elabBs2_sound C (kb ++ ks) R _ Bs x e ?_ h
+              simp only [ASig2.tr, Sig2.tr, List.length_append]
               rw [Nat.add_comm]; exact he'
             · cases h
           · cases h
         · cases h
+
 end
 
 end RowModules

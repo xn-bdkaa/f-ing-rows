@@ -52,8 +52,17 @@ def wide : ModE2 := .struct (binds [.val "get" (.lit 1), .val "flush" (.lit 2)])
 -- `flush` is rejected.
 def addFlush : ModE2 := .fct [("ρ", ["get", "flush"])] "X" (.decls (decls [.val "get" .int]) (some "ρ"))
   (.struct (binds [.include (.path ["X"])]))
--- (including an open structure is E2b, so this functor body is rejected for now)
-#guard fails addFlush
+-- (`include X` brings the open structure; `val flush` then needs ρ # {flush})
+def addFlush' : ModE2 := .fct [("ρ", ["get", "flush"])] "X" (.decls (decls [.val "get" .int]) (some "ρ"))
+  (.struct (binds [.include (.path ["X"]), .val "flush" (.lit 0)]))
+#guard check addFlush'
+-- the same functor with too weak a lacks constraint is rejected
+#guard fails (.fct [("ρ", ["get"])] "X" (.decls (decls [.val "get" .int]) (some "ρ"))
+  (.struct (binds [.include (.path ["X"]), .val "flush" (.lit 0)])))
+-- applied to an argument without flush: fine; with flush: rejected (Example 2)
+#guard check (.struct (binds [.module "F" addFlush', .module "A" (.struct (binds [.val "get" (.lit 1),
+  .val "size" (.lit 2)])), .module "B" (.app ["F"] ["A"]), .val "s" (.path ["B", "size"])]))
+#guard fails (.struct (binds [.module "F" addFlush', .module "A" wide, .module "B" (.app ["F"] ["A"])]))
 
 -- A functor whose result mentions the remainder: `fun [ρ # {a}] (X : sig val a : int ; ..ρ end) ⇒
 -- struct module Y = X ; val b = X.a end`; the remainder is reachable through `Y`.
@@ -70,5 +79,30 @@ def keep : ModE2 := .fct [("ρ", ["a"])] "X" (.decls (decls [.val "a" .int]) (so
 -- Sealing into an open signature is not expressible without a header row; sealing to a
 -- narrower closed signature drops fields.
 #guard check (.seal wide (.decls (decls [.val "get" .int]) none))
+
+-- module operations (Layer 1's examples)
+def M₁ : ModE2 := .struct (binds [.val "z" (.lit 1)])
+#guard check (.ext M₀ M₁)
+#guard fails (.ext M₀ M₀)
+#guard check (.remove M₀ ["x"])
+#guard check (.over M₀ (.struct (binds [.val "x" (.lit 4), .val "w" (.lit 5)])))
+#guard check (.with_ (.seal M₀ S₀) (binds [.val "g" (.app (.path ["f"]) (.path ["x"]))]))
+#guard check (.remove (.struct (binds [.module "A" M₀, .val "v" (.lit 0)])) ["A", "f"])
+#guard check (.seal (.ext M₀ M₁) (.remove (.ext S₀ (.decls (decls [.val "z" .int]) none)) ["f"]))
+
+-- module operations on open structures, inside a row-polymorphic functor
+def openOps : ModE2 := .fct [("ρ", ["a", "b"])] "X" (.decls (decls [.val "a" .int]) (some "ρ"))
+  (.struct (binds [
+    .module "E" (.ext (.path ["X"]) (.struct (binds [.val "b" (.lit 1)]))),
+    .module "O" (.over (.path ["X"]) (.struct (binds [.val "a" (.lit 2), .val "b" (.lit 3)]))),
+    .module "W" (.with_ (.path ["X"]) (binds [.val "b" (.path ["a"])])),
+    .module "R" (.remove (.path ["E"]) ["b"])]))
+#guard check openOps
+-- removing a label that could only be in the tail is an error (L5)
+#guard fails (.fct [("ρ", ["a"])] "X" (.decls (decls [.val "a" .int]) (some "ρ"))
+  (.remove (.path ["X"]) ["c"]))
+
+-- signature `with`
+#guard check (.seal M₀ (.with_ S₀ (decls [.val "x" .int])))
 
 end RowModules.Source2Tests
