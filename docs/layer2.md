@@ -645,12 +645,18 @@ Extract the generic version afterwards, once the proofs show what they use.
     1′) can always be defeated. Option 3 changes the calculus and stays future work (M3.5).
   * *Follow-up, not core:* close polymorphic functor components, e.g. take the glb when the
     functors' binders and domains coincide up to `nf`. This belongs with M3.1.
-  * *Extension (2026-12-11, found by the stage 2b law checks):* the same rule applies wherever
+  * *Extension* **[decided 2026-12-11: (a)]** *(found by the stage 2b law checks):* the same rule applies wherever
     the checker picks the witness, i.e. rule (ex) and sealing. With the exact remainder there,
     `{H : {a, b}} ≤ {H : {a}} ≤ ∃ρ#{a,b}.{H : {a, ..ρ}}` but not directly; transitivity failed
     on 100 triples of the 2b universe and N1 on 4 pairs. With the extension, both hold. Rows
     found by lookup at a row component are unaffected: components are invariant, so the witness
     is forced. Only application keeps the exact remainder alone.
+    Options weighed: **(a)** this extension; **(b)** exact remainder only in (ex) and sealing
+    (predictable, never drops fields from a row's position, but transitivity and N1 fail and
+    users coerce by hand); **(c)** exact by default plus an explicit witness on `seal`
+    (`with ρ = r`; user control, new syntax, ≤ still not transitive). Chose (a): it keeps the
+    laws and uses one rule wherever the checker picks a witness; the price is that sealing may
+    drop fields sitting in a row's position, which the ordinary coercion does.
 
 ### 9.2 Tier 2: semantics and proof
 

@@ -50,7 +50,8 @@ formalized as one concrete instance (simple rows), with its generalisation point
    A later decision came from testing rather than design: an executable prototype checked the
    laws on every small signature, and found that functor subtyping with the exact remainder is
    not transitive. Functor subtyping now solves the row's witness from its bounds, while
-   application keeps the exact remainder.
+   application keeps the exact remainder. The law checks for abstract rows then showed that
+   sealing needs the same rule, and it was extended there.
 
 2. *Semantics and proof.* Decided: follow F-ing and elaborate into plain Fω, without extending
    the calculus. An open record is a product `{named} × α_ρ`, where `α_ρ` is an ordinary type
@@ -64,7 +65,8 @@ formalized as one concrete instance (simple rows), with its generalisation point
    lacks constraints. The kernel source carries lacks constraints explicitly.
 
 4. *Semantic signatures with tails.* Specified in the Layer 2 specification (draft). Syntax, substitution of rows, and well-formedness with lacks
-   constraints.
+   constraints. In Lean, Layer 2 gets its own syntax with an embedding of Layer 1, so Layer 1's
+   proofs stay untouched and conservativity becomes a theorem about the embedding.
 
 5. *Matching with a tail variable.* Deterministic and decidable; the exact remainder is sound.
 

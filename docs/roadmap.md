@@ -112,7 +112,7 @@ approach is one concrete instance (simple rows), with its generalisation points 
    components and found by lookup, anonymous once the component is removed and found by
    remainder; **decided** 2026-12-11, option (c)), D8 (row witnesses in functor subtyping: solved
    from their bounds, not fixed to the exact remainder; **decided** 2026-12-11 after the prototype
-   showed the exact rule is not transitive). Each alternative is recorded as a point in the
+   showed the exact rule is not transitive; **extended** 2026-12-11 to (ex) and sealing). Each alternative is recorded as a point in the
    design space (`layer2.md` §9.1). With exact remainder, application is non-monotone when ρ occurs
    contravariantly in the result: a stated property.
 2. **Tier 2, semantics and proof:** D6 (plain Fω with the product representation
@@ -125,13 +125,15 @@ approach is one concrete instance (simple rows), with its generalisation points 
    constraints). The kernel source carries lacks constraints explicitly.
 4. **Semantic signatures with tails.** Syntax, substitution of rows, well-formedness with lacks
    constraints. *(Specified: `layer2-spec.md`, draft 2026-12-11; properties W4–K2 in its §8.
-   First Lean task: generalise the target's instantiation to `FTy`.)*
+   First Lean task: generalise the target's instantiation to `FTy` (done). Lean syntax is
+   separate from Layer 1's, `Sig2`/`Fields2`/`ASig2` with an embedding; **decided** 2026-12-11.)*
 5. **Matching with a tail variable.** Deterministic and decidable; the exact remainder is
    sound (`layer2.md` §10, items 1–2).
 6. **Subtyping with tails.** Reflexive and transitive; functor subtyping corresponds to lacks
    implication.
 7. **Elaboration.** Source syntax for row-polymorphic functors; E1 and I1 extended.
-8. **Conservativity.** With no row variables, every rule coincides with Layer 1.
+8. **Conservativity.** With no row variables, every rule coincides with Layer 1: proved as
+   "the embedding of Layer 1 into Layer 2 commutes with each operation".
 9. **Examples.** `AddLogging`, `Cached` on the weather providers, as `#guard` tests. *(Started
    2026-12-11: `ProtoRowsTests.lean` checks Examples 1–5 on a named-variable prototype.)*
 10. **Abstract rows (`∃ρ`).** *(Prototyped and law-checked 2026-12-11, `ProtoRowsAbs.lean`.)* Row variables in the existential prefix with packed lacks

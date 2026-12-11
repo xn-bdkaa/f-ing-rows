@@ -158,7 +158,7 @@ The rule is equivalence, as for `[= Ξ]`. In particular, the tails must be the s
 * Only **application** keeps the exact remainder alone (D1): there the client's argument
   determines an observable result type. Wherever the checker picks the witness, i.e. in (fct),
   (ex) and sealing (§4), the same rule as here applies: the exact remainder first, otherwise the
-  witness solved from its bounds. *(Extended to (ex) and sealing 2026-12-11, stage 2b law checks:
+  witness solved from its bounds. *(Extended to (ex) and sealing, decided 2026-12-11; found by the stage 2b law checks:
   with the exact rule, `{H : {a, b}} ≤ {H : {a}} ≤ ∃ρ#{a,b}.{H : {a, ..ρ}}` but not directly,
   and N1 fails.)*
 

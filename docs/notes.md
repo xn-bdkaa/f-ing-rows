@@ -107,24 +107,23 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
 * **Lean target:** type application and `pack` take `FTy` witnesses (`FSubst`,
   `Tm.infer_tsubst`). Layer 1 is unchanged via `infer_tappT`/`infer_packT`, and I1 is stronger.
 
-**Waiting on the user.**
-* Confirm the **D8 extension**: (ex) and sealing use the same witness rule as (fct), and only
-  application stays exact (`layer2.md` §9.1, D8, "Extension"; `layer2-spec.md` §3–§4). It
-  follows the D8 decision but changes how sealing is specified.
-* Two minor spec questions, both rejections that are sound: `diff` with a closed left and an
-  open right operand, and `override` with the same tail (`prototype-plan.md`, "Spec questions").
+**Decided after the handoff (2026-12-11).**
+* The **D8 extension** is confirmed, option (a): (ex) and sealing use the same witness rule as
+  (fct), and only application stays exact (`layer2.md` §9.1, D8, "Extension").
+* The Lean syntax is **separate**: `Sig2`/`Fields2`/`ASig2` with an embedding of Layer 1. K1 is
+  "the embedding commutes with each operation". Layer 1's proofs stay untouched.
+* Still open, minor: `diff` with a closed left and an open right operand, and `override` with
+  the same tail (`prototype-plan.md`, "Spec questions"). Both rejections are sound.
 
 **Next: step 3, Lean syntax for both stages, then proofs** (order agreed with the user).
 
-1. **Decide first: extend Layer 1's syntax, or add a separate Layer 2 syntax?** This is the main
-   design choice, and it is not made yet.
+1. **Extend Layer 1's syntax, or add a separate Layer 2 syntax?** Decided: separate (above).
    * *Extend* `Sig`/`Fields`/`ASig` (`Syntax.lean`): new `Fields` tails, `fct` with row arity and
      lacks constraints, `∃ρ` on `ASig`, and `Sig.rcomp`. Every Layer 1 definition and proof
      (about 9,300 lines) then needs the new cases.
    * *Separate* `Sig2`/`Fields2`/`ASig2`, with an embedding of Layer 1. K1 (conservativity)
      becomes "the embedding commutes with each operation". Layer 1's proofs stay untouched, at
      the cost of duplicated definitions.
-   * Recommendation: **separate**, with K1 via the embedding. Ask the user.
 2. **Representation choices** (from `layer2-spec.md` §1, §6, §9):
    * row variables in their own de Bruijn index space;
    * tails `∅`, `..ρ` and `..(r)` (nested, from substitution);
