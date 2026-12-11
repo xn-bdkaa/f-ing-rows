@@ -158,7 +158,9 @@ The operations on open records are proved to give well-formed results with the e
 subtyping, and the coercions that subtyping elaborates to are proved well-typed in the target.
 Elaboration of the kernel (structures, row-polymorphic functors, application, sealing) is
 proved sound: every elaborated term has the translated signature, and every value of that
-type has exactly the fields of the signature, with a tail field exactly where it has a tail. Type and row variables share one
+type has exactly the fields of the signature, with a tail field exactly where it has a tail.
+The normal form with rows (flattening, collapsing unobservable rows, canonical binder order) is
+proved well-formed and equivalent to its input. Type and row variables share one
 index space, so the translation keeps indices and commutes with substitution (proved).</p></li><li><p><strong>Matching with a tail variable.</strong> Deterministic and decidable; the exact remainder is sound.</p></li><li><p><strong>Subtyping with tails.</strong> Reflexive and transitive; functor subtyping corresponds to lacks
 implication.</p></li><li><p><strong>Elaboration.</strong> Source syntax for row-polymorphic functors, with elaboration soundness and the
 representation invariant extended.</p></li><li><p><strong>Conservativity.</strong> With no row variables, every rule coincides with Layer 1. Holds by

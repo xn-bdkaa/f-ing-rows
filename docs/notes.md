@@ -379,3 +379,37 @@ top of the import graph down.
 
 **Conventions:** jj, one commit per step, `jj bookmark set main -r @-`, no attribution lines, no
 push. After each step: spec §9 table, this file, roadmap/site (`site/`, rebuild `_site`), memory.
+
+## N2, parts 1–2: the normal form with rows (Lean, 2026-12-11)
+
+`NormalForm2.lean` defines `Sig2.nf`/`ASig2.nf` bottom-up, following spec §5.3:
+* records are rebuilt from their flat view, fields normalised and insertion-sorted by label;
+* at a binder (`∃ks` or `∀ks`), one substitution `canon2 n order`, then flattening. `order` lists
+  the kept binders: types (rooted, then by occurrence, domain before codomain), then rows
+  (component roots, tail roots, then occurrence), minus the inert rows. A kept variable goes to
+  its position; a dropped row to `..(∅)`; a dropped type variable to `int` (it does not occur);
+  outer variables move down. Label sets are sorted without duplicates (`Kind2.norm`).
+* Inert rows are decided by `Sig2.pol P d` (every tail occurrence of a variable of `P` is at a
+  position of direction `d`; functor domains flip `d`; `[= Ξ]` and `[= r]` admit none). Each
+  candidate is checked alone and the set is checked again as a whole, falling back to none, so
+  the proof never needs closure of `pol` under unions. A candidate must also not occur in a core
+  type (only ill-kinded input could do that).
+
+**Equivalence** (`NormalForm2Equiv.lean`, `Sig2.nf_eqv`): `Σ ≤ nf Σ ≤ Σ` in any context, with no
+hypotheses, since Layer 2 subtyping needs no well-formedness. Proof:
+* flattening and sorting keep the flat view's fields up to membership, and its tail;
+* `Sig2.pol_collapse`: substituting `∅` for variables of `P` with `pol P d` is a subtyping in
+  direction `d` (`{fs, ..ρ} ≤ {fs}` at a tail);
+* at a binder, `canon2` instantiates old binders under new ones and `canonInv` new under old
+  (both fit their lacks constraints: kept rows keep their label sets, `∅` fits any). Their
+  composite equals the collapse on every free variable (`Sig2.subst_ext_fv`), so one direction is
+  the collapse lemma and the other is flattening.
+
+**Well-formedness** (`NormalForm2Wf.lean`, `Sig2.nf_wf`): for well-kinded, well-formed input.
+`canon2` is a kind-respecting substitution (`canon2_ok`), so W4 applies. Kept row binders were
+rooted in the input (WF's `RootsAll`); roots survive `nf` of the body and flattening, and move
+to the new index because the order has no duplicates.
+
+**Next for N2:** commutation with substitution, and N1 extended (`S ≤ S'`, `S' ≤ S` ⇒
+`nf S = nf S'`). Then use `nf` in `with` results, `Ops2`'s rooting check, `Join2`'s comparison of
+shared components, and the D8 solver's glb of polymorphic functors.

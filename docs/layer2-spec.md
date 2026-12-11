@@ -647,7 +647,7 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 | I2 | `Representation2.lean`: `representation2` (fields of Σ's representation, `•` exactly at tails, each tail a value of its witness type), `tail_row_witness` (row witnesses: the tail value has the row's fields), `elab_representation2` (with E2) | values of the elaborated type (subject reduction not formalized, as for I1); [2b] opaque tails covered by the witness-type clause |
 | K1 | by construction: Layer 1 is generalized into Layer 2 (`notes.md`). Meanwhile `Sig.emb_subst`, `Sig.tr_emb` | |
 | J4 | J1 for stage 2a: `Join2.lean`, `ASig2.join_sub` (rigid tails per §5.2's table; type equations by Layer 1's `unify`) | stage 2a only; shared `[= Ξ]`/row components/functors compared syntactically until Layer 2 has `nf`; J2, J3 and 2b row sharing not yet |
-| N2 | — | |
+| N2 | `NormalForm2.lean`: `Sig2.nf`, `ASig2.nf` (flatten, collapse inert rows, collect, sort, order binders, sorted label sets, canonical renaming); tests `NormalForm2Tests.lean`. Equivalence: `NormalForm2Equiv.lean`, `Sig2.nf_eqv`, `ASig2.nf_eqv` (any context, no hypotheses). Well-formedness: `NormalForm2Wf.lean`, `Sig2.nf_wf`, `ASig2.nf_wf`, `nf_wk` | commutation with substitution and N1 extended not yet; not yet used by `with`, `Ops2`, `Join2` or the D8 solver |
 | K2 | — | |
 
 **First tasks.**

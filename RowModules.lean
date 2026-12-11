@@ -43,6 +43,10 @@ import RowModules.Source2
 import RowModules.Source2Tests
 import RowModules.ElabSound2
 import RowModules.Representation2
+import RowModules.NormalForm2
+import RowModules.NormalForm2Tests
+import RowModules.NormalForm2Equiv
+import RowModules.NormalForm2Wf
 import RowModules.Match2Tests
 import RowModules.ProtoRows
 import RowModules.ProtoRowsTests
