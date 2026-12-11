@@ -138,7 +138,7 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
    * W4 (lacks and substitution); *done 2026-12-11* (`Wf2.lean`);
    * S1 (subtyping metatheory); *done 2026-12-11* (`Sub2.lean`);
    * M2/M4 (matching; witnesses from bounds); *M2 soundness and completeness (exact rule, first-order linear targets) done 2026-12-11* (`Match2.lean`, `Match2Complete.lean`);
-   * W5 and C2; *W5 done 2026-12-11* (`Ops2.lean`);
+   * W5 and C2; *W5 and C2 (typing) done 2026-12-11* (`Ops2.lean`, `Coerce2.lean`);
    * E2 and I2;
    * ~~K1~~ (superseded: Layer 1 is generalized, see the last section);
    * then stage 2b (S1, M2, J4, N2, E2, I2, K2 for `∃ρ`).
@@ -205,7 +205,7 @@ carries the hypothesis, and it is trivially true for row-free signatures.
 | `Join`, `JoinFacts`, `JoinGen`: J1–J3 | join with row sharing | J2 needs J4's proviso (rows only at positive tails); J3 Layer 1's functor caveat |
 | `NormalForm*`: N1 | N2 | |
 | `Matching`, `MatchGen*`: M1 | M2–M4 (exact remainder, witnesses from bounds) | |
-| `Coerce`: C1 | C2 (nested tails) | |
+| `Coerce`: C1 | C2 (nested tails) *(typing done; completeness not yet)* | well-kinded signatures |
 | `Source`, `ElabSound`: E1 | E2 | |
 | `Representation`: I1 | I2 | |
 | `Proto`, `ProtoTests` | `ProtoRows*` as the oracle (P5) | |
@@ -298,3 +298,13 @@ difference give supertypes, extension a subtype of both operands, override a sub
 operand. Deviation until Layer 2 has `nf`: an `∃`-bound row left without a root makes the
 operation fail (the spec has `nf` collect it when it no longer occurs). Not yet: `with`
 (`where type`), O1's override-vs-where comparison. Tests: `Ops2Tests.lean`.
+
+**C2 (2026-12-11).** `Coerce2.lean`: `coe2`/`coeR`/`coeA2` build target coercions, following the
+checker (same fuel, same witnesses: `pickFct`/`pickEx` choose the exact remainder if it passes,
+else the solver's). Records are rebuilt following the *target's* nesting; source fields are
+reached by access paths (`•` steps, then the label), and the target's tail is the source's `•`
+field at the end of its nesting, so nesting is invisible both ways. Functor witnesses are passed
+as types (`⟦τ⟧`, `⟦r⟧`), and `Subst2.tapp_inst_tr` is T1 at the type-application level.
+`coe2_typed`: every coercion has type `⟦Σ⟧ → ⟦Σ'⟧` in every target context, for well-kinded
+signatures; `coe2` checks that witnesses are well-kinded (the exact ones always are), since T1
+needs it. Not yet: completeness relative to the checker (Layer 1's `coe_complete`).

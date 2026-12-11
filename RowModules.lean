@@ -36,6 +36,8 @@ import RowModules.Solve2
 import RowModules.Match2Complete
 import RowModules.Ops2
 import RowModules.Ops2Tests
+import RowModules.Coerce2
+import RowModules.Coerce2Tests
 import RowModules.Match2Tests
 import RowModules.ProtoRows
 import RowModules.ProtoRowsTests

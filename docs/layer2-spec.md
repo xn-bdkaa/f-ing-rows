@@ -642,7 +642,7 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 | M4 | not proved (tested, as stated): `Solve2.lean`, `d8Solver` (bounds, glb/lub), checked by the sound checker; `Match2Tests.lean` | glb of polymorphic functors and row components only when syntactically equal |
 | O2 | — | |
 | W5 | `Ops2.lean`: `ASig2.remove_sub`, `diff_sub`, `ext_sub`, `override_sub` (well-formed results; W1–W3 with tails); tests `Ops2Tests.lean` | `with` not yet; an ∃-bound row left unrooted is an error until `nf` collects it |
-| C2 | — | |
+| C2 | typing: `Coerce2.lean`, `coe2_typed`, `coeA2_typed` (any target context); tests `Coerce2Tests.lean` (nesting both ways, D8 functor witnesses, sealing) | well-kinded signatures; completeness (`subA` accepts ⇒ `coe2` succeeds) not yet |
 | E2 | — | |
 | I2 | — | |
 | K1 | by construction: Layer 1 is generalized into Layer 2 (`notes.md`). Meanwhile `Sig.emb_subst`, `Sig.tr_emb` | |
