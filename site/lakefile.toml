@@ -1,0 +1,14 @@
+name = "RowSite"
+defaultTargets = ["row-site"]
+
+[[require]]
+name = "verso"
+git = "https://github.com/leanprover/verso"
+rev = "960424d956185554bce32e96ebed9449268b9795"
+
+[[lean_lib]]
+name = "RowSite"
+
+[[lean_exe]]
+name = "row-site"
+root = "RowSiteMain"

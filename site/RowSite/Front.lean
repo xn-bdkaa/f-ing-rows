@@ -1,0 +1,52 @@
+import VersoBlog
+open Verso Genre Blog
+
+#doc (Page) "Row Modules" =>
+
+Row Modules gives ML module signatures an _algebra of rows_.
+Signatures can be extended, restricted, compared, overridden and joined as first-class operations,
+and functors can pass through components they do not know about.
+All of this works in the presence of _abstract types_, and the metatheory is machine-checked in Lean 4.
+
+# The question
+
+In a core language, records have row types, and rows come with an algebra:
+disjoint extension, removal, difference, left-biased override and join.
+In Haskell's Handle pattern, an interface is a record of methods, and that algebra is how
+interfaces are built from one another.
+
+ML signatures are the module-level counterpart of record types. They differ from records in two ways:
+they contain abstract type components, and later components may depend on earlier ones.
+What does the row algebra mean for them? And can a functor be _row-polymorphic_, keeping
+the components of its argument that it does not name?
+
+No published system combines ML-style signatures, abstract types included, with row operations or
+row polymorphism.
+
+# The approach
+
+The design is built on F-ing modules (Rossberg, Russo and Dreyer), which elaborate ML modules into
+plain System Fω. F-ing hoists every abstract type of a signature into an outer existential, so the
+remaining record has no dependencies between fields:
+
+```
+sig type t; val f : t → t end   ⟹   ∃α. { t : [= α], f : [α → α] }
+```
+
+On this representation, row operations are always well-scoped. Removing `t` gives
+`∃α. { f : [α → α] }`: a module whose type is hidden but whose function still works on it.
+No avoidance problem arises, and the hard part of rows for modules becomes bookkeeping on
+existential prefixes. Everything elaborates into plain Fω, so F-ing's soundness carries over.
+
+# Status
+
+- *Layer 1* (row operations on signatures and modules) is fully formalized: about 9,300 lines of
+  Lean, with no `sorry` and only the standard axioms. See [Results](results/).
+- *Layer 2* (row-polymorphic functors) is designed but not yet formalized. See [Roadmap](roadmap/).
+
+# On this site
+
+- [The idea](idea/): the operations, their semantics, and the subtle cases.
+- [Goals](goals/): aims, research targets and deliverables.
+- [Results](results/): what is proved, with the Lean names of the theorems.
+- [Roadmap](roadmap/): milestones and their order.

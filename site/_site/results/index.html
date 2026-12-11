@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="script-src 'self'; base-uri 'self'"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>Results — Row Modules</title><base href=".././"/><style>:root {
+    /** Typography **/
+    /* The font family used for headers, ToC entries, etc */
+    --verso-structure-font-family: "Helvetica Neue", "Segoe UI", "Roboto", Arial, sans-serif;
+    /* The font family used for body text */
+    --verso-text-font-family: "Helvetica Neue", "Segoe UI", "Roboto", Arial, sans-serif;
+    /* The font family used for code */
+    --verso-code-font-family: monospace;
+
+    /** Text colors **/
+    --verso-text-color: black;
+    --verso-code-color: black;
+    --verso-structure-color: black;
+
+    /** Selected items (e.g. search results) */
+    --verso-selected-color: #def;
+
+    /** Tooltips **/
+    /*
+    These colors are used for the tooltips that display documentation and messages for code,
+    and for the equivalent popups that are shown when scripts are unavailable. The
+    severity-specific tooltip colors below default to the foreground and background given
+    here. The separator color draws the rule between sections of a tooltip's content.
+    */
+    --verso-tooltip-color: black;
+    --verso-tooltip-bg-color: #e5e5e5;
+    --verso-tooltip-border-color: black;
+    --verso-tooltip-separator-color: #ccc;
+
+    /** Message colors **/
+    /*
+    These colors are used to render Lean's feedback. Each severity (info, warning, error)
+    has four sets of related styles:
+
+    - The affected code itself: foreground and background, both at rest and while hovered,
+      plus the indicator color, which draws the wavy underline marking that a message is
+      present.
+    - The text of the message, via the message color. This color is also used for embedded
+      code.
+    - The tooltip that displays the message: foreground, background, and border. The border
+      color also draws the accent bar next to a message when it is shown without scripts,
+      and the background also colors the tooltip's arrow.
+    - The marker bar in the margin of output blocks, via the output color.
+    */
+    --verso-code-info-color: currentcolor;
+    --verso-code-info-bg-color: transparent;
+    --verso-code-info-hover-color: currentcolor;
+    --verso-code-info-hover-bg-color: #4777ff;
+    --verso-info-indicator-color: #4777ff;
+    --verso-message-info-color: currentcolor;
+    --verso-tooltip-info-color: var(--verso-tooltip-color);
+    --verso-tooltip-info-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-info-border-color: #4777ff;
+    --verso-output-info-color: var(--verso-info-indicator-color);
+
+    --verso-code-warning-color: currentcolor;
+    --verso-code-warning-bg-color: transparent;
+    --verso-code-warning-hover-color: currentcolor;
+    --verso-code-warning-hover-bg-color: #ffd580;
+    --verso-warning-indicator-color: #e7a71d; /* 2.11 contrast ratio for white, 9.94 for black */
+    --verso-message-warning-color: currentcolor;
+    --verso-tooltip-warning-color: var(--verso-tooltip-color);
+    --verso-tooltip-warning-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-warning-border-color: #ffd580;
+    --verso-output-warning-color: var(--verso-warning-indicator-color);
+
+    --verso-code-error-color: currentcolor;
+    --verso-code-error-bg-color: transparent;
+    --verso-code-error-hover-color: currentcolor;
+    --verso-code-error-hover-bg-color: #ffb3b3;
+    --verso-error-indicator-color: #ff0000;
+    --verso-message-error-color: #cc0000;
+    --verso-tooltip-error-color: var(--verso-tooltip-color);
+    --verso-tooltip-error-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-error-border-color: #ffb3b3;
+    --verso-output-error-color: var(--verso-error-indicator-color);
+
+    /** Proof states **/
+    /*
+    These colors are used for the proof state displays that can be expanded inside of proofs
+    and shown in tooltips. The toggle colors are used for the control that expands and
+    collapses a proof state.
+    */
+    --verso-tactic-state-color: black;
+    --verso-tactic-state-bg-color: white;
+    --verso-tactic-state-border-color: #888888;
+    --verso-tactic-toggle-color: #bbbbbb;
+    --verso-tactic-toggle-checked-color: #999999;
+
+    /** Code Highlighting **/
+    /*
+    These variables control the rendering of Lean code emitted by Verso. Each category that can be
+    highlighted supports the customization of color, weight, style, and family.
+    */
+    /* Constants (e.g. `List` or `id` or `none`) */
+    --verso-code-const-color: var(--verso-code-color);
+    --verso-code-const-weight: normal;
+    --verso-code-const-style: normal;
+    --verso-code-const-font-family: var(--verso-code-font-family);
+
+    /* Keywords/atoms (e.g. `for` or `def` or `induction`) */
+    --verso-code-keyword-color: var(--verso-code-color);
+    --verso-code-keyword-weight: bold;
+    --verso-code-keyword-style: normal;
+    --verso-code-keyword-font-family: var(--verso-code-font-family);
+
+    /* Local bindings (e.g. `x` in `let x := 5`) */
+    --verso-code-var-color: var(--verso-code-color);
+    --verso-code-var-weight: normal;
+    --verso-code-var-style: italic;
+    --verso-code-var-font-family: var(--verso-code-font-family);
+
+    /* The background of interactive code while hovered (hoverable tokens, occurrences of a
+       hovered binding, and the tactics that expand to a proof state) */
+    --verso-code-hover-bg-color: #eeeeee;
+}
+</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"Row Modules"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li></ol></nav></div></header><main class="inner"><article><h1>Results</h1><p>Everything below is machine-checked in Lean 4, with no <code>sorry</code> and only Lean's standard axioms.
+The operations are executable functions, and tests compare them with an independent prototype.</p><section><h2>The fragment</h2><p>Layer 1 is formalized for F-ing modules restricted to: type components of kind Ω, a monomorphic
+core language, generative functors, and F-ing's kernel restriction (functor application and
+sealing apply to module variables).</p></section><section><h2>Signatures</h2><ul><li><p><strong>Width (W1–W3).</strong> Each operation returns a well-formed signature. Removal and difference give
+supertypes, extension gives a subtype of both parts, override is below its left operand, and
+removal under <code>∃</code> needs no avoidance.
+<code>ASig.remove_sub</code>, <code>ASig.diff_sub</code>, <code>ASig.ext_sub</code>, <code>ASig.override_sub</code>, <code>Sig.removePath_sub</code>.</p></li><li><p><strong>Override is not <code>where type</code> (O1).</strong>
+<code>O1.where_le_override</code>, <code>O1.not_override_le_where</code>.</p></li><li><p><strong>Subtyping metatheory.</strong> Stability under substitution, transitivity, and inversion.
+<code>Sub.subst</code>, <code>Sub.trans</code>, <code>Sub.inj</code>.</p></li><li><p><strong>Unification.</strong> Sound and complete, also under binders.
+<code>unify_spec</code>, <code>unify_complete</code>, <code>unifyD_spec</code>, <code>unifyD_complete</code>.</p></li><li><p><strong>Join (J1–J3).</strong> The join is below both operands, it is their greatest lower bound, and it is
+defined exactly when the shared components agree.
+<code>ASig.join_sub</code>, <code>ASig.join_glb</code>, <code>ASig.join_defined</code>.</p></li><li><p><strong>Normal form (N1).</strong> The normal form is well-formed, equivalent to its input, commutes with
+substitution, and two signatures are equivalent exactly when their normal forms are equal.
+<code>ASig.nf_good</code>, <code>ASig.nf_subst</code>, <code>ASig.nf_unique</code>, <code>ASig.equiv_of_nf</code>.</p></li><li><p><strong>Matching (M1).</strong> Matching with unrooted variables is sound and complete for all well-formed
+signatures. <code>ASig.matchG_sound</code>, <code>ASig.matchG_complete</code>.</p></li></ul></section><section><h2>Elaboration</h2><p>The target is System F at kind Ω with a type checker; elaborated terms are checked against the
+translated signature.</p><ul><li><p><strong>Coercions (C1).</strong> Every valid subtyping has a coercion, and coercions are well-typed.
+<code>coe_typed</code>, <code>coe_complete</code>.</p></li><li><p><strong>Elaboration soundness (E1).</strong> Elaborated terms have the translated signature. No
+well-formedness hypothesis is needed. <code>elabM_sound</code>, <code>elab_sound</code>.</p></li><li><p><strong>Representation (I1).</strong> Every value of an elaborated type has exactly the fields of its
+signature. <code>representation</code>, <code>elab_representation</code>.</p></li></ul></section><section><h2>Lessons</h2><ul><li><p><strong>Functor witnesses need the codomain.</strong> When checking one functor signature against another,
+the domain alone can leave a quantified variable unconstrained that the codomain needs. Both
+are solved together as one matching problem.</p></li><li><p><strong>Witnesses are not unique</strong> beyond first-order targets: a variable that occurs only in a
+functor domain the source never inspects can be instantiated arbitrarily.</p></li><li><p><strong>Normal form is a coercion.</strong> It reorders fields and quantifiers, so at the term level it is
+not a no-op.</p></li></ul></section><section><h2>Known gaps</h2><ul><li><p>The target does not check type-variable scoping.</p></li><li><p>Type preservation for the target is not proved, so the representation theorem is stated for
+values of the elaborated type.</p></li><li><p>There is no declarative module judgement, and so no elaboration completeness.</p></li></ul></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>

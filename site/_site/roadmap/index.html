@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="script-src 'self'; base-uri 'self'"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>Roadmap — Row Modules</title><base href=".././"/><style>:root {
+    /** Typography **/
+    /* The font family used for headers, ToC entries, etc */
+    --verso-structure-font-family: "Helvetica Neue", "Segoe UI", "Roboto", Arial, sans-serif;
+    /* The font family used for body text */
+    --verso-text-font-family: "Helvetica Neue", "Segoe UI", "Roboto", Arial, sans-serif;
+    /* The font family used for code */
+    --verso-code-font-family: monospace;
+
+    /** Text colors **/
+    --verso-text-color: black;
+    --verso-code-color: black;
+    --verso-structure-color: black;
+
+    /** Selected items (e.g. search results) */
+    --verso-selected-color: #def;
+
+    /** Tooltips **/
+    /*
+    These colors are used for the tooltips that display documentation and messages for code,
+    and for the equivalent popups that are shown when scripts are unavailable. The
+    severity-specific tooltip colors below default to the foreground and background given
+    here. The separator color draws the rule between sections of a tooltip's content.
+    */
+    --verso-tooltip-color: black;
+    --verso-tooltip-bg-color: #e5e5e5;
+    --verso-tooltip-border-color: black;
+    --verso-tooltip-separator-color: #ccc;
+
+    /** Message colors **/
+    /*
+    These colors are used to render Lean's feedback. Each severity (info, warning, error)
+    has four sets of related styles:
+
+    - The affected code itself: foreground and background, both at rest and while hovered,
+      plus the indicator color, which draws the wavy underline marking that a message is
+      present.
+    - The text of the message, via the message color. This color is also used for embedded
+      code.
+    - The tooltip that displays the message: foreground, background, and border. The border
+      color also draws the accent bar next to a message when it is shown without scripts,
+      and the background also colors the tooltip's arrow.
+    - The marker bar in the margin of output blocks, via the output color.
+    */
+    --verso-code-info-color: currentcolor;
+    --verso-code-info-bg-color: transparent;
+    --verso-code-info-hover-color: currentcolor;
+    --verso-code-info-hover-bg-color: #4777ff;
+    --verso-info-indicator-color: #4777ff;
+    --verso-message-info-color: currentcolor;
+    --verso-tooltip-info-color: var(--verso-tooltip-color);
+    --verso-tooltip-info-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-info-border-color: #4777ff;
+    --verso-output-info-color: var(--verso-info-indicator-color);
+
+    --verso-code-warning-color: currentcolor;
+    --verso-code-warning-bg-color: transparent;
+    --verso-code-warning-hover-color: currentcolor;
+    --verso-code-warning-hover-bg-color: #ffd580;
+    --verso-warning-indicator-color: #e7a71d; /* 2.11 contrast ratio for white, 9.94 for black */
+    --verso-message-warning-color: currentcolor;
+    --verso-tooltip-warning-color: var(--verso-tooltip-color);
+    --verso-tooltip-warning-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-warning-border-color: #ffd580;
+    --verso-output-warning-color: var(--verso-warning-indicator-color);
+
+    --verso-code-error-color: currentcolor;
+    --verso-code-error-bg-color: transparent;
+    --verso-code-error-hover-color: currentcolor;
+    --verso-code-error-hover-bg-color: #ffb3b3;
+    --verso-error-indicator-color: #ff0000;
+    --verso-message-error-color: #cc0000;
+    --verso-tooltip-error-color: var(--verso-tooltip-color);
+    --verso-tooltip-error-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-error-border-color: #ffb3b3;
+    --verso-output-error-color: var(--verso-error-indicator-color);
+
+    /** Proof states **/
+    /*
+    These colors are used for the proof state displays that can be expanded inside of proofs
+    and shown in tooltips. The toggle colors are used for the control that expands and
+    collapses a proof state.
+    */
+    --verso-tactic-state-color: black;
+    --verso-tactic-state-bg-color: white;
+    --verso-tactic-state-border-color: #888888;
+    --verso-tactic-toggle-color: #bbbbbb;
+    --verso-tactic-toggle-checked-color: #999999;
+
+    /** Code Highlighting **/
+    /*
+    These variables control the rendering of Lean code emitted by Verso. Each category that can be
+    highlighted supports the customization of color, weight, style, and family.
+    */
+    /* Constants (e.g. `List` or `id` or `none`) */
+    --verso-code-const-color: var(--verso-code-color);
+    --verso-code-const-weight: normal;
+    --verso-code-const-style: normal;
+    --verso-code-const-font-family: var(--verso-code-font-family);
+
+    /* Keywords/atoms (e.g. `for` or `def` or `induction`) */
+    --verso-code-keyword-color: var(--verso-code-color);
+    --verso-code-keyword-weight: bold;
+    --verso-code-keyword-style: normal;
+    --verso-code-keyword-font-family: var(--verso-code-font-family);
+
+    /* Local bindings (e.g. `x` in `let x := 5`) */
+    --verso-code-var-color: var(--verso-code-color);
+    --verso-code-var-weight: normal;
+    --verso-code-var-style: italic;
+    --verso-code-var-font-family: var(--verso-code-font-family);
+
+    /* The background of interactive code while hovered (hoverable tokens, occurrences of a
+       hovered binding, and the tactics that expand to a proof state) */
+    --verso-code-hover-bg-color: #eeeeee;
+}
+</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"Row Modules"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li></ol></nav></div></header><main class="inner"><article><h1>Roadmap</h1><section><h2>M0. Layer 1 — done</h2><p>Row operations on signatures and modules, join, normal form, matching, coercions, elaboration
+soundness and the representation invariant. See <a href="results/">Results</a>.</p></section><section><h2>M1. Close Layer 1's formal gaps</h2><p>Each item is self-contained and can be done before or alongside M2.</p><ol start="1"><li><p><strong>Target type safety.</strong> A small-step semantics for the target, term substitution, progress and
+preservation. This removes the caveat on the representation theorem: values produced by
+evaluation have exactly their signature's fields.</p></li><li><p><strong>Kinding in the target.</strong> Check type-variable scoping, and prove that the witnesses the matcher
+returns are in scope.</p></li><li><p><strong>Declarative module judgement and elaboration completeness.</strong> If the declarative rules give a
+module a signature, the elaborator succeeds. Can be deferred.</p></li></ol></section><section><h2>M2. Layer 2: row-polymorphic functors</h2><ol start="1"><li><p><strong>Decide the target language.</strong> Proposed: plain Fω, with a product representation
+<code>{named} × α_ρ</code> and split/join isomorphisms at instantiation. This reuses the existing target,
+coercions and representation proof.</p></li><li><p><strong>Decide exact remainder vs. constrained row variables.</strong> With exact remainder, application is
+non-monotone when <code>ρ</code> occurs contravariantly in the result; the alternative, after Rose, keeps
+the passed-through part as a constrained variable resolved at the use site.</p></li><li><p><strong>Decide the remaining points.</strong> Proposed: no <code>include</code> of open rows; no existentially bound row
+variables; several tails in results and bodies, but one per functor domain; lacks constraints
+inferred.</p></li><li><p><strong>Semantic signatures with tails.</strong> Syntax, substitution of rows, and well-formedness with lacks
+constraints.</p></li><li><p><strong>Matching with a tail variable.</strong> Deterministic and decidable; the exact remainder is sound.</p></li><li><p><strong>Subtyping with tails.</strong> Reflexive and transitive; functor subtyping corresponds to lacks
+implication.</p></li><li><p><strong>Elaboration.</strong> Source syntax for row-polymorphic functors, with elaboration soundness and the
+representation invariant extended.</p></li><li><p><strong>Conservativity.</strong> With no row variables, every rule coincides with Layer 1.</p></li><li><p><strong>Examples.</strong> <code>AddLogging</code>, and a caching functor over weather providers, as tests.</p></li></ol></section><section><h2>M3. Widening the fragment</h2><p>Each item: decide, then specify, and formalize where it is cheap enough.</p><ol start="1"><li><p><strong>Polymorphic core.</strong> What becomes of the join's greatest-lower-bound property and of witness
+uniqueness. Expected: the join is principal among sharing joins, but not the greatest lower
+bound.</p></li><li><p><strong>Higher kinds.</strong> Higher-kinded variables stay rooted (decided); row matching and join at
+higher kinds are open.</p></li><li><p><strong>First-class packages</strong> in the source language, using the normal form.</p></li><li><p><strong>Applicative functors.</strong> How row variables interact with purity and applicativity.</p></li></ol></section><section><h2>M4. Beyond F-ing</h2><p>Porting the design to 1ML: rows for type inference, <code>include</code> with open rows, small vs. large row
+variables, purity, and the Handle pattern with modules as ordinary values. Not planned yet.</p></section><section><h2>Order</h2><p>M1.1 and M1.2 are short and independent. M2 is the main line: its decisions come first, then
+steps 4–9 in order. M1.3 and M3 follow M2.</p></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>

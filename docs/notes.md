@@ -22,6 +22,9 @@ Where the project stands, how to work on it, and what is open. Details of each r
     lake build                                            # everything
     LEAN_PATH=$PWD/.lake/build/lib/lean lean RowModules/X.lean   # one file (deps must be built)
 
+The project website is a separate Lake package in `site/` (Verso); see `site/README.md`. The
+built HTML is committed in `site/_site/` and published by `.github/workflows/pages.yml`.
+
 Version control is jj (colocated with git). One commit per step; `main` is moved by hand
 (`jj bookmark set main -r @-`). Nothing has been pushed. No attribution lines in commits.
 

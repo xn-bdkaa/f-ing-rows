@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="script-src 'self'; base-uri 'self'"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>The Idea — Row Modules</title><base href=".././"/><style>:root {
+    /** Typography **/
+    /* The font family used for headers, ToC entries, etc */
+    --verso-structure-font-family: "Helvetica Neue", "Segoe UI", "Roboto", Arial, sans-serif;
+    /* The font family used for body text */
+    --verso-text-font-family: "Helvetica Neue", "Segoe UI", "Roboto", Arial, sans-serif;
+    /* The font family used for code */
+    --verso-code-font-family: monospace;
+
+    /** Text colors **/
+    --verso-text-color: black;
+    --verso-code-color: black;
+    --verso-structure-color: black;
+
+    /** Selected items (e.g. search results) */
+    --verso-selected-color: #def;
+
+    /** Tooltips **/
+    /*
+    These colors are used for the tooltips that display documentation and messages for code,
+    and for the equivalent popups that are shown when scripts are unavailable. The
+    severity-specific tooltip colors below default to the foreground and background given
+    here. The separator color draws the rule between sections of a tooltip's content.
+    */
+    --verso-tooltip-color: black;
+    --verso-tooltip-bg-color: #e5e5e5;
+    --verso-tooltip-border-color: black;
+    --verso-tooltip-separator-color: #ccc;
+
+    /** Message colors **/
+    /*
+    These colors are used to render Lean's feedback. Each severity (info, warning, error)
+    has four sets of related styles:
+
+    - The affected code itself: foreground and background, both at rest and while hovered,
+      plus the indicator color, which draws the wavy underline marking that a message is
+      present.
+    - The text of the message, via the message color. This color is also used for embedded
+      code.
+    - The tooltip that displays the message: foreground, background, and border. The border
+      color also draws the accent bar next to a message when it is shown without scripts,
+      and the background also colors the tooltip's arrow.
+    - The marker bar in the margin of output blocks, via the output color.
+    */
+    --verso-code-info-color: currentcolor;
+    --verso-code-info-bg-color: transparent;
+    --verso-code-info-hover-color: currentcolor;
+    --verso-code-info-hover-bg-color: #4777ff;
+    --verso-info-indicator-color: #4777ff;
+    --verso-message-info-color: currentcolor;
+    --verso-tooltip-info-color: var(--verso-tooltip-color);
+    --verso-tooltip-info-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-info-border-color: #4777ff;
+    --verso-output-info-color: var(--verso-info-indicator-color);
+
+    --verso-code-warning-color: currentcolor;
+    --verso-code-warning-bg-color: transparent;
+    --verso-code-warning-hover-color: currentcolor;
+    --verso-code-warning-hover-bg-color: #ffd580;
+    --verso-warning-indicator-color: #e7a71d; /* 2.11 contrast ratio for white, 9.94 for black */
+    --verso-message-warning-color: currentcolor;
+    --verso-tooltip-warning-color: var(--verso-tooltip-color);
+    --verso-tooltip-warning-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-warning-border-color: #ffd580;
+    --verso-output-warning-color: var(--verso-warning-indicator-color);
+
+    --verso-code-error-color: currentcolor;
+    --verso-code-error-bg-color: transparent;
+    --verso-code-error-hover-color: currentcolor;
+    --verso-code-error-hover-bg-color: #ffb3b3;
+    --verso-error-indicator-color: #ff0000;
+    --verso-message-error-color: #cc0000;
+    --verso-tooltip-error-color: var(--verso-tooltip-color);
+    --verso-tooltip-error-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-error-border-color: #ffb3b3;
+    --verso-output-error-color: var(--verso-error-indicator-color);
+
+    /** Proof states **/
+    /*
+    These colors are used for the proof state displays that can be expanded inside of proofs
+    and shown in tooltips. The toggle colors are used for the control that expands and
+    collapses a proof state.
+    */
+    --verso-tactic-state-color: black;
+    --verso-tactic-state-bg-color: white;
+    --verso-tactic-state-border-color: #888888;
+    --verso-tactic-toggle-color: #bbbbbb;
+    --verso-tactic-toggle-checked-color: #999999;
+
+    /** Code Highlighting **/
+    /*
+    These variables control the rendering of Lean code emitted by Verso. Each category that can be
+    highlighted supports the customization of color, weight, style, and family.
+    */
+    /* Constants (e.g. `List` or `id` or `none`) */
+    --verso-code-const-color: var(--verso-code-color);
+    --verso-code-const-weight: normal;
+    --verso-code-const-style: normal;
+    --verso-code-const-font-family: var(--verso-code-font-family);
+
+    /* Keywords/atoms (e.g. `for` or `def` or `induction`) */
+    --verso-code-keyword-color: var(--verso-code-color);
+    --verso-code-keyword-weight: bold;
+    --verso-code-keyword-style: normal;
+    --verso-code-keyword-font-family: var(--verso-code-font-family);
+
+    /* Local bindings (e.g. `x` in `let x := 5`) */
+    --verso-code-var-color: var(--verso-code-color);
+    --verso-code-var-weight: normal;
+    --verso-code-var-style: italic;
+    --verso-code-var-font-family: var(--verso-code-font-family);
+
+    /* The background of interactive code while hovered (hoverable tokens, occurrences of a
+       hovered binding, and the tactics that expand to a proof state) */
+    --verso-code-hover-bg-color: #eeeeee;
+}
+</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"Row Modules"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li></ol></nav></div></header><main class="inner"><article><h1>The Idea</h1><section><h2>Semantic signatures</h2><p>F-ing gives every signature a <em>semantic signature</em>, which is an ordinary System Fω type:</p><pre>Ξ ::= ∃α.Σ
+Σ ::= [τ] | [= τ : κ] | [= Ξ] | { l : Σ, … } | ∀α.Σ → Ξ
+</pre><p>Abstract types are hoisted into the outer <code>∃</code>, and each type field records its identity
+transparently. The record part is a plain, non-dependent row: fields never refer to each other
+by label, only to bound variables. This is the observation the whole design rests on.</p></section><section><h2>Layer 1: an algebra of signatures</h2><p>The source language gains these operations on signatures:</p><pre>S₁ + S₂      disjoint extension
+S − l        remove a component
+S₁ \\ S₂     difference: remove S₂'s labels
+S₁ // S₂     left-biased override
+S₁ \/ S₂     join: union, where shared components must agree
+S with D     dependent extension and override
+</pre><p>Each works on the record part and concatenates or collects existential prefixes.
+On modules, <code>+</code>, <code>−</code> and <code>//</code> are offered; the join exists on signatures only.
+Elaboration uses just two term-level primitives, restriction and concatenation, and one
+coercion generator that also implements matching, sealing and functor application.</p><section><h3>Join is sharing</h3><p>Two signatures may give the same label to components that mention <em>different</em> abstract types.
+The join unifies the hoisted variables, which makes it the semantic counterpart of SML's
+<code>sharing</code> constraints. With a monomorphic core it is the greatest lower bound of its operands.
+Shared functor components are <em>checked</em> rather than unified: unifying them would break the
+greatest-lower-bound property.</p></section><section><h3>Override is not <code>where type</code></h3><pre>S                        ⟹  ∃α. { t : [= α],   f : [α → α] }
+S // sig type t = int    ⟹  ∃α. { t : [= int], f : [α → α] }
+S where type t = int     ⟹      { t : [= int], f : [int → int] }
+</pre><p><code>where type</code> substitutes for the hoisted variable, so every use of <code>t</code> learns that it is <code>int</code>.
+Override replaces only the field: <code>α</code> survives, disconnected from <code>t</code>, and a client cannot apply
+<code>f</code> to an <code>int</code>. Both behaviours are legitimate, so the design offers both, and warns when an
+override disconnects sharing. That the override result is not below the <code>where</code> result is proved.</p></section><section><h3>Unrooted abstract types</h3><p>Removing a type component can leave its variable used but named by no field, as in
+<code>∃α. { f : [α → α] }</code>. This is Mitchell and Plotkin's existential: the type's name is hidden but
+it stays abstract. Matching finds such variables by first-order unification on value types. They
+are allowed at kind Ω; higher-kinded variables must stay rooted.</p></section><section><h3>The representation invariant</h3><p>Typed Racket allows row polymorphism on class types but forbids width subtyping on them,
+because the combination is unsound: width subtyping there forgets methods statically while they
+remain at run time. F-ing's subtyping is <em>coercive</em>: matching rebuilds the record with only the
+target's fields. The invariant that a module's run-time fields are exactly its static fields is
+stated and proved, and it is what makes rows safe next to width subtyping.</p></section></section><section><h2>Layer 2: row-polymorphic functors</h2><p>Row variables let a functor keep the components it does not know about:</p><pre>functor AddLogging (X : sig val run : unit → unit; ..ρ end)
+  : sig val run : unit → unit; val log : string → unit; ..ρ end
+</pre><p>With width subtyping alone, the result could mention only components named in the argument
+signature. With <code>ρ</code>, everything else is passed through. This is the module-level version of
+wrapping a Handle: add or override some methods, keep the rest.</p><p>Matching against <code>{ r, ..ρ }</code> matches the named fields as before and sets <code>ρ</code> to the exact
+remainder of the source, which keeps matching deterministic. Row variables <em>complement</em> subtyping
+rather than replace it: named fields keep depth subtyping, and width subtyping remains wherever
+no row variable is used.</p></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>
