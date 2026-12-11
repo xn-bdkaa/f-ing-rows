@@ -52,6 +52,8 @@ import RowModules.NormalForm2Subst
 import RowModules.NormalForm2Canon
 import RowModules.NormalForm2TySubst
 import RowModules.Join2Glb
+import RowModules.Join2b
+import RowModules.Join2bTests
 import RowModules.Match2Tests
 import RowModules.ProtoRows
 import RowModules.ProtoRowsTests

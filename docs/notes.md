@@ -565,3 +565,37 @@ signature `where`/`whereType`; `nf` under arbitrary row substitutions
 
 **Conventions:** jj, one commit per step, `jj bookmark set main -r @-`, no attribution lines, no
 push. After each step: spec §9 table, this file, roadmap/site (`site/`, rebuild `_site`), memory.
+
+## Join with row sharing, stage 2b (Lean, 2026-12-11)
+
+`Join2b.lean`: `ASig2.joinB`, the join of §5.2 with flexible `∃`-bound rows, and J1 for it.
+
+* **Prefix.** The combined prefix is `fresh(B) ++ ks₂ ++ ks₁`: a block of `B` row variables
+  (bounded by the operands' size) from which the meet and the solver draw fresh tails. Unused
+  and solved variables are collected by `nf`.
+* **Meet** (`Sig2.meetB`). §5.2's tail table (`meetTail`), threading a fresh-row counter. Besides
+  type equations and component checks, it emits absorption requests `(ρ, K, t)`, exact row
+  equations from shared `[= r]`, and *tail obligations* `(R, k)`: after the solution σ, every
+  field σ puts behind the operand's tail `k` is a field of the meet row `R`, and the tails agree.
+* **Solver** (`solveRowsB`, `unifyRowsB`). Rémy's row unification, with §5.2's refinements:
+  exact equations first; a request absorbs only labels the row already has, or, if its resolved
+  tail is open, labels not excluded by the constraint of any row resolving to that tail.
+  Component pairs of unified rows become row equations (rows) or type equations (the rest).
+* **Decision: check the solver's result rather than prove the solver.** The join checks
+  everything J1 needs: type equations by `unifyD`, component checks by `nf` equality, tail
+  obligations (`oblB`), and the lacks constraint of every row witness (`witFitsB`). So J1
+  (`ASig2.joinB_sub`) holds whatever the solver returns, and the generalized meet lemma
+  (`Sig2.meetB_lower`) is stated for any σ that passes the checks. The solver only decides
+  when the join is defined; that is the principality question (J4 2b), still open, and is
+  covered by tests for now. This mirrors the D8 solver (`Solve2.lean`), whose output the sound
+  checker validates.
+* **Result constraints** (`joinKinds`): an unsolved row keeps its constraint, inherits those of
+  the rows resolving to it and their labels, and adds the labels next to it in the body.
+* **K2 for the join.** Without row binders, `joinB` is the 2a join (`ASig2.joinB_allTy`), so
+  J2/J3 of stage 2a apply unchanged there.
+* **Tests** (`Join2bTests.lean`): the prototype's C8 joins (`joinR.share`, `.absorb`,
+  `.closed`, `.rigid`, `.rcomp`, `.lacks`, `.rigidlacks`, `.exactfirst`), all with the
+  prototype's results, plus one hidden row shared by two records.
+* **Not yet:** principality among sharing joins (J4 2b); source-side 2b declarations
+  (`row r # L`, `row r = S`, `where row`), after which signature `join` in `Source2` switches to
+  `joinB`; `Ops2`'s rooting check via `nf`.

@@ -131,7 +131,8 @@ approach is one concrete instance (simple rows), with its generalisation points 
    Done: `Syntax2.lean`, `Subst2.lean`, `Translate2.lean`, `Wf2.lean`, with T1 and W4 proved.
    Normal form with rows: `NormalForm2*.lean`, proved equivalent to its input, well-formed,
    idempotent and canonical (N1 extended: equivalent signatures have equal normal forms).
-   Join for stage 2a: J1–J3 proved (`Join2.lean`, `Join2Glb.lean`).)*
+   Join for stage 2a: J1–J3 proved (`Join2.lean`, `Join2Glb.lean`). Join with row sharing
+   (stage 2b): J1 proved (`Join2b.lean`).)*
 5. **Matching with a tail variable.** Deterministic and decidable; the exact remainder is
    sound (`layer2.md` §10, items 1–2).
 6. **Subtyping with tails.** Reflexive and transitive; functor subtyping corresponds to lacks

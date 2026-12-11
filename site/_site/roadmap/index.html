@@ -163,7 +163,8 @@ The normal form with rows (flattening, collapsing unobservable rows, canonical b
 proved well-formed, equivalent to its input and canonical: two signatures are equivalent exactly
 when their normal forms are equal. The join of two signatures (stage 2a) is proved to be their
 greatest lower bound, and to be defined whenever a common lower bound exists, except for shared
-functor components, as in Layer 1. Type and row variables share one
+functor components, as in Layer 1. The join with row sharing (stage 2b), where hidden rows
+of the two operands are unified, is proved to be below both operands. Type and row variables share one
 index space, so the translation keeps indices and commutes with substitution (proved).</p></li><li><p><strong>Matching with a tail variable.</strong> Deterministic and decidable; the exact remainder is sound.</p></li><li><p><strong>Subtyping with tails.</strong> Reflexive and transitive; functor subtyping corresponds to lacks
 implication.</p></li><li><p><strong>Elaboration.</strong> Source syntax for row-polymorphic functors, with elaboration soundness and the
 representation invariant extended.</p></li><li><p><strong>Conservativity.</strong> With no row variables, every rule coincides with Layer 1. Holds by
