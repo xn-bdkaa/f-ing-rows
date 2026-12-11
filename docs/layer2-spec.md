@@ -646,7 +646,7 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 | E2 | `Source2.lean`, `ElabSound2.lean`, `elabM2_sound`; tests `Source2Tests.lean` | paths, structures, row-polymorphic functors, application, sealing, module `+ − // with`, signature operations and `with`, `include` of open signatures and structures. Not yet: signature `join`/`where`, `row` declarations, `where row`; `with` not normalised |
 | I2 | `Representation2.lean`: `representation2` (fields of Σ's representation, `•` exactly at tails, each tail a value of its witness type), `tail_row_witness` (row witnesses: the tail value has the row's fields), `elab_representation2` (with E2) | values of the elaborated type (subject reduction not formalized, as for I1); [2b] opaque tails covered by the witness-type clause |
 | K1 | by construction: Layer 1 is generalized into Layer 2 (`notes.md`). Meanwhile `Sig.emb_subst`, `Sig.tr_emb` | |
-| J4 | — | |
+| J4 | J1 for stage 2a: `Join2.lean`, `ASig2.join_sub` (rigid tails per §5.2's table; type equations by Layer 1's `unify`) | stage 2a only; shared `[= Ξ]`/row components/functors compared syntactically until Layer 2 has `nf`; J2, J3 and 2b row sharing not yet |
 | N2 | — | |
 | K2 | — | |
 

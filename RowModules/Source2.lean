@@ -1,4 +1,5 @@
 import RowModules.Coerce2
+import RowModules.Join2
 import RowModules.ElabSound
 
 /-!
@@ -23,7 +24,9 @@ involved are well-kinded, which C2 needs; this holds for every program that elab
 signatures and structures (sequences carry a tail, D4: at most one). Records are assembled by one
 builder (`Tm.buildR`). `with` is not normalised (no `nf` for Layer 2 yet).
 
-**Not yet:** signature `join` and `where`; stage 2b declarations (`row r # L`, `row r = S`,
+**Also:** signature `join` (stage 2a, `Join2.lean`).
+
+**Not yet:** signature `where`; stage 2b declarations (`row r # L`, `row r = S`,
 `where row`).
 
 Layer 1's target-level helpers (`repack1`, `repack2`, `Tm.under`) are reused; they mention no
@@ -47,6 +50,8 @@ mutual
     | over : SigE2 → SigE2 → SigE2
     /-- `S with D₁ … Dₙ` (dependent override; not normalised) -/
     | with_ : SigE2 → Decls2 → SigE2
+    /-- `S₁ \\/ S₂`: the join (stage 2a) -/
+    | join : SigE2 → SigE2 → SigE2
   inductive DeclE2 where
     | val : String → TyE → DeclE2
     | typ : String → DeclE2
@@ -227,6 +232,7 @@ mutual
         match elabS2 C S with
         | some (.ex ks (.str r)) => elabDs2 C true ks r Ds
         | _ => none
+    | .join S₁ S₂ => do ASig2.join C.kinds (← elabS2 C S₁) (← elabS2 C S₂)
   def elabD2 (C : Cx) : DeclE2 → Option ASig2
     | .val l T => (elabTy2 C.env T).map fun τ => .ex [] (closedRec [(l, .val τ)])
     | .typ l => some (.ex [.ty] (closedRec [(l, .typ (.var 0))]))

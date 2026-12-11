@@ -105,4 +105,21 @@ def openOps : ModE2 := .fct [("ρ", ["a", "b"])] "X" (.decls (decls [.val "a" .i
 -- signature `with`
 #guard check (.seal M₀ (.with_ S₀ (decls [.val "x" .int])))
 
+-- signature join: `sig type t ; val x : t end \\/ sig type u ; val x : u ; val y : int end`
+-- unifies t and u; M₀ (t = int, x : int) seals against it only with y
+def J₁ : SigE2 := .decls (decls [.typ "t", .val "x" (.path ["t"])]) none
+def J₂ : SigE2 := .decls (decls [.typ "u", .val "x" (.path ["u"]), .val "y" .int]) none
+#guard check (.seal (.struct (binds [.typ "t" .int, .typ "u" .int, .val "x" (.lit 1), .val "y" (.lit 2)]))
+  (.join J₁ J₂))
+#guard fails (.seal (.struct (binds [.typ "t" .int, .typ "u" .int, .val "x" (.lit 1)])) (.join J₁ J₂))
+-- conflicting components: no join
+#guard fails (.seal M₀ (.join (.decls (decls [.val "x" .int]) none)
+  (.decls (decls [.val "x" (.base "b")]) none)))
+-- the same rigid tail on both sides: `sig val a : int ; ..ρ end \\/ sig val b : int ; ..ρ end`
+-- needs ρ # {a, b}
+#guard check (.fct [("ρ", ["a", "b"])] "X" (.join (.decls (decls [.val "a" .int]) (some "ρ"))
+  (.decls (decls [.val "b" .int]) (some "ρ"))) (.path ["X"]))
+#guard fails (.fct [("ρ", ["a"])] "X" (.join (.decls (decls [.val "a" .int]) (some "ρ"))
+  (.decls (decls [.val "b" .int]) (some "ρ"))) (.path ["X"]))
+
 end RowModules.Source2Tests

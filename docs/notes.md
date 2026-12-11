@@ -202,7 +202,7 @@ carries the hypothesis, and it is trivially true for row-free signatures.
 | `Sub`: `Sub.subst`, `Sub.trans`, `Sub.inj` | S1 *(done: subst, trans, refl; `Sub.inj` not yet)* | substitution must respect lacks constraints |
 | `Rows`: W1–W3, O1 | W5 *(done: remove, diff, ext, override; `with`/`where` not yet)*, O2 | lacks side conditions of §5.1 |
 | `Unify`, `UnifyFacts` | type unification plus Rémy row unification (2b join) | |
-| `Join`, `JoinFacts`, `JoinGen`: J1–J3 | join with row sharing | J2 needs J4's proviso (rows only at positive tails); J3 Layer 1's functor caveat |
+| `Join`, `JoinFacts`, `JoinGen`: J1–J3 | join with row sharing *(J1 for stage 2a done; J2/J3 need `nf`; 2b row sharing not yet)* | J2 needs J4's proviso (rows only at positive tails); J3 Layer 1's functor caveat |
 | `NormalForm*`: N1 | N2 | |
 | `Matching`, `MatchGen*`: M1 | M2–M4 (exact remainder, witnesses from bounds) | |
 | `Coerce`: C1 | C2 (nested tails) *(typing done; completeness not yet)* | well-kinded signatures |
@@ -337,3 +337,11 @@ it. Example 2's "adds `flush`" functor now elaborates, and its rejection of an a
 already has `flush` comes from the lacks check, as the spec intends. `with` is not normalised
 (Layer 2 has no `nf` in Lean yet). Remaining for E2: signature `join` and `where` (they need the
 join and `whereType` for Layer 2), and stage 2b declarations.
+
+**Join, stage 2a (2026-12-11).** `Join2.lean`: the meet of flat views with rigid tails (§5.2's
+table, lacks checked), type equations solved by Layer 1's `unify` (core types are unchanged),
+prefixes combined as in `ext`. J1 (`ASig2.join_sub`): the join is below both operands. Layer 1
+compares shared `[= Ξ]` components and functors through normal forms; until Layer 2 has `nf`,
+they must be syntactically equal (functors after `θ`), which keeps J1 and makes the join stricter.
+**Dependency found:** J2/J3 and the full join need `nf` first, so the order is now `nf` (N2),
+then J2/J3, then 2b row sharing. Signature `join` elaborates (`SigE2.join`).
