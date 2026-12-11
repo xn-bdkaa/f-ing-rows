@@ -46,10 +46,18 @@ to this inventory in the same commit.
   * functors: `[s.fct.ok] [s.fct.dom] [s.fct.cod] [s.fct.poly] [s.fct.gen.in] [s.fct.gen.both]
     [s.fct.gen.no] [s.fct.shadow.as] [s.fct.shadow.bs] [s.fct.shadow.rs] [s.fct.samenames]`
   * other: `[s.sort.comp] [s.sort.rec]`
-* `apply`: `[app.ok] [app.gen] [app.notfct] [app.fail]`
+* `applyEx` / `apply`: `[app.ok] [app.gen] [app.notfct] [app.fail] [appx.gen] [appx.fresh]
+  [appx.capture.arg]`
 * `remove`: `[rm.closed] [rm.open] [rm.nested] [rm.missing] [rm.intail] [rm.notrec]`
 * `ext`: `[ext.both] [ext.two] [ext.left.ok] [ext.left.no] [ext.right.ok] [ext.right.no]
   [ext.closed] [ext.nested]`
+* `diff`: `[diff.closed] [diff.keep.tail] [diff.same.tail] [diff.other.tail] [diff.left.closed]
+  [diff.notrec]`
+* `override`: `[ov.closed] [ov.left.ok] [ov.left.no] [ov.right.ok] [ov.right.no] [ov.two]
+  [ov.bias]`
+* `withS`: `[with.closed] [with.override] [with.add.ok] [with.add.no] [with.override.open]
+  [with.tail]`
+* `renderEx`: `[renderx.ok] [renderx.err]`
 
 ## Findings (P1)
 
@@ -377,7 +385,19 @@ def fn (d c : Sig) : Sig := .fct [] [] d [] c
 def Fid : Sig := .fct [] [("ρ", ["a"])] (opn [ia] "ρ") [] (opn [ia] "ρ")
 #guard render (apply {} Fid (rec [ia, ib])) == "{a : [int], b : [int]}"     -- [app.ok]
 #guard render (apply {} (.fct [] [] (rec []) ["b"] (rec [])) (rec [])) ==
-  "error: generative codomain: unsupported in the prototype"                 -- [app.gen]
+  "error: generative result ∃[b]: use `applyEx`"                             -- [app.gen]
+def Fgen : Sig := .fct ["a"] [] (rec [typ "t" (V "a")]) ["b"]
+  (rec [typ "u" (V "b"), val "f" (V "a" ⇒ V "b")])
+#guard renderEx (applyEx {} Fgen (rec [typ "t" int])) ==
+  "∃[b]. {f : [int → b], u : [= b]}"                                         -- [appx.gen]
+-- the result's ∃ is renamed apart from Γ's rigid `b`
+#guard renderEx (applyEx { tvars := ["b"] } Fgen (rec [typ "t" (V "b")])) ==
+  "∃[b']. {f : [b → b'], u : [= b']}"                                        -- [appx.fresh]
+-- the functor's ∀ binder `a` vs a variable `a` in the argument
+#guard renderEx (applyEx { tvars := ["a"] } (.fct ["a"] [] (rec [typ "t" (V "a")]) []
+  (rec [val "x" (V "a")])) (rec [typ "t" (V "a")])) == "∃[]. {x : [a]}"      -- [appx.capture.arg]
+#guard renderEx (applyEx {} (rec []) (rec [])) == "error: not a functor"     -- [renderx.err]
+#guard renderEx (applyEx {} Fid (rec [ia])) == "∃[]. {a : [int]}"            -- [renderx.ok]
 #guard render (apply {} (rec []) (rec [])) == "error: not a functor"         -- [app.notfct]
 #guard render (apply {} Fid (rec [ib])) == "error: missing component `a`"    -- [app.fail]
 
@@ -402,4 +422,40 @@ def Γe : Ctx := { rows := [("ρ", ["a", "b"]), ("σ", ["a", "b"])] }
 #guard render (ext Γe (.str [ia] (.str [] (.rvar "ρ"))) (rec [ib])) ==
   "{a : [int], b : [int], ..ρ}"                                              -- [ext.nested]
 
+/-! ### diff, override, with (P2.5) -/
+
+#guard render (diff (rec [ia, ib]) (rec [ib, ic])) == "{a : [int]}"          -- [diff.closed]
+#guard render (diff (opn [ia, ib] "ρ") (rec [ib])) == "{a : [int], ..ρ}"     -- [diff.keep.tail]
+#guard render (diff (opn [ia, ib] "ρ") (opn [ib] "ρ")) == "{a : [int]}"      -- [diff.same.tail]
+#guard render (diff (opn [ia, ib] "ρ") (opn [ib] "σ")) ==
+  "error: cannot remove the unknown labels of `..σ`"                         -- [diff.other.tail]
+-- Spec question: `{a, b} \\ {b, ..σ}` with σ # {a} could be `{a}` (nothing left can be in σ);
+-- the spec (§5.1) rejects it. Recorded in docs/prototype-plan.md.
+#guard render (diff (rec [ia, ib]) (opn [ib] "σ")) ==
+  "error: cannot remove the unknown labels of `..σ`"                         -- [diff.left.closed]
+#guard render (diff (.val int) (rec [])) == "error: not a structure"         -- [diff.notrec]
+
+#guard render (override {} (rec [ia, ib]) (rec [val "b" bool, ic])) ==
+  "{a : [int], b : [int], c : [int]}"                                        -- [ov.closed]
+-- left-biased: the left `b` wins
+#guard render (override {} (rec [val "b" bool]) (rec [ib])) == "{b : [bool]}"  -- [ov.bias]
+def Γo : Ctx := { rows := [("ρ", ["a", "b", "c"]), ("σ", ["a"])] }
+#guard render (override Γo (opn [ia] "ρ") (rec [ia, ic])) == "{a : [int], c : [int], ..ρ}"  -- [ov.left.ok]
+#guard render (override Γo (opn [ia] "σ") (rec [ic])) ==
+  "error: `σ` is not known to lack [c]"                                      -- [ov.left.no]
+-- the right tail must lack the left's labels: one of them might hide in it
+#guard render (override Γo (rec [ia]) (opn [ib] "ρ")) == "{a : [int], b : [int], ..ρ}"  -- [ov.right.ok]
+#guard render (override Γo (rec [ia, ic]) (opn [] "σ")) ==
+  "error: `σ` is not known to lack [a, c]"                                   -- [ov.right.no]
+#guard render (override Γo (opn [] "ρ") (opn [] "σ")) == "error: two tails (D4)"  -- [ov.two]
+
+#guard render (withS {} (rec [ia, ib]) (rec [ic])) == "{a : [int], b : [int], c : [int]}"  -- [with.closed]
+#guard render (withS {} (rec [ia, ib]) (rec [val "a" bool])) == "{a : [bool], b : [int]}"  -- [with.override]
+#guard render (withS Γo (opn [ia] "ρ") (rec [ic])) == "{a : [int], c : [int], ..ρ}"  -- [with.add.ok]
+#guard render (withS Γo (opn [ia] "σ") (rec [ic])) ==
+  "error: `σ` is not known to lack [c]"                                      -- [with.add.no]
+-- overriding a named component needs no lacks: it is not in the tail
+#guard render (withS Γo (opn [ia] "σ") (rec [val "a" bool])) == "{a : [bool], ..σ}"  -- [with.override.open]
+#guard render (withS Γo (rec [ia]) (opn [] "ρ")) ==
+  "error: the declarations of `with` have no tail"                           -- [with.tail]
 end RowModules.ProtoRows.Coverage

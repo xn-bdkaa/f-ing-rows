@@ -85,14 +85,14 @@ inventory and the tags agree. Four findings, all fixed or recorded in the file's
      supply.
    * Scope checking in `wf`: free type and row variables must be in Γ.
    * Tests for each.
-2. **Generative codomains.**
+2. **Generative codomains.** *Done (`applyEx`; result binders renamed apart from Γ).*
    * `apply` returns `∃β̄. Σ`.
    * Functor subtyping already handles `∃` on both sides; add tests where it matters.
 3. **Unrooted types.** Layer 1's unification on value types (`layer1-spec.md` §7.3), or a stated
    decision to leave it to the de Bruijn matcher. Recommended: port the first-order unifier from
    `Proto`, since K1 needs it.
 4. **`[= Ξ]` components.** Equivalence subtyping. Their paths are not roots.
-5. **The rest of §5.1.** `diff` (including the same-tail case), `override` (including the
+5. **The rest of §5.1.** *Done, as specified. Two spec questions are recorded below.* `diff` (including the same-tail case), `override` (including the
    `t₂ # dom F₁` side condition) and `with`.
 6. **Normal form (§5.3).** Flatten, collapse inert rows, collect, sort, order prefixes, merge
    constraints. The polarity function is tested separately.
@@ -135,6 +135,16 @@ P3 examples become hard to read.
 When the de Bruijn `Sig` gains rows, add a converter from prototype signatures to the de Bruijn
 syntax. Then run every prototype test against the formal functions and compare results, as
 `ProtoTests` does for Layer 1.
+
+## Spec questions raised by the prototype
+
+* **`diff` with a closed left operand and an open right one.** `{a, b} \\ {b, ..σ}` with
+  `σ # {a}` could soundly give `{a}`, since nothing left can be in σ. §5.1 rejects it, because
+  it requires `t₂ = ∅` or `t₂ = t₁`. This is sound either way; it matters only if a real example
+  needs it (`[diff.left.closed]`).
+* **`override` with the same tail on both sides.** `{a, ..ρ} // {b, ..ρ}` is meaningful: both
+  sides hold the same row, so the result is `{a, b, ..ρ}`. §5.1 rejects it under D4 (`[ov.two]`
+  covers only different tails so far). Possibly worth allowing, as for `\/` and `\\`.
 
 ## Order and exit criteria
 

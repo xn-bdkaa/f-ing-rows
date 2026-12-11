@@ -292,14 +292,23 @@ partial def sub (Γ : Ctx) : Sig → Sig → Except String Unit
 
 end
 
-/-- Functor application (`layer2-spec.md` §7.2, rule (app)), at the signature level. -/
-def apply (Γ : Ctx) (F arg : Sig) : Except String Sig :=
+/-- Functor application (`layer2-spec.md` §7.2, rule (app)), at the signature level. The
+result is `∃β̄. Σ`, with β̄ renamed apart from Γ (P2.2). -/
+def applyEx (Γ : Ctx) (F arg : Sig) : Except String (List String × Sig) :=
   match F with
-  | .fct as rs d [] c => do
+  | f@(.fct ..) => do
+    let clashT := Γ.tvars ++ arg.ftv
+    let .fct as rs d bs c := f.renameBinders clashT (Γ.rows.map (·.1) ++ arg.frv)
+      | throw "internal: rename"
     let (θ, φ) ← matchSig Γ arg as rs d
-    pure (c.subst θ φ)
-  | .fct .. => throw "generative codomain: unsupported in the prototype"
+    pure (bs, c.subst θ φ)
   | _ => throw "not a functor"
+
+/-- Application of a functor with a non-generative result. -/
+def apply (Γ : Ctx) (F arg : Sig) : Except String Sig := do
+  let (bs, s) ← applyEx Γ F arg
+  unless bs.isEmpty do throw s!"generative result ∃{bs}: use `applyEx`"
+  pure s
 
 /-! ## Operations on open records (§5.1) -/
 
@@ -322,10 +331,56 @@ def ext (Γ : Ctx) (s₁ s₂ : Sig) : Except String Sig := do
   | none, some ρ => do check ρ f₁; pure (.str (f₁ ++ f₂) (.rvar ρ))
   | none, none => pure (.str (f₁ ++ f₂) .nil)
 
+/-- `S₁ \\ S₂`: remove S₂'s top-level labels (§5.1). The right operand's tail must be `∅` or
+the left's (then the tail goes too). -/
+def diff (s₁ s₂ : Sig) : Except String Sig := do
+  let (f₁, t₁) ← s₁.flat
+  let (f₂, t₂) ← s₂.flat
+  let rest := f₁.filter fun (l, _) => !f₂.any (·.1 == l)
+  match t₂ with
+  | none => pure (.str rest (tailSig t₁))
+  | some ρ =>
+    if t₁ == some ρ then pure (.str rest .nil)
+    else throw s!"cannot remove the unknown labels of `..{ρ}`"
+
+/-- `S₁ // S₂`: left-biased override (§5.1). At most one tail; it must lack the labels the
+other operand contributes. -/
+def override (Γ : Ctx) (s₁ s₂ : Sig) : Except String Sig := do
+  let (f₁, t₁) ← s₁.flat
+  let (f₂, t₂) ← s₂.flat
+  let contrib := f₂.filter fun (l, _) => !f₁.any (·.1 == l)
+  let check (ρ : String) (ls : List String) : Except String Unit := do
+    unless Γ.lacks ρ ls do throw s!"`{ρ}` is not known to lack {ls}"
+  match t₁, t₂ with
+  | some _, some _ => throw "two tails (D4)"
+  | some ρ, none => do check ρ (contrib.map (·.1)); pure (.str (f₁ ++ contrib) (.rvar ρ))
+  -- the right tail might hide a field of the left operand, which override could not see
+  | none, some ρ => do check ρ (f₁.map (·.1)); pure (.str (f₁ ++ contrib) (.rvar ρ))
+  | none, none => pure (.str (f₁ ++ contrib) .nil)
+
+/-- `S with D` / `M with B` at the signature level (§5.1): `d` is the record of the
+declarations, which may override S's named components and add new ones. -/
+def withS (Γ : Ctx) (s d : Sig) : Except String Sig := do
+  let (f, t) ← s.flat
+  let (fd, td) ← d.flat
+  if td.isSome then throw "the declarations of `with` have no tail"
+  let kept := f.filter fun (l, _) => !fd.any (·.1 == l)
+  match t with
+  | none => pure (.str (kept ++ fd) .nil)
+  | some ρ =>
+    let added := (fd.filter fun (l, _) => !f.any (·.1 == l)).map (·.1)
+    unless Γ.lacks ρ added do throw s!"`{ρ}` is not known to lack {added}"
+    pure (.str (kept ++ fd) (.rvar ρ))
+
 /-- Result as text: the canonical signature, or `error: …`. -/
 def render (r : Except String Sig) : String :=
   match r with
   | .ok s => s.toStr
+  | .error e => s!"error: {e}"
+
+def renderEx (r : Except String (List String × Sig)) : String :=
+  match r with
+  | .ok (bs, s) => s!"∃{bs}. {s.toStr}"
   | .error e => s!"error: {e}"
 
 def ok {α} (r : Except String α) : Bool := match r with | .ok _ => true | .error _ => false
