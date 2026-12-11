@@ -102,7 +102,11 @@ inventory and the tags agree. Four findings, all fixed or recorded in the file's
 7. **Join in stage 2a.** *Done: Layer 1's meet and unification, plus the four 2a tail cases;
    functor components are checked, not unified (Layer 1's counterexample reproduced); J1 on the samples.* Closed records and the same rigid tail, with the lacks checks of the
    table's first four rows.
-8. **Laws, stage 2a** (`ProtoRowsLaws.lean`). The enumerator, plus the 2a laws above.
+8. **Laws, stage 2a** (`ProtoRowsLaws.lean`). *Done 2026-12-11. The universe has 103
+   signatures and 87 functors, and the suite runs in seconds. It found **D8**: functor
+   subtyping with the exact remainder is not transitive (`layer2-spec.md` §3). With the candidate
+   fix, all laws pass. Not yet checked: K1 against `Proto`; the unification and `[= Ξ]` items
+   (P2.3, P2.4) are still open.* The enumerator, plus the 2a laws above.
 
 ### P3. Stage 2b: abstract rows
 
@@ -149,6 +153,9 @@ syntax. Then run every prototype test against the formal functions and compare r
 * **`override` with the same tail on both sides.** `{a, ..ρ} // {b, ..ρ}` is meaningful: both
   sides hold the same row, so the result is `{a, b, ..ρ}`. §5.1 rejects it under D4 (`[ov.two]`
   covers only different tails so far). Possibly worth allowing, as for `\/` and `\\`.
+
+* **D8: rule (fct) is not transitive with the exact remainder.** See `layer2-spec.md` §3.
+  This is the first finding that changes a calculus rule, and the decision is pending.
 
 ## Order and exit criteria
 

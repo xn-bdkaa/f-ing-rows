@@ -41,6 +41,13 @@ abbrev Fields := List (String × Sig)
 structure Ctx where
   tvars : List String := []
   rows : List (String × List String) := []
+  /-- **Experiment (P2.8):** in functor subtyping, if the exact remainder fails, search the
+  width-sub-remainders (subsets of its named fields, with or without its tail). Off = the spec. -/
+  fctSearch : Bool := false
+
+def ok {α} (r : Except String α) : Bool := match r with | .ok _ => true | .error _ => false
+
+def err {α} (r : Except String α) : String := match r with | .ok _ => "ok" | .error e => e
 
 def Ty.toStr : Ty → String
   | .var a => a
@@ -226,10 +233,36 @@ partial def Sig.wf (Γ : Ctx) : Sig → Except String Unit
 
 /-! ## Subtyping (§3) and matching (§4) -/
 
+/-- Width-sub-remainders of a remainder: subsets of its named fields, with or without its tail;
+the remainder itself first. -/
+def subRems (r : Sig) : List Sig :=
+  match r.flat with
+  | .ok (fs, t) =>
+    let subsets := (fs.foldr (fun f acc => acc.map (f :: ·) ++ acc) [[]])
+    let tails := match t with | some ρ => [some ρ, none] | none => [none]
+    subsets.flatMap fun s => tails.map fun t => .str s (tailSig t)
+  | .error _ => [r]
+
+/-- All combinations, one choice per list. -/
+def choices {α} : List (List α) → List (List α)
+  | [] => [[]]
+  | xs :: rest => xs.flatMap fun x => (choices rest).map (x :: ·)
+
 mutual
 
 /-- `Γ ⊢ src ≤ ∃as rs. tgt ↑ θ, φ` (§4). -/
 partial def matchSig (Γ : Ctx) (src : Sig) (as : List String) (rs : List (String × List String))
+    (tgt : Sig) : Except String (List (String × Ty) × List (String × Sig)) := do
+  let (θ, φ) ← witnesses Γ src as rs tgt
+  -- 3. lacks
+  for (ρ, L) in rs do
+    rowLacks Γ ((φ.lookup ρ).getD .nil) L
+  -- 4. check
+  sub Γ src (tgt.subst θ φ)
+  pure (θ, φ)
+
+/-- Steps 1–2 of matching: the witnesses, without checking them. -/
+partial def witnesses (_Γ : Ctx) (src : Sig) (as : List String) (rs : List (String × List String))
     (tgt : Sig) : Except String (List (String × Ty) × List (String × Sig)) := do
   -- 1. row witnesses, by exact remainder at the first root
   let mut φ : List (String × Sig) := []
@@ -254,11 +287,6 @@ partial def matchSig (Γ : Ctx) (src : Sig) (as : List String) (rs : List (Strin
     match src.lookupPath p with
     | some (.typ τ) => θ := θ ++ [(α, τ)]
     | _ => throw s!"no type component `{pathStr p}`"
-  -- 3. lacks
-  for (ρ, L) in rs do
-    rowLacks Γ ((φ.lookup ρ).getD .nil) L
-  -- 4. check
-  sub Γ src (tgt.subst θ φ)
   pure (θ, φ)
 
 /-- `Γ ⊢ s₁ ≤ s₂` (§3). Only rigid row variables occur. -/
@@ -277,9 +305,22 @@ partial def sub (Γ : Ctx) : Sig → Sig → Except String Unit
     let .fct as rs d bs c := f₁.renameBinders avoidT (avoidR ++ rs'.map (·.1))
       | throw "internal: rename"
     let Γ' := { Γ with tvars := as' ++ Γ.tvars, rows := rs' ++ Γ.rows }
-    let (θ, φ) ← matchSig Γ' d' as rs d
     let Γ'' := { Γ' with tvars := bs ++ Γ'.tvars }
-    let _ ← matchSig Γ'' (c.subst θ φ) bs' [] c'
+    let exact : Except String Unit := do
+      let (θ, φ) ← matchSig Γ' d' as rs d
+      let _ ← matchSig Γ'' (c.subst θ φ) bs' [] c'
+    match exact with
+    | .ok () => pure ()
+    | .error e =>
+      if !Γ.fctSearch || rs.isEmpty then throw e
+      -- experiment: retry with every width-sub-remainder
+      let .ok (θ, φ) := witnesses Γ' d' as rs d | throw e
+      let cands := choices (φ.map fun (ρ, r) => (subRems r).map (ρ, ·))
+      let found := cands.any fun φ' => ok (do
+        for (ρ, L) in rs do rowLacks Γ' ((φ'.lookup ρ).getD .nil) L
+        sub Γ' d' (d.subst θ φ')
+        let _ ← matchSig Γ'' (c.subst θ φ') bs' [] c')
+      unless found do throw e
   | s₁@(.str _ _), s₂@(.str _ _) => do
     let (f₁, t₁) ← s₁.flat
     let (f₂, t₂) ← s₂.flat
@@ -575,9 +616,5 @@ def renderA (r : Except String ASig) : String :=
   match r with
   | .ok a => a.toStr
   | .error e => s!"error: {e}"
-
-def ok {α} (r : Except String α) : Bool := match r with | .ok _ => true | .error _ => false
-
-def err {α} (r : Except String α) : String := match r with | .ok _ => "ok" | .error e => e
 
 end RowModules.ProtoRows

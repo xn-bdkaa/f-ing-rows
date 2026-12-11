@@ -46,6 +46,9 @@ to this inventory in the same commit.
   * functors: `[s.fct.ok] [s.fct.dom] [s.fct.cod] [s.fct.poly] [s.fct.gen.in] [s.fct.gen.both]
     [s.fct.gen.no] [s.fct.shadow.as] [s.fct.shadow.bs] [s.fct.shadow.rs] [s.fct.samenames]`
   * other: `[s.sort.comp] [s.sort.rec]`
+  * experimental search (`Ctx.fctSearch`, P2.8): `[s.search.off] [s.search.found]
+    [s.search.none] [s.search.norows] [subrems.closed] [subrems.open] [choices.empty]
+    [choices.two]`
 * `applyEx` / `apply`: `[app.ok] [app.gen] [app.notfct] [app.fail] [appx.gen] [appx.fresh]
   [appx.capture.arg]`
 * `remove`: `[rm.closed] [rm.open] [rm.nested] [rm.missing] [rm.intail] [rm.notrec]`
@@ -402,6 +405,23 @@ def fn (d c : Sig) : Sig := .fct [] [] d [] c
 -- the same binder names on both sides are fine
 #guard ok (sub {} (.fct ["a"] [("ρ", [])] (opn [typ "t" (V "a")] "ρ") [] (opn [] "ρ"))
   (.fct ["a"] [("ρ", [])] (opn [typ "t" (V "a")] "ρ") [] (opn [] "ρ")))      -- [s.fct.samenames]
+def Fwide : Sig := .fct [] [("π", ["a", "b"])] (opn [ia] "π") [] (opn [ib] "π")
+def Fnarrow : Sig := .fct [] [("π", ["a"])] (opn [ia] "π") [] (rec [])
+#guard err (sub {} Fwide Fnarrow) == "`π` is not known to lack [a, b]"      -- [s.search.off]
+#guard ok (sub { fctSearch := true } Fwide Fnarrow)                          -- [s.search.found]
+-- no sub-remainder helps when the codomain needs the row
+#guard err (sub { fctSearch := true } Fwide
+  (.fct [] [("π", ["a"])] (opn [ia] "π") [] (opn [] "π"))) ==
+  "`π` is not known to lack [a, b]"                                          -- [s.search.none]
+-- without row variables there is nothing to search
+#guard err (sub { fctSearch := true } (fn (rec [ia, ib]) (rec [])) (fn (rec [ia]) (rec []))) ==
+  "missing component `b`"                                                    -- [s.search.norows]
+#guard (subRems (rec [ia, ib])).map Sig.toStr ==
+  ["{a : [int], b : [int]}", "{a : [int]}", "{b : [int]}", "{}"]             -- [subrems.closed]
+#guard (subRems (opn [ia] "ρ")).map Sig.toStr ==
+  ["{a : [int], ..ρ}", "{a : [int]}", "{..ρ}", "{}"]                         -- [subrems.open]
+#guard choices ([] : List (List Nat)) == [[]]                                -- [choices.empty]
+#guard choices [[1, 2], [3]] == [[1, 3], [2, 3]]                             -- [choices.two]
 #guard err (sub {} (.val int) (.typ int)) == "sort mismatch: [int] vs [= int]"  -- [s.sort.comp]
 #guard err (sub {} (rec []) (fn (rec []) (rec []))) ==
   "sort mismatch: {} vs ∀[]. {} → ∃[]. {}"                                   -- [s.sort.rec]

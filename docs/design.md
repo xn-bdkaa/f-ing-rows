@@ -445,6 +445,9 @@ Status as of 2026-12-11. The roadmap is in [`roadmap.md`](roadmap.md).
 
 ### 8.2 Open
 
+* **Layer 2, D8: witnesses in functor subtyping** (`layer2-spec.md` §3; found by the prototype,
+  2026-12-11). With the exact remainder, functor subtyping is not transitive. Candidate: any
+  width-sub-remainder (finite search). Repairs transitivity and N1 on the test universe.
 * **Layer 2 decisions D2, D5** (`layer2.md` §9): tier 3 (surface, deferred). Tier 1, D6 and D6′
   are settled (§8.1).
 * **Rose-style constrained row variables** (future work, the alternative to D1): more general

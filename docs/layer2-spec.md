@@ -151,6 +151,28 @@ As in Layer 1, the type witnesses τ̄ in (fct) are found from the domain and th
 (`layer1-spec.md` §9, `fctProbSrc`). Row witnesses need only the domain, because R-row roots
 every `∀ρ` there.
 
+**Open problem (D8, found by the prototype, 2026-12-11).** With the exact remainder,
+rule (fct) is **not transitive**. Counterexample, with every lacks set exact:
+
+    F₃ = ∀π # {a, b}. {a, ..π} → {b, ..π}      F₄ = ∀π # {a}. {a, ..π} → {}
+    F₃ ≤ ({a} → {}) ≤ F₄,   but  F₃ ≰ F₄
+
+F₃ can serve as F₄: drop the caller's tail and run F₃ with `π := ∅`. But (fct) tries only
+`π := π'`, and π' is not known to lack `b`. Over the prototype's universe (`ProtoRowsLaws.lean`),
+the exact rule fails transitivity on 108 triples and N1 on 144 pairs.
+
+D1 (exact remainder) is unaffected *for application and sealing*: there the client controls
+the argument. In (fct), the witness is the checker's own choice.
+
+Candidate fix (`Ctx.fctSearch` in the prototype): **any width-sub-remainder.** In (fct), ρ may be
+instantiated with any row obtained from the exact remainder by dropping named fields and/or its
+tail. There are `2^(k+1)` candidates for k extra fields, so the rule stays decidable. On the
+universe this gives 0 transitivity failures and 0 N1 failures.
+
+Not covered by the candidate fix: depth variants, i.e. replacing a remainder component by a
+supertype. These could matter when ρ occurs with mixed variance in the codomain. The principled
+general answer is Rose-style constrained row variables (M3.5).
+
 **Consequence (Example 5 of `layer2.md`).** Functor subtyping with rigid rows corresponds to
 lacks implication. Rule (fct) introduces ρ' with `ρ' # L'`. Matching gives `r = (k̄ ; ρ')`, and
 its lacks check `Γ ⊢ r # L` holds iff `k̄ ∩ L = ∅` and `L ⊆ L'`.
@@ -451,7 +473,8 @@ marks statements or parts that belong to stage 2b.
   * Each defined operation of §5.1 returns a well-formed signature.
   * W1–W3 hold with tails, e.g. `{r} ≤ {r ∖ L}` and `{r₁ ⊎ r₂} ≤ {r₁}` with `t` on either side.
 * **(S1) Subtyping metatheory with tails.**
-  * Reflexive and transitive.
+  * Reflexive and transitive. *False for (fct) with the exact remainder (D8, §3); holds on the
+    prototype's universe with the width-sub-remainder rule.*
   * Stable under substitution of types, and of rows that satisfy the lacks constraints.
   * `{r} ≤ {flat(r)} ≤ {r}`.
   * **[2b]** Row components and `∃ρ`.
@@ -520,6 +543,10 @@ O2 is a counterexample, written as `#guard` tests.
 ## 9. Formalization status (Lean, `RowModules/`)
 
 Nothing of Layer 2 is formalized yet.
+
+**Law checks (`ProtoRowsLaws.lean`).** S1, W4, W5, M2, O2, J4 (stage 2a) and N2 are checked on
+every signature of a small universe: 103 signatures and 87 row-polymorphic functors. All pass,
+except that S1 and N1 for functors need D8's candidate fix; the counterexamples are kept as tests.
 
 **Executable prototype (stage 2a).** `ProtoRows.lean` implements §1–§4 and `remove`/`ext` of
 §5.1 with named variables, independently of the de Bruijn development. It finds type witnesses by
