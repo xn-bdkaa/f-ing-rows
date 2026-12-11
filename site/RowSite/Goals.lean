@@ -50,7 +50,7 @@ row counterpart that is included, deferred, or excluded for a stated reason.
    equal to its static ones; this is what makes rows sound next to width subtyping.
    _Proved for Layer 1; to be carried through Layer 2._
 
-7. *Limits of the design.* How far it extends to a polymorphic core, higher kinds and applicative
+7. *Limits of the design* (later). How far it extends to a polymorphic core, higher kinds and applicative
    functors, and where principality or the greatest-lower-bound property fail.
 
 # Deliverables

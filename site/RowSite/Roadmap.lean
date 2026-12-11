@@ -3,12 +3,20 @@ open Verso Genre Blog
 
 #doc (Page) "Roadmap" =>
 
+Row Modules is a _conservative extension_ of F-ing modules: without row operations and row
+variables, every rule is F-ing's. The claims cover a fragment of F-ing: first-order type
+components, a monomorphic core, generative functors and a kernel syntax. The fragment is a
+deliberate boundary.
+
+_Core scope:_ M0–M2, which the work stands on. _Later:_ M3–M4, widening the fragment toward full
+F-ing and porting to 1ML.
+
 # M0. Layer 1 — done
 
 Row operations on signatures and modules, join, normal form, matching, coercions, elaboration
 soundness and the representation invariant. See [Results](results/).
 
-# M1. Close Layer 1's formal gaps
+# M1. Close Layer 1's formal gaps (core)
 
 Each item is self-contained and can be done before or alongside M2.
 
@@ -20,9 +28,12 @@ Each item is self-contained and can be done before or alongside M2.
    returns are in scope.
 
 3. *Declarative module judgement and elaboration completeness.* If the declarative rules give a
-   module a signature, the elaborator succeeds. Can be deferred.
+   module a signature, the elaborator succeeds.
 
-# M2. Layer 2: row-polymorphic functors
+4. *Conservativity over F-ing.* Without row operations, the rules and the elaboration are
+   F-ing's. This is what makes "an extension of F-ing" a result rather than a claim.
+
+# M2. Layer 2: row-polymorphic functors and abstract rows (core)
 
 The decisions are of three kinds, and only the first narrows the calculus. Layer 2 is
 formalized as one concrete instance (simple rows), with its generalisation points stated.
@@ -66,9 +77,9 @@ formalized as one concrete instance (simple rows), with its generalisation point
     sees them. With them come row components, `where row`, and row sharing in the join. A
     conservative extension of steps 4–9.
 
-# M3. Widening the fragment
+# M3. Widening the fragment (later)
 
-Each item: decide, then specify, and formalize where it is cheap enough.
+Outside the core scope. Each item: decide, then specify, and formalize where it is cheap enough.
 
 1. *Polymorphic core.* What becomes of the join's greatest-lower-bound property and of witness
    uniqueness. Expected: the join is principal among sharing joins, but not the greatest lower
@@ -85,12 +96,16 @@ Each item: decide, then specify, and formalize where it is cheap enough.
    row is a constrained variable chosen by whoever uses the result, with qualified types on
    module types. Strictly more general, at the price of constraint inference at module level.
 
-# M4. Beyond F-ing
+6. *Full source language.* Application and sealing of arbitrary modules, `let`, signature
+   bindings and `include`, as in F-ing.
+
+# M4. Beyond F-ing (later)
 
 Porting the design to 1ML: rows for type inference, `include` with open rows, small vs. large row
 variables, purity, and the Handle pattern with modules as ordinary values. Not planned yet.
 
 # Order
 
-M1.1 and M1.2 are short and independent. M2 is the main line: its decisions come first, then
-steps 4–9 in order. M1.3, M3 and the surface language follow.
+Core first. M1.1 and M1.2 are short and independent. M2 is the main line: its decisions (done),
+then steps 4–9, then abstract rows. Completeness and conservativity share F-ing's declarative
+rules and go together. Later: M3, then M4.

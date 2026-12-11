@@ -24,6 +24,27 @@ The thesis doubles as a completeness check: every mechanism F-ing has for types 
 row counterpart that is either included, deferred or excluded for a stated reason
 (`layer2.md` §11).
 
+## Relation to F-ing
+
+Row Modules is a **conservative extension of F-ing** (Rossberg, Russo, Dreyer; TLDI 2010,
+JFP 2014): with no row operations and no row variables, every rule is F-ing's. Our claims cover
+a **fragment** of F-ing (`layer1-spec.md` §0):
+
+| F-ing feature | Row Modules | Restored in |
+|---|---|---|
+| Structures, projection, signatures, sealing | ✓ | |
+| Higher-order generative functors | ✓ | |
+| Width/depth subtyping as coercions | ✓ (basis of I1) | |
+| `where type`, manifest types | ✓ | |
+| Higher-kinded type constructors | kind Ω only | M3.2 |
+| Polymorphic core | monomorphic | M3.1 |
+| Applicative functors | — | M3.4 |
+| First-class modules | — | M3.3 |
+| Full source syntax (`let`, signature bindings, `include`) | kernel | M3.6 |
+
+The fragment is a **deliberate boundary**, not a temporary gap: the core claims are stated and
+proved for it, and widening it is later work (M3).
+
 ## Research targets
 
 1. **Row operations on signatures with abstract types.** Semantics of `+ − \\ // \/` and
@@ -40,7 +61,7 @@ row counterpart that is either included, deferred or excluded for a stated reaso
 6. **Representation invariant I1.** Coercive subtyping keeps a module's run-time fields exactly
    equal to its static ones. This is what makes rows sound next to width subtyping, unlike Typed
    Racket. *(Proved for Layer 1. Must be carried through Layer 2.)*
-7. **Limits of the design.** How far it extends to a polymorphic core, higher kinds and
+7. **Limits of the design** *(later, M3)*. How far it extends to a polymorphic core, higher kinds and
    applicative functors, and where principality or the glb property fail.
 
 ## Deliverables
@@ -54,11 +75,16 @@ row counterpart that is either included, deferred or excluded for a stated reaso
 
 ## Milestones
 
+**Core scope: M0–M2.** Layer 1, its formal gaps including conservativity over F-ing, and Layer 2
+(`∀ρ`, then `∃ρ`), all for the fragment above. This is what the work stands on.
+**Later: M3–M4.** Widening the fragment toward full F-ing, and the 1ML port. Worth doing, not
+required for the core claims.
+
 ### M0. Layer 1 — done
 
 W1–W3, O1, subtyping metatheory, J1–J3, N1, M1, C1, E1, I1. See `layer1-spec.md` §9.
 
-### M1. Close Layer 1's formal gaps
+### M1. Close Layer 1's formal gaps *(core)*
 
 Each is self-contained and can be done before or alongside M2.
 
@@ -68,9 +94,13 @@ Each is self-contained and can be done before or alongside M2.
 2. **Kinding in the target.** Check type-variable scoping in `Tm.infer`, and prove that the
    witnesses `matchG` returns are in scope (the matcher already checks this at run time).
 3. **Declarative module judgement and elaboration completeness.** If the declarative rules give
-   `M : Ξ`, then `elabM` succeeds. `coe_complete` is the main ingredient. *(Can be deferred.)*
+   `M : Ξ`, then `elabM` succeeds. `coe_complete` is the main ingredient.
+4. **Conservativity over F-ing.** On sources without row operations, Layer 1's rules are F-ing's
+   rules, and elaboration gives F-ing's signatures and terms. This is what makes "an extension of
+   F-ing" a result rather than a claim. On paper, it is a rule-by-rule check in the spec; in
+   Lean, it needs F-ing's declarative rules for the fragment as a reference, shared with M1.3.
 
-### M2. Layer 2: row-polymorphic functors
+### M2. Layer 2: row-polymorphic functors and abstract rows *(core)*
 
 The decisions are grouped by kind in `layer2.md` §9. Only tier 1 narrows the calculus. The
 approach is one concrete instance (simple rows), with its generalisation points stated.
@@ -105,9 +135,9 @@ approach is one concrete instance (simple rows), with its generalisation points 
     §11). A conservative extension of steps 4–9. Example: the
     `SERVER` library (`layer2.md` §7, Example 6).
 
-### M3. Widening the fragment
+### M3. Widening the fragment *(later)*
 
-Each item: decide, then specify; formalize where it is cheap enough.
+Outside the core scope. Each item: decide, then specify; formalize where it is cheap enough.
 
 1. **Polymorphic core.** What becomes of J2 and of witness uniqueness. Expected: join is
    principal among sharing joins, but not the glb.
@@ -118,13 +148,17 @@ Each item: decide, then specify; formalize where it is cheap enough.
 5. **Rose-style constrained row variables** (the alternative to D1). The passed-through row is
    a constrained variable chosen at the use site, with qualified types on module types. Strictly
    more general than exact remainder, at the price of constraint inference at module level.
+6. **Full source language.** Non-kernel syntax (application and sealing of arbitrary modules),
+   `let`, signature bindings and `include` (of closed signatures; D2), as in F-ing; with it, the
+   deferred surface decisions D2 and D5.
 
-### M4. Beyond F-ing (future work)
+### M4. Beyond F-ing *(later)*
 
 The 1ML port (`design.md` §9): rows for inference, `include` with open rows, small vs. large
 row variables, purity, and the Handle pattern with modules as values.
 
 ## Order
 
-M1.1 and M1.2 are short and independent. M2 is the main line: steps 1–2 (decisions) come first,
-then 4–9 in order. M1.3, M3 and M2's tier 3 (surface language) follow. M4 is not planned.
+Core first. M1.1 and M1.2 are short and independent. M2 is the main line: steps 1–2 (decisions,
+done) come first, then 4–9, then 10. M1.3 and M1.4 share F-ing's declarative rules and go
+together. Later: M3 (including the surface language, M3.6), then M4.
