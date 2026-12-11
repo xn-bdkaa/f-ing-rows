@@ -507,3 +507,19 @@ with the value and type equations by Layer 1's `unifyD`. Before, the meet requir
 forms, which rejects `sig type t; signature S = sig val x : t end end \/ sig type u; signature S
 = sig val x : u end end` (now `t = u`). J1 re-proved: solved structural equations give
 `(nf x)[θ] = (nf y)[θ]`, hence `nf (x[θ]) = nf (y[θ])` by `Sig2.nf_ofTy`, hence equivalence.
+
+## J2 for the stage 2a join (Lean, 2026-12-11)
+
+`Join2Glb.lean`, `ASig2.join_glb`: if `Ξ ≤ S₁` and `Ξ ≤ S₂` (all well-kinded, well-formed) and
+the join is defined, then `Ξ ≤ join(S₁, S₂)`. As in Layer 1: the two witnesses combine into one
+substitution `W` of the joined prefix; Ξ's body is below the meet under `W` (`Sig2.meet_glb`) and
+`W` solves its equations, so it factors through the most general θ.
+
+New with rows: at a shared `[= Ξ]`/`[= r]`, the lower bound's component is equivalent to both
+instances, so by N1 extended they have equal normal forms, and since `nf` commutes with `W`
+(`Sig2.nf_tr`; the result is flat because `W` renames the rows that occur) the structural
+equations hold under `W` (`Sig2.structEqs_complete`, for substitutions renaming rows
+injectively). N1 needs the instances well-kinded, but a declarative subtyping's witnesses need
+not be: the witness of a type variable that occurs is well-kinded because the instance is
+equivalent to a well-kinded component (`Sig2.inst_wk`); the others are replaced by `int`
+(`Subst2.clean`). Well-formedness ignores types (`Sig2.WF_tyIrrel`).
