@@ -345,3 +345,37 @@ compares shared `[= Ξ]` components and functors through normal forms; until Lay
 they must be syntactically equal (functors after `θ`), which keeps J1 and makes the join stricter.
 **Dependency found:** J2/J3 and the full join need `nf` first, so the order is now `nf` (N2),
 then J2/J3, then 2b row sharing. Signature `join` elaborates (`SigE2.join`).
+
+## Handoff (2026-12-11, second): where to pick up
+
+**Lean Layer 2 so far** (all build, no `sorry`, standard axioms only): `Syntax2`, `Subst2`,
+`Subst2Comp`, `Translate2` (T1), `Wf2` (W4), `Sub2` (S1), `Match2` + `Match2Complete` (M2 sound;
+complete for first-order linear targets), `Solve2` (D8 solver, unverified by design), `Ops2` (W5),
+`Coerce2` (C2 typing), `Source2` + `ElabSound2` (E2 incl. module `+ − // with`, open `include`,
+signature `with`, `join`), `Representation2` (I2), `Join2` (stage 2a join, J1). Tests:
+`Match2Tests`, `Ops2Tests`, `Coerce2Tests`, `Source2Tests`.
+
+**Next: N2, the normal form for Layer 2** (spec §5.3, §8 N2). Then J2/J3 (the join compares shared
+`[= Ξ]`/functor components through `nf`; `Join2` currently uses syntactic equality), then 2b row
+sharing (Rémy row unification, spec §5.2), then the smaller items below.
+* Model: Layer 1's `NormalForm.lean` (sorted labels, canonical prefix order), `NormalFormGen`,
+  `NormalFormN1` (N1: equivalent signatures have equal normal forms). Layer 2 adds: flattening
+  (`flat(r)`), collapsing inert rows (only positive tail occurrences for ∃; domain-positive or
+  codomain-negative for ∀), canonical row binder order. The prototype's `nf` (`ProtoRows.lean`:
+  `nfCore`, `canon`, `inertRow`, `collapse`; `ProtoRowsAbs.lean`: `RSig.nf`) is the reference.
+* Uses of `nf` waiting for it: `with` results (`Source2`), `Ops2`'s rooting check (unused ∃-rows
+  should be collected, not rejected), `Join2`'s component comparison, the D8 solver's glb of
+  polymorphic functors.
+
+**Smaller open items:** `Sub.inj` for Layer 2; unrooted type variables in matching (Layer 1's
+`MatchGen`); `coe2` completeness w.r.t. `subA`; signature `where`/`whereType`; stage 2b
+declarations (`row r # L`, `row r = S`, `where row`); P5 oracle (convert prototype signatures,
+run `ProtoRows*` tests against `subA`/`asubA`/ops).
+
+**Retiring Layer 1:** move the shared target-level helpers (`Value`, canonical forms,
+`repack1/2`, `Tm.under`, `infer_pack0`, `FTy.shift_shift`) and core-type lemmas (`Ty.subst_comp`,
+`Subst.lift_comp`, `unify` + `UnifyFacts`) into common files, then delete Layer 1 files from the
+top of the import graph down.
+
+**Conventions:** jj, one commit per step, `jj bookmark set main -r @-`, no attribution lines, no
+push. After each step: spec §9 table, this file, roadmap/site (`site/`, rebuild `_site`), memory.
