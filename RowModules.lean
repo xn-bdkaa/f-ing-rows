@@ -38,6 +38,9 @@ import RowModules.Ops2
 import RowModules.Ops2Tests
 import RowModules.Coerce2
 import RowModules.Coerce2Tests
+import RowModules.Source2
+import RowModules.Source2Tests
+import RowModules.ElabSound2
 import RowModules.Match2Tests
 import RowModules.ProtoRows
 import RowModules.ProtoRowsTests

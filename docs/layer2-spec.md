@@ -643,7 +643,7 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 | O2 | — | |
 | W5 | `Ops2.lean`: `ASig2.remove_sub`, `diff_sub`, `ext_sub`, `override_sub` (well-formed results; W1–W3 with tails); tests `Ops2Tests.lean` | `with` not yet; an ∃-bound row left unrooted is an error until `nf` collects it |
 | C2 | typing: `Coerce2.lean`, `coe2_typed`, `coeA2_typed` (any target context); tests `Coerce2Tests.lean` (nesting both ways, D8 functor witnesses, sealing) | well-kinded signatures; completeness (`subA` accepts ⇒ `coe2` succeeds) not yet |
-| E2 | — | |
+| E2 | kernel (E2a): `Source2.lean`, `ElabSound2.lean`, `elabM2_sound`; tests `Source2Tests.lean` | paths, structures, row-polymorphic functors, application, sealing; signature operations. Not yet (E2b): module `+ − // with`, `row` declarations, `where row`, `include` of open structures |
 | I2 | — | |
 | K1 | by construction: Layer 1 is generalized into Layer 2 (`notes.md`). Meanwhile `Sig.emb_subst`, `Sig.tr_emb` | |
 | J4 | — | |

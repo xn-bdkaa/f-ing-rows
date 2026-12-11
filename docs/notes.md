@@ -139,7 +139,7 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
    * S1 (subtyping metatheory); *done 2026-12-11* (`Sub2.lean`);
    * M2/M4 (matching; witnesses from bounds); *M2 soundness and completeness (exact rule, first-order linear targets) done 2026-12-11* (`Match2.lean`, `Match2Complete.lean`);
    * W5 and C2; *W5 and C2 (typing) done 2026-12-11* (`Ops2.lean`, `Coerce2.lean`);
-   * E2 and I2;
+   * E2 and I2; *E2 for the kernel done 2026-12-11* (`Source2.lean`, `ElabSound2.lean`);
    * ~~K1~~ (superseded: Layer 1 is generalized, see the last section);
    * then stage 2b (S1, M2, J4, N2, E2, I2, K2 for `∃ρ`).
 4. **Oracle (P5).** Write a converter from prototype signatures to the Lean syntax. Run the
@@ -206,7 +206,7 @@ carries the hypothesis, and it is trivially true for row-free signatures.
 | `NormalForm*`: N1 | N2 | |
 | `Matching`, `MatchGen*`: M1 | M2–M4 (exact remainder, witnesses from bounds) | |
 | `Coerce`: C1 | C2 (nested tails) *(typing done; completeness not yet)* | well-kinded signatures |
-| `Source`, `ElabSound`: E1 | E2 | |
+| `Source`, `ElabSound`: E1 | E2 *(kernel done: paths, structures, row-polymorphic functors, application, sealing, signature operations)* | |
 | `Representation`: I1 | I2 | |
 | `Proto`, `ProtoTests` | `ProtoRows*` as the oracle (P5) | |
 
@@ -308,3 +308,15 @@ as types (`⟦τ⟧`, `⟦r⟧`), and `Subst2.tapp_inst_tr` is T1 at the type-ap
 `coe2_typed`: every coercion has type `⟦Σ⟧ → ⟦Σ'⟧` in every target context, for well-kinded
 signatures; `coe2` checks that witnesses are well-kinded (the exact ones always are), since T1
 needs it. Not yet: completeness relative to the checker (Layer 1's `coe_complete`).
+
+**E2, kernel (2026-12-11).** `Source2.lean`: the source language with open structure signatures
+(`sig D̄ ; ..ρ end`), row-polymorphic functor signatures and functors (`[ρ̄ # L̄] (X : S)`),
+application (exact remainder, `matchApp`) and sealing (`coeA2`: exact first, then D8's solver),
+over a state `Cx` (kinds, names of row variables, environment). Paths go through nested tails by
+access paths, so a field of a lazily nested remainder is reachable (`R.Y.c` in the tests).
+`ElabSound2.lean`: `elabM2_sound`, every elaborated term has the translated signature. As in
+Layer 1, no well-formedness hypothesis: elaboration checks well-kindedness (decidably) before
+building a coercion. Layer 1's target-level helpers (`repack1`, `repack2`, `infer_pack0`) are
+reused; they move to a shared file at retirement. Not yet (E2b): module-level `+ − // with`,
+signature `join`/`with`/`where`, stage 2b declarations, `include` of open structures (the
+"adds flush" functor of Example 2 needs it).
