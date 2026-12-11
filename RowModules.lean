@@ -29,3 +29,5 @@ import RowModules.ProtoRows
 import RowModules.ProtoRowsTests
 import RowModules.ProtoRowsCoverage
 import RowModules.ProtoRowsLaws
+import RowModules.ProtoRowsAbs
+import RowModules.ProtoRowsAbsTests

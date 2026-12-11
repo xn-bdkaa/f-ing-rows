@@ -155,8 +155,12 @@ The rule is equivalence, as for `[= Ξ]`. In particular, the tails must be the s
   Declaratively, (fct) holds if *some* r̄ satisfies the three premises. Algorithmically, the
   exact remainder r̄₀ is tried first. Otherwise r̄ is computed from its bounds, as below.
 * The coercion uses the chosen r̄.
-* Application and sealing keep the exact remainder (D1): there the client controls the argument
-  and coerces explicitly. In (fct), the witness is the checker's own choice.
+* Only **application** keeps the exact remainder alone (D1): there the client's argument
+  determines an observable result type. Wherever the checker picks the witness, i.e. in (fct),
+  (ex) and sealing (§4), the same rule as here applies: the exact remainder first, otherwise the
+  witness solved from its bounds. *(Extended to (ex) and sealing 2026-12-11, stage 2b law checks:
+  with the exact rule, `{H : {a, b}} ≤ {H : {a}} ≤ ∃ρ#{a,b}.{H : {a, ..ρ}}` but not directly,
+  and N1 fails.)*
 
 **Why.** With the exact remainder alone, (fct) is not transitive. Counterexample:
 
@@ -250,6 +254,11 @@ This one judgement is used:
 
 **Sealing [2b].** `Σ ≤ ∃ᾱ ρ̄. P. Σ'` packs fresh abstract types and rows. The packed lacks
 constraints P are checked in step 3 and are known to clients after unpacking.
+* As in (fct) (§3, D8), the checker picks the row witnesses here. So if the exact remainder
+  fails steps 3–4, the witnesses are solved from their bounds.
+* A row found by lookup at a component is forced: row components are invariant. So the
+  extension only matters for anonymous rows.
+* The same holds for rule (ex) on the right.
 
 ## 5. Row operations, join and normal form
 
@@ -314,6 +323,16 @@ are solved together with Layer 1's type equations:
   of a hidden row the same row, as SML `sharing` does for types. When `t₂ = ∅`, the closed side
   is read as width-open, so ρ₁ keeps a fresh tail. `nf` collapses that tail when nothing
   observes it (§5.3).
+* **What a row absorbs** *(refined 2026-12-11 by the stage 2b law checks)*.
+  * A flexible row absorbs only the labels it **may** contain. Labels excluded by its lacks
+    constraint, or by the constraint of any row it has been unified with, stay *next to* it in
+    the result. The table's `K` is read as `K ∖ L`.
+  * **Exact equations come first.** The equations from shared row components (`r₁ ≐ r₂`) are
+    solved before the record meets' sharing. A row already determined absorbs only what it
+    has, or, if its tail is still open, what that tail may contain.
+  * Without these two rules, J3 failed on 528 pairs of the test universe with no functor
+    involved. Example: `∃ρ#{a,b}.{H : {a, ..ρ}} \/ ∃ρ#{a,b}.{H : {a, b, ..ρ}}` was rejected
+    although the right operand is a lower bound.
 * **Lacks.** A fresh ρ' gets the constraint
   `L₁ ∪ L₂ ∪ dom F₁ ∪ dom F₂` (with `Lᵢ` from ρᵢ's packed constraint).
   A substitution `ρ₁ ↦ (K ; t)` requires `K ∩ L₁ = ∅`. Otherwise it is an error naming the
@@ -585,6 +604,18 @@ Nothing of Layer 2 is formalized yet.
 every signature of a small universe: 103 signatures and 137 row-polymorphic functors in three
 families. All pass with (fct) as decided in D8. The counterexamples to the rule before D8, and
 the stated gap of §3, are kept as tests.
+
+**Executable prototype (stage 2b).** `ProtoRowsAbs.lean` adds abstract signatures `∃ᾱ ρ̄. P. Σ`,
+row components, sealing, (ex), `nf`, `where row`, component removal and the join with row
+sharing. `ProtoRowsAbsTests.lean` checks the following:
+* `layer2.md` Example 6 and the C8 joins;
+* every branch of the 2b code (85);
+* K2 against the 2a join;
+* the laws on all 51 abstract signatures of a small universe. Transitivity, N1 and J1 hold. J2
+  holds when rows occur only at positive tails (J4's proviso), and fails otherwise, as
+  expected. J3 holds except for functor components (Layer 1's caveat).
+
+Functors whose results create fresh abstract rows (C10) are not covered.
 
 **Executable prototype (stage 2a).** `ProtoRows.lean` implements §1–§4 and `remove`/`ext` of
 §5.1 with named variables, independently of the de Bruijn development. It finds type witnesses by

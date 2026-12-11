@@ -108,7 +108,19 @@ inventory and the tags agree. Four findings, all fixed or recorded in the file's
    fix, all laws pass. Not yet checked: K1 against `Proto`; the unification and `[= Ξ]` items
    (P2.3, P2.4) are still open.* The enumerator, plus the 2a laws above.
 
-### P3. Stage 2b: abstract rows
+### P3. Stage 2b: abstract rows — done 2026-12-11
+
+`ProtoRowsAbs.lean` and `ProtoRowsAbsTests.lean`: 85 branches, Example 6, the C8 joins, K2 and
+the laws on 51 abstract signatures. Not covered: functors whose results create fresh abstract
+rows (C10).
+
+Findings, written back to `layer2-spec.md` §4 and §5.2:
+* D8's rule extends to (ex) and sealing. With the exact remainder, transitivity failed on 100
+  triples.
+* The join absorbs only the labels a row may contain, and it solves exact equations first.
+  Before this, J3 failed on 528 pairs not involving functors.
+
+The plan for P3, as written before the work:
 
 1. **Syntax.** `∃ᾱ ρ̄. P. Σ` with packed constraints, and row components `[= r]`.
 2. **Matching.**

@@ -567,8 +567,10 @@ Extract the generic version afterwards, once the proofs show what they use.
   * They differ in completeness w.r.t. the reference relation "F can be used as G if *some*
     instantiation of F's rows fits". They also differ in decidability, determinism and proof
     cost.
-  * D1 is unaffected for application and sealing, where the client controls the argument. Only
-    (fct) is in question, because there the checker chooses the witness itself.
+  * D1 is unaffected for application, where the client's argument determines an observable
+    result. Only (fct) is in question, because there the checker chooses the witness itself.
+    *(Stage 2b showed that the same holds for rule (ex) and sealing. The extension is recorded
+    below.)*
 
   **Options.**
   1. *Search for a witness* below the exact remainder (variants below).
@@ -643,6 +645,12 @@ Extract the generic version afterwards, once the proofs show what they use.
     1′) can always be defeated. Option 3 changes the calculus and stays future work (M3.5).
   * *Follow-up, not core:* close polymorphic functor components, e.g. take the glb when the
     functors' binders and domains coincide up to `nf`. This belongs with M3.1.
+  * *Extension (2026-12-11, found by the stage 2b law checks):* the same rule applies wherever
+    the checker picks the witness, i.e. rule (ex) and sealing. With the exact remainder there,
+    `{H : {a, b}} ≤ {H : {a}} ≤ ∃ρ#{a,b}.{H : {a, ..ρ}}` but not directly; transitivity failed
+    on 100 triples of the 2b universe and N1 on 4 pairs. With the extension, both hold. Rows
+    found by lookup at a row component are unaffected: components are invariant, so the witness
+    is forced. Only application keeps the exact remainder alone.
 
 ### 9.2 Tier 2: semantics and proof
 

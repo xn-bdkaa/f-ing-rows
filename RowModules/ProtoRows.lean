@@ -31,6 +31,9 @@ inductive Sig where
   | str : List (String × Sig) → Sig → Sig
   | nil : Sig
   | rvar : String → Sig
+  /-- `[= r]`: a row component (stage 2b, D7). `r` is a row, written as a record `str fs t`;
+  the component is abstract when `r = ..ρ`. -/
+  | rcomp : Sig → Sig
   /-- `∀ᾱ ρ̄. P ⇒ Σ → ∃β̄. Σ'`; the lacks constraints `P` are attached to the row variables. -/
   | fct : List String → List (String × List String) → Sig → List String → Sig → Sig
   deriving Inhabited
@@ -87,6 +90,7 @@ partial def Sig.toStr : Sig → String
   | .fct as rs d bs c =>
     let q := as ++ rs.map fun (ρ, L) => s!"{ρ}#{L}"
     s!"∀{q}. {d.toStr} → ∃{bs}. {c.toStr}"
+  | .rcomp r => s!"[= {r.toStr}]"
   | s => match s.flat with
     | .ok (fs, t) =>
       let parts := (sortFields fs).map (fun (l, c) => s!"{l} : {c.toStr}") ++
@@ -109,6 +113,7 @@ def Ty.fv : Ty → List String
 /-- Free type variables. -/
 partial def Sig.ftv : Sig → List String
   | .val t | .typ t => t.fv
+  | .rcomp r => r.ftv
   | .str fs t => fs.flatMap (·.2.ftv) ++ t.ftv
   | .nil | .rvar _ => []
   | .fct as _ d bs c =>
@@ -118,6 +123,7 @@ partial def Sig.ftv : Sig → List String
 partial def Sig.frv : Sig → List String
   | .val _ | .typ _ | .nil => []
   | .rvar ρ => [ρ]
+  | .rcomp r => r.frv
   | .str fs t => fs.flatMap (·.2.frv) ++ t.frv
   | .fct _ rs d _ c => (d.frv ++ c.frv).filter fun ρ => !(rs.map (·.1)).contains ρ
 
@@ -138,6 +144,7 @@ mutual
 partial def Sig.subst (θ : List (String × Ty)) (φ : List (String × Sig)) : Sig → Sig
   | .val t => .val (t.subst θ)
   | .typ t => .typ (t.subst θ)
+  | .rcomp r => .rcomp (r.subst θ φ)
   | .str fs t => .str (fs.map fun (l, s) => (l, s.subst θ φ)) (t.subst θ φ)
   | .nil => .nil
   | .rvar ρ => match φ.lookup ρ with
@@ -202,6 +209,19 @@ partial def Sig.firstRoot (ρ : String) (s : Sig) : Option (List String) :=
     else (sortFields fs).findSome? fun (l, c) => (c.firstRoot ρ).map (l :: ·)
   | .error _ => none
 
+/-- First component root of ρ (stage 2b): a path to a row component `[= r]` with `tail(r) = ρ`. -/
+partial def Sig.compRoot (ρ : String) : Sig → Option (List String)
+  | .rcomp r => match r.flat with
+    | .ok (_, t) => if t == some ρ then some [] else none
+    | .error _ => none
+  | s => match s.flat with
+    | .ok (fs, _) => (sortFields fs).findSome? fun (l, c) => (c.compRoot ρ).map (l :: ·)
+    | .error _ => none
+
+/-- The root matching uses (§1, D7 (c)): a component root if there is one, else a tail root. -/
+def Sig.rowRoot (ρ : String) (s : Sig) : Option (List String) :=
+  (s.compRoot ρ).orElse fun _ => s.firstRoot ρ
+
 /-- Root of a type variable α: a path to `[= α]`. -/
 partial def Sig.typeRoot (α : String) : Sig → Option (List String)
   | .typ (.var β) => if α == β then some [] else none
@@ -222,7 +242,7 @@ partial def Sig.wf (Γ : Ctx) : Sig → Except String Unit
     d.wf Γ'
     c.wf { Γ' with tvars := bs ++ Γ'.tvars }
     for (ρ, _) in rs do
-      if (d.firstRoot ρ).isNone then throw s!"row `{ρ}` is not rooted in the domain"
+      if (d.rowRoot ρ).isNone then throw s!"row `{ρ}` is not rooted in the domain"
   | s@(.str _ _) => do
     let (fs, t) ← s.flat
     for (_, c) in fs do c.wf Γ
@@ -232,6 +252,9 @@ partial def Sig.wf (Γ : Ctx) : Sig → Except String Unit
       let ls := fs.map (·.1)
       unless Γ.lacks ρ ls do throw s!"`..{ρ}` sits next to {ls}, not covered by its lacks constraint"
     | none => pure ()
+  | .rcomp r => match r with
+    | .str .. => r.wf Γ
+    | _ => throw "a row component holds a row"
   | _ => throw "a bare row is not a signature"
 
 /-! ## Normal form (§5.3), stage 2a -/
@@ -242,11 +265,14 @@ partial def Sig.flatten : Sig → Sig
     | .ok (fs, t) => .str (sortFields (fs.map fun (l, c) => (l, c.flatten))) (tailSig t)
     | .error _ => s
   | .fct as rs d bs c => .fct as rs d.flatten bs c.flatten
+  | .rcomp r => .rcomp r.flatten
   | s => s
 
 /-- Polarities of the tail occurrences of ρ (`true` = positive). Functor domains flip. -/
 partial def Sig.occ (ρ : String) (pol : Bool) : Sig → List Bool
   | .rvar σ => if σ == ρ then [pol] else []
+  -- inside a row component an occurrence is invariant: both polarities
+  | .rcomp r => if r.frv.contains ρ then [true, false] else []
   | .str fs t => fs.flatMap (·.2.occ ρ pol) ++ t.occ ρ pol
   | .fct _ rs d _ c => if rs.any (·.1 == ρ) then [] else d.occ ρ (!pol) ++ c.occ ρ pol
   | _ => []
@@ -258,9 +284,20 @@ partial def Sig.rootTypes : Sig → List String
   | _ => []
 
 /-- Row variables in order of their tail roots, pre-order, sorted labels. -/
-partial def Sig.rootRows : Sig → List String
-  | .str fs t => (match t with | .rvar ρ => [ρ] | _ => []) ++ fs.flatMap (·.2.rootRows)
+partial def Sig.tailRows : Sig → List String
+  | .str fs t => (match t with | .rvar ρ => [ρ] | _ => []) ++ fs.flatMap (·.2.tailRows)
   | _ => []
+
+/-- Row variables in order of their component roots (stage 2b). -/
+partial def Sig.compRows : Sig → List String
+  | .rcomp r => match r.flat with
+    | .ok (_, some ρ) => [ρ]
+    | _ => []
+  | .str fs _ => fs.flatMap (·.2.compRows)
+  | _ => []
+
+/-- Row variables in root order: component roots first, then tail roots (§5.3, step 5). -/
+def Sig.rootRows (s : Sig) : List String := s.compRows ++ s.tailRows
 
 /-- `∀ρ` of `∀ᾱρ̄.P ⇒ Σ → Ξ` is inert (§5.3, step 2) if every occurrence is a tail at a positive
 position of Σ or at a negative position of Ξ. -/
@@ -346,6 +383,8 @@ partial def unify (flex : List String) (θ : List (String × Ty)) (path : String
 structure MeetOut where
   eqs : List (String × Ty × Ty) := []
   fcts : List (String × Sig × Sig) := []
+  /-- shared row components (stage 2b): equal rows required -/
+  rcs : List (String × Sig × Sig) := []
 
 /-- `meetΣ` (§5.2): the meet of two components at `path`, collecting equations. -/
 partial def meetSig (Γ : Ctx) (path : List String) (s₁ s₂ : Sig) :
@@ -355,6 +394,7 @@ partial def meetSig (Γ : Ctx) (path : List String) (s₁ s₂ : Sig) :
   | .typ t₁, .typ t₂ => modify (fun o => { o with eqs := o.eqs ++ [(here, t₁, t₂)] }); pure s₁
   | .val t₁, .val t₂ => modify (fun o => { o with eqs := o.eqs ++ [(here, t₁, t₂)] }); pure s₁
   | .fct .., .fct .. => modify (fun o => { o with fcts := o.fcts ++ [(here, s₁, s₂)] }); pure s₁
+  | .rcomp r₁, .rcomp r₂ => modify (fun o => { o with rcs := o.rcs ++ [(here, r₁, r₂)] }); pure s₁
   | .str .., .str .. =>
     let (f₁, t₁) ← liftM (m := Except String) s₁.flat
     let (f₂, t₂) ← liftM (m := Except String) s₂.flat
@@ -391,6 +431,8 @@ partial def glbS (Γ : Ctx) (s₁ s₂ : Sig) : Except String Sig :=
     pure (.fct [] [] (lubS d₁ d₂ |>.getD (.str [] .nil)) [] (← glbS Γ c₁ c₂))
   | .fct .., .fct .. =>
     if s₁.nf.toStr == s₂.nf.toStr then pure s₁ else throw "no glb of polymorphic functors"
+  | .rcomp _, .rcomp _ =>
+    if s₁.flatten.toStr == s₂.flatten.toStr then pure s₁ else throw "no glb of different row components"
   | .str .., .str .. => do
     let (f₁, t₁) ← s₁.flat
     let (f₂, t₂) ← s₂.flat
@@ -420,6 +462,7 @@ partial def lubS (s₁ s₂ : Sig) : Option Sig :=
     | .ok d, some c => some (.fct [] [] d [] c)
     | _, _ => none
   | .fct .., .fct .. => if s₁.nf.toStr == s₂.nf.toStr then some s₁ else none
+  | .rcomp _, .rcomp _ => if s₁.flatten.toStr == s₂.flatten.toStr then some s₁ else none
   | .str .., .str .. =>
     match s₁.flat, s₂.flat with
     | .ok (f₁, t₁), .ok (f₂, t₂) =>
@@ -528,9 +571,14 @@ partial def witnesses (_Γ : Ctx) (src : Sig) (as : List String) (rs : List (Str
   -- 1. row witnesses, by exact remainder at the first root
   let mut φ : List (String × Sig) := []
   for (ρ, _) in rs do
-    let some p := tgt.firstRoot ρ | throw s!"row `{ρ}` is not rooted"
+    let some p := tgt.rowRoot ρ | throw s!"row `{ρ}` is not rooted"
     let some sT := tgt.lookupPath p | throw "internal: root path"
     let some sS := src.lookupPath p | throw s!"no component `{pathStr p}`"
+    -- at a component root (2b) both sides are row components; at a tail root, records
+    let (sT, sS) ← match sT, sS with
+      | .rcomp rT, .rcomp rS => pure (rT, rS)
+      | .rcomp _, _ => throw s!"`{pathStr p}` is not a row component"
+      | _, _ => pure (sT, sS)
     let (fT, _) ← sT.flat
     let .str .. := sS |
       throw (if p.isEmpty then "the argument is not a structure" else s!"`{pathStr p}` is not a structure")
@@ -556,6 +604,10 @@ partial def sub (Γ : Ctx) : Sig → Sig → Except String Unit
     unless t == t' do throw s!"value types differ: {t.toStr} vs {t'.toStr}"
   | .typ t, .typ t' =>
     unless t == t' do throw s!"types differ: {t.toStr} vs {t'.toStr}"
+  -- row components (2b, rule (row-comp)): equivalence
+  | .rcomp r₁, .rcomp r₂ =>
+    tryCatch (do sub Γ r₁ r₂; sub Γ r₂ r₁) fun _ =>
+      throw s!"row components differ: {(Sig.rcomp r₁).toStr} vs {(Sig.rcomp r₂).toStr}"
   | f₁@(.fct ..), f₂@(.fct ..) => do
     -- Rename the target's binders (they become rigid) and the source's codomain binders (they
     -- become rigid too) apart from everything in scope.
@@ -732,6 +784,10 @@ def join (Γ : Ctx) (a₁ a₂ : ASig) : Except String ASig := do
   for (p, f₁, f₂) in out.fcts do
     unless (f₁.subst solved []).nf.toStr == (f₂.subst solved []).nf.toStr do
       throw s!"functor components `{p}` differ"
+  -- row components: no flexible rows in stage 2a, so the rows must be equal
+  for (p, r₁, r₂) in out.rcs do
+    unless (r₁.subst solved []).flatten.toStr == (r₂.subst solved []).flatten.toStr do
+      throw s!"row components `{p}` differ"
   let rest := flex.filter fun a => !solved.any (·.1 == a)
   pure (ASig.nf (rest, m.subst solved []))
 
