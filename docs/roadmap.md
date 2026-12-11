@@ -75,12 +75,13 @@ Each is self-contained and can be done before or alongside M2.
 The decisions are grouped by kind in `layer2.md` §9. Only tier 1 narrows the calculus. The
 approach is one concrete instance (simple rows), with its generalisation points stated.
 
-1. **Decide tier 1, the calculus:** D1 (exact remainder; **decided** 2026-12-11, Rose-style
+1. **Tier 1, the calculus (decided):** D1 (exact remainder; **decided** 2026-12-11, Rose-style
    constrained row variables recorded as future work, M3.5), D3 (both row quantifiers: abstract rows `∃ρ`
    alongside `∀ρ`; **decided** 2026-12-11, `∃ρ` scheduled as step 10),
-   D4 (one tail per record in the first formalization; proposed), D7 (row components for abstract
-   rows; proposed, from the correspondence check, `layer2.md` §11). Record each alternative as a
-   point in the design space. With exact remainder, application is non-monotone when ρ occurs
+   D4 (one tail per record everywhere; **decided** 2026-12-11), D7 (abstract rows named by row
+   components and found by lookup, anonymous once the component is removed and found by
+   remainder; **decided** 2026-12-11, option (c)). Each alternative is recorded as a point in the
+   design space (`layer2.md` §9.1). With exact remainder, application is non-monotone when ρ occurs
    contravariantly in the result: a stated property.
 2. **Decide tier 2, semantics and proof:** D6 (plain Fω with the product representation
    `{named} × α_ρ`; proposed, and it carries the claim that row modules are a mode of use of

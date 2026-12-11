@@ -426,12 +426,19 @@ Status as of 2026-12-11. The roadmap is in [`roadmap.md`](roadmap.md).
 * **Layer 2, D3: both row quantifiers.** *Decided 2026-12-11 (`layer2.md` §9.1).* Layer 2 has
   abstract rows `∃ρ` as well as row-polymorphic functors `∀ρ`, mirroring F-ing's `∃α`/`∀α`.
   `∀ρ` is formalized first; `∃ρ` follows as a conservative extension.
+* **Layer 2, D4: one tail per record everywhere.** *Decided 2026-12-11.* Keeps row unification,
+  and so row sharing in the join, principal. Several tails in results are a recorded
+  generalisation point; functor domains never get two.
+* **Layer 2, D7: naming abstract rows.** *Decided 2026-12-11, option (c).* Row components
+  `row r` name and root abstract rows (lookup); removing one leaves an anonymous row rooted at a
+  tail (exact remainder); unrooted rows are excluded. The mirror of Layer 1's rooted and unrooted
+  abstract types.
 * **Recursive modules** stay out of scope.
 
 ### 8.2 Open
 
-* **Layer 2 decisions D2, D4–D7** (`layer2.md` §9), grouped by kind: tier 1 (calculus: D4, D7),
-  tier 2 (proof: D6), tier 3 (surface, deferred: D2, D5). D1 and D3 are settled (§8.1).
+* **Layer 2 decisions D2, D5, D6** (`layer2.md` §9): tier 2 (proof: D6, D6′), tier 3 (surface,
+  deferred: D2, D5). Tier 1 is settled (§8.1).
 * **Rose-style constrained row variables** (future work, the alternative to D1): more general
   than exact remainder, but needs qualified types on module types.
 * **Higher kinds** for `\/` and for row matching with κ ≠ Ω: restrict to rooted variables as

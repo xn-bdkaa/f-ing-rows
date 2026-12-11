@@ -516,21 +516,32 @@ Extract the generic version afterwards, once the proofs show what they use.
     `include` of a structure with an abstract row is ruled out by D2.
   * *Timing:* `∀ρ` first; `∃ρ` is the next M2 milestone, as a conservative extension that
     reuses the remainder, lacks constraints and product representation.
-* **D4. Tails per record.**
-  * *First formalization (proposed):* **one tail per record everywhere.** `X + Y` of two open
-    arguments is rejected.
-  * *General calculus:* one tail per record in **functor domains**, where matching must split
-    the remainder and two tails would make it ambiguous; **several tails in results and bodies**,
+* **D4. Tails per record.** **[decided 2026-12-11]** **One tail per record everywhere** in
+  Layer 2. `X + Y` of two open arguments is rejected.
+  * *Why:* with one tail, row unification has a most general unifier (Rémy), so row sharing in
+    the join (C8) stays principal, and anonymous abstract rows (D7 (c)) are well-defined by the
+    exact remainder. Unifying `{..ρ₁, ..ρ₂}` with `{..ρ₃}` is like AC-unification and has
+    several incomparable solutions.
+  * *Workarounds:* nest instead of merging
+    (`struct structure L = X; structure D = Y end`, each substructure with its own tail), or
+    close one side by naming what is needed (`X + struct val db = Y.db end`).
+  * *Never, in any version:* two tails in a **functor domain**. Matching `{a, b, c}` against
+    `{a, ..ρ₁, ..ρ₂}` can split `{b, c}` four ways, so there is no exact remainder (D1).
+  * *Generalisation point, recorded:* **several tails in results and bodies**,
     e.g. `{a, b, ..ρ₁, ..ρ₂}`, with the constraint `ρ₁ # ρ₂` (Rose's `ρ₁ ⊙ ρ₂ ∼ ρ₃` in the simple
     row theory), inferred like L and never solved by matching, so determinism is unaffected.
-    A conservative extension of the first formalization.
+    It also needs subtyping up to reordering of tails, and products `{named} × α₁ × α₂` in the
+    target. A conservative extension, but it costs C8's principality.
   * *Join on open rows:* Layer 1's `\/` is defined on closed signatures, or on open signatures
     with the *same* tail. Two different tails need several tails, as above.
 
-* **D7. Naming and rooting abstract rows.** *(Added from the correspondence check, §11.1.)*
-  (a) anonymous `∃ρ`, rooted at a tail and found by remainder; or (b) **row components**
-  `row r` / `row r = sig … end`, rooted and found by lookup as type components are, giving
-  paths, `where row` and manifest rows. Proposed: (b).
+* **D7. Naming and rooting abstract rows.** **[decided 2026-12-11: (c)]** *(From the
+  correspondence check, §11.1.)* Abstract rows are **named** by row components `row r` /
+  `row r = sig … end` and found by lookup, as type components are; when the component is removed,
+  the row stays as an **anonymous** abstract row, rooted at a tail and found by the exact
+  remainder; rows with neither root are excluded (C6). This mirrors Layer 1's rooted and unrooted
+  abstract types. Rejected: (a) anonymous only (no paths, no `where row`); (b) named only (Layer 1
+  operations such as `S − internal` would stop being total).
 
 ### 9.2 Tier 2: semantics and proof
 
@@ -576,8 +587,8 @@ Extract the generic version afterwards, once the proofs show what they use.
    lacks implication (Example 5).
 5. **Elaboration soundness into the Rω fragment, including I1.**
 6. **Conservativity:** with no row variables, every rule reduces to F-ing's.
-7. **Abstract rows (D3, D7, §11):** sealing with `∃ρ` is sound (lookup at row components under
-   D7 (b)); row sharing in the join (C8) is sound and principal; packed lacks
+7. **Abstract rows (D3, D7, §11):** sealing with `∃ρ` is sound (lookup at row components,
+   exact remainder for anonymous rows; D7 (c)); row sharing in the join (C8) is sound and principal; packed lacks
    constraints justify the operations on the abstract row; I1 holds with opaque tails; the
    `∀ρ` rules are unchanged (conservative extension).
 
@@ -592,13 +603,13 @@ is needed), **deferred** or **out**. Verdicts are proposals unless marked decide
 |---|---|---|---|
 | C1 | `∀α`: functor type parameters | `∀ρ`: row-polymorphic functors | **in**, designed (§1–§6) |
 | C2 | `∃α`: abstract types | `∃ρ`: abstract rows | **in**, decided (D3); after `∀ρ` |
-| C3 | Type components `type t` / `[= α]`: give abstract types a *name* and a *root* | Row components `row r` / `[= ρ]` of kind Row | **open: D7** |
-| C4 | Manifest types `type t = τ` | Manifest rows `row r = sig … end` (row aliases) | **follows** from D7 (b) |
-| C5 | Lookup: witnesses of rooted `α` found at their type component | Witness of `∀ρ` found by exact remainder at its tail (D1); witness of `∃ρ`: remainder or lookup (D7) | **in** for `∀ρ`; `∃ρ` with D7 |
+| C3 | Type components `type t` / `[= α]`: give abstract types a *name* and a *root* | Row components `row r` / `[= ρ]` of kind Row | **in**, decided (D7 (c)) |
+| C4 | Manifest types `type t = τ` | Manifest rows `row r = sig … end` (row aliases) | **follows** from D7 (c) |
+| C5 | Lookup: witnesses of rooted `α` found at their type component | Witness of `∀ρ` found by exact remainder at its tail (D1); witness of named `∃ρ` by lookup at its row component, of anonymous `∃ρ` by remainder (D7 (c)) | **in** |
 | C6 | Unrooted abstract types (Layer 1, L1): solved by unification on value types | Unrooted rows: a row variable with no tail occurrence in a positive position (e.g. `SERVER` without `H`: ρ only in `Register`'s domain) | **out** for now: rows do not occur in core types, so no unification can find them, and functor domains give non-unique witnesses. Well-formedness requires every row variable to be rooted (R-row) |
-| C7 | `where type t = τ`: substitute for a hoisted `α` | `where row r = r'`: substitute for a hoisted `ρ`, checking `r'` against ρ's lacks constraint | **in** with `∃ρ` if D7 (b); without row components there is nothing to name |
+| C7 | `where type t = τ`: substitute for a hoisted `α` | `where row r = r'`: substitute for a hoisted `ρ`, checking `r'` against ρ's lacks constraint | **in** with `∃ρ` (D7 (c)) |
 | C8 | Join as sharing: unify hoisted `α₁ = α₂` | Join unifies hoisted rows: `{a, ..ρ₁} \/ {a, ..ρ₂}` gives `ρ₁ = ρ₂`; `{a, b, ..ρ₁} \/ {a, ..ρ₂}` gives `ρ₂ = {b, ..ρ₁}` (Rémy-style row unification, principal for single tails, with a lacks check) | **in** with `∃ρ`, as row *sharing*; J1–J3 restated. Layer 1's "same tail only" becomes the special case |
-| C9 | Override ≠ `where type` (O1): overriding a type field disconnects it | Overriding a row component disconnects it from the tails that use ρ | **follows** from D7 (b), by the same argument; L3's warning applies |
+| C9 | Override ≠ `where type` (O1): overriding a type field disconnects it | Overriding a row component disconnects it from the tails that use ρ | **follows** from D7 (c), by the same argument; L3's warning applies |
 | C10 | Generativity: functors mint fresh `∃α` per application | Functors mint fresh `∃ρ` per application | **follows** from hoisting |
 | C11 | `nf`: canonical order and gc of the `∃α` prefix (L4) | `nf` orders and collects row variables, with their lacks constraints | **in** with `∃ρ`; N1 extended |
 | C12 | Width subtyping: forget fields | Forget the tail (`{r, ..ρ} ≤ {r}`) | **in**, designed (§3) |
@@ -628,13 +639,30 @@ already wrote `row internal`, which presumes the row counterpart. Two options:
   `∀ρ` in functor domains keeps tail rooting and the exact remainder: an argument module is an
   arbitrary structure and has no row component to look up.
 
-**Proposed: (b).** It is the option the thesis predicts, and C4, C7 and C9 follow from it.
+* **(c) Both** *(decided 2026-12-11)*. Named rows as in (b), found by lookup. Removing the row
+  component (`S − internal`) leaves an **anonymous** abstract row, still rooted at a tail and
+  found by the exact remainder, as in (a). Rows with neither a component nor a positive tail
+  occurrence are excluded (C6). This mirrors Layer 1 exactly:
+
+  |  | types (Layer 1) | rows (D7 (c)) |
+  |---|---|---|
+  | named | `type t` / `[= α]`: lookup | `row r` / `[= ρ]`: lookup |
+  | name removed, still used | unrooted α: unification on value types (L1) | anonymous ρ: exact remainder at a tail |
+  | no root | higher kinds: excluded | only in functor domains: excluded (C6) |
+
+  The remainder already exists for `∀ρ` (D1), so (c) adds no mechanism beyond (b), and it is the
+  only option under which every Layer 1 operation stays total on Layer 2 signatures. (b)-only
+  would make `S − internal` an error; (a)-only loses paths and `where row`.
+
+  *Caveat:* manifest rows partly overlap with Layer 1's algebra (`S + LOGGING` already composes
+  interfaces). Their role is the transparent side of abstract rows (`where row`, revealing a
+  row), not a second way to compose signatures.
 
 ### 11.2 Summary
 
 * Already designed: C1, C12, C13.
-* Part of the `∃ρ` step: C2, C5, C8, C11, C14, and C7 with D7.
-* Follow without new design: C4, C9 (with D7 (b)) and C10.
+* Part of the `∃ρ` step: C2, C3, C5, C7, C8, C11, C14.
+* Follow without new design: C4, C9 (with D7 (c)) and C10.
 * Excluded, with reasons: C6 (unrooted rows), C15, C16.
-* Genuinely new: **D7** (row components), and **row sharing in the join** (C8), which extends
+* Genuinely new: **D7** (row components, decided (c)), and **row sharing in the join** (C8), which extends
   Layer 1's join to abstract rows.
