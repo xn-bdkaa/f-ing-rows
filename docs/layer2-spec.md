@@ -1,0 +1,554 @@
+# Layer 2: precise specification
+
+Status: specification draft (2026-12-11). This turns `layer2.md` (design, examples, and the
+decisions of §9: D1, D3, D4, D6, D7 decided) into rules precise enough for Lean. Where
+`layer2.md` explains *why*, this document only states *what*. It extends `layer1-spec.md`: every
+definition there carries over unless a section here says otherwise. Section numbers are
+independent of `layer2.md`.
+
+This document also settles **D6′** (§6): lazy flattening.
+
+## 0. Scope: the fragment
+
+Layer 1's fragment (`layer1-spec.md` §0: kind Ω, monomorphic core, generative functors, kernel
+syntax), extended with rows in two stages:
+
+* **Stage 2a, `∀ρ`:** row-polymorphic functors. Row variables are bound by functor signatures
+  and carry lacks constraints. Roadmap M2, steps 4–9.
+* **Stage 2b, `∃ρ`:** abstract rows (D3). Row variables are also bound by `∃` prefixes, named by
+  row components (D7 (c)), substituted by `where row`, and unified by the join (row sharing).
+  Roadmap M2, step 10. Stage 2b is a conservative extension of stage 2a.
+
+Rules marked **[2b]** belong to stage 2b. Everything else is stage 2a.
+
+Restrictions, each decided in `layer2.md` §9:
+* **One tail per record** (D4), everywhere.
+* **Exact remainder** (D1): a row variable is instantiated with exactly the fields a matched
+  record has beyond the named ones.
+* **Every row variable is rooted** (C6): unrooted rows are excluded.
+* **Kernel source**: lacks constraints are written explicitly; there is no `include` of open
+  signatures and no inference of L (D2 and D5 are deferred).
+
+Out of scope: several tails per record, Rose-style constrained row variables (M3.5), row
+operators (C15), rows in core types (C16), and everything Layer 1 leaves out.
+
+## 1. Semantic objects
+
+    τ ::= α | int | τ → τ                                   core types (unchanged; no rows, C16)
+    Σ ::= [τ] | [= τ] | [= Ξ] | {r}
+        | [= r]                                             row component              [2b]
+        | ∀ᾱ ρ̄. P ⇒ Σ → Ξ                                  functors
+    r ::= ∅ | l : Σ, r | ..ρ | ..(r)                         rows
+    P ::= ρ₁ # L₁, …, ρₙ # Lₙ                               lacks constraints (Lᵢ finite label sets)
+    Ξ ::= ∃ᾱ ρ̄. P. Σ                                        abstract signatures (ρ̄ = ∅ in 2a)
+
+Layer 1's objects are the case `ρ̄ = ∅`, `P = ∅`, rows ending in `∅`, and no row components.
+
+**Rows.** A row is a list of fields ending in a *tail*:
+* `∅`: closed;
+* `..ρ`: a row variable;
+* `..(r)`: a **nested** row. Nested rows arise only by substituting a row for a row variable
+  (§1, substitution). They are the representation choice of D6′ (§6) and never written in source.
+
+**Flat view.** All judgements on signatures look at a record through its flat view
+`⌊r⌋ = (F, t)`, where F is a finite map from labels to signatures and t is `∅` or a row variable:
+
+    ⌊∅⌋        = (∅, ∅)
+    ⌊..ρ⌋      = (∅, ρ)
+    ⌊..(r)⌋    = ⌊r⌋
+    ⌊l : Σ, r⌋ = ({l : Σ} ⊎ F, t)        where (F, t) = ⌊r⌋;  undefined if l ∈ dom F
+
+`flat(r)` is the row `F, ..t` with no nesting. Each field l of `⌊r⌋` has an **access path**: the
+sequence of `•` steps through nested tails, then l. The tail has an access path of `•` steps
+only. Access paths are used only by the translation and the term-level primitives (§6–§7);
+`•` is a reserved label that source programs cannot use.
+
+**Notation.** Layer 1's notation applies to flat views: `dom r` is `dom F`, `r(l)` is `F(l)`,
+`r|_L` and `r ∖ L` restrict F and keep t. `tail(r)` is t. `fv(Σ)` now includes free row
+variables.
+
+**Label paths and lookup.** `Σ.l = F(l)` if `Σ = {r}` and `⌊r⌋ = (F, t)`. Paths go through nested
+tails transparently. As in Layer 1, paths do not enter `[= Ξ]`, `[= r]` or functor components.
+
+**Substitution.** `Σ[r/ρ]` replaces each tail `..ρ` by `..(r)`. This is the only way nesting
+arises. It is capture-avoiding, as for types.
+
+**Contexts.** Γ binds type variables, row variables with their lacks constraints, and module
+variables with *concrete* signatures (as in F-ing).
+
+**Lacks entailment.**
+
+    Γ ⊢ ρ # L     iff  L ⊆ ⋃ { L' | ρ # L' ∈ Γ }
+    Γ ⊢ r # L     iff  ⌊r⌋ = (F, t),  dom F ∩ L = ∅,  and  t = ∅ or Γ ⊢ t # L
+    Γ ⊢ P[r̄/ρ̄]   iff  Γ ⊢ rᵢ # Lᵢ  for each ρᵢ # Lᵢ ∈ P
+
+**Polarity.** An occurrence in Σ is *positive* at the top level and in functor codomains and
+`∃` bodies. A functor domain flips the polarity. Inside `[= Ξ]` and `[= r]`, occurrences are
+*invariant*.
+
+**Roots of a row variable.** ρ is rooted in Σ at a label path p if:
+* **tail root:** `Σ.p = {r}` with `tail(r) = ρ`, or `Σ = {r}` with `tail(r) = ρ` (p empty);
+* **component root [2b]:** `Σ.p = [= r]` with `tail(r) = ρ`.
+
+The **first root** of ρ comes from traversing Σ as `nf` does (labels sorted, depth first). All
+component roots come before all tail roots (lookup first, as for named types, D7 (c)).
+
+## 2. Well-formedness
+
+`Γ ⊢ Σ wf` extends Layer 1's conditions (distinct labels, free variables in scope):
+
+1. **Flat views exist:** in every record and every row component, `⌊r⌋` is defined, i.e. labels
+   are distinct across nested tails.
+2. **Lacks (tail):** for every record or row component with `⌊r⌋ = (F, ρ)`, `Γ ⊢ ρ # dom F`. The
+   row variable is known to lack every label sitting next to it. This covers both the domain
+   and the codomain of a functor. Example 2 of `layer2.md` §7 is rejected by this rule.
+3. **Binders:** `∀ᾱ ρ̄. P ⇒ Σ → Ξ` is well-formed under Γ if Σ and Ξ are well-formed under
+   `Γ, ᾱ, ρ̄, P`, and P constrains only ρ̄. Likewise for `∃ᾱ ρ̄. P. Σ` **[2b]**.
+4. **Rooting (R-row):**
+   * every ρ bound by a functor's `∀` is rooted in its domain;
+   * every ρ bound by an `∃` is rooted in the body **[2b]**.
+
+   A row variable that is not rooted could not be found by matching (C6).
+
+There is still no rootedness condition on type variables (Layer 1, L1).
+
+**Substitution lemma (W4, §8).** If `Γ, ρ, ρ # L, Γ' ⊢ Σ wf`, `Γ ⊢ r wf` and `Γ ⊢ r # L`, then
+`Γ, Γ'[r/ρ] ⊢ Σ[r/ρ] wf`. Condition 2 is what makes it hold: the named fields next to ρ are in
+L, and r lacks L.
+
+## 3. Subtyping with tails
+
+F-ing's subtyping, as in Layer 1, with records compared through flat views. Only rigid row
+variables (those bound in Γ) occur here: matching (§4) substitutes the flexible ones first.
+
+    ⌊r₁⌋ = (F₁, t₁)    ⌊r₂⌋ = (F₂, t₂)    dom F₂ ⊆ dom F₁
+    Γ ⊢ F₁(l) ≤ F₂(l)  for each l ∈ dom F₂
+    t₂ = ∅,  or  t₂ = t₁ = ρ
+    ───────────────────────────────────────────────── (rec)
+    Γ ⊢ {r₁} ≤ {r₂}
+
+This single rule covers `layer2.md` §3's open-open (`t₂ = t₁ = ρ`) and open-closed (`t₂ = ∅`)
+rules, with Layer 1's width and depth rule when both tails are `∅`. There is no rule for a closed
+or differently-tailed source against a target with a rigid tail. Nesting is invisible:
+`{r}` and `{flat(r)}` are subtypes of each other.
+
+    Γ ⊢ {r₁} ≤ {r₂}    Γ ⊢ {r₂} ≤ {r₁}
+    ─────────────────────────────────── (row-comp)                  [2b]
+    Γ ⊢ [= r₁] ≤ [= r₂]
+
+The rule is equivalence, as for `[= Ξ]`. In particular, the tails must be the same.
+
+    Γ, ᾱ', ρ̄', P' ⊢ Σ' ≤ ∃ᾱ ρ̄. P. Σ  ↑ τ̄, r̄       (matching, §4)
+    Γ, ᾱ', ρ̄', P' ⊢ Ξ[τ̄/ᾱ, r̄/ρ̄] ≤ Ξ'
+    ─────────────────────────────────────────────────────────── (fct)
+    Γ ⊢ ∀ᾱ ρ̄. P ⇒ Σ → Ξ  ≤  ∀ᾱ' ρ̄'. P' ⇒ Σ' → Ξ'
+
+    Γ, ᾱ, ρ̄, P ⊢ Σ ≤ Ξ' ↑ τ̄, r̄
+    ────────────────────────── (ex)
+    Γ ⊢ ∃ᾱ ρ̄. P. Σ ≤ Ξ'
+
+As in Layer 1, the type witnesses τ̄ in (fct) are found from the domain and the codomain together
+(`layer1-spec.md` §9, `fctProbSrc`). Row witnesses need only the domain, because R-row roots
+every `∀ρ` there.
+
+**Consequence (Example 5 of `layer2.md`).** Functor subtyping with rigid rows corresponds to
+lacks implication. Rule (fct) introduces ρ' with `ρ' # L'`. Matching gives `r = (k̄ ; ρ')`, and
+its lacks check `Γ ⊢ r # L` holds iff `k̄ ∩ L = ∅` and `L ⊆ L'`.
+
+## 4. Matching
+
+    Γ ⊢ Σ ≤ ∃ᾱ ρ̄. P. Σ'  ↑ τ̄, r̄
+
+This one judgement is used:
+* for functor application, where the target is the functor's domain with its `∀` read as `∃`;
+* for sealing and functor subtyping;
+* in stage 2b, for `∃` on the right.
+
+Σ is concrete and its free variables are rigid. ᾱ ρ̄ are the unknowns. The steps are:
+
+1. **Row witnesses, by exact remainder (D1).** For each ρ ∈ ρ̄, take its first root p in Σ'
+   (§1). Then `Σ'.p` is `{r'}` or `[= r']` with `⌊r'⌋ = (F', ρ)`. Require `Σ.p` to be of the same
+   sort (`{r_s}`, or `[= r_s]`), with `⌊r_s⌋ = (F_s, t_s)` and `dom F' ⊆ dom F_s`, and set
+
+       r_ρ := rem(r_s, r') = (F_s ∖ dom F', ..t_s)
+
+   * At a **tail root**, this is `layer2.md` §4.1: the source's unnamed fields, plus its own
+     rigid tail if it has one.
+   * At a **component root** **[2b]**, it is lookup, as for type components (D7 (c)). An abstract
+     row component `[= ..ρ]` gives `r_ρ = r_s`.
+
+   Root paths go through named fields only, so the witnesses do not depend on each other.
+2. **Type witnesses**, as in `layer1-spec.md` §7.3: by lookup for rooted α, and by unification
+   during step 4 for unrooted α.
+3. **Lacks:** `Γ ⊢ P[r̄/ρ̄]`. If this fails, the error names the label, e.g. "argument already
+   has `flush`" (`layer2.md` Example 2).
+4. **Check:** `Γ ⊢ Σ ≤ Σ'[τ̄/ᾱ, r̄/ρ̄]` (§3).
+   * Other occurrences of ρ are *checked*, not solved. A second tail occurrence `{F'', ..ρ}`
+     accepts any source that is at least as wide as `F'' ∪ r_ρ`.
+   * This refines `layer2.md` §4.1, which took the union of the remainders at all roots: one
+     root is used, as F-ing does for types.
+
+**Properties.**
+* Matching is a **function** of Σ and Ξ: the first root is fixed, `rem` is a function, and
+  Layer 1's matcher is a function.
+* Row witnesses are unique.
+* At their root, row witnesses are **exact**: there is no depth or width subtyping inside ρ
+  (C13). The declarative rule requires this remainder (D1), so declarative and algorithmic
+  matching coincide on rows.
+
+**Sealing [2b].** `Σ ≤ ∃ᾱ ρ̄. P. Σ'` packs fresh abstract types and rows. The packed lacks
+constraints P are checked in step 3 and are known to clients after unpacking.
+
+## 5. Row operations, join and normal form
+
+### 5.1 Layer 1's operations on open records
+
+`layer1-spec.md` §3, with operands taken through their flat views. D4 holds throughout: **at
+most one operand of a binary operation may have a tail**, unless both have the same tail (only
+for `\/` and `\\`, below). The **side conditions on lacks** are decided from Γ and the
+operands' prefixes.
+
+    remove(∃ᾱρ̄P.Σ, p)        as Layer 1. Every label on p is named; a label that could only be
+                             inside a tail is an error ("no component p"; L5).
+    diff({r₁}, {r₂})         {r₁ ∖ dom r₂}. The tail of r₁ is kept, unless t₂ = t₁, in which
+                             case it is removed too. t₂ must be ∅ or t₁.
+    ext({r₁}, {r₂})          {F₁ ⊎ F₂, ..t}, t the non-∅ tail, if any.
+                             Needs dom F₁ ∩ dom F₂ = ∅ and Γ ⊢ t # (labels of the other operand).
+    override({r₁}, {r₂})     {F₁ ⊎ F₂|_{dom F₂ ∖ dom F₁}, ..t}. Needs Γ ⊢ t # (labels the other
+                             operand contributes). If t = t₂, also t₂ # dom F₁: a field of r₁
+                             must not hide inside t₂, where override could not see it.
+    S with D, M with B       {(F ∖ dom r_D) ⊎ r_D, ..t}. Needs Γ ⊢ t # (dom r_D ∖ dom F).
+                             Only the named components of S or M come into scope for D or B
+                             (`layer2.md` §5.3).
+
+* The prefixes combine as in Layer 1: `∃ᾱ₁ρ̄₁.P₁` and `∃ᾱ₂ρ̄₂.P₂` give `∃ᾱ₁ᾱ₂ρ̄₁ρ̄₂.P₁P₂`.
+* For a flexible `∃`-bound tail **[2b]**, the lacks side condition is checked against its
+  packed constraint in P, not added to it.
+* Results are flat (no nesting) and are put in normal form, as in Layer 1.
+
+**Removing a row component [2b].** `S − r`:
+* If ρ is still rooted at a tail of the result, it stays as an *anonymous* abstract row (D7
+  (c)).
+* If ρ no longer occurs, `nf` collects it.
+* Otherwise, the result is an error: "removing `r` leaves its row unrooted" (C6).
+
+Disconnection warnings (L3) extend to row components in the same way (C9).
+
+### 5.2 Join with tails and row sharing
+
+`layer1-spec.md` §4. The operands' prefixes are renamed apart. Their variables, now including
+the `∃`-bound rows **[2b]**, are flexible. Γ's variables are rigid. Two kinds of row constraint
+are solved together with Layer 1's type equations:
+
+**Record meet** (`meetΣ({r₁}, {r₂})`, at a common label or at the top level).
+* Notation: `⌊rᵢ⌋ = (Fᵢ, tᵢ)`, `K₁ = dom F₁ ∖ dom F₂`, `K₂ = dom F₂ ∖ dom F₁`.
+* The fields are `meet(F₁, F₂)`, as in Layer 1.
+* The tail is given by the table. The case with `t₁` and `t₂` swapped is symmetric.
+
+| `t₁` | `t₂` | result tail | effect |
+|---|---|---|---|
+| `∅` | `∅` | `∅` | none (Layer 1) |
+| rigid ρ | rigid ρ | ρ | check `Γ ⊢ ρ # K₁ ∪ K₂` |
+| rigid ρ | `∅` | ρ | check `Γ ⊢ ρ # K₂` |
+| rigid ρ | rigid ρ' ≠ ρ | | error "different row tails" |
+| flexible ρ₁ **[2b]** | `∅` | fresh flexible ρ' | `ρ₁ ↦ (K₂ ; ..ρ')` |
+| flexible ρ₁ **[2b]** | rigid ρ | ρ | `ρ₁ ↦ (K₂ ; ..ρ)`; check `Γ ⊢ ρ # K₁` |
+| flexible ρ₁ **[2b]** | flexible ρ₂ | fresh flexible ρ' | `ρ₁ ↦ (K₂ ; ..ρ')`, `ρ₂ ↦ (K₁ ; ..ρ')` |
+
+* In stage 2a there are no flexible rows: the join is defined on closed records and on records
+  with the same rigid tail (`layer2.md` §9.1, D4).
+* **Row sharing [2b] (C8).** A flexible tail absorbs the fields the other side names, and the
+  substitution applies *everywhere* the variable occurs. This is how the join makes two views
+  of a hidden row the same row, as SML `sharing` does for types. When `t₂ = ∅`, the closed side
+  is read as width-open, so ρ₁ keeps a fresh tail. `nf` collapses that tail when nothing
+  observes it (§5.3).
+* **Lacks.** A fresh ρ' gets the constraint
+  `L₁ ∪ L₂ ∪ dom F₁ ∪ dom F₂` (with `Lᵢ` from ρᵢ's packed constraint).
+  A substitution `ρ₁ ↦ (K ; t)` requires `K ∩ L₁ = ∅`. Otherwise it is an error naming the
+  label.
+
+**Row equations [2b]** (`r₁ ≐ r₂`). These are emitted by `meetΣ([= r₁], [= r₂])` and by
+structural comparison inside `[= Ξ]`. Rémy's row unification, exact rather than
+width-respecting:
+* common labels give component equations;
+* the remaining fields must be absorbed by the tails: `t₁ ≐ (K₂ ; t')`, `t₂ ≐ (K₁ ; t')`, with
+  `t'` fresh;
+* a `∅` or rigid tail absorbs nothing;
+* there is an occurs check and the lacks check above.
+
+With one tail per record (D4), the most general unifier is unique up to renaming.
+
+**Functor components** are checked, not unified, after solving, as in Layer 1.
+
+**The result.**
+
+    join(Ξ₁, Ξ₂) = nf(∃(ᾱ₁ᾱ₂ ∖ dom θ)(ρ̄₁ρ̄₂ρ̄' ∖ dom θ). θ(P₁P₂P'). θ{meet(r₁, r₂)})
+
+### 5.3 Normal form
+
+`layer1-spec.md` §5, extended:
+
+1. **Flatten:** replace every row by `flat(r)` (no nested tails).
+2. **Collapse inert rows.** Substitute `∅` for a row variable and drop its constraint if:
+   * it is `∃`-bound **[2b]** and every occurrence is a tail at a positive position; or
+   * it is `∀`-bound in `∀ᾱρ̄.P ⇒ Σ → Ξ` and every occurrence is a tail at a positive position of
+     Σ or a negative position of Ξ.
+
+   Such a variable is unobservable: `∃ρ.{a, ..ρ}` and `{a}` are subtypes of each other (witness
+   `ρ := ∅` one way, forgetting the tail the other). The same holds for
+   `∀ρ.{a, ..ρ} → Ξ` and `{a} → Ξ` when ρ ∉ fv(Ξ). Without this step, N1 fails. Layer 1 has
+   no counterpart, because a type variable can be forgotten only through `∃`, never by width.
+3. **Collect garbage:** drop row variables that do not occur, with their constraints.
+4. **Sort** rows by label (Layer 1).
+5. **Order prefixes.** Types first, as in Layer 1. Then rows, by first root (component roots,
+   then tail roots, in traversal order). A functor's `∀ρ̄` is ordered by first root in the
+   normalised domain.
+6. **Constraints:** one constraint `ρ # L` per variable, with the union of its sets.
+   Constraints are not shrunk: `∃ρ. ρ # {a, b}. Σ` and `∃ρ. ρ # {a}. Σ` are different, because
+   clients may extend the first with `b`.
+7. Rename canonically.
+
+## 6. Target and translation (D6, D6′)
+
+**Target: plain System F at kind Ω (D6).** This is the target of `layer1-spec.md` §9 (exact
+records, n-ary `∀`/`∃`), with one generalisation: type application and `pack` may instantiate a
+variable with *any* type, not only with a core type. System F is impredicative, so this is no
+extension of the calculus. A row witness is a record type, so it is needed.
+
+**Translation.** Each row variable ρ becomes a type variable `α_ρ`. A tail becomes a field of the
+reserved label `•`, which is the product `{named} × α_ρ` of `layer2.md` §6 written as a record.
+
+    ⟦[τ]⟧ = τ        ⟦[= τ]⟧ = τ → {}        ⟦[= Ξ]⟧ = ⟦Ξ⟧ → {}        ⟦[= r]⟧ = ⟦r⟧ → {}
+    ⟦{r}⟧ = ⟦r⟧
+    ⟦∅⟧ = {}         ⟦l : Σ, r⟧ = {l : ⟦Σ⟧, ⟦r⟧…}        ⟦..ρ⟧ = {• : α_ρ}        ⟦..(r)⟧ = {• : ⟦r⟧}
+    ⟦∀ᾱ ρ̄. P ⇒ Σ → Ξ⟧ = ∀ᾱ α_ρ̄. ⟦Σ⟧ → ⟦Ξ⟧
+    ⟦∃ᾱ ρ̄. P. Σ⟧    = ∃ᾱ α_ρ̄. ⟦Σ⟧
+
+* Lacks constraints are erased (`layer2.md` §9.2: no evidence is needed).
+* `{• : …}` is not a source label, so I1's "exactly the fields of Σ" includes `•` exactly when
+  Σ has a tail.
+
+**D6′ decided: lazy flattening.** Substitution keeps the nesting (`..ρ` becomes `..(r)`), so
+the translation commutes with it:
+
+    (T1)   ⟦Σ[τ̄/ᾱ, r̄/ρ̄]⟧ = ⟦Σ⟧[τ̄/ᾱ, ⟦r̄⟧/α_ρ̄]
+
+**Rationale.**
+* **Application needs no result coercion.** `X₁ [τ̄, ⟦r̄⟧] (f X₂)` has type
+  `⟦Ξ[τ̄/ᾱ, r̄/ρ̄]⟧` by T1. The rule stays literally F-ing's, and E2's application case is
+  Layer 1's plus T1.
+* **Flattening is a coercion that already exists.** It happens only where subtyping is used
+  anyway: matching, sealing, the row operations and `nf`. There, `coe` rebuilds records by label
+  through access paths, so a nested source and a flat target need no new case.
+* **The alternative needs a second coercion generator.** Split/join (eager flattening) needs the
+  iso `join` at every occurrence of ρ in the result, flipping direction in contravariant
+  positions. That is a second, variance-directed coercion generator next to `coe`, with its own
+  typing proof.
+* **Cost.** Signatures may contain nested tails, so every signature-level judgement is stated on
+  flat views (§1). That is one function, `⌊·⌋`, used uniformly.
+
+**Term-level primitives.** `layer1-spec.md` §7, with fields read through access paths:
+* `select_p(y)` follows p's access path, e.g. `C.wind` becomes `C.•.wind` after an application.
+* `restrict_L(y)` and `concat(y₁, y₂)` build a flat record. A tail value is copied whole from the
+  operand that has it: `• = y.•ⁿ`.
+* `coe` for (rec) builds the target's representation from the source's access paths. For a
+  target tail `..ρ` it copies the source's ρ-tail value; for a nested target tail `..(r)` it
+  builds the nested record.
+
+**Lean note.** The Lean `Target` restricts instantiation to core types: `Subst` is `Nat → Ty`,
+and `tapp`/`pack` take `List Ty`. Stage 2a starts by generalising these to `FTy`, together with
+`FTy.subst` and `Tm.infer_tsubst` (§9). The calculus is unchanged; the formalization had
+specialised it.
+
+## 7. Source language and elaboration
+
+### 7.1 Syntax (kernel)
+
+    S ::= …                                          Layer 1 signatures
+        | sig D̄ ; ..t end                            open structure signature
+        | [ρ̄ # L̄] (X : S) → S                        row-polymorphic functor signature
+        | S where row p = S                                                   [2b]
+    t ::= ρ                                          a row variable from a functor header
+        | P.r                                        a row component, by path                 [2b]
+    D ::= … | row r # L                              abstract row component                   [2b]
+            | row r = S                              manifest row component                   [2b]
+    M ::= … | fun [ρ̄ # L̄] (X : S) ⇒ M               row-polymorphic functor
+    B ::= … | row r = S                              row binding                              [2b]
+
+* Application `X₁ X₂` is unchanged. Rows are never applied explicitly, as types are not in F-ing:
+  matching finds them.
+* Lacks sets L are written (D5 deferred).
+* In `row r = S`, the signature S must elaborate to `∃∅.{r'}` (it may mention existing abstract
+  types by path, but not introduce new ones). Row definitions that introduce types are left
+  for later.
+
+### 7.2 Rules
+
+`Γ ⊢ S ⇝ Ξ` and `Γ ⊢ M : Ξ ⇝ e` as in Layer 1. New and changed rules:
+
+    Γ ⊢ D̄ ⇝ ∃ᾱρ̄.P.{r}    Γ ⊢ t ⇝ ρ    Γ ⊢ ρ # dom r
+    ────────────────────────────────────────────────── (sig-open)
+    Γ ⊢ sig D̄ ; ..t end ⇝ ∃ᾱρ̄.P.{r, ..ρ}
+
+    Γ, ρ̄, ρ̄ # L̄ ⊢ S₁ ⇝ ∃ᾱ ρ̄'. P'. Σ    Γ, ρ̄, ρ̄ # L̄, ᾱ, ρ̄', P', X : Σ ⊢ S₂ ⇝ Ξ
+    every ρ ∈ ρ̄ rooted in Σ (R-row)
+    ──────────────────────────────────────────────────────────────────────── (sig-fct)
+    Γ ⊢ [ρ̄ # L̄] (X : S₁) → S₂ ⇝ ∀ᾱ ρ̄ ρ̄'. (ρ̄ # L̄, P') ⇒ Σ → Ξ
+
+The domain's `∃`-bound rows **[2b]** (from `row r # L` declarations) become `∀`-bound, as its
+abstract types do in F-ing. They are rooted at their components and found by lookup.
+
+    Γ, ρ̄, ρ̄ # L̄ ⊢ S ⇝ ∃ᾱ ρ̄'. P'. Σ    Γ, ρ̄, ρ̄ # L̄, ᾱ, ρ̄', P', X : Σ ⊢ M : Ξ ⇝ e
+    every ρ ∈ ρ̄ rooted in Σ    Γ ⊢ ∀ᾱ ρ̄ ρ̄'. (ρ̄ # L̄, P') ⇒ Σ → Ξ wf
+    ─────────────────────────────────────────────────────────────────────── (fun)
+    Γ ⊢ fun [ρ̄ # L̄] (X : S) ⇒ M : ∀ᾱ ρ̄ ρ̄'. (ρ̄ # L̄, P') ⇒ Σ → Ξ
+      ⇝ Λ ᾱ α_ρ̄ α_ρ̄'. λX : ⟦Σ⟧. e
+
+The well-formedness premise checks that L̄ covers the labels next to ρ in the result too
+(§2, condition 2). Kernel L is explicit; an incomplete L is an error, not inferred (D5).
+
+    Γ(X₁) = ∀ᾱ ρ̄. P ⇒ Σ_dom → Ξ    Γ(X₂) = Σ    Γ ⊢ Σ ≤ ∃ᾱ ρ̄. P. Σ_dom ↑ τ̄, r̄ ⇝ f
+    ─────────────────────────────────────────────────────────────────────────────── (app)
+    Γ ⊢ X₁ X₂ : Ξ[τ̄/ᾱ, r̄/ρ̄]  ⇝  X₁ [τ̄, ⟦r̄⟧] (f X₂)
+
+    Γ ⊢ S ⇝ Ξ    Γ(X) = Σ    Γ ⊢ Σ ≤ Ξ ↑ τ̄, r̄ ⇝ f    Ξ = ∃ᾱ ρ̄. P. Σ'
+    ──────────────────────────────────────────────────────────── (seal)
+    Γ ⊢ X :> S : Ξ  ⇝  pack ⟨τ̄, ⟦r̄⟧, f X⟩ as ⟦Ξ⟧
+
+`f` is the coercion `coe` generates for the check of §4, step 4: `⟦Σ⟧ → ⟦Σ'[τ̄/ᾱ, r̄/ρ̄]⟧`.
+
+    ρ fresh
+    ──────────────────────────────────────── (dec-row)                            [2b]
+    Γ ⊢ row r # L ⇝ ∃ρ. ρ # L. {r : [= ..ρ]}       (hoisted like `type t`)
+
+    Γ ⊢ S ⇝ ∃∅.{r'}
+    ──────────────────────────────────────── (dec-row-eq, bind-row)               [2b]
+    Γ ⊢ row r = S ⇝ ∃∅.{r : [= r']}       binding term: {r = λ_ : ⟦r'⟧. {}}
+
+    Γ ⊢ S ⇝ ∃ᾱ ρ̄. P. Σ    Σ.p = [= ..ρ], ρ ∈ ρ̄    Γ ⊢ S' ⇝ ∃∅.{r}
+    Γ ⊢ r # L for ρ # L ∈ P
+    ──────────────────────────────────────────────────────── (sig-where-row)      [2b]
+    Γ ⊢ S where row p = S' ⇝ nf(∃ᾱ (ρ̄ ∖ ρ). (P ∖ ρ). Σ[r/ρ])
+
+* **Binding sequences** (F-ing's `B₁; B₂`) unpack row witnesses with type witnesses:
+  `Γ, ᾱ, ρ̄, P` (as F-ing does for types). They repack both, which gives generativity of abstract
+  rows (C10).
+* **Module row operations** (`M + M`, `M − p`, `M // M`, `M with B`) follow `layer1-spec.md`
+  §7.2, with §5.1's signature operations and §6's term primitives. In each `pack`, row witnesses
+  are the variables of α_ρ̄ that survive `nf`, as for types.
+
+## 8. Properties to prove (precise statements)
+
+Let all signatures be well-formed and closed under Γ. Numbering continues Layer 1's. **[2b]**
+marks statements or parts that belong to stage 2b.
+
+* **(W4) Lacks and substitution.**
+  * The substitution lemma of §2.
+  * Flat views commute with substitution: `⌊r₁[r/ρ]⌋` is `⌊r₁⌋` with ρ's tail replaced by
+    `⌊r⌋`.
+  * Flattening preserves well-formedness.
+* **(W5) Operations on open records.**
+  * Each defined operation of §5.1 returns a well-formed signature.
+  * W1–W3 hold with tails, e.g. `{r} ≤ {r ∖ L}` and `{r₁ ⊎ r₂} ≤ {r₁}` with `t` on either side.
+* **(S1) Subtyping metatheory with tails.**
+  * Reflexive and transitive.
+  * Stable under substitution of types, and of rows that satisfy the lacks constraints.
+  * `{r} ≤ {flat(r)} ≤ {r}`.
+  * **[2b]** Row components and `∃ρ`.
+* **(M2) Matching with row variables** (§4).
+  * It is a function, and decidable.
+  * **Sound:** if `Σ ≤ ∃ᾱρ̄.P.Σ' ↑ τ̄, r̄`, then `Γ ⊢ P[r̄/ρ̄]` and `Σ ≤ Σ'[τ̄/ᾱ, r̄/ρ̄]`.
+  * **Complete for the exact-remainder rule:** if some τ̄ satisfies the check with r̄ the exact
+    remainders at the first roots, and `Γ ⊢ P[r̄/ρ̄]`, then matching succeeds.
+  * **Exact:** at its first root, `Σ'[r̄/ρ̄]` and Σ have the same flat label set.
+  * **[2b]** Lookup at component roots.
+* **(M3) Functor subtyping is lacks implication.**
+  `∀ρ. ρ # L ⇒ {F, ..ρ} → ∃∅.{F, ..ρ}  ≤  ∀ρ'. ρ' # L' ⇒ {F ⊎ G, ..ρ'} → ∃∅.{F ⊎ G, ..ρ'}`
+  iff `L ⊆ L'` and `dom G ∩ L = ∅` (`layer2.md` Example 5).
+* **(O2) Application is non-monotone** (D1, a stated property).
+  * There are `Σ₁ ≤ Σ₂`, both matching a functor's domain, with `Ξ[rem(Σ₁)/ρ] ≰ Ξ[rem(Σ₂)/ρ]`
+    (`layer2.md` Example 4).
+  * Application is monotone when ρ occurs only positively in Ξ.
+* **(J4) Join with tails and row sharing** (§5.2).
+  * J1 holds: the join is below both operands.
+  * J3's definedness statement extends: the join is defined exactly when the meet and the
+    unification succeed and shared functor components agree.
+  * J2 (glb) holds in stage 2a, and in stage 2b whenever no flexible row variable occurs at a
+    negative or invariant position.
+  * **[2b]** In general, the join is principal among *sharing* joins: it is below every lower
+    bound obtained by a row and type substitution that identifies the operands' shared
+    components. *(Precise statement to be fixed with the proof; the glb property is not expected
+    in general, for the variance reason of D1.)*
+* **(N2) Normal form with rows.**
+  * `nf` is well-formed, equivalent to its input, and commutes with substitution.
+  * **N1 extended:** if `S ≤ S'` and `S' ≤ S`, then `nf(S) = nf(S')`. This needs step 2 of
+    §5.3.
+* **(C2) Coercions.**
+  * `coe` is well-typed for every subtyping with tails, including nested ones.
+  * It exists for every valid subtyping (completeness).
+* **(T1) Translation and substitution** (§6): `⟦Σ[τ̄/ᾱ, r̄/ρ̄]⟧ = ⟦Σ⟧[τ̄/ᾱ, ⟦r̄⟧/α_ρ̄]`.
+* **(E2) Elaboration soundness.** If `Γ ⊢ M : Ξ ⇝ e`, then `⟦Γ⟧ ⊢ e : ⟦Ξ⟧`.
+  * The target is System F at kind Ω, as for E1, with instantiation by arbitrary types.
+  * The lacks side conditions of §5.1 are decided from Γ, so every term-level `concat` in a
+    well-typed body is justified (`layer2.md` §10, item 3).
+* **(I2) Representation with tails.** Every value of type `⟦∃ᾱρ̄.P.Σ⟧` is a package
+  `⟨τ̄, T̄, v⟩`.
+  * v has exactly the fields of Σ's representation, including `•` exactly where Σ has a tail.
+  * Each tail field holds a value of its witness type.
+  * When the witnesses are row translations `⟦r̄⟧` (as elaboration produces), the flat field set
+    of v equals that of `Σ[r̄/ρ̄]`, recursively. No field is ever hidden in a tail that the
+    static type does not account for.
+  * **[2b]** With abstract rows, the same holds with "some fields behind an opaque tail".
+* **(K1) Conservativity over Layer 1.** On signatures and modules with no row variables, tails
+  or row components, every definition of this document coincides with Layer 1's: well-formedness,
+  subtyping, matching, operations, join, `nf`, translation and elaboration. With M1.4, this
+  makes Layer 2 a conservative extension of F-ing's fragment.
+* **(K2) [2b] Stage 2b is conservative over stage 2a.** On sources without row components,
+  `where row` or `∃`-bound rows, stage 2b's rules coincide with stage 2a's.
+
+**Suggested order (Lean).**
+1. The target generalisation and T1.
+2. W4 and S1.
+3. M2 and M3.
+4. W5 and C2.
+5. E2 and I2.
+6. K1.
+7. Then stage 2b: S1, M2, J4, N2, E2, I2 and K2 for `∃ρ`.
+
+O2 is a counterexample, written as `#guard` tests.
+
+## 9. Formalization status (Lean, `RowModules/`)
+
+Nothing of Layer 2 is formalized yet.
+
+| Property | Lean | Scope |
+|---|---|---|
+| Target instantiation by `FTy` | — | |
+| T1 | — | |
+| W4 | — | |
+| S1 | — | |
+| M2 | — | |
+| M3 | — | |
+| O2 | — | |
+| W5 | — | |
+| C2 | — | |
+| E2 | — | |
+| I2 | — | |
+| K1 | — | |
+| J4 | — | |
+| N2 | — | |
+| K2 | — | |
+
+**First tasks.**
+1. **Target.** Generalise `Subst` to `Nat → FTy`, and `tapp`/`pack` to `List FTy`. Reprove
+   `infer_tsubst` and the lemmas of `Coerce`, `ElabSound` and `Representation` that use `Ty`
+   witnesses. This is independent of rows and can be checked against Layer 1's tests.
+2. **Syntax.** Add the following to `Sig`/`Fields`:
+   * row variables (a separate de Bruijn index space);
+   * the tails `..ρ` and `..(r)`;
+   * lacks constraints on `fct`;
+   * later, `∃ρ` on `ASig` and row components.
+
+   Then define `Fields.flat` with access paths, and the reserved label `•`.
+3. **Examples first.** As in Layer 1, encode `layer2.md` §7, Examples 1–5, as `#guard` tests
+   against the executable matcher before proving anything.

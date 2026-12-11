@@ -16,7 +16,8 @@ Where the project stands, how to work on it, and what is open. Details of each r
 
 **Layer 2 (row polymorphism) has not started.** Decisions in `layer2.md` §9 are grouped into tiers; Tier 1 is decided: D1 (exact remainder), D3 (abstract rows
 `∃ρ` alongside `∀ρ`), D4 (one tail per record), D7 (row components, option (c)). D6 is decided
-(plain Fω, following F-ing). Open: D6′ (internal); D2, D5 deferred (tier 3). `layer2.md` §11
+(plain Fω, following F-ing), and so is D6′ (lazy flattening). D2, D5 deferred (tier 3). The precise
+rules are in `layer2-spec.md` (draft, 2026-12-11). `layer2.md` §11
 checks every F-ing type mechanism for its row counterpart.
 
 ## Building
@@ -94,8 +95,10 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
 ## Next steps (options)
 
 1. **Layer 2** (roadmap M2). Decisions are grouped by kind in `layer2.md` §9: tier 1 (calculus:
-   D1, D3, D4, D7, all decided), tier 2 (proof: D6 decided, D6′ open), tier 3 (surface: D2, D5, deferred). Write the spec,
-   then formalize one concrete instance (simple rows, one tail).
+   D1, D3, D4, D7, all decided), tier 2 (proof: D6, D6′ decided), tier 3 (surface: D2, D5,
+   deferred). The spec is `layer2-spec.md`. Next: formalize stage 2a, starting with its §9
+   "First tasks": generalise the target's instantiation to `FTy`, then rows in `Sig`, then the
+   examples as `#guard` tests.
 2. **Type safety of the target** (closes the I1 caveat). Self-contained, moderate.
 3. **Kinding** in `Tm.infer` (closes the scoping caveat).
 4. Open questions from `design.md` §8: higher kinds, applicative functors, first-class packages

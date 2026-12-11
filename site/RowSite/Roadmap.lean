@@ -52,12 +52,14 @@ formalized as one concrete instance (simple rows), with its generalisation point
    the calculus. An open record is a product `{named} × α_ρ`, where `α_ρ` is an ordinary type
    variable; row quantifiers become type quantifiers, and lacks constraints are erased, because
    no program inspects a row at run time. The existing target, coercions and representation
-   proof are reused. How nested tails are flattened is chosen on proof cost.
+   proof are reused; the only change is that type application may instantiate with any type,
+   since a row's witness is a record type. Also decided: substitution keeps nested tails and
+   flattens them lazily, so application keeps F-ing's rule with no extra coercion.
 
 3. *Surface language, deferred.* `include` of open rows, module-level `M with B`, and inferred
    lacks constraints. The kernel source carries lacks constraints explicitly.
 
-4. *Semantic signatures with tails.* Syntax, substitution of rows, and well-formedness with lacks
+4. *Semantic signatures with tails.* Specified in the Layer 2 specification (draft). Syntax, substitution of rows, and well-formedness with lacks
    constraints.
 
 5. *Matching with a tail variable.* Deterministic and decidable; the exact remainder is sound.

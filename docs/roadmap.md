@@ -68,7 +68,7 @@ proved for it, and widening it is later work (M3).
 
 * **D-Lean.** A Lean 4 formalization of Layers 1 and 2: executable operations, matcher and
   elaborator, with soundness theorems and no `sorry`.
-* **D-Spec.** A precise specification: `layer1-spec.md` and a Layer 2 counterpart.
+* **D-Spec.** A precise specification: `layer1-spec.md` and `layer2-spec.md` (draft).
 * **D-Doc.** A self-contained account of the design: motivation (the Handle pattern), the
   semantics, worked examples (weather providers, `AddLogging`, `Cached`), the theorems with their
   Lean names, and comparison with prior art.
@@ -115,13 +115,15 @@ approach is one concrete instance (simple rows), with its generalisation points 
    contravariantly in the result: a stated property.
 2. **Tier 2, semantics and proof:** D6 (plain Fω with the product representation
    `{named} × α_ρ`, following F-ing; **decided** 2026-12-11: no extension of the calculus, no
-   evidence, the existing `Target` suffices), and D6′ (lazy flattening vs. split/join; open,
-   chosen on proof cost). This reuses `Target`,
+   evidence; System F at kind Ω suffices, with instantiation generalised from core types to all
+   types in Lean), and D6′ (**decided** 2026-12-11: lazy flattening, `layer2-spec.md` §6). This
+   reuses `Target`,
    `Coerce` and the I1 machinery.
 3. **Tier 3, surface language, is deferred:** D2 (`include`, `M with B`) and D5 (inferred lacks
    constraints). The kernel source carries lacks constraints explicitly.
 4. **Semantic signatures with tails.** Syntax, substitution of rows, well-formedness with lacks
-   constraints.
+   constraints. *(Specified: `layer2-spec.md`, draft 2026-12-11; properties W4–K2 in its §8.
+   First Lean task: generalise the target's instantiation to `FTy`.)*
 5. **Matching with a tail variable.** Deterministic and decidable; the exact remainder is
    sound (`layer2.md` §10, items 1–2).
 6. **Subtyping with tails.** Reflexive and transitive; functor subtyping corresponds to lacks

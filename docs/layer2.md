@@ -1,7 +1,7 @@
 # Layer 2 on paper: row-polymorphic functors over F-ing signatures
 
 Status: worked design (2026-12-10). This refines `design.md` §4. Everything here is argued on
-paper; nothing is mechanised yet. The decision points are collected in §9, grouped by kind (calculus, proof, surface).
+paper; nothing is mechanised yet. The precise rules are in `layer2-spec.md` (2026-12-11). The decision points are collected in §9, grouped by kind (calculus, proof, surface).
 
 > **Review, 2026-12-10.** A problem-hunting pass over D1–D6 (§9) changed three proposals and
 > sharpened one:
@@ -561,17 +561,24 @@ Extract the generic version afterwards, once the proofs show what they use.
   | Layer 2 | Target |
   |---|---|
   | `∀ρ` | `∀α_ρ` |
-  | `{named, ..ρ}` | `{named} × α_ρ` |
+  | `{named, ..ρ}` | `{named} × α_ρ`, written `{named, • : α_ρ}` with a reserved label (`layer2-spec.md` §6) |
   | `∃ρ` (D3) | `∃α_ρ` |
-  | row component `[= ρ]` (D7) | `α_ρ → {}`, as type components |
+  | row component `[= ρ]` (D7) | `{• : α_ρ} → {}`, as type components |
   | `where row`, row sharing in the join (C7, C8) | substitution on `α_ρ`; signature level only |
   | lacks constraints `ρ # L` | erased: static only |
 
   *No evidence is needed*, unlike Rose or Gaster–Jones, because no program inspects a row at run
   time: ρ is passed through whole (exact remainder, D1), body operations touch only named fields,
   and removing a label that might lie inside ρ is an error (L5). `α_ρ` stands for a record type,
-  so it has kind Ω: the existing `Target` (System F at kind Ω) suffices unchanged.
-* **D6′. Flattening under (b).** *Open.* Internal; chosen on proof cost when writing the spec.
+  so it has kind Ω: System F at kind Ω suffices unchanged. *(Spec, 2026-12-11:* the calculus is
+  unchanged, but the Lean `Target` restricts instantiation to core types `Ty`; a row witness is a
+  record type, so instantiation must be generalised to `FTy`. System F is impredicative, so this
+  is the calculus, not an extension of it.)
+* **D6′. Flattening under (b).** **[decided 2026-12-11: lazy flattening]** (`layer2-spec.md`
+  §6). Application keeps F-ing's rule with no result coercion (the translation commutes with
+  substitution, T1), and flattening is done by the existing `coe` where subtyping is used anyway;
+  split/join would need a second, variance-directed coercion generator. The cost is that
+  signatures may contain nested tails, so judgements are stated on flat views.
   * **split/join** (§6): substitution flattens `Σ[r/ρ]`, and the iso coercions `split`/`join`
     are inserted on the argument and on every occurrence of ρ in the result, flipping direction
     in contravariant positions.
