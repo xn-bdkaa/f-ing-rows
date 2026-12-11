@@ -154,7 +154,7 @@ partial def Sig.wf (Γ : Ctx) : Sig → Except String Unit
     c.wf Γ'
     for (ρ, _) in rs do
       if (d.firstRoot ρ).isNone then throw s!"row `{ρ}` is not rooted in the domain"
-  | s => do
+  | s@(.str _ _) => do
     let (fs, t) ← s.flat
     for (_, c) in fs do c.wf Γ
     match t with
@@ -162,6 +162,7 @@ partial def Sig.wf (Γ : Ctx) : Sig → Except String Unit
       let ls := fs.map (·.1)
       unless Γ.lacks ρ ls do throw s!"`..{ρ}` sits next to {ls}, not covered by its lacks constraint"
     | none => pure ()
+  | _ => throw "a bare row is not a signature"
 
 /-! ## Subtyping (§3) and matching (§4) -/
 
@@ -177,6 +178,8 @@ partial def matchSig (Γ : Ctx) (src : Sig) (as : List String) (rs : List (Strin
     let some sT := tgt.lookupPath p | throw "internal: root path"
     let some sS := src.lookupPath p | throw s!"no component `{pathStr p}`"
     let (fT, _) ← sT.flat
+    let .str .. := sS |
+      throw (if p.isEmpty then "the argument is not a structure" else s!"`{pathStr p}` is not a structure")
     let (fS, tS) ← sS.flat
     for (l, _) in fT do
       unless fS.any (·.1 == l) do throw s!"missing component `{pathStr (p ++ [l])}`"
@@ -207,7 +210,7 @@ partial def sub (Γ : Ctx) : Sig → Sig → Except String Unit
     let (θ, φ) ← matchSig Γ' d' as rs d
     let Γ'' := { Γ' with tvars := bs ++ Γ'.tvars }
     let _ ← matchSig Γ'' (c.subst θ φ) bs' [] c'
-  | s₁, s₂ => do
+  | s₁@(.str _ _), s₂@(.str _ _) => do
     let (f₁, t₁) ← s₁.flat
     let (f₂, t₂) ← s₂.flat
     for (l, c₂) in f₂ do
@@ -217,6 +220,7 @@ partial def sub (Γ : Ctx) : Sig → Sig → Except String Unit
     match t₂ with
     | none => pure ()
     | some ρ => unless t₁ == some ρ do throw s!"tail `..{ρ}` is not provided"
+  | s₁, s₂ => throw s!"sort mismatch: {s₁.toStr} vs {s₂.toStr}"
 
 end
 

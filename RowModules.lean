@@ -27,3 +27,4 @@ import RowModules.ElabSound
 import RowModules.Representation
 import RowModules.ProtoRows
 import RowModules.ProtoRowsTests
+import RowModules.ProtoRowsCoverage
