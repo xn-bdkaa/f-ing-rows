@@ -498,3 +498,12 @@ core types for type variables (rows still to variables or `∅`); `Sig2.nf_ofTy`
 `nf (Σ[θ]) = (nf Σ)[θ]` for a type substitution θ. Needed by the join: as in Layer 1, the meet
 should solve equations *through* shared `[= Ξ]` components (structural equations between normal
 forms), and J1–J3 then move between `nf (Ξ[θ])` and `(nf Ξ)[θ]`.
+
+## Join: unification through shared components (Lean, 2026-12-11)
+
+`Join2.lean` now follows Layer 1: a shared `[= Ξ]` or `[= r]` component emits the equations
+(under binders) that make the two normal forms syntactically equal (`Sig2.structEqs`), solved
+with the value and type equations by Layer 1's `unifyD`. Before, the meet required equal normal
+forms, which rejects `sig type t; signature S = sig val x : t end end \/ sig type u; signature S
+= sig val x : u end end` (now `t = u`). J1 re-proved: solved structural equations give
+`(nf x)[θ] = (nf y)[θ]`, hence `nf (x[θ]) = nf (y[θ])` by `Sig2.nf_ofTy`, hence equivalence.

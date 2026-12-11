@@ -1,6 +1,6 @@
 import RowModules.Ops2
-import RowModules.UnifyFacts
-import RowModules.NormalForm2Equiv
+import RowModules.JoinGen
+import RowModules.NormalForm2TySubst
 
 /-!
 # Join with tails, stage 2a (spec §5.2) and J1
@@ -16,22 +16,58 @@ rigid ρ on both sides needs `ρ # K₁ ∪ K₂`; ρ on one side only needs `ρ
 extra labels; different tails are an error. Flexible (`∃`-bound) rows are stage 2b's row
 sharing, not done here: the join requires both prefixes to bind only types.
 
-**Shared components** `[= Ξ]`, row components and functors (after `θ`) must have equal normal
-forms (`NormalForm2.lean`), as in Layer 1; the result is normalised. Equal normal forms imply
-equivalence (`Sig2.nf_eqv`), which is what J1 uses. J2/J3 also need the converse (N1 extended).
+**Shared components.** As in Layer 1, shared `[= Ξ]` and row components drive unification:
+the meet emits the equations (under binders) that make their normal forms syntactically equal
+(`Sig2.structEqs`), solved together with the others by Layer 1's `unifyD`. Shared functors are
+checked after solving: their normal forms must be equal under `θ`. The result is normalised.
 
 **J1** (`ASig2.join_sub`): the join is below both operands, for well-formed operands.
 -/
 
 namespace RowModules
 
-/-- Equations and functor pairs a meet produces. -/
-abbrev Meet2 (α : Type) := α × List Eqn × List (Sig2 × Sig2)
+/-- Equations (under binders) and functor pairs a meet produces. -/
+abbrev Meet2 (α : Type) := α × List DEqn × List (Sig2 × Sig2)
+
+mutual
+  /-- Equations making two signatures syntactically equal under a type substitution, recording
+  binder depth; `none` if their shapes differ (constructors, labels and their order, binder
+  lists, row tails). -/
+  def Sig2.structEqs (d : Nat) : Sig2 → Sig2 → Option (List DEqn)
+    | .val a, .val b => some [(a, b, d)]
+    | .typ a, .typ b => some [(a, b, d)]
+    | .sig x, .sig y => ASig2.structEqs d x y
+    | .str r, .str r' => Row2.structEqs d r r'
+    | .rcomp r, .rcomp r' => Row2.structEqs d r r'
+    | .fct ks s x, .fct ks' s' x' =>
+        if ks = ks' then
+          match Sig2.structEqs (d + ks.length) s s', ASig2.structEqs (d + ks.length) x x' with
+          | some E, some E' => some (E ++ E')
+          | _, _ => none
+        else none
+    | _, _ => none
+  def ASig2.structEqs (d : Nat) : ASig2 → ASig2 → Option (List DEqn)
+    | .ex ks s, .ex ks' s' => if ks = ks' then Sig2.structEqs (d + ks.length) s s' else none
+  def Row2.structEqs (d : Nat) : Row2 → Row2 → Option (List DEqn)
+    | .nil, .nil => some []
+    | .cons l s r, .cons l' s' r' =>
+        if l = l' then
+          match Sig2.structEqs d s s', Row2.structEqs d r r' with
+          | some E, some E' => some (E ++ E')
+          | _, _ => none
+        else none
+    | .tail t, .tail t' => Tail2.structEqs d t t'
+    | _, _ => none
+  def Tail2.structEqs (d : Nat) : Tail2 → Tail2 → Option (List DEqn)
+    | .var j, .var j' => if j = j' then some [] else none
+    | .nest r, .nest r' => Row2.structEqs d r r'
+    | _, _ => none
+end
 
 mutual
   def Sig2.meet (Γ : Ctx2) : Sig2 → Sig2 → Option (Meet2 Sig2)
-    | .val a, .val b => some (.val a, [(a, b)], [])
-    | .typ a, .typ b => some (.typ a, [(a, b)], [])
+    | .val a, .val b => some (.val a, [(a, b, 0)], [])
+    | .typ a, .typ b => some (.typ a, [(a, b, 0)], [])
     | .str r₁, .str r₂ =>
         match Row2.meetL Γ r₁ r₂ with
         | some (fs, E, C) =>
@@ -45,8 +81,8 @@ mutual
             tl.map fun t =>
               (.str (Row2.ofFlat (fs ++ r₂.fields.filter (·.1 ∉ r₁.labels)) t), E, C)
         | none => none
-    | s₁@(.sig _), s₂@(.sig _) => if s₁.nf = s₂.nf then some (s₁, [], []) else none
-    | s₁@(.rcomp _), s₂@(.rcomp _) => if s₁.nf = s₂.nf then some (s₁, [], []) else none
+    | s₁@(.sig _), s₂@(.sig _) => (Sig2.structEqs 0 s₁.nf s₂.nf).map fun E => (s₁, E, [])
+    | s₁@(.rcomp _), s₂@(.rcomp _) => (Sig2.structEqs 0 s₁.nf s₂.nf).map fun E => (s₁, E, [])
     | s₁@(.fct _ _ _), s₂@(.fct _ _ _) => some (s₁, [], [(s₁, s₂)])
     | _, _ => none
   /-- The part of the meet on the left row's fields, through nested tails, in order. -/
@@ -76,7 +112,7 @@ def ASig2.join (Γ : Ctx2) : ASig2 → ASig2 → Option ASig2
         match Sig2.meet (ks ++ Γ) (.str (ASig2.left ks₂.length r₁))
             (.str (ASig2.right ks₁.length ks₂.length r₂)) with
         | some (m, E, C) =>
-          match unify ks.length E with
+          match unifyD ks.length E with
           | some θ =>
               let σ := Subst2.ofTy θ
               if C.all fun (F₁, F₂) => (F₁.subst σ).nf = (F₂.subst σ).nf then
@@ -86,6 +122,106 @@ def ASig2.join (Γ : Ctx2) : ASig2 → ASig2 → Option ASig2
         | none => none
       else none
   | _, _ => none
+
+/-! ## Structural equations are sound and complete -/
+
+theorem Subst2.ofTy_lift_lift (σ : Subst) (d k : Nat) :
+    ((Subst2.ofTy (Subst.lift σ d)).lift k).Eqv (Subst2.ofTy (Subst.lift σ (d + k))) :=
+  ⟨fun i => Subst.lift_lift σ d k i, fun i => (Subst2.lift_ofTy (Subst.lift σ d) k).2 i⟩
+
+mutual
+  theorem Sig2.structEqs_sound : ∀ (d : Nat) (s t : Sig2) (E : List DEqn) (σ : Subst),
+      Sig2.structEqs d s t = some E → DHolds σ E →
+      s.subst (Subst2.ofTy (Subst.lift σ d)) = t.subst (Subst2.ofTy (Subst.lift σ d))
+    | d, .val a, .val b, E, σ, h, hE => by
+        simp only [Sig2.structEqs, Option.some.injEq] at h; subst h
+        simp only [Sig2.subst, Subst2.ofTy, DHolds.single.mp hE]
+    | d, .typ a, .typ b, E, σ, h, hE => by
+        simp only [Sig2.structEqs, Option.some.injEq] at h; subst h
+        simp only [Sig2.subst, Subst2.ofTy, DHolds.single.mp hE]
+    | d, .sig x, .sig y, E, σ, h, hE => by
+        simp only [Sig2.structEqs] at h
+        simp only [Sig2.subst, ASig2.structEqs_sound d x y E σ h hE]
+    | d, .str r, .str r', E, σ, h, hE => by
+        simp only [Sig2.structEqs] at h
+        simp only [Sig2.subst, Row2.structEqs_sound d r r' E σ h hE]
+    | d, .rcomp r, .rcomp r', E, σ, h, hE => by
+        simp only [Sig2.structEqs] at h
+        simp only [Sig2.subst, Row2.structEqs_sound d r r' E σ h hE]
+    | d, .fct ks s x, .fct ks' s' x', E, σ, h, hE => by
+        simp only [Sig2.structEqs] at h
+        split at h
+        · rename_i hk; subst hk
+          split at h
+          · rename_i E₁ E₂ h₁ h₂
+            simp only [Option.some.injEq] at h; subst h
+            obtain ⟨k₁, k₂⟩ := DHolds.append.mp hE
+            simp only [Sig2.subst, Sig2.subst_ext (Subst2.ofTy_lift_lift σ d _),
+              ASig2.subst_ext (Subst2.ofTy_lift_lift σ d _),
+              Sig2.structEqs_sound _ s s' E₁ σ h₁ k₁, ASig2.structEqs_sound _ x x' E₂ σ h₂ k₂]
+          · cases h
+        · cases h
+    | _, .val _, .typ _, _, _, h, _ | _, .val _, .sig _, _, _, h, _ | _, .val _, .str _, _, _, h, _
+    | _, .val _, .rcomp _, _, _, h, _ | _, .val _, .fct _ _ _, _, _, h, _
+    | _, .typ _, .val _, _, _, h, _ | _, .typ _, .sig _, _, _, h, _ | _, .typ _, .str _, _, _, h, _
+    | _, .typ _, .rcomp _, _, _, h, _ | _, .typ _, .fct _ _ _, _, _, h, _
+    | _, .sig _, .val _, _, _, h, _ | _, .sig _, .typ _, _, _, h, _ | _, .sig _, .str _, _, _, h, _
+    | _, .sig _, .rcomp _, _, _, h, _ | _, .sig _, .fct _ _ _, _, _, h, _
+    | _, .str _, .val _, _, _, h, _ | _, .str _, .typ _, _, _, h, _ | _, .str _, .sig _, _, _, h, _
+    | _, .str _, .rcomp _, _, _, h, _ | _, .str _, .fct _ _ _, _, _, h, _
+    | _, .rcomp _, .val _, _, _, h, _ | _, .rcomp _, .typ _, _, _, h, _
+    | _, .rcomp _, .sig _, _, _, h, _ | _, .rcomp _, .str _, _, _, h, _
+    | _, .rcomp _, .fct _ _ _, _, _, h, _
+    | _, .fct _ _ _, .val _, _, _, h, _ | _, .fct _ _ _, .typ _, _, _, h, _
+    | _, .fct _ _ _, .sig _, _, _, h, _ | _, .fct _ _ _, .str _, _, _, h, _
+    | _, .fct _ _ _, .rcomp _, _, _, h, _ => by simp [Sig2.structEqs] at h
+  theorem ASig2.structEqs_sound : ∀ (d : Nat) (x y : ASig2) (E : List DEqn) (σ : Subst),
+      ASig2.structEqs d x y = some E → DHolds σ E →
+      x.subst (Subst2.ofTy (Subst.lift σ d)) = y.subst (Subst2.ofTy (Subst.lift σ d))
+    | d, .ex ks s, .ex ks' s', E, σ, h, hE => by
+        simp only [ASig2.structEqs] at h
+        split at h
+        · rename_i hk; subst hk
+          simp only [ASig2.subst, Sig2.subst_ext (Subst2.ofTy_lift_lift σ d _),
+            Sig2.structEqs_sound _ s s' E σ h hE]
+        · cases h
+  theorem Row2.structEqs_sound : ∀ (d : Nat) (r r' : Row2) (E : List DEqn) (σ : Subst),
+      Row2.structEqs d r r' = some E → DHolds σ E →
+      r.subst (Subst2.ofTy (Subst.lift σ d)) = r'.subst (Subst2.ofTy (Subst.lift σ d))
+    | _, .nil, .nil, _, _, _, _ => rfl
+    | d, .cons l s r, .cons l' s' r', E, σ, h, hE => by
+        simp only [Row2.structEqs] at h
+        split at h
+        · rename_i hl; subst hl
+          split at h
+          · rename_i E₁ E₂ h₁ h₂
+            simp only [Option.some.injEq] at h; subst h
+            obtain ⟨k₁, k₂⟩ := DHolds.append.mp hE
+            simp only [Row2.subst, Sig2.structEqs_sound d s s' E₁ σ h₁ k₁,
+              Row2.structEqs_sound d r r' E₂ σ h₂ k₂]
+          · cases h
+        · cases h
+    | d, .tail t, .tail t', E, σ, h, hE => by
+        simp only [Row2.structEqs] at h
+        simp only [Row2.subst, Tail2.structEqs_sound d t t' E σ h hE]
+    | _, .nil, .cons _ _ _, _, _, h, _ | _, .nil, .tail _, _, _, h, _
+    | _, .cons _ _ _, .nil, _, _, h, _ | _, .cons _ _ _, .tail _, _, _, h, _
+    | _, .tail _, .nil, _, _, h, _ | _, .tail _, .cons _ _ _, _, _, h, _ => by
+        simp [Row2.structEqs] at h
+  theorem Tail2.structEqs_sound : ∀ (d : Nat) (t t' : Tail2) (E : List DEqn) (σ : Subst),
+      Tail2.structEqs d t t' = some E → DHolds σ E →
+      t.subst (Subst2.ofTy (Subst.lift σ d)) = t'.subst (Subst2.ofTy (Subst.lift σ d))
+    | d, .var j, .var j', E, σ, h, _ => by
+        simp only [Tail2.structEqs] at h
+        split at h
+        · rename_i e; subst e; rfl
+        · cases h
+    | d, .nest r, .nest r', E, σ, h, hE => by
+        simp only [Tail2.structEqs] at h
+        simp only [Tail2.subst, Row2.structEqs_sound d r r' E σ h hE]
+    | _, .var _, .nest _, _, _, h, _ | _, .nest _, .var _, _, _, h, _ => by
+        simp [Tail2.structEqs] at h
+end
 
 /-! ## The meet is below both sides -/
 
@@ -112,6 +248,17 @@ theorem Sub2.of_nf_eq {Γ : Ctx2} {a b : Sig2} (e : a.nf = b.nf) : Sub2 Γ a b :
 theorem Subst2.ofTy_lok (θ : Subst) (Γ : Ctx2) : (Subst2.ofTy θ).LOk Γ Γ :=
   fun _ _ hi => Tail2.var_fits hi
 
+/-- Equations of two normal forms, solved by θ, make the two signatures equivalent. -/
+theorem Sub2.of_structEqs {Γ : Ctx2} {s t : Sig2} {E : List DEqn} {θ : Subst}
+    (h : Sig2.structEqs 0 s.nf t.nf = some E) (hE : DHolds θ E) :
+    Sub2 Γ (s.subst (Subst2.ofTy θ)) (t.subst (Subst2.ofTy θ)) := by
+  have e := Sig2.structEqs_sound 0 _ _ E θ h hE
+  simp only [Sig2.subst_ext (σ := Subst2.ofTy (Subst.lift θ 0)) (τ := Subst2.ofTy θ)
+    ⟨fun i => Subst.lift_zero θ i, fun _ => rfl⟩] at e
+  rw [← Sig2.nf_ofTy, ← Sig2.nf_ofTy] at e
+  exact Sub2.of_nf_eq e
+
+
 theorem Unifies.append_iff {θ : Subst} {E E' : List Eqn} :
     Unifies θ (E ++ E') ↔ Unifies θ E ∧ Unifies θ E' := by
   simp only [Unifies, List.mem_append]
@@ -128,22 +275,22 @@ mutual
   /-- The meet is below both components, under any unifier of its equations that passes its
   functor checks. -/
   theorem Sig2.meet_lower {Γ Δ : Ctx2} {θ : Subst} :
-      ∀ (s₁ s₂ m : Sig2) (E : List Eqn) (C : List (Sig2 × Sig2)),
-        s₂.WF Δ → Sig2.meet Γ s₁ s₂ = some (m, E, C) → Unifies θ E →
+      ∀ (s₁ s₂ m : Sig2) (E : List DEqn) (C : List (Sig2 × Sig2)),
+        s₂.WF Δ → Sig2.meet Γ s₁ s₂ = some (m, E, C) → DHolds θ E →
         Checks2 (Subst2.ofTy θ) C →
         Sub2 Γ (m.subst (.ofTy θ)) (s₁.subst (.ofTy θ)) ∧
           Sub2 Γ (m.subst (.ofTy θ)) (s₂.subst (.ofTy θ))
     | .val a, .val b, m, E, C, _, h, hu, _ => by
         simp only [Sig2.meet, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl, rfl⟩ := h
-        have e := hu (a, b) (by simp)
+        have e := DHolds.single0.mp hu
         refine ⟨Sub2.refl _ _, ?_⟩
         simp only [Sig2.subst, Subst2.ofTy] at e ⊢
         rw [e]; exact Sub2.refl _ _
     | .typ a, .typ b, m, E, C, _, h, hu, _ => by
         simp only [Sig2.meet, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl, rfl⟩ := h
-        have e := hu (a, b) (by simp)
+        have e := DHolds.single0.mp hu
         refine ⟨Sub2.refl _ _, ?_⟩
         simp only [Sig2.subst, Subst2.ofTy] at e ⊢
         rw [e]; exact Sub2.refl _ _
@@ -213,20 +360,18 @@ mutual
                       (List.mem_filter.mpr ⟨hlc, by simpa using hl⟩), rfl⟩, Sub2.refl _ _⟩)
             exact ⟨n + 1, .str g (tl r₂ htl.2)⟩
         · cases h
-    | .sig x, .sig y, m, E, C, _, h, _, _ => by
+    | .sig x, .sig y, m, E, C, _, h, hu, _ => by
         simp only [Sig2.meet] at h
-        split at h
-        · rename_i e; simp only [Option.some.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact ⟨Sub2.refl _ _, Sub2.subst (Subst2.ofTy_lok θ Γ) (Sub2.of_nf_eq e)⟩
-        · cases h
-    | .rcomp r, .rcomp r', m, E, C, _, h, _, _ => by
+        obtain ⟨E₀, hE, h⟩ := Option.map_eq_some_iff.mp h
+        simp only [Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        exact ⟨Sub2.refl _ _, Sub2.of_structEqs hE hu⟩
+    | .rcomp r, .rcomp r', m, E, C, _, h, hu, _ => by
         simp only [Sig2.meet] at h
-        split at h
-        · rename_i e; simp only [Option.some.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact ⟨Sub2.refl _ _, Sub2.subst (Subst2.ofTy_lok θ Γ) (Sub2.of_nf_eq e)⟩
-        · cases h
+        obtain ⟨E₀, hE, h⟩ := Option.map_eq_some_iff.mp h
+        simp only [Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        exact ⟨Sub2.refl _ _, Sub2.of_structEqs hE hu⟩
     | .fct ks s x, .fct ks' s' x', m, E, C, _, h, _, hc => by
         simp only [Sig2.meet, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl, rfl⟩ := h
@@ -251,8 +396,8 @@ mutual
   /-- Each field of the left row has a field in the meet below it, and below the right row's
   field with the same label. -/
   theorem Row2.meetL_lower {Γ Δ : Ctx2} {θ : Subst} :
-      ∀ (r₁ r₂ : Row2) (fs : List (Label × Sig2)) (E : List Eqn) (C : List (Sig2 × Sig2)),
-        r₂.labels.Nodup → r₂.WF Δ → Row2.meetL Γ r₁ r₂ = some (fs, E, C) → Unifies θ E →
+      ∀ (r₁ r₂ : Row2) (fs : List (Label × Sig2)) (E : List DEqn) (C : List (Sig2 × Sig2)),
+        r₂.labels.Nodup → r₂.WF Δ → Row2.meetL Γ r₁ r₂ = some (fs, E, C) → DHolds θ E →
         Checks2 (Subst2.ofTy θ) C →
         ∀ l c, (l, c) ∈ r₁.fields → ∃ c₀, (l, c₀) ∈ fs ∧
           Sub2 Γ (c₀.subst (.ofTy θ)) (c.subst (.ofTy θ)) ∧
@@ -277,7 +422,7 @@ mutual
             · rename_i ms E' C' hms
               simp only [Option.some.injEq, Prod.mk.injEq] at h
               obtain ⟨rfl, rfl, rfl⟩ := h
-              obtain ⟨hu', hu₀⟩ := Unifies.append_iff.mp hu
+              obtain ⟨hu', hu₀⟩ := DHolds.append.mp hu
               obtain ⟨hc', hc₀⟩ := Checks2.append_iff.mp hc
               rcases hm with ⟨rfl, rfl⟩ | hm
               · obtain ⟨h₁, h₂⟩ := Sig2.meet_lower _ s' ms E' C'
@@ -325,7 +470,7 @@ theorem ASig2.join_sub {Γ : Ctx2} {x y z : ASig2} (hx : x.WF Γ) (hy : y.WF Γ)
           subst h
           refine (fun (p : ASub2 Γ _ _ ∧ ASub2 Γ _ _) => ⟨ASub2.trans (ASig2.nf_eqv _ Γ).2 p.1,
             ASub2.trans (ASig2.nf_eqv _ Γ).2 p.2⟩) ?_
-          have spec := unify_spec _ _ _ hθ
+          have spec := unifyD_spec hθ
           have hcs : Checks2 (Subst2.ofTy θ) C := fun p hp => by
             simpa using List.all_eq_true.mp hc p hp
           have wb := ASig2.right_wf (ks₁ := ks₁) hy.2

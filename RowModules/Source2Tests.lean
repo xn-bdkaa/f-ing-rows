@@ -125,6 +125,10 @@ def J₂ : SigE2 := .decls (decls [.typ "u", .val "x" (.path ["u"]), .val "y" .i
 #guard (elabS2 C₀ (.join
     (.decls (decls [.sig "S" (.decls (decls [.val "a" .int]) none)]) none)
     (.decls (decls [.sig "S" (.decls (decls [.val "a" .int, .val "b" .int]) none)]) none))).isNone
+-- shared `[= Ξ]` components drive unification (as in Layer 1): `t` and `u` are identified
+#guard (elabS2 C₀ (.join
+    (.decls (decls [.typ "t", .sig "S" (.decls (decls [.val "x" (.path ["t"])]) none)]) none)
+    (.decls (decls [.typ "u", .sig "S" (.decls (decls [.val "x" (.path ["u"])]) none)]) none))).isSome
 -- conflicting components: no join
 #guard fails (.seal M₀ (.join (.decls (decls [.val "x" .int]) none)
   (.decls (decls [.val "x" (.base "b")]) none)))
