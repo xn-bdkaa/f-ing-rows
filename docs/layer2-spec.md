@@ -581,7 +581,10 @@ marks statements or parts that belong to stage 2b.
 * **(K1) Conservativity over Layer 1.** On signatures and modules with no row variables, tails
   or row components, every definition of this document coincides with Layer 1's: well-formedness,
   subtyping, matching, operations, join, `nf`, translation and elaboration. With M1.4, this
-  makes Layer 2 a conservative extension of F-ing's fragment.
+  makes Layer 2 a conservative extension of F-ing's fragment. *(2026-12-11: in Lean, Layer 1 is
+  generalized into Layer 2 rather than kept alongside it, so there is one definition of each
+  judgement and K1 holds by construction: Layer 1's theorems are the row-free instances of the
+  general ones. See `notes.md`, "Decision: generalize Layer 1".)*
 * **(K2) [2b] Stage 2b is conservative over stage 2a.** On sources without row components,
   `where row` or `∃`-bound rows, stage 2b's rules coincide with stage 2a's.
 
@@ -591,7 +594,7 @@ marks statements or parts that belong to stage 2b.
 3. M2 and M3.
 4. W5 and C2.
 5. E2 and I2.
-6. K1.
+6. ~~K1~~: by construction, since Layer 1 is generalized (§9).
 7. Then stage 2b: S1, M2, J4, N2, E2, I2 and K2 for `∃ρ`.
 
 O2 is a counterexample, written as `#guard` tests.
@@ -642,7 +645,7 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 | C2 | — | |
 | E2 | — | |
 | I2 | — | |
-| K1 | started: `Sig.emb_subst`, `Sig.tr_emb` (embedding commutes with substitution and translation) | |
+| K1 | by construction: Layer 1 is generalized into Layer 2 (`notes.md`). Meanwhile `Sig.emb_subst`, `Sig.tr_emb` | |
 | J4 | — | |
 | N2 | — | |
 | K2 | — | |
@@ -650,8 +653,8 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 **First tasks.**
 1. **Target.** *Done 2026-12-11.* `tapp`/`pack` take `FTy` witnesses; E1, I1 and all of
    Layer 1 still build with no `sorry`.
-2. **Syntax.** *Done 2026-12-11*, as a separate syntax (`Sig2`/`ASig2`/`Row2`/`Tail2`) with an
-   embedding of Layer 1: tails `..ρ` and `..(r)`, kinds with lacks constraints on both binders,
+2. **Syntax.** *Done 2026-12-11* (`Sig2`/`ASig2`/`Row2`/`Tail2`), to replace Layer 1's syntax
+   as Layer 1's modules are generalized one by one; until then, an embedding of Layer 1: tails `..ρ` and `..(r)`, kinds with lacks constraints on both binders,
    row components, the flat view (`Row2.fields`, `Row2.tailVar`) and the reserved label `•`.
    Access paths are left to the term-level primitives.
 3. **Examples first.** As in Layer 1, encode `layer2.md` §7, Examples 1–5, as `#guard` tests

@@ -65,9 +65,9 @@ formalized as one concrete instance (simple rows), with its generalisation point
    lacks constraints. The kernel source carries lacks constraints explicitly.
 
 4. *Semantic signatures with tails.* Specified in the Layer 2 specification (draft). Syntax, substitution of rows, and well-formedness with lacks
-   constraints. In Lean, Layer 2 gets its own syntax with an embedding of Layer 1, so Layer 1's
-   proofs stay untouched and conservativity becomes a theorem about the embedding. *Started:*
-   the syntax, substitution and translation are in Lean. Type and row variables share one
+   constraints. In Lean, Layer 1 is generalized into Layer 2 rather than kept alongside it:
+   one calculus, with Layer 1's results recovered as the row-free instances, so conservativity
+   holds by construction. *Started:* the syntax, substitution and translation are in Lean. Type and row variables share one
    index space, so the translation keeps indices and commutes with substitution (proved).
 
 5. *Matching with a tail variable.* Deterministic and decidable; the exact remainder is sound.
@@ -78,7 +78,8 @@ formalized as one concrete instance (simple rows), with its generalisation point
 7. *Elaboration.* Source syntax for row-polymorphic functors, with elaboration soundness and the
    representation invariant extended.
 
-8. *Conservativity.* With no row variables, every rule coincides with Layer 1.
+8. *Conservativity.* With no row variables, every rule coincides with Layer 1. Holds by
+   construction, since Layer 1's theorems become the row-free instances of the general ones.
 
 9. *Examples.* `AddLogging`, and a caching functor over weather providers, as tests. _Started:
    the design examples run as executable tests on a prototype._

@@ -140,7 +140,7 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
    * M2/M4 (matching; witnesses from bounds);
    * W5 and C2;
    * E2 and I2;
-   * K1;
+   * ~~K1~~ (superseded: Layer 1 is generalized, see the last section);
    * then stage 2b (S1, M2, J4, N2, E2, I2, K2 for `∃ρ`).
 4. **Oracle (P5).** Write a converter from prototype signatures to the Lean syntax. Run the
    prototype tests (`ProtoRowsTests`, `ProtoRowsCoverage`, `ProtoRowsAbsTests`) against the
@@ -182,3 +182,38 @@ flatten a row eagerly.
 
 **K1 so far.** `Sig.emb_subst` (embedding commutes with substitution) and `Sig.tr_emb`
 (translation agrees with Layer 1's).
+
+## Decision: generalize Layer 1 into one calculus (2026-12-11)
+
+Supersedes "separate syntax with K1 via an embedding", decided earlier the same day. Layer 1 is
+Layer 2 with no row variables, so the end state is **one calculus**: Layer 2's definitions and
+theorems, with Layer 1's results recovered as the row-free instances. There is then no second
+system to be conservative over, so K1 is not a separate theorem, and `Sig.emb` becomes
+unnecessary once the switch is complete.
+
+**How.** One module at a time, Layer 1's Lean is generalized to `Sig2`, reusing its proof
+structure. Each Layer 1 file stays until its generalized version builds, then it is deleted
+(git keeps it). Where a theorem holds for rows only under a proviso, the general statement
+carries the hypothesis, and it is trivially true for row-free signatures.
+
+| Layer 1 (closed records) | Generalized (rows) | Proviso for rows |
+|---|---|---|
+| `Syntax`, `Subst`, `Translate` | `Syntax2`, `Subst2`, `Translate2` *(done)* | well-kinded (T1) |
+| `Sub`: `Sub.subst`, `Sub.trans`, `Sub.inj` | S1 with (fct) as decided in D8 | D8's stated gap: polymorphic functor components |
+| `Rows`: W1–W3, O1 | W5, O2 | lacks side conditions of §5.1 |
+| `Unify`, `UnifyFacts` | type unification plus Rémy row unification (2b join) | |
+| `Join`, `JoinFacts`, `JoinGen`: J1–J3 | join with row sharing | J2 needs J4's proviso (rows only at positive tails); J3 Layer 1's functor caveat |
+| `NormalForm*`: N1 | N2 | |
+| `Matching`, `MatchGen*`: M1 | M2–M4 (exact remainder, witnesses from bounds) | |
+| `Coerce`: C1 | C2 (nested tails) | |
+| `Source`, `ElabSound`: E1 | E2 | |
+| `Representation`: I1 | I2 | |
+| `Proto`, `ProtoTests` | `ProtoRows*` as the oracle (P5) | |
+
+**Order.** W4, S1, M2/M4, W5/C2, E2/I2 as before, then the Layer 1 results not yet planned for
+rows: unification completeness, J1–J3, N1/N2, match completeness. Stage 2b is not a separate
+pass: the syntax already covers it, and each module is generalized for both stages at once.
+
+**Docs.** The spec becomes the spec of one calculus; "Layer 1" and "Layer 2" remain as names of
+fragments (row-free; with rows), and K1/K2 are read as "the row-free (resp. 2a) instance of each
+theorem is Layer 1's (resp. 2a's)".

@@ -126,15 +126,17 @@ approach is one concrete instance (simple rows), with its generalisation points 
 4. **Semantic signatures with tails.** Syntax, substitution of rows, well-formedness with lacks
    constraints. *(Specified: `layer2-spec.md`, draft 2026-12-11; properties W4–K2 in its §8.
    First Lean task: generalise the target's instantiation to `FTy` (done). Lean syntax is
-   separate from Layer 1's, `Sig2`/`Row2`/`ASig2` with an embedding; **decided** 2026-12-11.
+   `Sig2`/`Row2`/`ASig2`; **decided** 2026-12-11: Layer 1's Lean is *generalized* into it module by
+   module, so there is one calculus and Layer 1's results become the row-free instances.
    Done: `Syntax2.lean`, `Subst2.lean`, `Translate2.lean`, with T1 proved.)*
 5. **Matching with a tail variable.** Deterministic and decidable; the exact remainder is
    sound (`layer2.md` §10, items 1–2).
 6. **Subtyping with tails.** Reflexive and transitive; functor subtyping corresponds to lacks
    implication.
 7. **Elaboration.** Source syntax for row-polymorphic functors; E1 and I1 extended.
-8. **Conservativity.** With no row variables, every rule coincides with Layer 1: proved as
-   "the embedding of Layer 1 into Layer 2 commutes with each operation".
+8. **Conservativity.** With no row variables, every rule coincides with Layer 1. Holds by
+   construction: Layer 1 is generalized into Layer 2, so each Layer 1 theorem is the row-free
+   instance of a general one (decided 2026-12-11).
 9. **Examples.** `AddLogging`, `Cached` on the weather providers, as `#guard` tests. *(Started
    2026-12-11: `ProtoRowsTests.lean` checks Examples 1–5 on a named-variable prototype.)*
 10. **Abstract rows (`∃ρ`).** *(Prototyped and law-checked 2026-12-11, `ProtoRowsAbs.lean`.)* Row variables in the existential prefix with packed lacks
