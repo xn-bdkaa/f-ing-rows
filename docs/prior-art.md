@@ -1,6 +1,6 @@
 # Prior art: rows and module systems
 
-Searched 2026-12-10: the 42-paper `modules-papers` collection plus two rounds of web/arXiv
+Searched 2026-12-10: the 42-paper [`modules-papers`](https://github.com/xn-bdkaa/modules-papers) collection plus two rounds of web/arXiv
 search. Verification is marked per entry. Entries tagged *(abstract/snippet)* are known only
 from abstracts or search summaries; check them before relying on details.
 
