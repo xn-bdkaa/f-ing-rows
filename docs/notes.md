@@ -623,3 +623,31 @@ the hidden row shares it, and the library seals against the join.
 
 **Not yet:** signature `where` (types); `Ops2`'s rooting check via `nf`; J4 2b principality;
 generative abstract rows from functor results (C10).
+
+## Handoff (2026-12-11, fourth): where to pick up
+
+**Done since the third handoff** (all build, no `sorry`, standard axioms):
+* `Join2b.lean`: the join with row sharing (`ASig2.joinB`): flexible `∃`-rows, fresh-row block
+  `fresh(B) ++ ks₂ ++ ks₁`, meet with tail obligations (`Sig2.meetB`), untrusted Rémy solver
+  (`solveRowsB`), result checked; **J1** `ASig2.joinB_sub` (via `Sig2.meetB_lower` for any σ
+  passing the checks); K2 for the join `ASig2.joinB_allTy`. Tests `Join2bTests.lean`.
+* `Source2.lean`: `row r # L`, `row r = S` (decl and binding), `S where row p = S'`, tails by
+  component path (`Cx.tailIdx`); signature `join` uses `joinB`. E2 extended (`.row` binding).
+  Example 6 (`SERVER`) in `Source2Tests.lean`.
+
+**Next, in order:**
+1. `Ops2`'s rooting check via `nf`: an `∃`-row that no longer occurs after a module operation
+   should be collected rather than an error; an unrooted one that still occurs stays an error
+   (C6). Module-operation results are not normalised (terms follow field order), so collect
+   unused binders without reordering, or add a coercion.
+2. J4 2b: fix the principality statement ("below every lower bound obtained by a row and type
+   substitution identifying the shared components") and prove it, or a completeness result for
+   the solver.
+3. Smaller: signature `where`/`whereType`; `coe2` completeness w.r.t. `subA`; unrooted type
+   variables in matching; `nf` under arbitrary row substitutions (spec wording); P5 oracle;
+   generative abstract rows from functor results (C10).
+4. Retiring Layer 1 (move shared helpers first: `unifyD`/`DHolds` from `JoinGen`,
+   `Ty.shift_inj`, `Subst.lift_lift`, …, then delete top-down).
+
+**Conventions:** jj, one commit per step, `jj bookmark set main -r @-`, no attribution lines, no
+push. After each step: spec §9 table, this file, roadmap/site (`site/`, rebuild `_site`), memory.
