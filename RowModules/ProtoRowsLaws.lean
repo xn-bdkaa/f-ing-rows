@@ -32,7 +32,7 @@ def opn (fs : Fields) (ρ : String) : Sig := .str fs (.rvar ρ)
 
 def Γ : Ctx := { tvars := ["c"], rows := [("ρ", ["a", "b"]), ("σ", ["a", "b", "x"])] }
 /-- The same context with the experimental witness search in functor subtyping. -/
-def Γs : Ctx := { Γ with fctSearch := true }
+def Γs : Ctx := { Γ with fctSearch := 1 }
 
 def comps : List Sig := [.val int, .val bool, .typ int, .typ (.var "c")]
 
@@ -105,8 +105,23 @@ def F₃ : Sig := .fct [] [("π", ["a", "b"])] (opn [("a", .val int)] "π") [] (
 def F₄ : Sig := .fct [] [("π", ["a"])] (opn [("a", .val int)] "π") [] (rec [])
 #guard ok (sub Γ F₃ Fmid) && ok (sub Γ Fmid F₄) &&
   err (sub Γ F₃ F₄) == "`π` is not known to lack [a, b]"
--- With the experimental search over width-sub-remainders (`Ctx.fctSearch`), both hold.
+-- With option 1 (width-sub-remainders, `Ctx.fctSearch := 1`), both hold.
 #guard ok (sub Γs F₁ F₂) && ok (sub Γs F₃ F₄)
+
+/-! Option 1 is beaten by a witness that needs a supertype from the target (option 1′ finds
+it), and option 1′ by one that needs the glb of two upper bounds, found nowhere literally.
+See `layer2.md` §9.1, D8. -/
+
+def R (ls : List String) : Sig := rec (ls.map fun l => (l, .val int))
+def F3 (L : List String) (dom x1 x2 h : Fields) : Sig :=
+  .fct [] [("π", L)] (opn (("a", .val int) :: dom) "π") []
+    (rec [("X1", opn x1 "π"), ("X2", opn x2 "π"), ("H", .fct [] [] (opn h "π") [] (rec []))])
+def Ga := F3 ["a"] [] [] [] []
+def Gb := F3 ["a", "b"] [("b", R ["y", "z"])] [("b", R ["y"])] [("b", R ["z"])] [("b", R ["y", "z"])]
+def Gc := F3 ["a", "b"] [("b", R ["y", "z", "w"])] [("b", R ["y"])] [("b", R ["z"])] [("b", R ["y", "z", "v"])]
+#guard [1, 2].all fun lvl =>
+  let G : Ctx := { Γ with fctSearch := lvl }
+  ok (sub G Ga Gb) && ok (sub G Gb Gc) && !(ok (sub G Ga Gc))
 
 /-! ## Precomputed subtyping matrices -/
 

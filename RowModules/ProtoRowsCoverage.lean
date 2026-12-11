@@ -46,9 +46,10 @@ to this inventory in the same commit.
   * functors: `[s.fct.ok] [s.fct.dom] [s.fct.cod] [s.fct.poly] [s.fct.gen.in] [s.fct.gen.both]
     [s.fct.gen.no] [s.fct.shadow.as] [s.fct.shadow.bs] [s.fct.shadow.rs] [s.fct.samenames]`
   * other: `[s.sort.comp] [s.sort.rec]`
-  * experimental search (`Ctx.fctSearch`, P2.8): `[s.search.off] [s.search.found]
-    [s.search.none] [s.search.norows] [subrems.closed] [subrems.open] [choices.empty]
-    [choices.two]`
+  * experimental witness search (`Ctx.fctSearch`, D8): `[s.search.off] [s.search.found]
+    [s.search.none] [s.search.norows] [s.search.level2] [subrems.closed] [subrems.open]
+    [subrems.alts] [subrems.notrec] [choices.empty] [choices.two] [cnt.tail] [cnt.other]
+    [cnt.nested] [cnt.fct] [cnt.comp]`
 * `applyEx` / `apply`: `[app.ok] [app.gen] [app.notfct] [app.fail] [appx.gen] [appx.fresh]
   [appx.capture.arg]`
 * `remove`: `[rm.closed] [rm.open] [rm.nested] [rm.missing] [rm.intail] [rm.notrec]`
@@ -408,18 +409,38 @@ def fn (d c : Sig) : Sig := .fct [] [] d [] c
 def Fwide : Sig := .fct [] [("π", ["a", "b"])] (opn [ia] "π") [] (opn [ib] "π")
 def Fnarrow : Sig := .fct [] [("π", ["a"])] (opn [ia] "π") [] (rec [])
 #guard err (sub {} Fwide Fnarrow) == "`π` is not known to lack [a, b]"      -- [s.search.off]
-#guard ok (sub { fctSearch := true } Fwide Fnarrow)                          -- [s.search.found]
+#guard ok (sub { fctSearch := 1 } Fwide Fnarrow)                          -- [s.search.found]
 -- no sub-remainder helps when the codomain needs the row
-#guard err (sub { fctSearch := true } Fwide
+#guard err (sub { fctSearch := 1 } Fwide
   (.fct [] [("π", ["a"])] (opn [ia] "π") [] (opn [] "π"))) ==
   "`π` is not known to lack [a, b]"                                          -- [s.search.none]
 -- without row variables there is nothing to search
-#guard err (sub { fctSearch := true } (fn (rec [ia, ib]) (rec [])) (fn (rec [ia]) (rec []))) ==
+#guard err (sub { fctSearch := 1 } (fn (rec [ia, ib]) (rec [])) (fn (rec [ia]) (rec []))) ==
   "missing component `b`"                                                    -- [s.search.norows]
-#guard (subRems (rec [ia, ib])).map Sig.toStr ==
+def sortedStrs (xs : List Sig) : List String := (xs.map Sig.toStr).toArray.qsort (· < ·) |>.toList
+#guard sortedStrs (subRemsWith (fun _ => []) (rec [ia, ib])) ==
   ["{a : [int], b : [int]}", "{a : [int]}", "{b : [int]}", "{}"]             -- [subrems.closed]
-#guard (subRems (opn [ia] "ρ")).map Sig.toStr ==
-  ["{a : [int], ..ρ}", "{a : [int]}", "{..ρ}", "{}"]                         -- [subrems.open]
+#guard sortedStrs (subRemsWith (fun _ => []) (opn [ia] "ρ")) ==
+  ["{..ρ}", "{a : [int], ..ρ}", "{a : [int]}", "{}"]                         -- [subrems.open]
+-- level 2: a kept field may also take an alternative component
+#guard sortedStrs (subRemsWith (fun _ => [rec []]) (rec [("b", rec [ia])])) ==
+  ["{b : {a : [int]}}", "{b : {}}", "{}"]                                    -- [subrems.alts]
+#guard sortedStrs (subRemsWith (fun _ => []) (.val int)) == ["[int]"]        -- [subrems.notrec]
+-- the supertype witness comes from the target: found at level 2 only
+def bE : Sig := rec []
+def Hc (fs : Fields) : String × Sig := ("H", .fct [] [] (opn fs "π") [] (rec []))
+def Fx : Sig := .fct [] [("π", ["a"])] (opn [ia] "π") [] (rec [("X", opn [] "π"), Hc []])
+def Fy : Sig := .fct [] [("π", ["a", "b"])] (opn [ia, ("b", rec [ia])] "π") []
+  (rec [("X", opn [("b", bE)] "π"), Hc [("b", bE)]])
+#guard err (sub { fctSearch := 1 } Fx Fy) == "H: b: missing component `a`" &&
+  ok (sub { fctSearch := 2 } Fx Fy)                                          -- [s.search.level2]
+def tgt : Sig := .fct [] [("π", [])] (opn [("b", bE)] "π") []
+  (rec [("K", rec [("b", .val int)]), ("X", .str [] (opn [("b", rec [ia])] "π"))])
+#guard sortedStrs (tgt.compsNextTo ["π"] "b") == ["{a : [int]}", "{}"]        -- [cnt.tail]
+#guard (tgt.compsNextTo ["π"] "b").length == 2  -- [cnt.fct] (domain and codomain)
+#guard ((rec [("A", opn [("b", bE)] "π")]).compsNextTo ["π"] "b").length == 1  -- [cnt.nested]
+#guard (tgt.compsNextTo ["σ"] "b").isEmpty                                   -- [cnt.other]
+#guard ((Sig.val int).compsNextTo ["π"] "b").isEmpty                         -- [cnt.comp]
 #guard choices ([] : List (List Nat)) == [[]]                                -- [choices.empty]
 #guard choices [[1, 2], [3]] == [[1, 3], [2, 3]]                             -- [choices.two]
 #guard err (sub {} (.val int) (.typ int)) == "sort mismatch: [int] vs [= int]"  -- [s.sort.comp]

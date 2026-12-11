@@ -41,9 +41,11 @@ abbrev Fields := List (String × Sig)
 structure Ctx where
   tvars : List String := []
   rows : List (String × List String) := []
-  /-- **Experiment (P2.8):** in functor subtyping, if the exact remainder fails, search the
-  width-sub-remainders (subsets of its named fields, with or without its tail). Off = the spec. -/
-  fctSearch : Bool := false
+  /-- **Experiment (D8):** witness search in functor subtyping, tried when the exact remainder
+  fails. `0`: the spec (exact remainder only). `1`: option 1, width-sub-remainders (subsets of the
+  named fields, with or without the tail). `2`: option 1′, as 1, but a kept field may also take a
+  component that the target functor puts at that label next to one of its own row variables. -/
+  fctSearch : Nat := 0
 
 def ok {α} (r : Except String α) : Bool := match r with | .ok _ => true | .error _ => false
 
@@ -233,20 +235,32 @@ partial def Sig.wf (Γ : Ctx) : Sig → Except String Unit
 
 /-! ## Subtyping (§3) and matching (§4) -/
 
-/-- Width-sub-remainders of a remainder: subsets of its named fields, with or without its tail;
-the remainder itself first. -/
-def subRems (r : Sig) : List Sig :=
-  match r.flat with
-  | .ok (fs, t) =>
-    let subsets := (fs.foldr (fun f acc => acc.map (f :: ·) ++ acc) [[]])
-    let tails := match t with | some ρ => [some ρ, none] | none => [none]
-    subsets.flatMap fun s => tails.map fun t => .str s (tailSig t)
-  | .error _ => [r]
-
 /-- All combinations, one choice per list. -/
 def choices {α} : List (List α) → List (List α)
   | [] => [[]]
   | xs :: rest => xs.flatMap fun x => (choices rest).map (x :: ·)
+
+/-- Components at label `l` in records whose tail is one of `ρs`, anywhere in `s`. -/
+partial def Sig.compsNextTo (ρs : List String) (l : String) : Sig → List Sig
+  | s@(.str _ _) => match s.flat with
+    | .ok (fs, t) =>
+      (if t.any ρs.contains then (fs.lookup l).toList else []) ++
+        fs.flatMap (·.2.compsNextTo ρs l)
+    | .error _ => []
+  | .fct _ _ d _ c => d.compsNextTo ρs l ++ c.compsNextTo ρs l
+  | _ => []
+
+/-- Option 1′ candidates: width-sub-remainders whose kept fields take either their own component
+or one of `alts l`. -/
+def subRemsWith (alts : String → List Sig) (r : Sig) : List Sig :=
+  match r.flat with
+  | .ok (fs, t) =>
+    let opts := fs.map fun (l, c) => (none :: (c :: alts l).map some).map (l, ·)
+    let tails := match t with | some ρ => [some ρ, none] | none => [none]
+    (choices opts).flatMap fun pick =>
+      let kept := pick.filterMap fun (l, o) => o.map (l, ·)
+      tails.map fun t => .str kept (tailSig t)
+  | .error _ => [r]
 
 mutual
 
@@ -300,7 +314,8 @@ partial def sub (Γ : Ctx) : Sig → Sig → Except String Unit
     -- become rigid too) apart from everything in scope.
     let avoidT := Γ.tvars ++ f₁.ftv ++ f₂.ftv
     let avoidR := Γ.rows.map (·.1) ++ f₁.frv ++ f₂.frv
-    let .fct as' rs' d' bs' c' := f₂.renameBinders avoidT avoidR | throw "internal: rename"
+    let f₂ := f₂.renameBinders avoidT avoidR
+    let .fct as' rs' d' bs' c' := f₂ | throw "internal: rename"
     let avoidT := avoidT ++ as' ++ bs'
     let .fct as rs d bs c := f₁.renameBinders avoidT (avoidR ++ rs'.map (·.1))
       | throw "internal: rename"
@@ -312,10 +327,14 @@ partial def sub (Γ : Ctx) : Sig → Sig → Except String Unit
     match exact with
     | .ok () => pure ()
     | .error e =>
-      if !Γ.fctSearch || rs.isEmpty then throw e
-      -- experiment: retry with every width-sub-remainder
+      if Γ.fctSearch == 0 || rs.isEmpty then throw e
+      -- experiment (D8): retry with other witnesses
       let .ok (θ, φ) := witnesses Γ' d' as rs d | throw e
-      let cands := choices (φ.map fun (ρ, r) => (subRems r).map (ρ, ·))
+      let alts (l : String) : List Sig :=
+        if Γ.fctSearch ≥ 2 then
+          f₂.compsNextTo (rs'.map (·.1)) l
+        else []
+      let cands := choices (φ.map fun (ρ, r) => (subRemsWith alts r).map (ρ, ·))
       let found := cands.any fun φ' => ok (do
         for (ρ, L) in rs do rowLacks Γ' ((φ'.lookup ρ).getD .nil) L
         sub Γ' d' (d.subst θ φ')

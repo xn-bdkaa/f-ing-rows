@@ -164,14 +164,12 @@ the exact rule fails transitivity on 108 triples and N1 on 144 pairs.
 D1 (exact remainder) is unaffected *for application and sealing*: there the client controls
 the argument. In (fct), the witness is the checker's own choice.
 
-Candidate fix (`Ctx.fctSearch` in the prototype): **any width-sub-remainder.** In (fct), ρ may be
-instantiated with any row obtained from the exact remainder by dropping named fields and/or its
-tail. There are `2^(k+1)` candidates for k extra fields, so the rule stays decidable. On the
-universe this gives 0 transitivity failures and 0 N1 failures.
-
-Not covered by the candidate fix: depth variants, i.e. replacing a remainder component by a
-supertype. These could matter when ρ occurs with mixed variance in the codomain. The principled
-general answer is Rose-style constrained row variables (M3.5).
+**Status.** Open, with the decision record in `layer2.md` §9.1, D8.
+* Searching among width-sub-remainders (option 1, `Ctx.fctSearch := 1`) and among target
+  components (1′, `:= 2`) each fix the universe, but each is beaten by a constructed
+  counterexample.
+* The proposed rule (1″) computes the witness from its bounds: per label, the glb of the upper
+  bounds, checked against the lower bounds.
 
 **Consequence (Example 5 of `layer2.md`).** Functor subtyping with rigid rows corresponds to
 lacks implication. Rule (fct) introduces ρ' with `ρ' # L'`. Matching gives `r = (k̄ ; ρ')`, and

@@ -547,6 +547,76 @@ Extract the generic version afterwards, once the proofs show what they use.
   abstract types. Rejected: (a) anonymous only (no paths, no `where row`); (b) named only (Layer 1
   operations such as `S − internal` would stop being total).
 
+* **D8. Row witnesses in functor subtyping.** **[open; exploring option 1, 2026-12-11]**
+  *Found by the prototype's law checks (`prototype-plan.md` P2.8), not by design.*
+
+  **The problem.** Rule (fct) (`layer2-spec.md` §3) instantiates the source functor's row
+  variables by the exact remainder, as application does (D1). That makes functor subtyping
+  **not transitive**:
+
+      F₃ = ∀π # {a, b}. {a, ..π} → {b, ..π}      F₄ = ∀π # {a}. {a, ..π} → {}
+      F₃ ≤ ({a} → {}) ≤ F₄,   but  F₃ ≰ F₄
+
+  F₃ can serve as F₄ (drop the caller's tail, run F₃ with `π := ∅`). But (fct) tries only
+  `π := π'`, and π' is not known to lack `b`. On the test universe this breaks transitivity on
+  108 triples and N1 on 144 pairs.
+
+  **Framing.**
+  * The options are different models, not right and wrong.
+  * All are sound: whatever they accept has a coercion.
+  * They differ in completeness w.r.t. the reference relation "F can be used as G if *some*
+    instantiation of F's rows fits". They also differ in decidability, determinism and proof
+    cost.
+  * D1 is unaffected for application and sealing, where the client controls the argument. Only
+    (fct) is in question, because there the checker chooses the witness itself.
+
+  **Options.**
+  1. *Search for a witness* below the exact remainder (variants below).
+  2. *Keep the exact rule* and drop transitivity. This is a coherent but weaker model:
+     subtyping becomes "what the algorithm accepts". **Ruled out by our goals.** The thesis
+     ("rows behave like types"), N1 and J2 all presume a preorder, as in F-ing, where witnesses
+     are unique and the problem never arises.
+  3. *Rose-style constrained row variables* (M3.5). The general answer, but a different
+     calculus (qualified types on module types).
+
+  **Exploration of option 1.** Each variant was run against the law universe and against a
+  family of functors with record-valued fields and mixed-variance results
+  (`ProtoRowsLaws.lean`):
+
+  | Variant | Witnesses tried in (fct) | Transitivity failures (depth family) |
+  |---|---|---|
+  | spec | the exact remainder | 44 |
+  | 1 | width-sub-remainders: drop named fields and/or the tail | 1 |
+  | 1′ | as 1, and a kept field may take a component the target puts next to its own row | 0, but beaten by a constructed case |
+  | 1″ (proposed) | **computed from bounds**, below | — |
+
+  * **Variant 1 is beaten** when the witness needs a *supertype* of the argument's field, taken
+    from the target. Example: `ρ` is used both covariantly and contravariantly in the result,
+    and the target speaks of `b : {}` where the argument has `b : {y : int}`.
+  * **Variant 1′ is beaten** when the witness must be the *greatest lower bound* of two upper
+    bounds. Example: `b : {y}` and `b : {z}` force `b : {y, z}`, which appears nowhere in either
+    functor.
+
+  **Lesson.** Searching among components that appear literally can always be defeated. Each
+  use of ρ in the domain and codomain bounds the witness from one side:
+  * covariant uses give **upper bounds** on each field and may require the tail;
+  * contravariant uses and the domain give **lower bounds**.
+
+  **Proposed variant 1″: solve the bounds.**
+  * For each label, the component is the glb of its upper bounds (Layer 1's meet), checked
+    against the lower bounds.
+  * A label with no upper bound is dropped.
+  * The tail is kept iff a covariant use requires it.
+  * The lacks constraint is then checked on the result.
+
+  The witness is computed, not searched, and it is principal when the glbs exist. Where they may
+  not, for functor components, the gap is the same as Layer 1's J3 caveat. Option 1″ is the
+  *local, decidable* fragment of option 3: constraints are solved inside one subtyping check,
+  instead of being carried in types.
+
+  **Next.** Implement 1″ in the prototype, rerun the universes and the counterexamples of 1 and
+  1′, then decide. The counterexamples are kept as tests.
+
 ### 9.2 Tier 2: semantics and proof
 
 * **D6. Target language.** **[decided 2026-12-11: (b), plain Fω]** Follow F-ing: Layer 2
