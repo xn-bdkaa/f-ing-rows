@@ -248,6 +248,8 @@ partial def matchSig (Γ : Ctx) (src : Sig) (as : List String) (rs : List (Strin
   -- 2. type witnesses, by lookup
   let mut θ : List (String × Ty) := []
   for α in as do
+    -- a variable that does not occur is unconstrained: ground it, as Layer 1's matcher does
+    if !tgt.ftv.contains α then θ := θ ++ [(α, .base "int")]; continue
     let some p := tgt.typeRoot α | throw s!"type `{α}` is unrooted (unsupported in the prototype)"
     match src.lookupPath p with
     | some (.typ τ) => θ := θ ++ [(α, τ)]
@@ -371,6 +373,78 @@ def withS (Γ : Ctx) (s d : Sig) : Except String Sig := do
     let added := (fd.filter fun (l, _) => !f.any (·.1 == l)).map (·.1)
     unless Γ.lacks ρ added do throw s!"`{ρ}` is not known to lack {added}"
     pure (.str (kept ++ fd) (.rvar ρ))
+
+/-! ## Normal form (§5.3), stage 2a -/
+
+/-- Steps 1 and 4: flatten nested tails and sort labels, everywhere. -/
+partial def Sig.flatten : Sig → Sig
+  | s@(.str _ _) => match s.flat with
+    | .ok (fs, t) => .str (sortFields (fs.map fun (l, c) => (l, c.flatten))) (tailSig t)
+    | .error _ => s
+  | .fct as rs d bs c => .fct as rs d.flatten bs c.flatten
+  | s => s
+
+/-- Polarities of the tail occurrences of ρ (`true` = positive). Functor domains flip. -/
+partial def Sig.occ (ρ : String) (pol : Bool) : Sig → List Bool
+  | .rvar σ => if σ == ρ then [pol] else []
+  | .str fs t => fs.flatMap (·.2.occ ρ pol) ++ t.occ ρ pol
+  | .fct _ rs d _ c => if rs.any (·.1 == ρ) then [] else d.occ ρ (!pol) ++ c.occ ρ pol
+  | _ => []
+
+/-- Type variables in order of their rooted occurrences (`[= α]`), pre-order, sorted labels. -/
+partial def Sig.rootTypes : Sig → List String
+  | .typ (.var a) => [a]
+  | .str fs _ => fs.flatMap (·.2.rootTypes)
+  | _ => []
+
+/-- Row variables in order of their tail roots, pre-order, sorted labels. -/
+partial def Sig.rootRows : Sig → List String
+  | .str fs t => (match t with | .rvar ρ => [ρ] | _ => []) ++ fs.flatMap (·.2.rootRows)
+  | _ => []
+
+/-- `∀ρ` of `∀ᾱρ̄.P ⇒ Σ → Ξ` is inert (§5.3, step 2) if every occurrence is a tail at a positive
+position of Σ or at a negative position of Ξ. -/
+def inertRow (ρ : String) (d c : Sig) : Bool :=
+  (d.occ ρ true).all id && (c.occ ρ true).all (!·)
+
+/-- Steps 2, 3, 5 and 6 (input already flattened and sorted). Inner functors first. -/
+partial def Sig.nfCore : Sig → Sig
+  | .str fs t => .str (fs.map fun (l, c) => (l, c.nfCore)) t
+  | .fct as rs d bs c =>
+    let d := d.nfCore
+    let c := c.nfCore
+    -- 2. collapse inert rows (this also collects rows that do not occur)
+    let inert := (rs.map (·.1)).filter fun ρ => inertRow ρ d c
+    let φ := inert.map fun ρ => (ρ, Sig.nil)
+    let d := (d.subst [] φ).flatten
+    let c := (c.subst [] φ).flatten
+    let rs := rs.filter fun (ρ, _) => !inert.contains ρ
+    -- 3 and 5. collect and order type variables: rooted in the domain, then by occurrence
+    let as := (d.rootTypes ++ d.ftv ++ c.ftv).eraseDups.filter as.contains
+    let bs := (c.rootTypes ++ c.ftv).eraseDups.filter bs.contains
+    -- 5 and 6. order rows by first root in the domain; one sorted constraint each
+    let rs := (d.rootRows.eraseDups.filter fun ρ => rs.any (·.1 == ρ)).map fun ρ =>
+      (ρ, ((rs.filter (·.1 == ρ)).flatMap (·.2)).eraseDups.toArray.qsort (· < ·) |>.toList)
+    .fct as rs d bs c
+  | s => s
+
+/-- Step 7: canonical names `α0, α1, …` and `ρ0, ρ1, …` by binding depth. -/
+partial def Sig.canon (n m : Nat) : Sig → Sig
+  | .str fs t => .str (fs.map fun (l, c) => (l, c.canon n m)) t
+  | .fct as rs d bs c =>
+    let as' := (List.range as.length).map fun i => s!"α{n + i}"
+    let bs' := (List.range bs.length).map fun i => s!"α{n + as.length + i}"
+    let rs' := (List.range rs.length).map fun i => s!"ρ{m + i}"
+    let tA := as.zip (as'.map Ty.var)
+    let tB := bs.zip (bs'.map Ty.var)
+    let r := (rs.map (·.1)).zip (rs'.map Sig.rvar)
+    let d' := (d.subst tA r).flatten.canon (n + as.length) (m + rs.length)
+    let c' := (c.subst (tA ++ tB) r).flatten.canon (n + as.length + bs.length) (m + rs.length)
+    .fct as' (rs'.zip (rs.map (·.2))) d' bs' c'
+  | s => s
+
+/-- `nf` (§5.3) for stage 2a. -/
+def Sig.nf (s : Sig) : Sig := s.flatten.nfCore.canon 0 0
 
 /-- Result as text: the canonical signature, or `error: …`. -/
 def render (r : Except String Sig) : String :=

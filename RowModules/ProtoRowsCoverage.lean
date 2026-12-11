@@ -36,7 +36,7 @@ to this inventory in the same commit.
   * rows: `[m.row.unrooted] [m.row.nopath] [m.row.notrec] [m.row.top.notrec] [m.row.missing]
     [m.row.rem.closed] [m.row.rem.open] [m.row.deep] [m.row.two] [m.row.second.ok]
     [m.row.second.no]`
-  * types: `[m.ty.unrooted] [m.ty.nocomp] [m.ty.val] [m.ty.ok]`
+  * types: `[m.ty.unrooted] [m.ty.unused] [m.ty.nocomp] [m.ty.val] [m.ty.ok]`
   * lacks: `[m.lacks.label] [m.lacks.tail] [m.lacks.first]`
   * check: `[m.check]`
 * `sub`:
@@ -58,6 +58,18 @@ to this inventory in the same commit.
 * `withS`: `[with.closed] [with.override] [with.add.ok] [with.add.no] [with.override.open]
   [with.tail]`
 * `renderEx`: `[renderx.ok] [renderx.err]`
+* `nf` (P2.6):
+  * `Sig.flatten`: `[flatten.str] [flatten.err] [flatten.fct] [flatten.other]`
+  * `Sig.occ`: `[occ.tail] [occ.other] [occ.field] [occ.dom.flip] [occ.shadow] [occ.comp]`
+  * `Sig.rootTypes` / `Sig.rootRows`: `[rt.typ] [rt.str] [rt.other] [rr.tail] [rr.closed]
+    [rr.nested] [rr.other]`
+  * `inertRow`: `[inert.yes] [inert.dom.neg] [inert.cod.pos]`
+  * `Sig.nfCore`: `[nf.collapse.dom] [nf.collapse.codneg] [nf.keep.poly] [nf.keep.domneg]
+    [nf.gc.as] [nf.gc.bs] [nf.order.as] [nf.order.unrooted] [nf.order.rs] [nf.constraint]
+    [nf.inner] [nf.nonfct]`
+  * `Sig.canon`: `[nf.canon] [nf.canon.depth]`
+  * properties on all samples: `[nf.equiv] [nf.idem] [n1.inert] [n1.codneg] [n1.notequiv]
+    [n1.domneg]`
 
 ## Findings (P1)
 
@@ -313,6 +325,7 @@ def twice : Sig := rec [("A", opn [] "ρ"), ("B", opn [] "ρ")]
 
 #guard showM (matchSig {} (rec []) ["a"] [] (rec [val "x" (V "a")])) ==
   "error: type `a` is unrooted (unsupported in the prototype)"               -- [m.ty.unrooted]
+#guard showM (matchSig {} (rec []) ["z"] [] (rec [])) == "[z:=int] []"       -- [m.ty.unused]
 #guard showM (matchSig {} (rec []) ["a"] [] (rec [typ "t" (V "a")])) ==
   "error: no type component `t`"                                             -- [m.ty.nocomp]
 #guard showM (matchSig {} (rec [val "t" int]) ["a"] [] (rec [typ "t" (V "a")])) ==
@@ -458,4 +471,97 @@ def Γo : Ctx := { rows := [("ρ", ["a", "b", "c"]), ("σ", ["a"])] }
 #guard render (withS Γo (opn [ia] "σ") (rec [val "a" bool])) == "{a : [bool], ..σ}"  -- [with.override.open]
 #guard render (withS Γo (rec [ia]) (opn [] "ρ")) ==
   "error: the declarations of `with` have no tail"                           -- [with.tail]
+/-! ### Normal form (P2.6) -/
+
+def labelsOf : Sig → List String
+  | .str fs _ => fs.map (·.1)
+  | _ => []
+
+#guard (match (Sig.str [ib] (.str [ia] (.rvar "ρ"))).flatten with
+  | .str [("a", _), ("b", _)] (.rvar "ρ") => true | _ => false)              -- [flatten.str]
+#guard labelsOf (rec [ia, ia]).flatten == ["a", "a"]                         -- [flatten.err]
+#guard (match (Sig.fct [] [] (.str [] (.str [ia] .nil)) [] (rec [])).flatten with
+  | .fct _ _ (.str [_] .nil) _ _ => true | _ => false)                       -- [flatten.fct]
+#guard ((Sig.val int).flatten).toStr == "[int]"                              -- [flatten.other]
+
+#guard (opn [] "ρ").occ "ρ" true == [true]                                   -- [occ.tail]
+#guard (opn [] "σ").occ "ρ" true == []                                       -- [occ.other]
+#guard (rec [("A", opn [] "ρ")]).occ "ρ" false == [false]                    -- [occ.field]
+#guard (Sig.fct [] [] (opn [] "ρ") [] (opn [] "ρ")).occ "ρ" true == [false, true]  -- [occ.dom.flip]
+#guard (Sig.fct [] [("ρ", [])] (opn [] "ρ") [] (rec [])).occ "ρ" true == []  -- [occ.shadow]
+#guard (Sig.val int).occ "ρ" true == []                                      -- [occ.comp]
+
+#guard (Sig.typ (V "a")).rootTypes == ["a"]                                  -- [rt.typ]
+#guard (rec [typ "t" (V "a"), ("A", rec [typ "u" (V "b")])]).rootTypes == ["a", "b"]  -- [rt.str]
+#guard (Sig.val (V "a")).rootTypes == []                                     -- [rt.other]
+#guard (opn [] "ρ").rootRows == ["ρ"]                                        -- [rr.tail]
+#guard (rec []).rootRows == []                                               -- [rr.closed]
+#guard (opn [("A", opn [] "σ")] "ρ").rootRows == ["ρ", "σ"]                  -- [rr.nested]
+#guard (Sig.fct [] [] (opn [] "ρ") [] (rec [])).rootRows == []               -- [rr.other]
+
+#guard inertRow "ρ" (opn [ia] "ρ") (rec [])                                  -- [inert.yes]
+#guard !inertRow "ρ" (rec [("G", .fct [] [] (opn [] "ρ") [] (rec []))]) (rec [])  -- [inert.dom.neg]
+#guard !inertRow "ρ" (opn [ia] "ρ") (opn [] "ρ")                             -- [inert.cod.pos]
+
+def Finert : Sig := .fct [] [("ρ", ["a"])] (opn [ia] "ρ") [] (rec [ib])
+def Fclosed : Sig := .fct [] [] (rec [ia]) [] (rec [ib])
+def Fneg : Sig := .fct [] [("ρ", ["a"])] (opn [ia] "ρ") []
+  (rec [("G", .fct [] [] (opn [] "ρ") [] (rec []))])
+def FnegClosed : Sig := .fct [] [] (rec [ia]) [] (rec [("G", .fct [] [] (rec []) [] (rec []))])
+def Fpoly : Sig := .fct [] [("ρ", ["a"])] (opn [ia] "ρ") [] (opn [] "ρ")
+def Fpoly' : Sig := .fct [] [] (rec [ia]) [] (rec [])
+def Fdn : Sig := .fct [] [("ρ", ["G", "a"])]
+  (.str [ia, ("G", .fct [] [] (opn [] "ρ") [] (rec []))] (.rvar "ρ")) [] (rec [])
+def Fgc : Sig := .fct ["a", "z"] [] (rec [typ "t" (V "a")]) [] (rec [])
+def Fgcb : Sig := .fct [] [] (rec []) ["b", "y"] (rec [typ "u" (V "b")])
+def Ford : Sig := .fct ["b", "a"] [] (rec [typ "t" (V "a"), typ "u" (V "b")]) []
+  (rec [val "x" (V "b" ⇒ V "a")])
+def Funr : Sig := .fct ["c", "b", "a"] [] (rec [val "x" (V "c"), typ "t" (V "a")]) []
+  (rec [val "y" (V "b")])
+def Frows : Sig := .fct [] [("σ", []), ("ρ", [])] (rec [("B", opn [] "σ"), ("A", opn [] "ρ")]) []
+  (rec [("A", opn [] "ρ"), ("B", opn [] "σ")])
+def Fcon : Sig := .fct [] [("ρ", ["b", "a", "a"])] (opn [ia] "ρ") [] (opn [] "ρ")
+def Fdepth : Sig := .fct ["a"] [] (rec [typ "t" (V "a")]) []
+  (rec [("G", .fct ["b"] [] (rec [typ "u" (V "b")]) [] (rec [val "x" (V "a" ⇒ V "b")]))])
+
+#guard Finert.nf.toStr == "∀[]. {a : [int]} → ∃[]. {b : [int]}"             -- [nf.collapse.dom]
+#guard Fneg.nf.toStr == "∀[]. {a : [int]} → ∃[]. {G : ∀[]. {} → ∃[]. {}}"   -- [nf.collapse.codneg]
+#guard Fpoly.nf.toStr == "∀[ρ0#[a]]. {a : [int], ..ρ0} → ∃[]. {..ρ0}"       -- [nf.keep.poly]
+#guard Fdn.nf.toStr ==
+  "∀[ρ0#[G, a]]. {G : ∀[]. {..ρ0} → ∃[]. {}, a : [int], ..ρ0} → ∃[]. {}"    -- [nf.keep.domneg]
+#guard Fgc.nf.toStr == "∀[α0]. {t : [= α0]} → ∃[]. {}"                      -- [nf.gc.as]
+#guard Fgcb.nf.toStr == "∀[]. {} → ∃[α0]. {u : [= α0]}"                     -- [nf.gc.bs]
+#guard Ford.nf.toStr ==
+  "∀[α0, α1]. {t : [= α0], u : [= α1]} → ∃[]. {x : [α1 → α0]}"               -- [nf.order.as]
+#guard Funr.nf.toStr ==
+  "∀[α0, α1, α2]. {t : [= α0], x : [α1]} → ∃[]. {y : [α2]}"                  -- [nf.order.unrooted]
+#guard Frows.nf.toStr ==
+  "∀[ρ0#[], ρ1#[]]. {A : {..ρ0}, B : {..ρ1}} → ∃[]. {A : {..ρ0}, B : {..ρ1}}"  -- [nf.order.rs]
+#guard Fcon.nf.toStr == "∀[ρ0#[a, b]]. {a : [int], ..ρ0} → ∃[]. {..ρ0}"     -- [nf.constraint]
+#guard (rec [("F", Finert)]).nf.toStr == "{F : ∀[]. {a : [int]} → ∃[]. {b : [int]}}"  -- [nf.inner]
+#guard (Sig.val int).nf.toStr == "[int]"                                     -- [nf.nonfct]
+#guard (Sig.fct ["x"] [("τ", ["a"])] (opn [typ "a" (V "x")] "τ") [] (opn [] "τ")).nf.toStr ==
+  (Sig.fct ["y"] [("υ", ["a"])] (opn [typ "a" (V "y")] "υ") [] (opn [] "υ")).nf.toStr  -- [nf.canon]
+#guard Fdepth.nf.toStr ==
+  "∀[α0]. {t : [= α0]} → ∃[]. {G : ∀[α1]. {u : [= α1]} → ∃[]. {x : [α0 → α1]}}"  -- [nf.canon.depth]
+
+def nfSamples : List Sig :=
+  [Finert, Fclosed, Fneg, FnegClosed, Fpoly, Fpoly', Fdn, Fgc, Fgcb, Ford, Frows, Fcon, Fdepth,
+   rec [("F", Finert)], .str [ib] (.str [ia] .nil)]
+-- nf is equivalent to its input (both directions of subtyping) and idempotent
+#guard nfSamples.all fun s => ok (sub {} s s.nf) && ok (sub {} s.nf s)       -- [nf.equiv]
+#guard nfSamples.all fun s => s.nf.nf.toStr == s.nf.toStr                    -- [nf.idem]
+-- N1: equivalent signatures have the same normal form ...
+#guard ok (sub {} Finert Fclosed) && ok (sub {} Fclosed Finert) &&
+  Finert.nf.toStr == Fclosed.nf.toStr                                        -- [n1.inert]
+#guard ok (sub {} Fneg FnegClosed) && ok (sub {} FnegClosed Fneg) &&
+  Fneg.nf.toStr == FnegClosed.nf.toStr                                       -- [n1.codneg]
+-- ... and inequivalent ones do not
+#guard !(ok (sub {} Fpoly' Fpoly)) && Fpoly.nf.toStr != Fpoly'.nf.toStr       -- [n1.notequiv]
+
+-- ρ under a functor in the domain is observable: collapsing it would change the meaning
+def FdnCollapsed : Sig := .fct [] [] (rec [ia, ("G", .fct [] [] (rec []) [] (rec []))]) [] (rec [])
+#guard ok (sub {} Fdn FdnCollapsed) && !(ok (sub {} FdnCollapsed Fdn)) &&
+  Fdn.nf.toStr != FdnCollapsed.nf.toStr                                      -- [n1.domneg]
+
 end RowModules.ProtoRows.Coverage

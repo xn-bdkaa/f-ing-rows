@@ -94,7 +94,10 @@ inventory and the tags agree. Four findings, all fixed or recorded in the file's
 4. **`[= Ξ]` components.** Equivalence subtyping. Their paths are not roots.
 5. **The rest of §5.1.** *Done, as specified. Two spec questions are recorded below.* `diff` (including the same-tail case), `override` (including the
    `t₂ # dom F₁` side condition) and `with`.
-6. **Normal form (§5.3).** Flatten, collapse inert rows, collect, sort, order prefixes, merge
+6. **Normal form (§5.3).** *Done for stage 2a. Collapsing inert rows is confirmed on the
+   samples: `nf` is equivalent to its input and idempotent, and N1 holds for the
+   collapse cases. A row under a functor in the domain is correctly not collapsed
+   (`[n1.domneg]`).* Flatten, collapse inert rows, collect, sort, order prefixes, merge
    constraints. The polarity function is tested separately.
 7. **Join in stage 2a.** Closed records and the same rigid tail, with the lacks checks of the
    table's first four rows.
