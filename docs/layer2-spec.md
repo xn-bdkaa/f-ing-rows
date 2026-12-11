@@ -637,7 +637,7 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 | T1 | `Translate2.lean`: `Sig2.tr_subst` (any substitution, well-kinded Σ), `Sig2.tr_inst` | all signatures |
 | W4 | `Wf2.lean`: `Sig2.WF_subst` (any kind- and lacks-respecting substitution), `Sig2.WF_inst` (the spec's form); renaming first (`Sig2.WF_rename`) | all signatures, both stages |
 | S1 | `Sub2.lean`: `Sub2.refl`, `ASub2.refl`, `Sub2.subst` (substitutions respecting lacks constraints), `Sub2.trans`, `ASub2.trans`; declarative, with explicit type and row witnesses | all signatures, both stages; no WF hypotheses |
-| M2 | — | |
+| M2 | soundness: `Match2.lean`, `subA_sound`, `asubA_sound`, `matchApp_sound` (any fuel, any D8 solver); completeness not yet | type witnesses by lookup only (unrooted ones not yet) |
 | M3 | — | |
 | M4 | — | |
 | O2 | — | |

@@ -137,7 +137,7 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
    * T1 (the translation commutes with substitution); *done 2026-12-11*;
    * W4 (lacks and substitution); *done 2026-12-11* (`Wf2.lean`);
    * S1 (subtyping metatheory); *done 2026-12-11* (`Sub2.lean`);
-   * M2/M4 (matching; witnesses from bounds);
+   * M2/M4 (matching; witnesses from bounds); *M2 soundness done 2026-12-11* (`Match2.lean`);
    * W5 and C2;
    * E2 and I2;
    * ~~K1~~ (superseded: Layer 1 is generalized, see the last section);
@@ -242,3 +242,23 @@ Representation choices, each forced by a failed alternative:
 
 Layer 1's core-type lemmas (`Ty.subst_comp`, `Subst.lift_comp`) are imported from `UnifyFacts`;
 move them to a core file when Layer 1 is retired.
+
+## M2 in Lean: the checker and its soundness (2026-12-11)
+
+`Match2.lean`: matching and algorithmic subtyping, as in the prototype. Witnesses are computed
+in the source's context by lookup (types at their root; rows as the exact remainder at the first
+root, component roots first; the first root is the lexicographically least path, which is the
+prototype's depth-first order over sorted labels). The lacks check is decidable (`fitsB`), and
+the final check is `subA`. Soundness: `subA_sound`, `asubA_sound`, `matchApp_sound`.
+
+* **Fuel.** Row substitution makes signatures grow, so no size decreases across (fct); the
+  checker takes fuel, and soundness holds for any fuel. Termination of the algorithm in general
+  is open (the prototype is `partial`).
+* **D8 as a parameter.** (fct) and (ex) try the exact remainder, then the witnesses a `Solver`
+  proposes. Soundness holds for every solver, since the final check decides; so the bounds
+  solver of §3 can be added (M4) without touching this proof. Application (`matchApp`) is exact
+  only.
+* **Not yet:** unrooted type variables that occur (Layer 1's `MatchGen` solves them by
+  unification under binders); completeness for the exact rule (M2's third bullet).
+* `Match2Tests.lean`: sanity `#guard`s (width, tails, Example 2, type lookup, D8's
+  counterexample rejected by the exact rule, functor reflexivity).
