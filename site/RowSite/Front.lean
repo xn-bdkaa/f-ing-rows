@@ -46,8 +46,9 @@ existential prefixes. Everything elaborates into plain Fω, so F-ing's soundness
 
 - *Layer 1* (row operations on signatures and modules) is fully formalized: about 9,300 lines of
   Lean, with no `sorry` and only the standard axioms. See [Results](results/).
-- *Layer 2* (row-polymorphic functors and abstract rows) is designed and specified, but not yet
-  formalized. See [Roadmap](roadmap/).
+- *Layer 2* (row-polymorphic functors and abstract rows) is designed, specified and prototyped.
+  Its formalization has started: the syntax, substitution and translation are in Lean, with the
+  translation proved to commute with substitution. See [Roadmap](roadmap/).
 
 # On this site
 

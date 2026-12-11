@@ -598,7 +598,11 @@ O2 is a counterexample, written as `#guard` tests.
 
 ## 9. Formalization status (Lean, `RowModules/`)
 
-Nothing of Layer 2 is formalized yet.
+**Lean syntax (2026-12-11).** `Syntax2.lean`, `Subst2.lean` and `Translate2.lean` define the
+objects of §1 (both stages), well-formedness (§2), substitution and the translation (§6), with
+T1 proved. Layer 1 embeds via `Sig.emb`. Representation: type and row variables share one
+de Bruijn space; binders carry kinds `ty | row L`, so `P` is part of the binder
+(`notes.md`, "Lean Layer 2 syntax").
 
 **Law checks (`ProtoRowsLaws.lean`).** S1, W4, W5, M2, O2, J4 (stage 2a) and N2 are checked on
 every signature of a small universe: 103 signatures and 137 row-polymorphic functors in three
@@ -627,7 +631,7 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 | Property | Lean | Scope |
 |---|---|---|
 | Target instantiation by `FTy` | `Target.lean`: `FTy.fsubst`, `FTy.fsubst_lift_inst`, `Tm.infer_tsubst` (any `FSubst`); `Representation.lean`: `representation` (any witnesses) | all terms |
-| T1 | — | |
+| T1 | `Translate2.lean`: `Sig2.tr_subst` (any substitution, well-kinded Σ), `Sig2.tr_inst` | all signatures |
 | W4 | — | |
 | S1 | — | |
 | M2 | — | |
@@ -638,7 +642,7 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 | C2 | — | |
 | E2 | — | |
 | I2 | — | |
-| K1 | — | |
+| K1 | started: `Sig.emb_subst`, `Sig.tr_emb` (embedding commutes with substitution and translation) | |
 | J4 | — | |
 | N2 | — | |
 | K2 | — | |
@@ -646,12 +650,9 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 **First tasks.**
 1. **Target.** *Done 2026-12-11.* `tapp`/`pack` take `FTy` witnesses; E1, I1 and all of
    Layer 1 still build with no `sorry`.
-2. **Syntax.** Add the following to `Sig`/`Fields`:
-   * row variables (a separate de Bruijn index space);
-   * the tails `..ρ` and `..(r)`;
-   * lacks constraints on `fct`;
-   * later, `∃ρ` on `ASig` and row components.
-
-   Then define `Fields.flat` with access paths, and the reserved label `•`.
+2. **Syntax.** *Done 2026-12-11*, as a separate syntax (`Sig2`/`ASig2`/`Row2`/`Tail2`) with an
+   embedding of Layer 1: tails `..ρ` and `..(r)`, kinds with lacks constraints on both binders,
+   row components, the flat view (`Row2.fields`, `Row2.tailVar`) and the reserved label `•`.
+   Access paths are left to the term-level primitives.
 3. **Examples first.** As in Layer 1, encode `layer2.md` §7, Examples 1–5, as `#guard` tests
    against the executable matcher before proving anything.

@@ -124,15 +124,17 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
    * *Separate* `Sig2`/`Fields2`/`ASig2`, with an embedding of Layer 1. K1 (conservativity)
      becomes "the embedding commutes with each operation". Layer 1's proofs stay untouched, at
      the cost of duplicated definitions.
-2. **Representation choices** (from `layer2-spec.md` §1, §6, §9):
-   * row variables in their own de Bruijn index space;
+2. **Representation choices** (from `layer2-spec.md` §1, §6, §9). *Done 2026-12-11*
+   (`Syntax2.lean`, `Subst2.lean`, `Translate2.lean`; see the next entry for what changed):
+   * ~~row variables in their own de Bruijn index space~~ one index space for both kinds, with
+     binders carrying kinds `ty | row L`;
    * tails `∅`, `..ρ` and `..(r)` (nested, from substitution);
    * the flat view `⌊r⌋` with access paths, and the reserved label `•` for a tail in the
      target;
    * the translation `⟦..ρ⟧ = {• : α_ρ}`, `⟦..(r)⟧ = {• : ⟦r⟧}`, `⟦[= r]⟧ = ⟦r⟧ → {}`, with
      row binders adding type binders `α_ρ`.
 3. **Proof order** (`layer2-spec.md` §8):
-   * T1 (the translation commutes with substitution);
+   * T1 (the translation commutes with substitution); *done 2026-12-11*;
    * W4 (lacks and substitution);
    * S1 (subtyping metatheory);
    * M2/M4 (matching; witnesses from bounds);
@@ -152,3 +154,31 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
 
 **Other open lines** (independent of the above): type safety of the target (closes the I1
 caveat, about 800 lines), kinding in `Tm.infer`, and `design.md` §8.2.
+
+## Lean Layer 2 syntax (2026-12-11)
+
+Files: `Syntax2.lean` (objects, flat view, lacks entailment, kinding `WK`, rooting, `WF`,
+embedding of Layer 1), `Subst2.lean` (renaming, substitution, identity and extensionality, flat
+view after substitution, embedding commutes with substitution), `Translate2.lean` (translation,
+T1). About 720 lines, no `sorry`, standard axioms only.
+
+**One index space, not two.** The handoff planned a separate de Bruijn space for row variables.
+Instead, type and row variables share one space, and each binder carries a list of kinds
+`Kind2 ::= ty | row L`; the lacks constraint of a row variable is its kind. Why:
+* the translation is index-preserving, `∀ks ↦ ∀|ks|` and `ρ_i ↦ α_i`, with no interleaving map
+  between two spaces and the target's single space;
+* T1 is then a plain substitution lemma: `⟦Σ[σ]⟧ = ⟦Σ⟧[σ.toF Γ]` (`Sig2.tr_subst`), where
+  `σ.toF Γ` reads each index's kind from Γ;
+* one `lift` for both kinds; `P` is never out of sync with ρ̄.
+
+The cost is a kinding judgement (`WK`: each `Ty.var i` has kind `ty`, each tail variable kind
+`row _`), which T1 assumes. The spec's notation `∀ᾱ ρ̄. P ⇒ Σ → Ξ` is unchanged; the order of ᾱ
+and ρ̄ in `ks` is free.
+
+**Substitution.** `Subst2 = ⟨ty : Nat → Ty, row : Nat → Tail2⟩`. A tail `..ρ_j` becomes
+`σ.row j`; instantiation (`Subst2.inst`) maps row binders to nested tails `..(r)`, so nesting
+arises only there (D6′). Since a `Tail2` is either `..ρ` or `..(r)`, a substitution can never
+flatten a row eagerly.
+
+**K1 so far.** `Sig.emb_subst` (embedding commutes with substitution) and `Sig.tr_emb`
+(translation agrees with Layer 1's).

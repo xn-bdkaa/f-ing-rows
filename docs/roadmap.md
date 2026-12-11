@@ -126,7 +126,8 @@ approach is one concrete instance (simple rows), with its generalisation points 
 4. **Semantic signatures with tails.** Syntax, substitution of rows, well-formedness with lacks
    constraints. *(Specified: `layer2-spec.md`, draft 2026-12-11; properties W4–K2 in its §8.
    First Lean task: generalise the target's instantiation to `FTy` (done). Lean syntax is
-   separate from Layer 1's, `Sig2`/`Fields2`/`ASig2` with an embedding; **decided** 2026-12-11.)*
+   separate from Layer 1's, `Sig2`/`Row2`/`ASig2` with an embedding; **decided** 2026-12-11.
+   Done: `Syntax2.lean`, `Subst2.lean`, `Translate2.lean`, with T1 proved.)*
 5. **Matching with a tail variable.** Deterministic and decidable; the exact remainder is
    sound (`layer2.md` §10, items 1–2).
 6. **Subtyping with tails.** Reflexive and transitive; functor subtyping corresponds to lacks

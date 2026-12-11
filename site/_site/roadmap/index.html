@@ -148,7 +148,9 @@ since a row's witness is a record type. Also decided: substitution keeps nested 
 flattens them lazily, so application keeps F-ing's rule with no extra coercion.</p></li><li><p><strong>Surface language, deferred.</strong> <code>include</code> of open rows, module-level <code>M with B</code>, and inferred
 lacks constraints. The kernel source carries lacks constraints explicitly.</p></li><li><p><strong>Semantic signatures with tails.</strong> Specified in the Layer 2 specification (draft). Syntax, substitution of rows, and well-formedness with lacks
 constraints. In Lean, Layer 2 gets its own syntax with an embedding of Layer 1, so Layer 1's
-proofs stay untouched and conservativity becomes a theorem about the embedding.</p></li><li><p><strong>Matching with a tail variable.</strong> Deterministic and decidable; the exact remainder is sound.</p></li><li><p><strong>Subtyping with tails.</strong> Reflexive and transitive; functor subtyping corresponds to lacks
+proofs stay untouched and conservativity becomes a theorem about the embedding. <strong>Started:</strong>
+the syntax, substitution and translation are in Lean. Type and row variables share one
+index space, so the translation keeps indices and commutes with substitution (proved).</p></li><li><p><strong>Matching with a tail variable.</strong> Deterministic and decidable; the exact remainder is sound.</p></li><li><p><strong>Subtyping with tails.</strong> Reflexive and transitive; functor subtyping corresponds to lacks
 implication.</p></li><li><p><strong>Elaboration.</strong> Source syntax for row-polymorphic functors, with elaboration soundness and the
 representation invariant extended.</p></li><li><p><strong>Conservativity.</strong> With no row variables, every rule coincides with Layer 1.</p></li><li><p><strong>Examples.</strong> <code>AddLogging</code>, and a caching functor over weather providers, as tests. <em>Started:
 the design examples run as executable tests on a prototype.</em></p></li><li><p><strong>Abstract rows.</strong> Row variables bound by the existential prefix, with their lacks
