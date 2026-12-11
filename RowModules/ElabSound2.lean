@@ -448,6 +448,15 @@ mutual
     | C, .include M, x, e, h => by
         simp only [elabB2] at h
         exact elabM2_sound C M x e h
+    | C, .row l S, x, e, h => by
+        simp only [elabB2] at h
+        split at h
+        · simp only [Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          simp only [ASig2.tr, List.length_nil, closedRec_tr, FTy.recOf, List.foldr_cons,
+            List.foldr_nil, Sig2.tr]
+          exact infer_pack0 (Tm.infer_rcons (Tm.infer_lam rfl) rfl)
+        · cases h
   theorem elabBs2_sound : ∀ (C : Cx) (ks : List Kind2) (cur : Row2) (e₀ : Tm)
       (Bs : Binds2) (x : ASig2) (e : Tm),
       Tm.infer C.env.tr e₀ = some (ASig2.ex ks (.str cur)).tr →

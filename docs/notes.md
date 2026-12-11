@@ -596,6 +596,30 @@ push. After each step: spec §9 table, this file, roadmap/site (`site/`, rebuild
 * **Tests** (`Join2bTests.lean`): the prototype's C8 joins (`joinR.share`, `.absorb`,
   `.closed`, `.rigid`, `.rcomp`, `.lacks`, `.rigidlacks`, `.exactfirst`), all with the
   prototype's results, plus one hidden row shared by two records.
-* **Not yet:** principality among sharing joins (J4 2b); source-side 2b declarations
-  (`row r # L`, `row r = S`, `where row`), after which signature `join` in `Source2` switches to
-  `joinB`; `Ops2`'s rooting check via `nf`.
+* **Not yet:** principality among sharing joins (J4 2b); `Ops2`'s rooting check via `nf`.
+
+## Stage 2b source declarations (Lean, 2026-12-11)
+
+`Source2.lean` now elaborates the 2b kernel of §7:
+* `row r # L` ⇝ `∃ρ # L. {r : [= ..ρ]}`, hoisted by the declaration sequence like `type t`.
+* `row r = S` (declaration and binding) ⇝ `{r : [= r']}` when S elaborates to `∃∅.{r'}`; the
+  binding's term is `{r = λ_ : ⟦r'⟧. {}}`, proved like a `signature` binding (E2's new case).
+* `S where row p = S'`: `Σ.p` must be `[= ..ρ]` with ρ bound by S's prefix and `S' ⇝ ∃∅.{r}`
+  with `Γ ⊢ r # L` for ρ's constraint L (`fitsB`); the result is `nf(∃ks. Σ[r/ρ])`, where `nf`
+  drops ρ's binder, now unused.
+* **Tails by path.** `sig D̄ ; ..t end` takes `t` as a header row variable or, failing that, a
+  row component by (dotted) path whose row is a bare variable (`Cx.tailIdx`). This is how
+  `module H : sig val serve ; ..internal end` refers to the `row internal` declared before it.
+* Signature `join` uses the row-sharing join `ASig2.joinB`.
+* Matching needed nothing new: `rowWit` already takes the first root, a component root if
+  there is one, so sealing finds an abstract row by lookup at its `[= r]` component.
+
+**Tests** (`Source2Tests.lean`), `layer2.md` Example 6: the `SERVER` signature; the library
+sealed with `row internal = sig val metrics, trace end`; a client's row-polymorphic middleware
+applied to `S.H` (σ := ρ) and the result passed back to `S.Register`; rejected: reading
+`T.metrics`, extending `T` with `metrics`, forging a handler; `where row` makes the row
+transparent (and checks lacks); manifest `row r = S` in signatures; the join of two views of
+the hidden row shares it, and the library seals against the join.
+
+**Not yet:** signature `where` (types); `Ops2`'s rooting check via `nf`; J4 2b principality;
+generative abstract rows from functor results (C10).

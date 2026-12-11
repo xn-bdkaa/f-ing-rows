@@ -132,7 +132,8 @@ approach is one concrete instance (simple rows), with its generalisation points 
    Normal form with rows: `NormalForm2*.lean`, proved equivalent to its input, well-formed,
    idempotent and canonical (N1 extended: equivalent signatures have equal normal forms).
    Join for stage 2a: J1–J3 proved (`Join2.lean`, `Join2Glb.lean`). Join with row sharing
-   (stage 2b): J1 proved (`Join2b.lean`).)*
+   (stage 2b): J1 proved (`Join2b.lean`). Source-side abstract rows (`row r # L`, `row r = S`,
+   `where row`) elaborate, with E2 extended; Example 6 runs as a test.)*
 5. **Matching with a tail variable.** Deterministic and decidable; the exact remainder is
    sound (`layer2.md` §10, items 1–2).
 6. **Subtyping with tails.** Reflexive and transitive; functor subtyping corresponds to lacks

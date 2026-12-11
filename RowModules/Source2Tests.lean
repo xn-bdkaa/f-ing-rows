@@ -139,4 +139,76 @@ def J₂ : SigE2 := .decls (decls [.typ "u", .val "x" (.path ["u"]), .val "y" .i
 #guard fails (.fct [("ρ", ["a"])] "X" (.join (.decls (decls [.val "a" .int]) (some "ρ"))
   (.decls (decls [.val "b" .int]) (some "ρ"))) (.path ["X"]))
 
+/-! ## Stage 2b: abstract rows (`layer2.md` §7, Example 6) -/
+
+def handler : TyE := .arr .int .int
+def serveD : DeclE2 := .val "serve" handler
+/-- `sig val serve : req → resp ; ..t end` -/
+def withServe (t : String) : SigE2 := .decls (decls [serveD]) (some t)
+
+/-- `signature SERVER = sig row internal # {serve} ; module H : sig val serve ; ..internal end ;
+functor Register (X : sig val serve ; ..internal end) : sig end end` -/
+def SERVER : SigE2 := .decls (decls [.rowAbs "internal" ["serve"],
+  .module "H" (withServe "internal"),
+  .module "Register" (.fct [] "X" (withServe "internal") (.decls .nil none))]) none
+
+def internals : SigE2 := .decls (decls [.val "metrics" .int, .val "trace" .int]) none
+/-- A client's middleware: `fun [σ # {serve}] (X : sig val serve ; ..σ end) ⇒ X`. -/
+def Timed : ModE2 := .fct [("σ", ["serve"])] "X" (withServe "σ") (.path ["X"])
+
+-- the signature elaborates to `∃ρ # {serve}. {H : {serve, ..ρ}, Register : …, internal : [= ..ρ]}`
+#guard (elabS2 C₀ SERVER).isSome
+#guard check (.struct (binds [.row "r" internals]))
+/-- The library: its row `internal` is `{metrics : int, trace : int}`. -/
+def Impl : ModE2 := .struct (binds [
+  .row "internal" internals,
+  .module "H" (.struct (binds [.val "serve" (.lam "r" .int (.path ["r"])),
+    .val "metrics" (.lit 1), .val "trace" (.lit 2)])),
+  .module "Register" (.fct [] "X" (.decls (decls [serveD, .val "metrics" .int, .val "trace" .int]) none)
+    (.struct .nil))])
+#guard check Impl
+-- sealing finds ρ at the component root `internal`
+#guard check (.seal Impl SERVER)
+
+/-- `module S = Impl :> SERVER ; module Timed = … ; module T = Timed S.H` -/
+def client (rest : List BindE2) : ModE2 := .struct (binds ([.module "S" (.seal Impl SERVER),
+  .module "Timed" Timed, .module "T" (.app ["Timed"] ["S", "H"])] ++ rest))
+-- σ := ρ (the exact remainder of S.H is the abstract row); the library gets its internals back
+#guard check (client [.module "U" (.app ["S", "Register"] ["T"])])
+-- `T.metrics` is rejected: ρ is abstract
+#guard fails (client [.val "m" (.path ["T", "metrics"])])
+-- `T + struct val metrics = … end` is rejected: ρ is not known to lack `metrics`
+#guard fails (client [.module "V" (.ext (.path ["T"]) (.struct (binds [.val "metrics" (.lit 0)])))])
+-- handlers cannot be forged: `{serve}` is not `{serve, ..ρ}`
+#guard fails (client [.module "F" (.struct (binds [.val "serve" (.lam "r" .int (.path ["r"]))])),
+  .module "U" (.app ["S", "Register"] ["F"])])
+
+-- `SERVER where row internal = sig val metrics : int ; val trace : int end` is transparent:
+-- `{H : {metrics, serve, trace}, Register : …, internal : [= {metrics, trace}]}`, no binders
+#guard (elabS2 C₀ (.whereRow SERVER ["internal"] internals)).map (fun x => match x with
+  | .ex ks _ => ks.length) == some 0
+#guard check (.seal Impl (.whereRow SERVER ["internal"] internals))
+-- … and then clients may read the internals
+#guard check (.struct (binds [.module "S" (.seal Impl (.whereRow SERVER ["internal"] internals)),
+  .val "m" (.path ["S", "H", "metrics"])]))
+-- the row must lack what the abstract row lacks (`serve`)
+#guard (elabS2 C₀ (.whereRow SERVER ["internal"]
+  (.decls (decls [serveD]) none))).isNone
+-- `where row` needs an abstract row component
+#guard (elabS2 C₀ (.whereRow (.whereRow SERVER ["internal"] internals) ["internal"]
+  internals)).isNone
+
+-- `row r = S` in a signature: a manifest row component
+#guard check (.seal (.struct (binds [.row "r" internals])) (.decls (decls [.rowEq "r" internals]) none))
+#guard fails (.seal (.struct (binds [.row "r" internals]))
+  (.decls (decls [.rowEq "r" (.decls (decls [.val "metrics" .int]) none)]) none))
+
+-- signature join with row sharing (C8): two views of the hidden row become one shared row
+def VIEW (l : Label) : SigE2 := .decls (decls [.rowAbs "internal" ["serve"],
+  .module "H" (withServe "internal"),
+  .module l (.fct [] "X" (withServe "internal") (.decls .nil none))]) none
+#guard (elabS2 C₀ (.join (VIEW "Register") (VIEW "Unregister"))).map (fun x => match x with
+  | .ex ks _ => ks.length) == some 1
+#guard check (.seal Impl (.join SERVER (VIEW "Register")))
+
 end RowModules.Source2Tests

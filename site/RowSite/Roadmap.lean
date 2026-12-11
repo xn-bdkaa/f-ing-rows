@@ -82,7 +82,9 @@ formalized as one concrete instance (simple rows), with its generalisation point
    when their normal forms are equal. The join of two signatures (stage 2a) is proved to be their
    greatest lower bound, and to be defined whenever a common lower bound exists, except for shared
    functor components, as in Layer 1. The join with row sharing (stage 2b), where hidden rows
-   of the two operands are unified, is proved to be below both operands. Type and row variables share one
+   of the two operands are unified, is proved to be below both operands. Abstract rows can be
+   declared in source signatures and structures, and the server-library example of the design
+   runs as a test. Type and row variables share one
    index space, so the translation keeps indices and commutes with substitution (proved).
 
 5. *Matching with a tail variable.* Deterministic and decidable; the exact remainder is sound.

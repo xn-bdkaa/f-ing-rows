@@ -1,5 +1,5 @@
 import RowModules.Coerce2
-import RowModules.Join2
+import RowModules.Join2b
 import RowModules.ElabSound
 
 /-!
@@ -24,10 +24,11 @@ involved are well-kinded, which C2 needs; this holds for every program that elab
 signatures and structures (sequences carry a tail, D4: at most one). Records are assembled by one
 builder (`Tm.buildR`). `with` is not normalised (no `nf` for Layer 2 yet).
 
-**Also:** signature `join` (stage 2a, `Join2.lean`).
+**Stage 2b:** `row r # L` (an abstract row, hoisted like `type t`), `row r = S` (manifest, in
+signatures and structures), `S where row p = S'` (§7.2, normalised), and signature `join` with
+row sharing (`Join2b.lean`).
 
-**Not yet:** signature `where`; stage 2b declarations (`row r # L`, `row r = S`,
-`where row`).
+**Not yet:** signature `where`.
 
 Layer 1's target-level helpers (`repack1`, `repack2`, `Tm.under`) are reused; they mention no
 signatures and move to a shared file when Layer 1 is retired.
@@ -50,8 +51,10 @@ mutual
     | over : SigE2 → SigE2 → SigE2
     /-- `S with D₁ … Dₙ` (dependent override; not normalised) -/
     | with_ : SigE2 → Decls2 → SigE2
-    /-- `S₁ \\/ S₂`: the join (stage 2a) -/
+    /-- `S₁ \\/ S₂`: the join (with row sharing, `ASig2.joinB`) -/
     | join : SigE2 → SigE2 → SigE2
+    /-- `S where row p = S'` [2b] -/
+    | whereRow : SigE2 → SPath → SigE2 → SigE2
   inductive DeclE2 where
     | val : String → TyE → DeclE2
     | typ : String → DeclE2
@@ -59,6 +62,10 @@ mutual
     | module : String → SigE2 → DeclE2
     | sig : String → SigE2 → DeclE2
     | include : SigE2 → DeclE2
+    /-- `row r # L`: an abstract row component [2b] -/
+    | rowAbs : String → List Label → DeclE2
+    /-- `row r = S`: a manifest row component [2b] -/
+    | rowEq : String → SigE2 → DeclE2
   inductive Decls2 where
     | nil : Decls2
     | cons : DeclE2 → Decls2 → Decls2
@@ -83,6 +90,8 @@ mutual
     | module : String → ModE2 → BindE2
     | sig : String → SigE2 → BindE2
     | include : ModE2 → BindE2
+    /-- `row r = S`: a row binding [2b] -/
+    | row : String → SigE2 → BindE2
   inductive Binds2 where
     | nil : Binds2
     | cons : BindE2 → Binds2 → Binds2
@@ -145,6 +154,16 @@ def Env2.resolve (E : Env2) : SPath → Option (Tm × Sig2)
   | [] => none
   | x :: p => (E.find x 0).bind (walkPath2 p)
 
+/-- A tail `..t` (§7.1): a row variable from a functor header, or a row component by path
+(`P.r`, written with dots), whose row must be a bare variable. -/
+def Cx.tailIdx (C : Cx) (t : String) : Option Nat :=
+  match C.rowIdx t with
+  | some j => some j
+  | none =>
+      match C.env.resolve (t.splitOn ".") with
+      | some (_, .rcomp rr) => if rr.fields.isEmpty then rr.tailVar else none
+      | _ => none
+
 /-! ## Core types and expressions -/
 
 def elabTy2 (E : Env2) : TyE → Option Ty
@@ -196,6 +215,9 @@ def seqRow (Γc : Ctx2) (ovr : Bool) (curS rB : Row2) : Option Row2 :=
     tl.map (Row2.ofFlat (fsY ++ rB.fields))
   else none
 
+/-- Substitute the row `r` for row variable `j` (`where row`). -/
+def rowAt (j : Nat) (r : Row2) : Subst2 := ⟨Ty.var, fun i => if i = j then .nest r else .var i⟩
+
 mutual
   def elabS2 (C : Cx) : SigE2 → Option ASig2
     | .path p => match C.env.resolve p with
@@ -207,7 +229,7 @@ mutual
             match tl with
             | none => some (.ex ks (.str r))
             | some ρ =>
-                match C.rowIdx ρ with
+                match C.tailIdx ρ with
                 | some j =>
                     let k := j + ks.length
                     if r.tailVar = none ∧ Ctx2.lacksB (ks ++ C.kinds) k r.labels then
@@ -232,7 +254,23 @@ mutual
         match elabS2 C S with
         | some (.ex ks (.str r)) => (elabDs2 C true ks r Ds).map ASig2.nf
         | _ => none
-    | .join S₁ S₂ => do ASig2.join C.kinds (← elabS2 C S₁) (← elabS2 C S₂)
+    | .join S₁ S₂ => do ASig2.joinB C.kinds (← elabS2 C S₁) (← elabS2 C S₂)
+    | .whereRow S p S' =>
+        match elabS2 C S, elabS2 C S' with
+        | some (.ex ks s), some (.ex [] (.str r)) =>
+            match s.lookupPath p with
+            | some (.rcomp rc) =>
+                match rc.fields, rc.tailVar with
+                | [], some j =>
+                    match ks[j]? with
+                    | some (.row L) =>
+                        if (Tail2.nest r).fitsB C.kinds L then
+                          some (ASig2.ex ks (s.subst (rowAt j (r.rename (· + ks.length))))).nf
+                        else none
+                    | _ => none
+                | _, _ => none
+            | _ => none
+        | _, _ => none
   def elabD2 (C : Cx) : DeclE2 → Option ASig2
     | .val l T => (elabTy2 C.env T).map fun τ => .ex [] (closedRec [(l, .val τ)])
     | .typ l => some (.ex [.ty] (closedRec [(l, .typ (.var 0))]))
@@ -240,6 +278,10 @@ mutual
     | .module l S => (elabS2 C S).map fun | .ex ks s => .ex ks (closedRec [(l, s)])
     | .sig l S => (elabS2 C S).map fun x => .ex [] (closedRec [(l, .sig x)])
     | .include S => elabS2 C S
+    | .rowAbs l L => some (.ex [.row L] (closedRec [(l, .rcomp (.tail (.var 0)))]))
+    | .rowEq l S => match elabS2 C S with
+        | some (.ex [] (.str r)) => some (.ex [] (closedRec [(l, .rcomp r)]))
+        | _ => none
   /-- Declarations after `∃ks.{cur}`; each one sees the earlier components. -/
   def elabDs2 (C : Cx) (ovr : Bool) (ks : List Kind2) (cur : Row2) : Decls2 → Option ASig2
     | .nil => some (.ex ks (.str cur))
@@ -383,6 +425,11 @@ mutual
         (.ex [] (closedRec [(l, .sig x)]),
          .pack [] (.rcons l (.lam x.tr .rnil) .rnil) (closedRec [(l, .sig x)]).tr)
     | .include M => elabM2 C M
+    | .row l S => match elabS2 C S with
+        | some (.ex [] (.str r)) =>
+            some (.ex [] (closedRec [(l, .rcomp r)]),
+              .pack [] (.rcons l (.lam r.tr .rnil) .rnil) (closedRec [(l, .rcomp r)]).tr)
+        | _ => none
   /-- Bindings after a structure `e : ∃ks.{cur}`; later bindings shadow earlier ones. -/
   def elabBs2 (C : Cx) (ks : List Kind2) (cur : Row2) (e : Tm) : Binds2 → Option (ASig2 × Tm)
     | .nil => some (.ex ks (.str cur), e)
