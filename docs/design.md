@@ -447,8 +447,9 @@ Status as of 2026-12-11. The roadmap is in [`roadmap.md`](roadmap.md).
 
 * **Layer 2, D8: witnesses in functor subtyping** (`layer2-spec.md` §3; found by the prototype,
   2026-12-11). With the exact remainder, functor subtyping is not transitive. The literal searches
-  (options 1 and 1′) were beaten by constructed counterexamples. The proposal is to solve the
-  bounds (1″). The decision record is in `layer2.md` §9.1.
+  (options 1 and 1′) were beaten by constructed counterexamples. Solving the bounds (1″) is clean
+  on all test families, with polymorphic functor components as the stated gap. The decision
+  record is in `layer2.md` §9.1.
 * **Layer 2 decisions D2, D5** (`layer2.md` §9): tier 3 (surface, deferred). Tier 1, D6 and D6′
   are settled (§8.1).
 * **Rose-style constrained row variables** (future work, the alternative to D1): more general

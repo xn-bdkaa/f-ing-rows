@@ -169,7 +169,9 @@ the argument. In (fct), the witness is the checker's own choice.
   components (1′, `:= 2`) each fix the universe, but each is beaten by a constructed
   counterexample.
 * The proposed rule (1″) computes the witness from its bounds: per label, the glb of the upper
-  bounds, checked against the lower bounds.
+  bounds, checked against the lower bounds. With a real glb (monomorphic functors included), it
+  gives 0 transitivity and 0 N1 failures on three functor families (137 functors). Its stated
+  gap is polymorphic functor components.
 
 **Consequence (Example 5 of `layer2.md`).** Functor subtyping with rigid rows corresponds to
 lacks implication. Rule (fct) introduces ρ' with `ρ' # L'`. Matching gives `r = (k̄ ; ρ')`, and

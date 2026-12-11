@@ -547,7 +547,7 @@ Extract the generic version afterwards, once the proofs show what they use.
   abstract types. Rejected: (a) anonymous only (no paths, no `where row`); (b) named only (Layer 1
   operations such as `S − internal` would stop being total).
 
-* **D8. Row witnesses in functor subtyping.** **[open; exploring option 1, 2026-12-11]**
+* **D8. Row witnesses in functor subtyping.** **[open; option 1″ explored, 2026-12-11]**
   *Found by the prototype's law checks (`prototype-plan.md` P2.8), not by design.*
 
   **The problem.** Rule (fct) (`layer2-spec.md` §3) instantiates the source functor's row
@@ -614,8 +614,32 @@ Extract the generic version afterwards, once the proofs show what they use.
   *local, decidable* fragment of option 3: constraints are solved inside one subtyping check,
   instead of being carried in types.
 
-  **Next.** Implement 1″ in the prototype, rerun the universes and the counterexamples of 1 and
-  1′, then decide. The counterexamples are kept as tests.
+  **Exploration of 1″** (`Ctx.fctSearch := 3`; `collect`, `solveRow`, `glbS`, `lubS` in
+  `ProtoRows.lean`):
+  * The first version took the glb with Layer 1's meet. It failed on a third family,
+    *functor-valued fields*: the meet only *checks* shared functor components, which is right for
+    the join with unification (J2) but too weak here.
+  * With a real glb, the results are clean. The glb of two monomorphic functors is
+    `∀.(D₁ ⊔ D₂) → (C₁ ⊓ C₂)`, which needs the lub of records (keep the shared fields).
+
+  | Family | functors | spec | 1 | 1′ | 1″ |
+  |---|---|---|---|---|---|
+  | main | 87 | 108 / 144 | 0 / 0 | 0 / 0 | 0 / 0 |
+  | record-valued fields, mixed variance | 37 | 44 / 4 | 1 / 0 | 0 / 0 | 0 / 0 |
+  | functor-valued fields | 13 | 3 / 0 | 3 / 0 | 0 / 0 (by luck) | 0 / 0 |
+
+  The entries are transitivity / N1 failures. Both constructed counterexamples pass under 1″.
+
+  **Residual gap of 1″ (confirmed, a test):** fields whose upper bounds are *polymorphic*
+  functors. Their glb is taken only when they are equivalent, so `b : ∀α.… → {x}` and
+  `b : ∀α.… → {y}` do not yield `∀α.… → {x, y}`. This is the same kind of limit as Layer 1's J3
+  caveat for functor components, and it is what M3.1 (polymorphic core) would revisit.
+
+  **State.** 1″ is the candidate. It is complete on every family tested for components that are
+  values, types, records or monomorphic functors, and the gap is stated. The counterexamples of
+  1 and 1′ and the residual gap are kept as tests in `ProtoRowsLaws.lean`. To decide: adopt 1″
+  for the core, with the gap stated, or first close polymorphic functor components (glb when the
+  domains coincide up to `nf`).
 
 ### 9.2 Tier 2: semantics and proof
 

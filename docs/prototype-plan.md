@@ -157,7 +157,9 @@ syntax. Then run every prototype test against the formal functions and compare r
 * **D8: rule (fct) is not transitive with the exact remainder.** See `layer2-spec.md` §3.
   This is the first finding that changes a calculus rule, and the decision is pending. The
   decision record is in `layer2.md` §9.1. Option 1 (search) and its refinement 1′ were each
-  beaten by a constructed counterexample. Next is 1″: compute the witness from its bounds.
+  beaten by a constructed counterexample. Option 1″, which computes the witness from its bounds
+  with a real glb/lub, is clean on all three functor families (`fctSearch := 3`; the laws use
+  it). Its residual gap, polymorphic functor components, is a test.
 
 ## Order and exit criteria
 

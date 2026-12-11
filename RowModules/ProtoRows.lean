@@ -44,7 +44,8 @@ structure Ctx where
   /-- **Experiment (D8):** witness search in functor subtyping, tried when the exact remainder
   fails. `0`: the spec (exact remainder only). `1`: option 1, width-sub-remainders (subsets of the
   named fields, with or without the tail). `2`: option 1′, as 1, but a kept field may also take a
-  component that the target functor puts at that label next to one of its own row variables. -/
+  component that the target functor puts at that label next to one of its own row variables.
+  `3`: option 1″, the witness computed from its bounds (`collect`, `solveRow`). -/
   fctSearch : Nat := 0
 
 def ok {α} (r : Except String α) : Bool := match r with | .ok _ => true | .error _ => false
@@ -233,6 +234,252 @@ partial def Sig.wf (Γ : Ctx) : Sig → Except String Unit
     | none => pure ()
   | _ => throw "a bare row is not a signature"
 
+/-! ## Normal form (§5.3), stage 2a -/
+
+/-- Steps 1 and 4: flatten nested tails and sort labels, everywhere. -/
+partial def Sig.flatten : Sig → Sig
+  | s@(.str _ _) => match s.flat with
+    | .ok (fs, t) => .str (sortFields (fs.map fun (l, c) => (l, c.flatten))) (tailSig t)
+    | .error _ => s
+  | .fct as rs d bs c => .fct as rs d.flatten bs c.flatten
+  | s => s
+
+/-- Polarities of the tail occurrences of ρ (`true` = positive). Functor domains flip. -/
+partial def Sig.occ (ρ : String) (pol : Bool) : Sig → List Bool
+  | .rvar σ => if σ == ρ then [pol] else []
+  | .str fs t => fs.flatMap (·.2.occ ρ pol) ++ t.occ ρ pol
+  | .fct _ rs d _ c => if rs.any (·.1 == ρ) then [] else d.occ ρ (!pol) ++ c.occ ρ pol
+  | _ => []
+
+/-- Type variables in order of their rooted occurrences (`[= α]`), pre-order, sorted labels. -/
+partial def Sig.rootTypes : Sig → List String
+  | .typ (.var a) => [a]
+  | .str fs _ => fs.flatMap (·.2.rootTypes)
+  | _ => []
+
+/-- Row variables in order of their tail roots, pre-order, sorted labels. -/
+partial def Sig.rootRows : Sig → List String
+  | .str fs t => (match t with | .rvar ρ => [ρ] | _ => []) ++ fs.flatMap (·.2.rootRows)
+  | _ => []
+
+/-- `∀ρ` of `∀ᾱρ̄.P ⇒ Σ → Ξ` is inert (§5.3, step 2) if every occurrence is a tail at a positive
+position of Σ or at a negative position of Ξ. -/
+def inertRow (ρ : String) (d c : Sig) : Bool :=
+  (d.occ ρ true).all id && (c.occ ρ true).all (!·)
+
+/-- Steps 2, 3, 5 and 6 (input already flattened and sorted). Inner functors first. -/
+partial def Sig.nfCore : Sig → Sig
+  | .str fs t => .str (fs.map fun (l, c) => (l, c.nfCore)) t
+  | .fct as rs d bs c =>
+    let d := d.nfCore
+    let c := c.nfCore
+    -- 2. collapse inert rows (this also collects rows that do not occur)
+    let inert := (rs.map (·.1)).filter fun ρ => inertRow ρ d c
+    let φ := inert.map fun ρ => (ρ, Sig.nil)
+    let d := (d.subst [] φ).flatten
+    let c := (c.subst [] φ).flatten
+    let rs := rs.filter fun (ρ, _) => !inert.contains ρ
+    -- 3 and 5. collect and order type variables: rooted in the domain, then by occurrence
+    let as := (d.rootTypes ++ d.ftv ++ c.ftv).eraseDups.filter as.contains
+    let bs := (c.rootTypes ++ c.ftv).eraseDups.filter bs.contains
+    -- 5 and 6. order rows by first root in the domain; one sorted constraint each
+    let rs := (d.rootRows.eraseDups.filter fun ρ => rs.any (·.1 == ρ)).map fun ρ =>
+      (ρ, ((rs.filter (·.1 == ρ)).flatMap (·.2)).eraseDups.toArray.qsort (· < ·) |>.toList)
+    .fct as rs d bs c
+  | s => s
+
+/-- Step 7: canonical names `α0, α1, …` and `ρ0, ρ1, …` by binding depth. -/
+partial def Sig.canon (n m : Nat) : Sig → Sig
+  | .str fs t => .str (fs.map fun (l, c) => (l, c.canon n m)) t
+  | .fct as rs d bs c =>
+    let as' := (List.range as.length).map fun i => s!"α{n + i}"
+    let bs' := (List.range bs.length).map fun i => s!"α{n + as.length + i}"
+    let rs' := (List.range rs.length).map fun i => s!"ρ{m + i}"
+    let tA := as.zip (as'.map Ty.var)
+    let tB := bs.zip (bs'.map Ty.var)
+    let r := (rs.map (·.1)).zip (rs'.map Sig.rvar)
+    let d' := (d.subst tA r).flatten.canon (n + as.length) (m + rs.length)
+    let c' := (c.subst (tA ++ tB) r).flatten.canon (n + as.length + bs.length) (m + rs.length)
+    .fct as' (rs'.zip (rs.map (·.2))) d' bs' c'
+  | s => s
+
+/-- `nf` (§5.3) for stage 2a. -/
+def Sig.nf (s : Sig) : Sig := s.flatten.nfCore.canon 0 0
+
+/-- Resolve a type under a triangular substitution. -/
+partial def Ty.res (θ : List (String × Ty)) : Ty → Ty
+  | .var a => match θ.lookup a with
+    | some t => t.res θ
+    | none => .var a
+  | .base b => .base b
+  | .arr a b => .arr (a.res θ) (b.res θ)
+
+/-- First-order unification (Robinson) over the flexible variables `flex`, with occurs check.
+`path` names the component the equation comes from. -/
+partial def unify (flex : List String) (θ : List (String × Ty)) (path : String) (t₁ t₂ : Ty) :
+    Except String (List (String × Ty)) := do
+  let t₁ := t₁.res θ
+  let t₂ := t₂.res θ
+  let clash : Except String (List (String × Ty)) :=
+    throw s!"`{path}` is `{t₁.toStr}` in one signature and `{t₂.toStr}` in the other"
+  match t₁, t₂ with
+  | .var a, .var b =>
+    if a == b then pure θ
+    else if flex.contains a then pure (θ ++ [(a, .var b)])
+    else if flex.contains b then pure (θ ++ [(b, .var a)])
+    else clash
+  | .var a, t =>
+    if !flex.contains a then clash
+    else if t.fv.contains a then throw s!"`{path}`: `{a}` occurs in `{t.toStr}`"
+    else pure (θ ++ [(a, t)])
+  | t, .var b =>
+    if !flex.contains b then clash
+    else if t.fv.contains b then throw s!"`{path}`: `{b}` occurs in `{t.toStr}`"
+    else pure (θ ++ [(b, t)])
+  | .base a, .base b => if a == b then pure θ else clash
+  | .arr a b, .arr a' b' => do
+    let θ ← unify flex θ path a a'
+    unify flex θ path b b'
+  | _, _ => clash
+
+/-- What the meet collects: type equations and functor pairs to check, each with its path. -/
+structure MeetOut where
+  eqs : List (String × Ty × Ty) := []
+  fcts : List (String × Sig × Sig) := []
+
+/-- `meetΣ` (§5.2): the meet of two components at `path`, collecting equations. -/
+partial def meetSig (Γ : Ctx) (path : List String) (s₁ s₂ : Sig) :
+    StateT MeetOut (Except String) Sig := do
+  let here := pathStr path
+  match s₁, s₂ with
+  | .typ t₁, .typ t₂ => modify (fun o => { o with eqs := o.eqs ++ [(here, t₁, t₂)] }); pure s₁
+  | .val t₁, .val t₂ => modify (fun o => { o with eqs := o.eqs ++ [(here, t₁, t₂)] }); pure s₁
+  | .fct .., .fct .. => modify (fun o => { o with fcts := o.fcts ++ [(here, s₁, s₂)] }); pure s₁
+  | .str .., .str .. =>
+    let (f₁, t₁) ← liftM (m := Except String) s₁.flat
+    let (f₂, t₂) ← liftM (m := Except String) s₂.flat
+    let k₁ := (f₁.filter fun (l, _) => !f₂.any (·.1 == l)).map (·.1)
+    let k₂ := (f₂.filter fun (l, _) => !f₁.any (·.1 == l)).map (·.1)
+    let check (ρ : String) (ls : List String) : StateT MeetOut (Except String) Unit := do
+      unless Γ.lacks ρ ls do throw s!"`{ρ}` is not known to lack {ls}"
+    let t ← match t₁, t₂ with
+      | none, none => pure none
+      | some ρ, some ρ' =>
+        if ρ == ρ' then do check ρ (k₁ ++ k₂); pure (some ρ)
+        else throw s!"different row tails `..{ρ}` and `..{ρ'}`"
+      | some ρ, none => do check ρ k₂; pure (some ρ)
+      | none, some ρ => do check ρ k₁; pure (some ρ)
+    let mut fs : Fields := []
+    for (l, c₁) in f₁ do
+      match f₂.lookup l with
+      | some c₂ => fs := fs ++ [(l, ← meetSig Γ (path ++ [l]) c₁ c₂)]
+      | none => fs := fs ++ [(l, c₁)]
+    pure (.str (fs ++ f₂.filter fun (l, _) => !f₁.any (·.1 == l)) (tailSig t))
+  | _, _ => throw s!"component `{here}` has different sorts"
+
+mutual
+
+/-- Greatest lower bound of two concrete signatures (option 1″, D8). Records: union of labels,
+glb at shared ones; tails as in the meet (§5.2). Monomorphic functors:
+`∀.D₁ → C₁ ⊓ ∀.D₂ → C₂ = ∀.(D₁ ⊔ D₂) → (C₁ ⊓ C₂)`. Polymorphic functors only if equivalent
+(`nf`). Fails if there is no glb. -/
+partial def glbS (Γ : Ctx) (s₁ s₂ : Sig) : Except String Sig :=
+  match s₁, s₂ with
+  | .val t₁, .val t₂ => if t₁ == t₂ then pure s₁ else throw s!"no glb of [{t₁.toStr}] and [{t₂.toStr}]"
+  | .typ t₁, .typ t₂ => if t₁ == t₂ then pure s₁ else throw s!"no glb of [= {t₁.toStr}] and [= {t₂.toStr}]"
+  | .fct [] [] d₁ [] c₁, .fct [] [] d₂ [] c₂ => do
+    pure (.fct [] [] (lubS d₁ d₂ |>.getD (.str [] .nil)) [] (← glbS Γ c₁ c₂))
+  | .fct .., .fct .. =>
+    if s₁.nf.toStr == s₂.nf.toStr then pure s₁ else throw "no glb of polymorphic functors"
+  | .str .., .str .. => do
+    let (f₁, t₁) ← s₁.flat
+    let (f₂, t₂) ← s₂.flat
+    let k₁ := (f₁.filter fun (l, _) => !f₂.any (·.1 == l)).map (·.1)
+    let k₂ := (f₂.filter fun (l, _) => !f₁.any (·.1 == l)).map (·.1)
+    let t ← match t₁, t₂ with
+      | none, none => pure none
+      | some ρ, some ρ' => if ρ == ρ' && Γ.lacks ρ (k₁ ++ k₂) then pure (some ρ) else throw "no glb: tails"
+      | some ρ, none => if Γ.lacks ρ k₂ then pure (some ρ) else throw "no glb: tail"
+      | none, some ρ => if Γ.lacks ρ k₁ then pure (some ρ) else throw "no glb: tail"
+    let mut fs : Fields := []
+    for (l, c₁) in f₁ do
+      match f₂.lookup l with
+      | some c₂ => fs := fs ++ [(l, ← glbS Γ c₁ c₂)]
+      | none => fs := fs ++ [(l, c₁)]
+    pure (.str (fs ++ f₂.filter fun (l, _) => !f₁.any (·.1 == l)) (tailSig t))
+  | _, _ => throw "no glb: different sorts"
+
+/-- Least upper bound of two concrete signatures, if any. Records always have one: the shared
+labels whose components have a lub, and the tail if both have it. -/
+partial def lubS (s₁ s₂ : Sig) : Option Sig :=
+  match s₁, s₂ with
+  | .val t₁, .val t₂ => if t₁ == t₂ then some s₁ else none
+  | .typ t₁, .typ t₂ => if t₁ == t₂ then some s₁ else none
+  | .fct [] [] d₁ [] c₁, .fct [] [] d₂ [] c₂ =>
+    match glbS {} d₁ d₂, lubS c₁ c₂ with
+    | .ok d, some c => some (.fct [] [] d [] c)
+    | _, _ => none
+  | .fct .., .fct .. => if s₁.nf.toStr == s₂.nf.toStr then some s₁ else none
+  | .str .., .str .. =>
+    match s₁.flat, s₂.flat with
+    | .ok (f₁, t₁), .ok (f₂, t₂) =>
+      some (.str (f₁.filterMap fun (l, c₁) => (f₂.lookup l).bind (lubS c₁ ·) |>.map (l, ·))
+        (tailSig (if t₁ == t₂ then t₁ else none)))
+    | _, _ => none
+  | _, _ => none
+
+end
+
+/-- The glb of a list of components (option 1″). -/
+def glb (Γ : Ctx) : List Sig → Except String Sig
+  | [] => throw "glb of nothing"
+  | c :: cs => cs.foldlM (init := c) fun acc u => glbS Γ acc u
+
+/-- Option 1″ (D8): bounds on the witnesses of the flexible rows `flex`, from `s₁ ≤ s₂`.
+Where a flexible row is the left tail, every label the right side names beyond the left's must
+come from the row, with the right's component as an **upper bound**; a rigid right tail is
+**required**. Functor domains swap sides. (Lower bounds and allowed labels are left to the final
+check: the solution is chosen minimal, so they only need verifying.) -/
+partial def collect (flex : List String) (s₁ s₂ : Sig) :
+    List (String × String × Sig) × List (String × String) :=
+  match s₁, s₂ with
+  | .fct _ _ d₁ _ c₁, .fct _ _ d₂ _ c₂ =>
+    let (u₁, t₁) := collect flex d₂ d₁
+    let (u₂, t₂) := collect flex c₁ c₂
+    (u₁ ++ u₂, t₁ ++ t₂)
+  | .str .., .str .. =>
+    match s₁.flat, s₂.flat with
+    | .ok (f₁, t₁), .ok (f₂, t₂) =>
+      let here : List (String × String × Sig) × List (String × String) :=
+        match t₁ with
+        | some ρ =>
+          if flex.contains ρ then
+            ((f₂.filter fun (l, _) => !f₁.any (·.1 == l)).map fun (l, u) => (ρ, l, u),
+             match t₂ with | some π => if π != ρ then [(ρ, π)] else [] | none => [])
+          else ([], [])
+        | none => ([], [])
+      f₂.foldl (init := here) fun (us, ts) (l, c₂) =>
+        match f₁.lookup l with
+        | some c₁ => let (u, t) := collect flex c₁ c₂; (us ++ u, ts ++ t)
+        | none => (us, ts)
+    | _, _ => ([], [])
+  | _, _ => ([], [])
+
+/-- Option 1″ (D8): the witness of ρ computed from its bounds: required labels only, each with
+the glb of its upper bounds; the tail only if required. -/
+def solveRow (Γ : Ctx) (ρ : String) (ups : List (String × String × Sig))
+    (tails : List (String × String)) : Except String Sig := do
+  let mine := ups.filter (·.1 == ρ)
+  let labels := (mine.map (·.2.1)).eraseDups
+  let mut fs : Fields := []
+  for l in labels do
+    fs := fs ++ [(l, ← glb Γ ((mine.filter (·.2.1 == l)).map (·.2.2)))]
+  let ts := ((tails.filter (·.1 == ρ)).map (·.2)).eraseDups
+  match ts with
+  | [] => pure (.str fs .nil)
+  | [π] => pure (.str fs (.rvar π))
+  | _ => throw s!"`{ρ}` would need two tails {ts}"
+
 /-! ## Subtyping (§3) and matching (§4) -/
 
 /-- All combinations, one choice per list. -/
@@ -334,7 +581,18 @@ partial def sub (Γ : Ctx) : Sig → Sig → Except String Unit
         if Γ.fctSearch ≥ 2 then
           f₂.compsNextTo (rs'.map (·.1)) l
         else []
-      let cands := choices (φ.map fun (ρ, r) => (subRemsWith alts r).map (ρ, ·))
+      let cands :=
+        if Γ.fctSearch ≥ 3 then
+          -- option 1″: one candidate, computed from the bounds
+          let flexRs : List String := rs.map (·.1)
+          let (u₁, t₁) := collect flexRs d' (d.subst θ [])
+          let (u₂, t₂) := collect flexRs (c.subst θ []) c'
+          let solved : Except String (List (String × Sig)) :=
+            rs.mapM fun (ρ, _) => do pure (ρ, ← solveRow Γ' ρ (u₁ ++ u₂) (t₁ ++ t₂))
+          match solved with
+          | .ok φ' => [φ']
+          | .error _ => []
+        else choices (φ.map fun (ρ, r) => (subRemsWith alts r).map (ρ, ·))
       let found := cands.any fun φ' => ok (do
         for (ρ, L) in rs do rowLacks Γ' ((φ'.lookup ρ).getD .nil) L
         sub Γ' d' (d.subst θ φ')
@@ -434,78 +692,6 @@ def withS (Γ : Ctx) (s d : Sig) : Except String Sig := do
     unless Γ.lacks ρ added do throw s!"`{ρ}` is not known to lack {added}"
     pure (.str (kept ++ fd) (.rvar ρ))
 
-/-! ## Normal form (§5.3), stage 2a -/
-
-/-- Steps 1 and 4: flatten nested tails and sort labels, everywhere. -/
-partial def Sig.flatten : Sig → Sig
-  | s@(.str _ _) => match s.flat with
-    | .ok (fs, t) => .str (sortFields (fs.map fun (l, c) => (l, c.flatten))) (tailSig t)
-    | .error _ => s
-  | .fct as rs d bs c => .fct as rs d.flatten bs c.flatten
-  | s => s
-
-/-- Polarities of the tail occurrences of ρ (`true` = positive). Functor domains flip. -/
-partial def Sig.occ (ρ : String) (pol : Bool) : Sig → List Bool
-  | .rvar σ => if σ == ρ then [pol] else []
-  | .str fs t => fs.flatMap (·.2.occ ρ pol) ++ t.occ ρ pol
-  | .fct _ rs d _ c => if rs.any (·.1 == ρ) then [] else d.occ ρ (!pol) ++ c.occ ρ pol
-  | _ => []
-
-/-- Type variables in order of their rooted occurrences (`[= α]`), pre-order, sorted labels. -/
-partial def Sig.rootTypes : Sig → List String
-  | .typ (.var a) => [a]
-  | .str fs _ => fs.flatMap (·.2.rootTypes)
-  | _ => []
-
-/-- Row variables in order of their tail roots, pre-order, sorted labels. -/
-partial def Sig.rootRows : Sig → List String
-  | .str fs t => (match t with | .rvar ρ => [ρ] | _ => []) ++ fs.flatMap (·.2.rootRows)
-  | _ => []
-
-/-- `∀ρ` of `∀ᾱρ̄.P ⇒ Σ → Ξ` is inert (§5.3, step 2) if every occurrence is a tail at a positive
-position of Σ or at a negative position of Ξ. -/
-def inertRow (ρ : String) (d c : Sig) : Bool :=
-  (d.occ ρ true).all id && (c.occ ρ true).all (!·)
-
-/-- Steps 2, 3, 5 and 6 (input already flattened and sorted). Inner functors first. -/
-partial def Sig.nfCore : Sig → Sig
-  | .str fs t => .str (fs.map fun (l, c) => (l, c.nfCore)) t
-  | .fct as rs d bs c =>
-    let d := d.nfCore
-    let c := c.nfCore
-    -- 2. collapse inert rows (this also collects rows that do not occur)
-    let inert := (rs.map (·.1)).filter fun ρ => inertRow ρ d c
-    let φ := inert.map fun ρ => (ρ, Sig.nil)
-    let d := (d.subst [] φ).flatten
-    let c := (c.subst [] φ).flatten
-    let rs := rs.filter fun (ρ, _) => !inert.contains ρ
-    -- 3 and 5. collect and order type variables: rooted in the domain, then by occurrence
-    let as := (d.rootTypes ++ d.ftv ++ c.ftv).eraseDups.filter as.contains
-    let bs := (c.rootTypes ++ c.ftv).eraseDups.filter bs.contains
-    -- 5 and 6. order rows by first root in the domain; one sorted constraint each
-    let rs := (d.rootRows.eraseDups.filter fun ρ => rs.any (·.1 == ρ)).map fun ρ =>
-      (ρ, ((rs.filter (·.1 == ρ)).flatMap (·.2)).eraseDups.toArray.qsort (· < ·) |>.toList)
-    .fct as rs d bs c
-  | s => s
-
-/-- Step 7: canonical names `α0, α1, …` and `ρ0, ρ1, …` by binding depth. -/
-partial def Sig.canon (n m : Nat) : Sig → Sig
-  | .str fs t => .str (fs.map fun (l, c) => (l, c.canon n m)) t
-  | .fct as rs d bs c =>
-    let as' := (List.range as.length).map fun i => s!"α{n + i}"
-    let bs' := (List.range bs.length).map fun i => s!"α{n + as.length + i}"
-    let rs' := (List.range rs.length).map fun i => s!"ρ{m + i}"
-    let tA := as.zip (as'.map Ty.var)
-    let tB := bs.zip (bs'.map Ty.var)
-    let r := (rs.map (·.1)).zip (rs'.map Sig.rvar)
-    let d' := (d.subst tA r).flatten.canon (n + as.length) (m + rs.length)
-    let c' := (c.subst (tA ++ tB) r).flatten.canon (n + as.length + bs.length) (m + rs.length)
-    .fct as' (rs'.zip (rs.map (·.2))) d' bs' c'
-  | s => s
-
-/-- `nf` (§5.3) for stage 2a. -/
-def Sig.nf (s : Sig) : Sig := s.flatten.nfCore.canon 0 0
-
 /-! ## Abstract signatures `∃ᾱ. Σ` (top level) -/
 
 abbrev ASig := List String × Sig
@@ -528,77 +714,6 @@ def subA (Γ : Ctx) (a b : ASig) : Except String Unit := do
 def ASig.toStr (a : ASig) : String := s!"∃{a.1}. {a.2.toStr}"
 
 /-! ## Join (§5.2), stage 2a -/
-
-/-- Resolve a type under a triangular substitution. -/
-partial def Ty.res (θ : List (String × Ty)) : Ty → Ty
-  | .var a => match θ.lookup a with
-    | some t => t.res θ
-    | none => .var a
-  | .base b => .base b
-  | .arr a b => .arr (a.res θ) (b.res θ)
-
-/-- First-order unification (Robinson) over the flexible variables `flex`, with occurs check.
-`path` names the component the equation comes from. -/
-partial def unify (flex : List String) (θ : List (String × Ty)) (path : String) (t₁ t₂ : Ty) :
-    Except String (List (String × Ty)) := do
-  let t₁ := t₁.res θ
-  let t₂ := t₂.res θ
-  let clash : Except String (List (String × Ty)) :=
-    throw s!"`{path}` is `{t₁.toStr}` in one signature and `{t₂.toStr}` in the other"
-  match t₁, t₂ with
-  | .var a, .var b =>
-    if a == b then pure θ
-    else if flex.contains a then pure (θ ++ [(a, .var b)])
-    else if flex.contains b then pure (θ ++ [(b, .var a)])
-    else clash
-  | .var a, t =>
-    if !flex.contains a then clash
-    else if t.fv.contains a then throw s!"`{path}`: `{a}` occurs in `{t.toStr}`"
-    else pure (θ ++ [(a, t)])
-  | t, .var b =>
-    if !flex.contains b then clash
-    else if t.fv.contains b then throw s!"`{path}`: `{b}` occurs in `{t.toStr}`"
-    else pure (θ ++ [(b, t)])
-  | .base a, .base b => if a == b then pure θ else clash
-  | .arr a b, .arr a' b' => do
-    let θ ← unify flex θ path a a'
-    unify flex θ path b b'
-  | _, _ => clash
-
-/-- What the meet collects: type equations and functor pairs to check, each with its path. -/
-structure MeetOut where
-  eqs : List (String × Ty × Ty) := []
-  fcts : List (String × Sig × Sig) := []
-
-/-- `meetΣ` (§5.2): the meet of two components at `path`, collecting equations. -/
-partial def meetSig (Γ : Ctx) (path : List String) (s₁ s₂ : Sig) :
-    StateT MeetOut (Except String) Sig := do
-  let here := pathStr path
-  match s₁, s₂ with
-  | .typ t₁, .typ t₂ => modify (fun o => { o with eqs := o.eqs ++ [(here, t₁, t₂)] }); pure s₁
-  | .val t₁, .val t₂ => modify (fun o => { o with eqs := o.eqs ++ [(here, t₁, t₂)] }); pure s₁
-  | .fct .., .fct .. => modify (fun o => { o with fcts := o.fcts ++ [(here, s₁, s₂)] }); pure s₁
-  | .str .., .str .. =>
-    let (f₁, t₁) ← liftM (m := Except String) s₁.flat
-    let (f₂, t₂) ← liftM (m := Except String) s₂.flat
-    let k₁ := (f₁.filter fun (l, _) => !f₂.any (·.1 == l)).map (·.1)
-    let k₂ := (f₂.filter fun (l, _) => !f₁.any (·.1 == l)).map (·.1)
-    let check (ρ : String) (ls : List String) : StateT MeetOut (Except String) Unit := do
-      unless Γ.lacks ρ ls do throw s!"`{ρ}` is not known to lack {ls}"
-    let t ← match t₁, t₂ with
-      | none, none => pure none
-      | some ρ, some ρ' =>
-        if ρ == ρ' then do check ρ (k₁ ++ k₂); pure (some ρ)
-        else throw s!"different row tails `..{ρ}` and `..{ρ'}`"
-      | some ρ, none => do check ρ k₂; pure (some ρ)
-      | none, some ρ => do check ρ k₁; pure (some ρ)
-    let mut fs : Fields := []
-    for (l, c₁) in f₁ do
-      match f₂.lookup l with
-      | some c₂ => fs := fs ++ [(l, ← meetSig Γ (path ++ [l]) c₁ c₂)]
-      | none => fs := fs ++ [(l, c₁)]
-    pure (.str (fs ++ f₂.filter fun (l, _) => !f₁.any (·.1 == l)) (tailSig t))
-  | _, _ => throw s!"component `{here}` has different sorts"
 
 /-- `join(Ξ₁, Ξ₂)` (§5.2) for stage 2a: closed records, or records with the same rigid tail. -/
 def join (Γ : Ctx) (a₁ a₂ : ASig) : Except String ASig := do

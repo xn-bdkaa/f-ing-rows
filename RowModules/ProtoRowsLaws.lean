@@ -32,7 +32,7 @@ def opn (fs : Fields) (ρ : String) : Sig := .str fs (.rvar ρ)
 
 def Γ : Ctx := { tvars := ["c"], rows := [("ρ", ["a", "b"]), ("σ", ["a", "b", "x"])] }
 /-- The same context with the experimental witness search in functor subtyping. -/
-def Γs : Ctx := { Γ with fctSearch := 1 }
+def Γs : Ctx := { Γ with fctSearch := 3 }
 
 def comps : List Sig := [.val int, .val bool, .typ int, .typ (.var "c")]
 
@@ -105,8 +105,8 @@ def F₃ : Sig := .fct [] [("π", ["a", "b"])] (opn [("a", .val int)] "π") [] (
 def F₄ : Sig := .fct [] [("π", ["a"])] (opn [("a", .val int)] "π") [] (rec [])
 #guard ok (sub Γ F₃ Fmid) && ok (sub Γ Fmid F₄) &&
   err (sub Γ F₃ F₄) == "`π` is not known to lack [a, b]"
--- With option 1 (width-sub-remainders, `Ctx.fctSearch := 1`), both hold.
-#guard ok (sub Γs F₁ F₂) && ok (sub Γs F₃ F₄)
+-- With option 1 (`fctSearch := 1`) and with option 1″ (`:= 3`, the proposal), both hold.
+#guard [1, 3].all fun lvl => let G := { Γ with fctSearch := lvl }; ok (sub G F₁ F₂) && ok (sub G F₃ F₄)
 
 /-! Option 1 is beaten by a witness that needs a supertype from the target (option 1′ finds
 it), and option 1′ by one that needs the glb of two upper bounds, found nowhere literally.
@@ -122,6 +122,52 @@ def Gc := F3 ["a", "b"] [("b", R ["y", "z", "w"])] [("b", R ["y"])] [("b", R ["z
 #guard [1, 2].all fun lvl =>
   let G : Ctx := { Γ with fctSearch := lvl }
   ok (sub G Ga Gb) && ok (sub G Gb Gc) && !(ok (sub G Ga Gc))
+-- option 1″ computes the witness `b : {y, z}` from the two upper bounds
+#guard ok (sub Γs Ga Gc)
+
+/-! **Residual gap of option 1″**: a field whose upper bounds are *polymorphic* functors. Their
+glb is only taken when they are equivalent, so here `b : ∀α. … → {x, y}` is not found. -/
+def P (ls : List String) : Sig :=
+  .fct ["α"] [] (rec [("t", .typ (.var "α"))]) [] (rec (ls.map fun l => (l, .val (.var "α"))))
+def Pa := F3 ["a"] [] [] [] []
+def Pb := F3 ["a", "b"] [("b", P ["x", "y"])] [("b", P ["x"])] [("b", P ["y"])] [("b", P ["x", "y"])]
+def Pc := F3 ["a", "b"] [("b", P ["x", "y", "z"])] [("b", P ["x"])] [("b", P ["y"])] [("b", P ["x", "y"])]
+#guard ok (sub Γs Pa Pb) && ok (sub Γs Pb Pc) && !(ok (sub Γs Pa Pc))
+
+/-! ## Two more functor families (D8)
+
+* `fctsD`: record-valued fields; results that use the row covariantly and contravariantly.
+* `fctsF`: functor-valued fields, whose upper bounds need a glb of functors.
+-/
+
+def bE : Sig := rec []
+def bY : Sig := rec [("y", .val int)]
+def ia : String × Sig := ("a", .val int)
+def Hh (fs : Fields) : String × Sig := ("H", .fct [] [] (opn fs "π") [] (rec []))
+def Xx (fs : Fields) : String × Sig := ("X", opn fs "π")
+
+def mkFcts (ds cs : List Sig) : Array Sig := Id.run do
+  let mut out := #[]
+  for d in ds do
+    for c in cs do
+      for L in [["a"], ["a", "b"]] do
+        let f := Sig.fct [] (if (d.frv ++ c.frv).isEmpty then [] else [("π", L)]) d [] c
+        if ok (f.wf Γ) && !(out.any fun g => g.toStr == f.toStr) then out := out.push f
+  return out
+
+def fctsD : Array Sig := mkFcts
+  [opn [ia] "π", opn [ia, ("b", bE)] "π", opn [ia, ("b", bY)] "π", rec [ia], rec [ia, ("b", bY)]]
+  [rec [], opn [] "π", rec [Xx []], rec [Hh []], rec [Xx [], Hh []],
+   rec [Xx [("b", bE)], Hh [("b", bE)]], rec [Xx [("b", bY)], Hh [("b", bY)]],
+   rec [Xx [("b", bE)]], rec [Hh [("b", bE)]], rec [Xx [("b", bY)], Hh [("b", bE)]]]
+
+def fM (ls : List String) : Sig := .fct [] [] (rec []) [] (R ls)
+def fctsF : Array Sig := mkFcts
+  [opn [ia] "π", opn [ia, ("b", fM ["x", "y"])] "π", opn [ia, ("b", fM ["x", "y", "z"])] "π"]
+  [rec [Xx [("b", fM ["x"])], ("X2", opn [("b", fM ["y"])] "π"), Hh [("b", fM ["x", "y"])]],
+   rec [Xx [], ("X2", opn [] "π"), Hh []],
+   rec [Xx [("b", fM ["x"])], ("X2", opn [("b", fM ["y"])] "π"), Hh [("b", fM ["x", "y", "z"])]],
+   rec [Xx [("b", fM ["x", "y"])], ("X2", opn [("b", fM ["x", "y"])] "π"), Hh [("b", fM ["x", "y"])]]]
 
 /-! ## Precomputed subtyping matrices -/
 
@@ -138,7 +184,7 @@ def idx (n : Nat) : List Nat := List.range n
 
 #guard recs1.length == 75 && recs2.length == 24
 #guard univ.all fun s => ok (s.wf Γ)
-#guard fcts.size ≥ 80
+#guard fcts.size == 87 && fctsD.size == 37 && fctsF.size == 13
 
 /-! ## S1: subtyping is reflexive and transitive -/
 
@@ -274,6 +320,22 @@ def idxRec : List Nat := (idx univ.size).filter fun i => match univ[i]! with
 -- converse: equal normal forms mean equivalent
 #guard (idx fcts.size).all fun i => (idx fcts.size).all fun j =>
   fcts[i]!.nf.toStr != fcts[j]!.nf.toStr || (MF[i]![j]! && MF[j]![i]!)
+-- transitivity and N1 on the two extra families, with option 1″
+def MD : Array (Array Bool) := fctsD.map fun s => fctsD.map fun t => ok (sub Γs s t)
+def MFF : Array (Array Bool) := fctsF.map fun s => fctsF.map fun t => ok (sub Γs s t)
+#guard (idx fctsD.size).all fun i => (idx fctsD.size).all fun j =>
+  !MD[i]![j]! || (idx fctsD.size).all fun k => !MD[j]![k]! || MD[i]![k]!
+#guard (idx fctsF.size).all fun i => (idx fctsF.size).all fun j =>
+  !MFF[i]![j]! || (idx fctsF.size).all fun k => !MFF[j]![k]! || MFF[i]![k]!
+#guard (idx fctsD.size).all fun i => (idx fctsD.size).all fun j =>
+  (MD[i]![j]! && MD[j]![i]!) == (fctsD[i]!.nf.toStr == fctsD[j]!.nf.toStr)
+#guard (idx fctsF.size).all fun i => (idx fctsF.size).all fun j =>
+  (MFF[i]![j]! && MFF[j]![i]!) == (fctsF[i]!.nf.toStr == fctsF[j]!.nf.toStr)
+-- the spec's rule (level 0) fails on both families: the families do exercise D8
+#guard (idx fctsD.size).any fun i => (idx fctsD.size).any fun j => (idx fctsD.size).any fun k =>
+  let m (a b : Nat) := ok (sub Γ fctsD[a]! fctsD[b]!)
+  m i j && m j k && !m i k
+
 -- the universe contains non-trivial equivalences (collapse is exercised)
 #guard (idx fcts.size).any fun i => (idx fcts.size).any fun j =>
   i != j && MF[i]![j]! && MF[j]![i]!

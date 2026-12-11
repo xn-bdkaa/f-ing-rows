@@ -49,7 +49,16 @@ to this inventory in the same commit.
   * experimental witness search (`Ctx.fctSearch`, D8): `[s.search.off] [s.search.found]
     [s.search.none] [s.search.norows] [s.search.level2] [subrems.closed] [subrems.open]
     [subrems.alts] [subrems.notrec] [choices.empty] [choices.two] [cnt.tail] [cnt.other]
-    [cnt.nested] [cnt.fct] [cnt.comp]`
+    [cnt.nested] [cnt.fct] [cnt.comp] [s.search.level3] [s.search.level3.fail]`
+  * option 1″ (D8): `glbS`: `[glb.val.eq] [glb.val.ne] [glb.typ.eq] [glb.typ.ne] [glb.fct.mono]
+    [glb.fct.poly.eq] [glb.fct.poly.ne] [glb.str.union] [glb.str.common] [glb.str.tail.same]
+    [glb.str.tail.ne] [glb.str.tail.left] [glb.str.tail.left.no] [glb.str.tail.right]
+    [glb.str.tail.right.no] [glb.sort] [glb.dup]`; `lubS`: `[lub.val.eq] [lub.val.ne]
+    [lub.typ.eq] [lub.typ.ne] [lub.fct.mono] [lub.fct.nodomglb] [lub.fct.poly.eq]
+    [lub.fct.poly.ne] [lub.str] [lub.str.tail.same] [lub.str.tail.diff] [lub.sort] [lub.dup]`;
+    `glb`: `[glbl.nil] [glbl.one] [glbl.many]`; `collect`: `[col.left] [col.tail]
+    [col.tail.same] [col.right] [col.rigid] [col.fct.swap] [col.common] [col.other] [col.dup]`;
+    `solveRow`: `[solve.none] [solve.labels] [solve.tail] [solve.twotails] [solve.noglb]`
 * `applyEx` / `apply`: `[app.ok] [app.gen] [app.notfct] [app.fail] [appx.gen] [appx.fresh]
   [appx.capture.arg]`
 * `remove`: `[rm.closed] [rm.open] [rm.nested] [rm.missing] [rm.intail] [rm.notrec]`
@@ -732,5 +741,90 @@ def joinSamples : List (Ctx × ASig × ASig) :=
   match join Γ a₁ a₂ with
   | .ok r => ok (subA Γ r a₁) && ok (subA Γ r a₂)
   | .error _ => false                                                        -- [join.j1]
+
+/-! ### Option 1″ (D8): glb, lub, bounds -/
+
+def Rl (ls : List String) : Sig := rec (ls.map fun l => (l, .val int))
+def Pf (ls : List String) : Sig :=
+  .fct ["α"] [] (rec [typ "t" (V "α")]) [] (rec (ls.map fun l => (l, .val (V "α"))))
+def g (Γ : Ctx) (a b : Sig) : String := render (glbS Γ a b)
+def lu (a b : Sig) : String := ((lubS a b).map Sig.toStr).getD "none"
+def Γg : Ctx := { rows := [("ρ", ["a", "b"]), ("σ", ["a", "b"]), ("τ", ["a"])] }
+
+#guard g {} (.val int) (.val int) == "[int]"                                 -- [glb.val.eq]
+#guard g {} (.val int) (.val bool) == "error: no glb of [int] and [bool]"    -- [glb.val.ne]
+#guard g {} (.typ int) (.typ int) == "[= int]"                               -- [glb.typ.eq]
+#guard g {} (.typ int) (.typ bool) == "error: no glb of [= int] and [= bool]"  -- [glb.typ.ne]
+-- monomorphic functors: lub of the domains, glb of the codomains
+#guard g {} (fn (rec [ia]) (Rl ["x"])) (fn (rec [ib]) (Rl ["y"])) ==
+  "∀[]. {} → ∃[]. {x : [int], y : [int]}"                                    -- [glb.fct.mono]
+#guard g {} (Pf ["x"]) (Pf ["x"]) == (Pf ["x"]).toStr                        -- [glb.fct.poly.eq]
+#guard g {} (Pf ["x"]) (Pf ["y"]) == "error: no glb of polymorphic functors"  -- [glb.fct.poly.ne]
+#guard g {} (rec [ia]) (rec [ib]) == "{a : [int], b : [int]}"                -- [glb.str.union]
+#guard g {} (rec [("A", rec [ia])]) (rec [("A", rec [ib])]) == "{A : {a : [int], b : [int]}}"  -- [glb.str.common]
+#guard g Γg (opn [ia] "ρ") (opn [ib] "ρ") == "{a : [int], b : [int], ..ρ}"   -- [glb.str.tail.same]
+#guard g Γg (opn [] "ρ") (opn [] "σ") == "error: no glb: tails"              -- [glb.str.tail.ne]
+#guard g Γg (opn [ia] "ρ") (rec [ib]) == "{a : [int], b : [int], ..ρ}"       -- [glb.str.tail.left]
+#guard g Γg (opn [ia] "τ") (rec [ib]) == "error: no glb: tail"               -- [glb.str.tail.left.no]
+#guard g Γg (rec [ib]) (opn [ia] "ρ") == "{a : [int], b : [int], ..ρ}"       -- [glb.str.tail.right]
+#guard g Γg (rec [ib]) (opn [ia] "τ") == "error: no glb: tail"               -- [glb.str.tail.right.no]
+#guard g {} (.val int) (.typ int) == "error: no glb: different sorts"        -- [glb.sort]
+#guard g {} (rec [ia, ia]) (rec []) == "error: duplicate label `a`"          -- [glb.dup]
+
+#guard lu (.val int) (.val int) == "[int]"                                   -- [lub.val.eq]
+#guard lu (.val int) (.val bool) == "none"                                   -- [lub.val.ne]
+#guard lu (.typ int) (.typ int) == "[= int]"                                 -- [lub.typ.eq]
+#guard lu (.typ int) (.typ bool) == "none"                                   -- [lub.typ.ne]
+#guard lu (fn (rec [ia]) (Rl ["x", "y"])) (fn (rec [ib]) (Rl ["x", "z"])) ==
+  "∀[]. {a : [int], b : [int]} → ∃[]. {x : [int]}"                           -- [lub.fct.mono]
+#guard lu (fn (rec [ia]) (rec [])) (fn (rec [val "a" bool]) (rec [])) == "none"  -- [lub.fct.nodomglb]
+#guard lu (Pf ["x"]) (Pf ["x"]) == (Pf ["x"]).toStr                          -- [lub.fct.poly.eq]
+#guard lu (Pf ["x"]) (Pf ["y"]) == "none"                                    -- [lub.fct.poly.ne]
+-- shared labels whose components have a lub; `a` differs and is dropped
+#guard lu (rec [val "a" int, ib, ic]) (rec [val "a" bool, ib]) == "{b : [int]}"  -- [lub.str]
+#guard lu (opn [ia] "ρ") (opn [ia] "ρ") == "{a : [int], ..ρ}"                -- [lub.str.tail.same]
+#guard lu (opn [ia] "ρ") (rec [ia]) == "{a : [int]}"                         -- [lub.str.tail.diff]
+#guard lu (.val int) (.typ int) == "none"                                    -- [lub.sort]
+#guard lu (rec [ia, ia]) (rec []) == "none"                                  -- [lub.dup]
+
+#guard render (glb {} []) == "error: glb of nothing"                         -- [glbl.nil]
+#guard render (glb {} [rec [ia]]) == "{a : [int]}"                           -- [glbl.one]
+#guard render (glb {} [rec [ia], rec [ib], rec [ic]]) == "{a : [int], b : [int], c : [int]}"  -- [glbl.many]
+
+def showCol (r : List (String × String × Sig) × List (String × String)) : String :=
+  s!"{r.1.map fun (ρ, l, u) => s!"{ρ}.{l}≤{u.toStr}"} {r.2.map fun (ρ, π) => s!"{ρ}~{π}"}"
+#guard showCol (collect ["ρ"] (opn [ia] "ρ") (rec [ia, ib])) == "[ρ.b≤[int]] []"  -- [col.left]
+#guard showCol (collect ["ρ"] (opn [] "ρ") (opn [ib] "π")) == "[ρ.b≤[int]] [ρ~π]"  -- [col.tail]
+#guard showCol (collect ["ρ"] (opn [] "ρ") (opn [] "ρ")) == "[] []"          -- [col.tail.same]
+-- a flexible row on the right gives no upper bound (the minimal choice is verified later)
+#guard showCol (collect ["ρ"] (rec [ia, ib]) (opn [ia] "ρ")) == "[] []"      -- [col.right]
+#guard showCol (collect ["ρ"] (opn [] "σ") (rec [ib])) == "[] []"            -- [col.rigid]
+-- functor domains swap sides
+#guard showCol (collect ["ρ"] (fn (rec [ib]) (rec [])) (fn (opn [] "ρ") (rec []))) ==
+  "[ρ.b≤[int]] []"                                                           -- [col.fct.swap]
+#guard showCol (collect ["ρ"] (rec [("A", opn [] "ρ")]) (rec [("A", rec [ib])])) ==
+  "[ρ.b≤[int]] []"                                                           -- [col.common]
+#guard showCol (collect ["ρ"] (.val int) (.val int)) == "[] []"              -- [col.other]
+#guard showCol (collect ["ρ"] (rec [ia, ia]) (rec [])) == "[] []"            -- [col.dup]
+
+#guard render (solveRow {} "ρ" [] []) == "{}"                                -- [solve.none]
+#guard render (solveRow {} "ρ" [("ρ", "b", Rl ["x"]), ("ρ", "b", Rl ["y"]), ("σ", "c", Rl [])] []) ==
+  "{b : {x : [int], y : [int]}}"                                             -- [solve.labels]
+#guard render (solveRow {} "ρ" [] [("ρ", "π")]) == "{..π}"                   -- [solve.tail]
+#guard render (solveRow {} "ρ" [] [("ρ", "π"), ("ρ", "κ")]) ==
+  "error: `ρ` would need two tails [π, κ]"                                   -- [solve.twotails]
+#guard render (solveRow {} "ρ" [("ρ", "b", .val int), ("ρ", "b", .val bool)] []) ==
+  "error: no glb of [int] and [bool]"                                        -- [solve.noglb]
+
+-- option 1″ finds `b : {y, z}`, the glb of two upper bounds, which options 1 and 1′ cannot
+def F3 (L : List String) (dom x1 x2 h : Fields) : Sig :=
+  .fct [] [("π", L)] (opn (ia :: dom) "π") []
+    (rec [("X1", opn x1 "π"), ("X2", opn x2 "π"), ("H", .fct [] [] (opn h "π") [] (rec []))])
+def Ga := F3 ["a"] [] [] [] []
+def Gc := F3 ["a", "b"] [("b", Rl ["y", "z", "w"])] [("b", Rl ["y"])] [("b", Rl ["z"])] [("b", Rl ["y", "z", "v"])]
+#guard !(ok (sub { fctSearch := 2 } Ga Gc)) && ok (sub { fctSearch := 3 } Ga Gc)  -- [s.search.level3]
+-- when the computed witness fails, the exact remainder's error is reported
+#guard err (sub { fctSearch := 3 } Fwide (.fct [] [("π", ["a"])] (opn [ia] "π") [] (opn [] "π"))) ==
+  "`π` is not known to lack [a, b]"                                          -- [s.search.level3.fail]
 
 end RowModules.ProtoRows.Coverage
