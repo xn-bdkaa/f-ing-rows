@@ -533,3 +533,35 @@ hold because the lower bound's tail lacks its labels, which include both sides')
 succeeds (`W` solves the equations and is rigid outside the prefix). The join is then defined
 exactly when the shared functor components have equal normal forms under θ. So stage 2a's J1–J3
 are proved, with Layer 1's J3 caveat for functor components. Next: stage 2b row sharing.
+
+## Handoff (2026-12-11, third): where to pick up
+
+**Done since the second handoff** (all build, no `sorry`, standard axioms):
+* N2 complete: `NormalForm2.lean` (definition), `NormalForm2Equiv.lean` (equivalence),
+  `NormalForm2Wf.lean` (WF/WK), `NormalForm2Subst.lean` (simple substitutions, idempotence,
+  inert set = candidates), `NormalForm2TySubst.lean` (`nf_tr`, `nf_ofTy`),
+  `NormalForm2Canon.lean` (N1 extended, `Sig2.nf_canonical`).
+* `Sub2Inj.lean`: `Sub.inj` with tails (directional for rows).
+* Join, stage 2a: `Join2.lean` unifies through shared `[= Ξ]`/`[= r]` (`Sig2.structEqs` on
+  normal forms, Layer 1's `unifyD`), J1; `Join2Glb.lean`: J2 (`ASig2.join_glb`), J3
+  (`ASig2.join_defined`), with `structEqs_complete`, `shared_eqs`, `meet_glb`,
+  `meet_defined`, `join_witness`.
+* `nf` used by the join, the D8 solver, signature `with`. `Ops2`'s rooting check still fails on
+  unrooted `∃`-rows (deferred to 2b: normalising module-operation results would need a coercion
+  in E2).
+
+**Next: stage 2b row sharing** (spec §5.2): `∃`-bound (flexible) rows in the join's prefix;
+record-meet tail table rows for flexible tails (fresh ρ', absorbing `K ∖ L`); row equations from
+`[= r]` solved first by Rémy-style row unification (occurs + lacks checks); principal among
+sharing joins (J4 2b statement still to be fixed). Source side: 2b declarations `row r # L`,
+`row r = S`, `where row`, so abstract rows arise in elaborated signatures; then `Ops2` rooting
+via `nf`. Prototype reference: `ProtoRowsAbs.lean`.
+
+**Smaller open items:** `coe2` completeness w.r.t. `subA`; unrooted type variables in matching;
+signature `where`/`whereType`; `nf` under arbitrary row substitutions
+(`nf(Σ[σ]) = nf((nf Σ)[σ])`, spec wording); P5 oracle; retiring Layer 1 (move shared helpers:
+`Value`, canonical forms, `unify`/`UnifyFacts`, `unifyD`/`DHolds` from `JoinGen`, `Ty.shift_inj`,
+`Subst.lift_lift`, then delete top-down).
+
+**Conventions:** jj, one commit per step, `jj bookmark set main -r @-`, no attribution lines, no
+push. After each step: spec §9 table, this file, roadmap/site (`site/`, rebuild `_site`), memory.
