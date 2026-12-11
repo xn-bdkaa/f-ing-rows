@@ -78,7 +78,9 @@ inventory and the tags agree. Four findings, all fixed or recorded in the file's
 
 ### P2. Complete stage 2a
 
-1. **Hygiene.**
+1. **Hygiene.** *Done 2026-12-11. It found two soundness bugs in the prototype's functor
+   subtyping: binders were confused with outer variables of the same name. Both are fixed and
+   tested; 167 branches are now covered.*
    * Capture-avoiding substitution: rename bound type and row variables apart with a fresh-name
      supply.
    * Scope checking in `wf`: free type and row variables must be in Γ.

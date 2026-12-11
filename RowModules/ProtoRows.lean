@@ -6,8 +6,8 @@ use (`remove`, `ext`), as plain programs tested with `#guard` (`ProtoRowsTests.l
 Independent of the de Bruijn development and of the Layer 1 prototype.
 
 Simplifications, all on purpose for a prototype:
-* named variables, with **no capture avoidance**: tests use distinct names for distinct binders;
-* free variables are not scope-checked;
+* named variables; substitution is capture-avoiding and functor subtyping renames binders apart
+  (P2.1), with fresh names made by priming (`a`, `a'`, `a''`, …);
 * matching finds type witnesses **by lookup only** (rooted types); unrooted types, which Layer 1
   solves by unification (`layer1-spec.md` §7.3), are reported as unsupported;
 * no `[= Ξ]` components, no `∃ρ` and no row components (stage 2b).
@@ -91,6 +91,40 @@ def Ty.subst (θ : List (String × Ty)) : Ty → Ty
   | .base b => .base b
   | .arr a b => .arr (a.subst θ) (b.subst θ)
 
+def Ty.fv : Ty → List String
+  | .var a => [a]
+  | .base _ => []
+  | .arr a b => a.fv ++ b.fv
+
+/-- Free type variables. -/
+partial def Sig.ftv : Sig → List String
+  | .val t | .typ t => t.fv
+  | .str fs t => fs.flatMap (·.2.ftv) ++ t.ftv
+  | .nil | .rvar _ => []
+  | .fct as _ d bs c =>
+    (d.ftv.filter (!as.contains ·)) ++ (c.ftv.filter fun a => !as.contains a && !bs.contains a)
+
+/-- Free row variables. -/
+partial def Sig.frv : Sig → List String
+  | .val _ | .typ _ | .nil => []
+  | .rvar ρ => [ρ]
+  | .str fs t => fs.flatMap (·.2.frv) ++ t.frv
+  | .fct _ rs d _ c => (d.frv ++ c.frv).filter fun ρ => !(rs.map (·.1)).contains ρ
+
+/-- The first of `x`, `x'`, `x''`, … not in `avoid`. -/
+partial def fresh (avoid : List String) (x : String) : String :=
+  if avoid.contains x then fresh avoid (x ++ "'") else x
+
+/-- Rename each name in `xs` that is in `clash` to a fresh one, avoiding `clash`, `avoid` and the
+other names; returns the new names and the renaming (only the changed names). -/
+def freshen (clash avoid xs : List String) : List String × List (String × String) :=
+  xs.foldl (fun (acc, ren) x =>
+    let x' := if clash.contains x then fresh (clash ++ avoid ++ acc ++ xs) x else x
+    (acc ++ [x'], if x' == x then ren else ren ++ [(x, x')])) ([], [])
+
+mutual
+
+/-- Capture-avoiding simultaneous substitution of types θ and rows φ. Rows nest (§1). -/
 partial def Sig.subst (θ : List (String × Ty)) (φ : List (String × Sig)) : Sig → Sig
   | .val t => .val (t.subst θ)
   | .typ t => .typ (t.subst θ)
@@ -99,11 +133,32 @@ partial def Sig.subst (θ : List (String × Ty)) (φ : List (String × Sig)) : S
   | .rvar ρ => match φ.lookup ρ with
     | some r => .str [] r
     | none => .rvar ρ
-  | .fct as rs d bs c =>
-    let θd := θ.filter fun p => !as.contains p.1
-    let θc := θd.filter fun p => !bs.contains p.1
-    let φ' := φ.filter fun p => !(rs.map (·.1)).contains p.1
-    .fct as rs (d.subst θd φ') bs (c.subst θc φ')
+  | s@(.fct ..) =>
+    let rangeT := θ.flatMap (·.2.fv) ++ φ.flatMap (·.2.ftv)
+    let rangeR := φ.flatMap (·.2.frv)
+    match s.renameBinders rangeT rangeR with
+    | .fct as rs d bs c =>
+      let θd := θ.filter fun p => !as.contains p.1
+      let θc := θd.filter fun p => !bs.contains p.1
+      let φ' := φ.filter fun p => !(rs.map (·.1)).contains p.1
+      .fct as rs (d.subst θd φ') bs (c.subst θc φ')
+    | s' => s'
+
+/-- Rename the binders of a functor that occur in `clashT` (types) or `clashR` (rows). Fresh
+names also avoid the functor's own free variables, so nothing free is captured. -/
+partial def Sig.renameBinders (clashT clashR : List String) : Sig → Sig
+  | s@(.fct as rs d bs c) =>
+    let (as', renA) := freshen clashT (s.ftv ++ bs) as
+    let (bs', renB) := freshen clashT (s.ftv ++ as') bs
+    let (rns, renR) := freshen clashR s.frv (rs.map (·.1))
+    if renA.isEmpty && renB.isEmpty && renR.isEmpty then .fct as rs d bs c else
+    let tA := renA.map fun (x, y) => (x, Ty.var y)
+    let tB := renB.map fun (x, y) => (x, Ty.var y)
+    let r := renR.map fun (x, y) => (x, Sig.rvar y)
+    .fct as' (rns.zip (rs.map (·.2))) (d.subst tA r) bs' (c.subst (tA ++ tB) r)
+  | s => s
+
+end
 
 /-! ## Lacks entailment (§1) -/
 
@@ -146,12 +201,16 @@ partial def Sig.typeRoot (α : String) : Sig → Option (List String)
 
 /-! ## Well-formedness (§2) -/
 
+def Ctx.scopeT (Γ : Ctx) (t : Ty) : Except String Unit := do
+  for a in t.fv do
+    unless Γ.tvars.contains a do throw s!"unbound type variable `{a}`"
+
 partial def Sig.wf (Γ : Ctx) : Sig → Except String Unit
-  | .val _ | .typ _ => pure ()
-  | .fct _ rs d _ c => do
-    let Γ' := { Γ with rows := rs ++ Γ.rows }
+  | .val t | .typ t => Γ.scopeT t
+  | .fct as rs d bs c => do
+    let Γ' := { Γ with tvars := as ++ Γ.tvars, rows := rs ++ Γ.rows }
     d.wf Γ'
-    c.wf Γ'
+    c.wf { Γ' with tvars := bs ++ Γ'.tvars }
     for (ρ, _) in rs do
       if (d.firstRoot ρ).isNone then throw s!"row `{ρ}` is not rooted in the domain"
   | s@(.str _ _) => do
@@ -159,6 +218,7 @@ partial def Sig.wf (Γ : Ctx) : Sig → Except String Unit
     for (_, c) in fs do c.wf Γ
     match t with
     | some ρ =>
+      unless Γ.rows.any (·.1 == ρ) do throw s!"unbound row variable `{ρ}`"
       let ls := fs.map (·.1)
       unless Γ.lacks ρ ls do throw s!"`..{ρ}` sits next to {ls}, not covered by its lacks constraint"
     | none => pure ()
@@ -205,7 +265,15 @@ partial def sub (Γ : Ctx) : Sig → Sig → Except String Unit
     unless t == t' do throw s!"value types differ: {t.toStr} vs {t'.toStr}"
   | .typ t, .typ t' =>
     unless t == t' do throw s!"types differ: {t.toStr} vs {t'.toStr}"
-  | .fct as rs d bs c, .fct as' rs' d' bs' c' => do
+  | f₁@(.fct ..), f₂@(.fct ..) => do
+    -- Rename the target's binders (they become rigid) and the source's codomain binders (they
+    -- become rigid too) apart from everything in scope.
+    let avoidT := Γ.tvars ++ f₁.ftv ++ f₂.ftv
+    let avoidR := Γ.rows.map (·.1) ++ f₁.frv ++ f₂.frv
+    let .fct as' rs' d' bs' c' := f₂.renameBinders avoidT avoidR | throw "internal: rename"
+    let avoidT := avoidT ++ as' ++ bs'
+    let .fct as rs d bs c := f₁.renameBinders avoidT (avoidR ++ rs'.map (·.1))
+      | throw "internal: rename"
     let Γ' := { Γ with tvars := as' ++ Γ.tvars, rows := rs' ++ Γ.rows }
     let (θ, φ) ← matchSig Γ' d' as rs d
     let Γ'' := { Γ' with tvars := bs ++ Γ'.tvars }

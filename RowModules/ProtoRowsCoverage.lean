@@ -14,8 +14,14 @@ to this inventory in the same commit.
 * `Ty.toStr` / `Sig.toStr`: `[ty.var] [ty.base] [ty.arr] [ty.arr.left] [str.val] [str.typ]
   [str.fct] [str.closed] [str.open] [str.sorted] [str.error]`
 * `Ty.subst`: `[tsub.hit] [tsub.miss] [tsub.base] [tsub.arr]`
+* free variables (P2.1): `[fv.ty] [ftv.comp] [ftv.str] [ftv.row] [ftv.fct] [frv.rvar] [frv.str]
+  [frv.comp] [frv.fct]`
+* `fresh` / `freshen`: `[fresh.free] [fresh.prime] [fresh.twice] [freshen.keep] [freshen.rename]
+  [freshen.distinct]`
+* `Sig.renameBinders`: `[ren.none] [ren.as] [ren.bs] [ren.rs] [ren.notfct] [ren.as.vs.bs]`
 * `Sig.subst`: `[sub.val] [sub.typ] [sub.str] [sub.nil] [sub.rvar.hit] [sub.rvar.miss]
-  [sub.fct.as] [sub.fct.bs] [sub.fct.rs] [sub.fct.free]`
+  [sub.fct.as] [sub.fct.bs] [sub.fct.rs] [sub.fct.free] [sub.capture.t] [sub.capture.r]
+  [sub.capture.bs] [sub.capture.viarow]`
 * `Ctx.lacks`: `[lacks.empty] [lacks.none] [lacks.one] [lacks.union] [lacks.short]`
 * `rowLacks`: `[rl.notrec] [rl.label] [rl.tail.ok] [rl.tail.no] [rl.closed]`
 * `Sig.lookupPath`: `[lp.nil] [lp.hit] [lp.deep] [lp.miss] [lp.notrec] [lp.nested]`
@@ -24,7 +30,8 @@ to this inventory in the same commit.
 * `Sig.typeRoot`: `[troot.direct] [troot.deep] [troot.other] [troot.manifest] [troot.order]
   [troot.val] [troot.nofct]`
 * `Sig.wf`: `[wf.val] [wf.typ] [wf.rec] [wf.dup] [wf.field] [wf.tail.ok] [wf.tail.no]
-  [wf.fct.ok] [wf.fct.dom] [wf.fct.cod] [wf.fct.unrooted] [wf.fct.nofct] [wf.bare]`
+  [wf.fct.ok] [wf.fct.dom] [wf.fct.cod] [wf.fct.unrooted] [wf.fct.nofct] [wf.bare]
+  [wf.scope.t] [wf.scope.r] [wf.scope.as] [wf.scope.bs] [wf.scope.bs.dom] [wf.scope.rs]`
 * `matchSig`:
   * rows: `[m.row.unrooted] [m.row.nopath] [m.row.notrec] [m.row.top.notrec] [m.row.missing]
     [m.row.rem.closed] [m.row.rem.open] [m.row.deep] [m.row.two] [m.row.second.ok]
@@ -37,7 +44,7 @@ to this inventory in the same commit.
   * records: `[s.rec.width] [s.rec.missing] [s.rec.deep] [s.rec.tail.none] [s.rec.tail.same]
     [s.rec.tail.no] [s.rec.tail.other]`
   * functors: `[s.fct.ok] [s.fct.dom] [s.fct.cod] [s.fct.poly] [s.fct.gen.in] [s.fct.gen.both]
-    [s.fct.gen.no]`
+    [s.fct.gen.no] [s.fct.shadow.as] [s.fct.shadow.bs] [s.fct.shadow.rs] [s.fct.samenames]`
   * other: `[s.sort.comp] [s.sort.rec]`
 * `apply`: `[app.ok] [app.gen] [app.notfct] [app.fail]`
 * `remove`: `[rm.closed] [rm.open] [rm.nested] [rm.missing] [rm.intail] [rm.notrec]`
@@ -52,6 +59,13 @@ to this inventory in the same commit.
   structure". It now says "sort mismatch": `[s.sort.comp]`, `[s.sort.rec]`.
 * `matchSig` reported a non-record at a row root as "not a structure" without a path. It now
   names the component: `[m.row.notrec]`, `[m.row.top.notrec]`.
+* **Soundness bugs (P2.1), fixed:** functor subtyping put the target's binders into Γ under
+  their own names, so a binder could be confused with an outer variable of the same name.
+  `∀.{t : [= a]} → {}  ≤  ∀a.{t : [= a]} → {}` with an outer `a` was accepted
+  (`[s.fct.shadow.as]`), and so was a fresh `∃b` result against an outer `b`
+  (`[s.fct.shadow.bs]`). Substitution could also capture. Binders are now renamed apart.
+* `Sig.wf` did not check scopes: unbound type and row variables are now rejected
+  (`[wf.scope.*]`).
 * Spec observation, `[m.lacks.first]`: when both the lacks check and the subtyping check would
   fail, the lacks error is reported, following the spec's step order (§4). This is intended:
   lacks errors are the more specific diagnosis (`layer2.md` Example 2).
@@ -135,6 +149,55 @@ def fRs : Sig := .fct [] [("ρ", [])] (opn [] "ρ") [] (opn [] "ρ")
 #guard (fRs.subst [] [("ρ", rec [ia])]).toStr == fRs.toStr                  -- [sub.fct.rs]
 #guard ((Sig.fct [] [] (opn [] "σ") [] (rec [])).subst [] [("σ", rec [ib])]).toStr ==
   "∀[]. {b : [int]} → ∃[]. {}"                                               -- [sub.fct.free]
+-- capture: substituting x := a under a binder `a` renames the binder
+#guard ((Sig.fct ["a"] [] (rec [typ "t" (V "a")]) [] (rec [val "y" (V "x")])).subst
+  [("x", V "a")] []).toStr == "∀[a']. {t : [= a']} → ∃[]. {y : [a]}"          -- [sub.capture.t]
+#guard ((Sig.fct [] [("σ", [])] (opn [] "σ") [] (rec [("R", opn [] "ρ")])).subst
+  [] [("ρ", opn [] "σ")]).toStr ==
+  "∀[σ'#[]]. {..σ'} → ∃[]. {R : {..σ}}"                                      -- [sub.capture.r]
+#guard ((Sig.fct [] [] (rec []) ["b"] (rec [typ "t" (V "b"), val "y" (V "x")])).subst
+  [("x", V "b")] []).toStr == "∀[]. {} → ∃[b']. {t : [= b'], y : [b]}"       -- [sub.capture.bs]
+-- a row's free type variables count too
+#guard ((Sig.fct ["a"] [] (rec [typ "t" (V "a")]) [] (rec [("R", opn [] "ρ")])).subst
+  [] [("ρ", rec [val "z" (V "a")])]).toStr ==
+  "∀[a']. {t : [= a']} → ∃[]. {R : {z : [a]}}"                               -- [sub.capture.viarow]
+
+/-! ### Free variables, fresh names, renaming (P2.1) -/
+
+#guard (V "a" ⇒ int ⇒ V "b").fv == ["a", "b"]                                -- [fv.ty]
+#guard (Sig.typ (V "a")).ftv == ["a"]                                        -- [ftv.comp]
+#guard (opn [val "x" (V "a")] "ρ").ftv == ["a"]                              -- [ftv.str]
+#guard (Sig.rvar "ρ").ftv == []                                              -- [ftv.row]
+-- as bound in domain and codomain, bs only in the codomain
+#guard (Sig.fct ["a"] [] (rec [typ "t" (V "a"), val "x" (V "b")]) ["b"]
+  (rec [val "y" (V "a"), val "z" (V "b"), val "w" (V "c")])).ftv == ["b", "c"]  -- [ftv.fct]
+#guard (Sig.rvar "ρ").frv == ["ρ"]                                           -- [frv.rvar]
+#guard (rec [("A", opn [] "ρ")]).frv == ["ρ"]                                -- [frv.str]
+#guard (Sig.val (V "a")).frv == []                                           -- [frv.comp]
+#guard (Sig.fct [] [("ρ", [])] (opn [] "ρ") [] (opn [] "σ")).frv == ["σ"]    -- [frv.fct]
+
+#guard fresh ["b"] "a" == "a"                                                -- [fresh.free]
+#guard fresh ["a"] "a" == "a'"                                               -- [fresh.prime]
+#guard fresh ["a", "a'"] "a" == "a''"                                        -- [fresh.twice]
+#guard freshen ["z"] [] ["a"] == (["a"], [])                                 -- [freshen.keep]
+#guard freshen ["a"] [] ["a", "b"] == (["a'", "b"], [("a", "a'")])           -- [freshen.rename]
+-- the fresh name avoids the other binders too
+#guard freshen ["a"] [] ["a", "a'"] == (["a''", "a'"], [("a", "a''")])       -- [freshen.distinct]
+
+def fR : Sig := .fct ["a"] [("ρ", [])] (opn [typ "t" (V "a")] "ρ") ["b"]
+  (opn [typ "u" (V "b"), val "x" (V "a")] "ρ")
+#guard (fR.renameBinders ["z"] ["σ"]).toStr == fR.toStr                      -- [ren.none]
+#guard (fR.renameBinders ["a"] []).toStr ==
+  "∀[a', ρ#[]]. {t : [= a'], ..ρ} → ∃[b]. {u : [= b], x : [a'], ..ρ}"        -- [ren.as]
+#guard (fR.renameBinders ["b"] []).toStr ==
+  "∀[a, ρ#[]]. {t : [= a], ..ρ} → ∃[b']. {u : [= b'], x : [a], ..ρ}"        -- [ren.bs]
+#guard (fR.renameBinders [] ["ρ"]).toStr ==
+  "∀[a, ρ'#[]]. {t : [= a], ..ρ'} → ∃[b]. {u : [= b], x : [a], ..ρ'}"      -- [ren.rs]
+#guard ((Sig.val int).renameBinders ["a"] ["ρ"]).toStr == "[int]"            -- [ren.notfct]
+-- renaming `a` must not pick `a'` when a codomain binder is already called `a'`
+#guard ((Sig.fct ["a"] [] (rec [typ "t" (V "a")]) ["a'"]
+    (rec [val "x" (V "a"), typ "u" (V "a'")])).renameBinders ["a"] []).toStr ==
+  "∀[a'']. {t : [= a'']} → ∃[a']. {u : [= a'], x : [a'']}"                   -- [ren.as.vs.bs]
 
 /-! ### Lacks -/
 
@@ -202,6 +265,14 @@ def Γw : Ctx := { rows := [("ρ", ["a"])] }
 #guard err ((Sig.fct [] [("ρ", [])] (rec [("F", .fct [] [] (opn [] "ρ") [] (rec []))]) []
   (rec [])).wf {}) == "row `ρ` is not rooted in the domain"                  -- [wf.fct.nofct]
 #guard err (Sig.nil.wf {}) == "a bare row is not a signature"                -- [wf.bare]
+#guard err ((Sig.val (V "a")).wf {}) == "unbound type variable `a`"          -- [wf.scope.t]
+#guard err ((opn [] "ρ").wf {}) == "unbound row variable `ρ`"                -- [wf.scope.r]
+#guard ok ((Sig.fct ["a"] [] (rec [typ "t" (V "a")]) [] (rec [val "x" (V "a")])).wf {})  -- [wf.scope.as]
+#guard ok ((Sig.fct [] [] (rec []) ["b"] (rec [typ "t" (V "b")])).wf {})     -- [wf.scope.bs]
+-- codomain binders are not in scope in the domain
+#guard err ((Sig.fct [] [] (rec [val "x" (V "b")]) ["b"] (rec [typ "t" (V "b")])).wf {}) ==
+  "unbound type variable `b`"                                                -- [wf.scope.bs.dom]
+#guard ok ((Sig.fct [] [("ρ", [])] (opn [] "ρ") [] (opn [] "ρ")).wf {})      -- [wf.scope.rs]
 #guard err ((rec [("x", .rvar "ρ")]).wf Γw) == "a bare row is not a signature"
 
 /-! ### Matching -/
@@ -283,6 +354,20 @@ def fn (d c : Sig) : Sig := .fct [] [] d [] c
   (.fct [] [] (rec []) ["b'"] (rec [typ "t" (V "b'")])))                     -- [s.fct.gen.both]
 #guard err (sub {} (.fct [] [] (rec []) ["b"] (rec [typ "t" (V "b")]))
   (fn (rec []) (rec [typ "t" int]))) == "t: types differ: b vs int"          -- [s.fct.gen.no]
+-- outer rigid `a` vs the target's own binder `a`: not the same type
+#guard err (sub { tvars := ["a"] } (fn (rec [typ "t" (V "a")]) (rec []))
+  (.fct ["a"] [] (rec [typ "t" (V "a")]) [] (rec []))) ==
+  "t: types differ: a' vs a"                                                 -- [s.fct.shadow.as]
+-- a fresh abstract result type is not the outer `b`
+#guard err (sub { tvars := ["b"] } (.fct [] [] (rec []) ["b"] (rec [typ "t" (V "b")]))
+  (fn (rec []) (rec [typ "t" (V "b")]))) == "t: types differ: b' vs b"       -- [s.fct.shadow.bs]
+-- outer rigid row ρ vs the target's own binder ρ
+#guard err (sub { rows := [("ρ", [])] } (fn (opn [] "ρ") (rec []))
+  (.fct [] [("ρ", [])] (opn [] "ρ") [] (rec []))) ==
+  "tail `..ρ` is not provided"                                               -- [s.fct.shadow.rs]
+-- the same binder names on both sides are fine
+#guard ok (sub {} (.fct ["a"] [("ρ", [])] (opn [typ "t" (V "a")] "ρ") [] (opn [] "ρ"))
+  (.fct ["a"] [("ρ", [])] (opn [typ "t" (V "a")] "ρ") [] (opn [] "ρ")))      -- [s.fct.samenames]
 #guard err (sub {} (.val int) (.typ int)) == "sort mismatch: [int] vs [= int]"  -- [s.sort.comp]
 #guard err (sub {} (rec []) (fn (rec []) (rec []))) ==
   "sort mismatch: {} vs ∀[]. {} → ∃[]. {}"                                   -- [s.sort.rec]
