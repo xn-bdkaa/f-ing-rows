@@ -335,6 +335,19 @@ def Tm.removePath2 : SPath → Sig2 → Tm → Option (Tm × Sig2)
 
 /-! ## Modules -/
 
+/-- After a module operation: collect the binders that no longer occur and check rooting
+(`ASig2.close`). When binders were dropped, the term is coerced to the collected signature. -/
+def finishM (C : Cx) : ASig2 → Tm → Option (ASig2 × Tm)
+  | .ex ks s, e =>
+      match ASig2.close ks s with
+      | some (.ex ks' s') =>
+          if ks' = ks ∧ s' = s then some (.ex ks s, e)
+          else if (ASig2.ex ks s).wkB C.kinds && (ASig2.ex ks' s').wkB C.kinds then
+            (coeA2 d8Solver elabFuel C.kinds (.ex ks s) (.ex ks' s')).map fun c =>
+              (.ex ks' s', .app c e)
+          else none
+      | none => none
+
 mutual
   def elabM2 (C : Cx) : ModE2 → Option (ASig2 × Tm)
     | .path p => (C.env.resolve p).map fun (t, s) => (.ex [] s, .pack [] t s.tr)
@@ -387,22 +400,23 @@ mutual
     | .over M₁ M₂ =>
         match elabM2 C M₁, elabM2 C M₂ with
         | some (.ex ks₁ (.str r₁), e₁), some (.ex ks₂ (.str r₂), e₂) =>
-            match ASig2.override C.kinds (.ex ks₁ (.str r₁)) (.ex ks₂ (.str r₂)) with
+            match ASig2.overrideWith (fun ks s => some (.ex ks s)) C.kinds (.ex ks₁ (.str r₁))
+                (.ex ks₂ (.str r₂)) with
             | some (.ex ks (.str R)) =>
                 if ks.length = ks₁.length + ks₂.length then
                   (Tm.buildR [] [(.var 1, ASig2.left ks₂.length r₁),
-                      (.var 0, ASig2.right ks₁.length ks₂.length r₂)] R).map fun body =>
-                    (.ex ks (.str R),
-                     repack2 ks₁.length ks₂.length e₁ (e₂.under ks₁.length) body R.tr)
+                      (.var 0, ASig2.right ks₁.length ks₂.length r₂)] R).bind fun body =>
+                    finishM C (.ex ks (.str R))
+                      (repack2 ks₁.length ks₂.length e₁ (e₂.under ks₁.length) body R.tr)
                 else none
             | _ => none
         | _, _ => none
     | .remove M p =>
         match elabM2 C M with
         | some (.ex ks s, e) =>
-            match ASig2.remove p (.ex ks s), Tm.removePath2 p s (.var 0) with
-            | some (.ex ks' s'), some (t, s'') =>
-                if ks' = ks ∧ s'' = s' then some (.ex ks s', repack1 ks.length e t s'.tr) else none
+            match s.removePath p, Tm.removePath2 p s (.var 0) with
+            | some s', some (t, s'') =>
+                if s'' = s' then finishM C (.ex ks s') (repack1 ks.length e t s'.tr) else none
             | _, _ => none
         | none => none
     | .with_ M Bs =>

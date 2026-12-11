@@ -84,7 +84,8 @@ formalized as one concrete instance (simple rows), with its generalisation point
    functor components, as in Layer 1. The join with row sharing (stage 2b), where hidden rows
    of the two operands are unified, is proved to be below both operands. Abstract rows can be
    declared in source signatures and structures, and the server-library example of the design
-   runs as a test. Type and row variables share one
+   runs as a test. Removing components collects a hidden row that no longer occurs, while one
+   that still occurs without a component to name it is an error. Type and row variables share one
    index space, so the translation keeps indices and commutes with substitution (proved).
 
 5. *Matching with a tail variable.* Deterministic and decidable; the exact remainder is sound.

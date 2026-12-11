@@ -278,6 +278,28 @@ theorem infer_combine {G : List FTy} {ks₁ ks₂ ks : List Kind2} {r₁ r₂ R 
 
 /-! ## E2 -/
 
+
+/-- Finishing a module operation keeps the term typed at the (collected) signature. -/
+theorem finishM_sound {C : Cx} {x y : ASig2} {e e' : Tm} (h : finishM C x e = some (y, e'))
+    (he : Tm.infer C.env.tr e = some x.tr) : Tm.infer C.env.tr e' = some y.tr := by
+  obtain ⟨ks, s⟩ := x
+  simp only [finishM] at h
+  split at h
+  · split at h
+    · simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact he
+    · split at h
+      · rename_i hwk
+        simp only [Bool.and_eq_true] at hwk
+        obtain ⟨c, hc, h⟩ := Option.map_eq_some_iff.mp h
+        simp only [Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact Tm.infer_app (coeA2_typed d8Solver elabFuel C.kinds _ _ c C.env.tr
+          (ASig2.wkB_sound _ hwk.1) (ASig2.wkB_sound _ hwk.2) hc) he
+      · cases h
+  · cases h
+
 mutual
   theorem elabM2_sound : ∀ (C : Cx) (M : ModE2) (x : ASig2) (e : Tm),
       elabM2 C M = some (x, e) → Tm.infer C.env.tr e = some x.tr
@@ -376,11 +398,10 @@ mutual
           · rename_i ks R _
             split at h
             · rename_i hl
-              obtain ⟨body, hb, h⟩ := Option.map_eq_some_iff.mp h
-              simp only [Prod.mk.injEq] at h
-              obtain ⟨rfl, rfl⟩ := h
-              exact infer_combine (by simpa [ASig2.tr, Sig2.tr] using elabM2_sound C M₁ _ e₁ hm₁)
-                (by simpa [ASig2.tr, Sig2.tr] using elabM2_sound C M₂ _ e₂ hm₂) hl hb
+              obtain ⟨body, hb, h⟩ := Option.bind_eq_some_iff.mp h
+              exact finishM_sound h (infer_combine
+                (by simpa [ASig2.tr, Sig2.tr] using elabM2_sound C M₁ _ e₁ hm₁)
+                (by simpa [ASig2.tr, Sig2.tr] using elabM2_sound C M₂ _ e₂ hm₂) hl hb)
             · cases h
           · cases h
         · cases h
@@ -389,15 +410,15 @@ mutual
         split at h
         · rename_i ks s e₀ hm
           split at h
-          · rename_i ks' s' t s'' _ hrp
+          · rename_i s' t s'' _ hrp
             split at h
             · rename_i hc
-              obtain ⟨rfl, rfl⟩ := hc
-              simp only [Option.some.injEq, Prod.mk.injEq] at h
-              obtain ⟨rfl, rfl⟩ := h
+              subst hc
               have he := elabM2_sound C M _ e₀ hm
-              simp only [ASig2.tr] at he ⊢
-              exact infer_repack1 he (Tm.removePath2_typed p s _ t _ rfl hrp)
+              simp only [ASig2.tr] at he
+              exact finishM_sound h (by
+                simp only [ASig2.tr]
+                exact infer_repack1 he (Tm.removePath2_typed p s _ t _ rfl hrp))
             · cases h
           · cases h
         · cases h

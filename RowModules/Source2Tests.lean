@@ -211,4 +211,26 @@ def VIEW (l : Label) : SigE2 := .decls (decls [.rowAbs "internal" ["serve"],
   | .ex ks _ => ks.length) == some 1
 #guard check (.seal Impl (.join SERVER (VIEW "Register")))
 
+-- removing components: a hidden row that no longer occurs is collected, one that still occurs
+-- without a root is an error (C6)
+def binders (M : ModE2) : Option Nat :=
+  (elabM2 C₀ M).map fun (x, _) => match x with | .ex ks _ => ks.length
+def S' : ModE2 := .seal Impl SERVER
+-- − Register, − internal: ρ is still rooted at `H`
+#guard check (.remove (.remove S' ["Register"]) ["internal"])
+#guard binders (.remove (.remove S' ["Register"]) ["internal"]) == some 1
+-- … − H: ρ no longer occurs, and its binder goes (the term is coerced)
+#guard check (.remove (.remove (.remove S' ["Register"]) ["internal"]) ["H"])
+#guard binders (.remove (.remove (.remove S' ["Register"]) ["internal"]) ["H"]) == some 0
+-- − internal, − H: ρ still occurs in `Register`'s domain, without a root
+#guard fails (.remove (.remove S' ["internal"]) ["H"])
+-- the same on signatures
+#guard (elabS2 C₀ (.remove (.remove (.remove SERVER ["Register"]) ["internal"]) ["H"])).map
+  (fun x => match x with | .ex ks _ => ks.length) == some 0
+#guard (elabS2 C₀ (.remove (.remove SERVER ["internal"]) ["H"])).isNone
+-- override: the left operand's `H` hides the right's, and with it the right's hidden row
+#guard check (.over (.struct (binds [.val "H" (.lit 0)])) (.remove (.remove S' ["Register"]) ["internal"]))
+#guard binders (.over (.struct (binds [.val "H" (.lit 0)]))
+  (.remove (.remove S' ["Register"]) ["internal"])) == some 0
+
 end RowModules.Source2Tests

@@ -636,10 +636,7 @@ generative abstract rows from functor results (C10).
   Example 6 (`SERVER`) in `Source2Tests.lean`.
 
 **Next, in order:**
-1. `Ops2`'s rooting check via `nf`: an `∃`-row that no longer occurs after a module operation
-   should be collected rather than an error; an unrooted one that still occurs stays an error
-   (C6). Module-operation results are not normalised (terms follow field order), so collect
-   unused binders without reordering, or add a coercion.
+1. ~~`Ops2`'s rooting check via `nf`~~ done, see "Collecting binders in module operations" below.
 2. J4 2b: fix the principality statement ("below every lower bound obtained by a row and type
    substitution identifying the shared components") and prove it, or a completeness result for
    the solver.
@@ -651,3 +648,32 @@ generative abstract rows from functor results (C10).
 
 **Conventions:** jj, one commit per step, `jj bookmark set main -r @-`, no attribution lines, no
 push. After each step: spec §9 table, this file, roadmap/site (`site/`, rebuild `_site`), memory.
+
+## Collecting binders in module operations (Lean, 2026-12-11)
+
+Removal, difference and override can leave an `∃`-bound variable behind. Two cases, as the spec
+says (§5.1, C6): the variable no longer occurs, and is collected; or it still occurs (in a functor
+or `[= Ξ]`) but has lost its root, which stays an error.
+
+**Decision: collect in place, not by `nf`.** Signature results could be normalised, but module
+results cannot be normalised for free: the elaborated term follows the record's field order and
+the binder order of its package. So `ASig2.gc` drops only the binders that do not occur, keeping
+the others in order, and renames the body with `nf`'s `canon2` (no collapsing, no sorting).
+When nothing is dropped it returns its input unchanged, so existing results are untouched.
+`ASig2.close` = `gc`, then the rooting check. `ASig2.gc_eqv` (equivalence, reusing `canon2`'s
+lemmas from N2) and `ASig2.close_spec` (well-kinded, well-formed, equivalent).
+
+**Terms.** At module level, `−` and `//` build their term against the raw result (as before) and
+then `finishM` closes it: when a binder was dropped, the term is coerced by `coeA2` from the raw
+signature to the collected one (`coeA2_typed` needs only well-kindedness, which the unrooted raw
+signature has). `finishM_sound` keeps E2. `override` became `overrideWith close`, and the
+elaborator uses `overrideWith (fun ks s => some (.ex ks s))` for the raw result.
+
+**W5** now assumes well-kinded operands (collecting substitutes through `canon2`, whose WF lemma
+needs WK); new `Sig2.removePath_wk`, `ASig2.left_wk`, `right_wk`.
+
+Tests: `Ops2Tests.lean` (collection keeps binder order, unused type binders go too, unrooted
+row inside a functor rejected, diff and override collect); `Source2Tests.lean` on `SERVER`:
+removing `Register`, `internal` and then `H` collects ρ (module and signature), removing
+`internal` and `H` leaves ρ unrooted in `Register`'s domain and is rejected, and overriding `H`
+from the left drops the right's hidden row.
