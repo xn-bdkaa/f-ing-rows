@@ -139,7 +139,7 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
    * S1 (subtyping metatheory); *done 2026-12-11* (`Sub2.lean`);
    * M2/M4 (matching; witnesses from bounds); *M2 soundness and completeness (exact rule, first-order linear targets) done 2026-12-11* (`Match2.lean`, `Match2Complete.lean`);
    * W5 and C2; *W5 and C2 (typing) done 2026-12-11* (`Ops2.lean`, `Coerce2.lean`);
-   * E2 and I2; *E2 for the kernel done 2026-12-11* (`Source2.lean`, `ElabSound2.lean`);
+   * E2 and I2; *E2 for the kernel and I2 done 2026-12-11* (`Source2.lean`, `ElabSound2.lean`, `Representation2.lean`);
    * ~~K1~~ (superseded: Layer 1 is generalized, see the last section);
    * then stage 2b (S1, M2, J4, N2, E2, I2, K2 for `∃ρ`).
 4. **Oracle (P5).** Write a converter from prototype signatures to the Lean syntax. Run the
@@ -207,7 +207,7 @@ carries the hypothesis, and it is trivially true for row-free signatures.
 | `Matching`, `MatchGen*`: M1 | M2–M4 (exact remainder, witnesses from bounds) | |
 | `Coerce`: C1 | C2 (nested tails) *(typing done; completeness not yet)* | well-kinded signatures |
 | `Source`, `ElabSound`: E1 | E2 *(kernel done: paths, structures, row-polymorphic functors, application, sealing, signature operations)* | |
-| `Representation`: I1 | I2 | |
+| `Representation`: I1 | I2 *(done)* | |
 | `Proto`, `ProtoTests` | `ProtoRows*` as the oracle (P5) | |
 
 **Order.** W4, S1, M2/M4, W5/C2, E2/I2 as before, then the Layer 1 results not yet planned for
@@ -320,3 +320,10 @@ building a coercion. Layer 1's target-level helpers (`repack1`, `repack2`, `infe
 reused; they move to a shared file at retirement. Not yet (E2b): module-level `+ − // with`,
 signature `join`/`with`/`where`, stage 2b declarations, `include` of open structures (the
 "adds flush" functor of Example 2 needs it).
+
+**I2 (2026-12-11).** `Representation2.lean`: `Shape2 σ Γ Σ v`: `v` has exactly the fields of
+Σ's representation, with a `•` field exactly at each tail; at `..ρ_j` that field holds a value of
+the witness type `σ j`, at `..(r)` it has `r`'s fields. `representation2`: every value of
+`⟦∃ks.Σ⟧` is a package whose record has that shape under its witnesses. `tail_row_witness`: when
+a witness type is a row translation `⟦r⟧`, the tail value has `r`'s fields, so no field hides in a
+tail unaccounted for. `elab_representation2` combines it with E2.

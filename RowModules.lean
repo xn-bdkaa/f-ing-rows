@@ -41,6 +41,7 @@ import RowModules.Coerce2Tests
 import RowModules.Source2
 import RowModules.Source2Tests
 import RowModules.ElabSound2
+import RowModules.Representation2
 import RowModules.Match2Tests
 import RowModules.ProtoRows
 import RowModules.ProtoRowsTests

@@ -75,7 +75,8 @@ formalized as one concrete instance (simple rows), with its generalisation point
    The operations on open records are proved to give well-formed results with the expected
    subtyping, and the coercions that subtyping elaborates to are proved well-typed in the target.
    Elaboration of the kernel (structures, row-polymorphic functors, application, sealing) is
-   proved sound: every elaborated term has the translated signature. Type and row variables share one
+   proved sound: every elaborated term has the translated signature, and every value of that
+   type has exactly the fields of the signature, with a tail field exactly where it has a tail. Type and row variables share one
    index space, so the translation keeps indices and commutes with substitution (proved).
 
 5. *Matching with a tail variable.* Deterministic and decidable; the exact remainder is sound.
