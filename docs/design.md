@@ -416,7 +416,8 @@ Status as of 2026-12-11. The roadmap is in [`roadmap.md`](roadmap.md).
 
 ### 8.2 Open
 
-* **Layer 2 decisions D1–D6** (`layer2.md` §9), with D6 (target language) first.
+* **Layer 2 decisions D1–D6** (`layer2.md` §9), grouped by kind: tier 1 (calculus: D1, D3, D4),
+  tier 2 (proof: D6), tier 3 (surface, deferred: D2, D5).
 * **Higher kinds** for `\/` and for row matching with κ ≠ Ω: restrict to rooted variables as
   F-ing does, or give up principality?
 * **Applicative functors** (F-ing JFP 2014): how do row variables interact with

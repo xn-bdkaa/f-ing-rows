@@ -58,14 +58,19 @@ Each is self-contained and can be done before or alongside M2.
 
 ### M2. Layer 2: row-polymorphic functors
 
-1. **Decide D6 (target).** Proposed: plain Fω with the product representation `{named} × α_ρ`,
-   with split/join isomorphisms at instantiation. This reuses `Target`, `Coerce` and the I1
-   machinery.
-2. **Decide D1 (exact remainder vs. Rose-style constrained row variable).** State the
-   consequence either way. With exact remainder, application is non-monotone when ρ occurs
-   contravariantly in the result.
-3. **Decide D2–D5.** Proposed defaults: no `include` of open rows (use `M with B`); no `∃ρ`;
-   several tails in results and bodies but one per functor domain; lacks constraints inferred.
+The decisions are grouped by kind in `layer2.md` §9. Only tier 1 narrows the calculus. The
+approach is one concrete instance (simple rows), with its generalisation points stated.
+
+1. **Decide tier 1, the calculus:** D1 (exact remainder; proposed), D3 (no `∃ρ`; proposed),
+   D4 (one tail per record in the first formalization; proposed). Record each alternative as a
+   point in the design space. With exact remainder, application is non-monotone when ρ occurs
+   contravariantly in the result: a stated property.
+2. **Decide tier 2, semantics and proof:** D6 (plain Fω with the product representation
+   `{named} × α_ρ`; proposed, and it carries the claim that row modules are a mode of use of
+   Fω), and D6′ (lazy flattening vs. split/join; chosen on proof cost). This reuses `Target`,
+   `Coerce` and the I1 machinery.
+3. **Tier 3, surface language, is deferred:** D2 (`include`, `M with B`) and D5 (inferred lacks
+   constraints). The kernel source carries lacks constraints explicitly.
 4. **Semantic signatures with tails.** Syntax, substitution of rows, well-formedness with lacks
    constraints.
 5. **Matching with a tail variable.** Deterministic and decidable; the exact remainder is
@@ -94,5 +99,5 @@ row variables, purity, and the Handle pattern with modules as values.
 
 ## Order
 
-M1.1 and M1.2 are short and independent. M2 is the main line: steps 1–3 (decisions) come first,
-then 4–9 in order. M1.3 and M3 follow M2. M4 is not planned.
+M1.1 and M1.2 are short and independent. M2 is the main line: steps 1–2 (decisions) come first,
+then 4–9 in order. M1.3, M3 and M2's tier 3 (surface language) follow. M4 is not planned.

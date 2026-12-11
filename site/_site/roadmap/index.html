@@ -120,13 +120,16 @@ soundness and the representation invariant. See <a href="results/">Results</a>.<
 preservation. This removes the caveat on the representation theorem: values produced by
 evaluation have exactly their signature's fields.</p></li><li><p><strong>Kinding in the target.</strong> Check type-variable scoping, and prove that the witnesses the matcher
 returns are in scope.</p></li><li><p><strong>Declarative module judgement and elaboration completeness.</strong> If the declarative rules give a
-module a signature, the elaborator succeeds. Can be deferred.</p></li></ol></section><section><h2>M2. Layer 2: row-polymorphic functors</h2><ol start="1"><li><p><strong>Decide the target language.</strong> Proposed: plain Fω, with a product representation
-<code>{named} × α_ρ</code> and split/join isomorphisms at instantiation. This reuses the existing target,
-coercions and representation proof.</p></li><li><p><strong>Decide exact remainder vs. constrained row variables.</strong> With exact remainder, application is
-non-monotone when <code>ρ</code> occurs contravariantly in the result; the alternative, after Rose, keeps
-the passed-through part as a constrained variable resolved at the use site.</p></li><li><p><strong>Decide the remaining points.</strong> Proposed: no <code>include</code> of open rows; no existentially bound row
-variables; several tails in results and bodies, but one per functor domain; lacks constraints
-inferred.</p></li><li><p><strong>Semantic signatures with tails.</strong> Syntax, substitution of rows, and well-formedness with lacks
+module a signature, the elaborator succeeds. Can be deferred.</p></li></ol></section><section><h2>M2. Layer 2: row-polymorphic functors</h2><p>The decisions are of three kinds, and only the first narrows the calculus. Layer 2 is
+formalized as one concrete instance (simple rows), with its generalisation points stated.</p><ol start="1"><li><p><strong>Decide the calculus.</strong> Exact remainder at application (the alternative, after Rose, keeps the
+passed-through part as a constrained variable resolved at the use site); no existentially
+bound row variables; one row tail per record in the first formalization. With exact
+remainder, application is non-monotone when <code>ρ</code> occurs contravariantly in the result: a
+stated property, not a defect.</p></li><li><p><strong>Decide semantics and proof.</strong> Proposed target: plain Fω, with a product representation
+<code>{named} × α_ρ</code>. It reuses the existing target, coercions and representation proof, and
+carries the claim that row modules are a mode of use of plain Fω. How nested tails are
+flattened is chosen on proof cost.</p></li><li><p><strong>Surface language, deferred.</strong> <code>include</code> of open rows, module-level <code>M with B</code>, and inferred
+lacks constraints. The kernel source carries lacks constraints explicitly.</p></li><li><p><strong>Semantic signatures with tails.</strong> Syntax, substitution of rows, and well-formedness with lacks
 constraints.</p></li><li><p><strong>Matching with a tail variable.</strong> Deterministic and decidable; the exact remainder is sound.</p></li><li><p><strong>Subtyping with tails.</strong> Reflexive and transitive; functor subtyping corresponds to lacks
 implication.</p></li><li><p><strong>Elaboration.</strong> Source syntax for row-polymorphic functors, with elaboration soundness and the
 representation invariant extended.</p></li><li><p><strong>Conservativity.</strong> With no row variables, every rule coincides with Layer 1.</p></li><li><p><strong>Examples.</strong> <code>AddLogging</code>, and a caching functor over weather providers, as tests.</p></li></ol></section><section><h2>M3. Widening the fragment</h2><p>Each item: decide, then specify, and formalize where it is cheap enough.</p><ol start="1"><li><p><strong>Polymorphic core.</strong> What becomes of the join's greatest-lower-bound property and of witness
@@ -134,4 +137,4 @@ uniqueness. Expected: the join is principal among sharing joins, but not the gre
 bound.</p></li><li><p><strong>Higher kinds.</strong> Higher-kinded variables stay rooted (decided); row matching and join at
 higher kinds are open.</p></li><li><p><strong>First-class packages</strong> in the source language, using the normal form.</p></li><li><p><strong>Applicative functors.</strong> How row variables interact with purity and applicativity.</p></li></ol></section><section><h2>M4. Beyond F-ing</h2><p>Porting the design to 1ML: rows for type inference, <code>include</code> with open rows, small vs. large row
 variables, purity, and the Handle pattern with modules as ordinary values. Not planned yet.</p></section><section><h2>Order</h2><p>M1.1 and M1.2 are short and independent. M2 is the main line: its decisions come first, then
-steps 4–9 in order. M1.3 and M3 follow M2.</p></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>
+steps 4–9 in order. M1.3, M3 and the surface language follow.</p></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>

@@ -14,7 +14,7 @@ Where the project stands, how to work on it, and what is open. Details of each r
 * elaboration: E1 (`ElabSound.lean`) and I1 (`Representation.lean`) for the source language of
   `Source.lean`, into System F at kind Ω (`Target.lean`).
 
-**Layer 2 (row polymorphism) has not started.** Decisions D1–D6 in `layer2.md` §9 are open.
+**Layer 2 (row polymorphism) has not started.** Decisions D1–D6 in `layer2.md` §9 are open, grouped into tiers.
 
 ## Building
 
@@ -90,9 +90,9 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
 
 ## Next steps (options)
 
-1. **Layer 2**, starting with **D6** (target language). The review proposed plain Fω with the
-   product representation `{named} × α_ρ`, which keeps this target and makes I1 easy. Then D1
-   (exact remainder vs. Rose-style constrained row variables), D4 (multiple tails), D5.
+1. **Layer 2** (roadmap M2). Decisions are grouped by kind in `layer2.md` §9: tier 1 (calculus:
+   D1, D3, D4), tier 2 (proof: D6, D6′), tier 3 (surface: D2, D5, deferred). Decide tiers 1–2,
+   then formalize one concrete instance (simple rows, one tail).
 2. **Type safety of the target** (closes the I1 caveat). Self-contained, moderate.
 3. **Kinding** in `Tm.infer` (closes the scoping caveat).
 4. Open questions from `design.md` §8: higher kinds, applicative functors, first-class packages

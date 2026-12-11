@@ -1,7 +1,7 @@
 # Layer 2 on paper: row-polymorphic functors over F-ing signatures
 
 Status: worked design (2026-12-10). This refines `design.md` §4. Everything here is argued on
-paper; nothing is mechanised yet. The open decision points are collected in §9.
+paper; nothing is mechanised yet. The decision points are collected in §9, grouped by kind (calculus, proof, surface).
 
 > **Review, 2026-12-10.** A problem-hunting pass over D1–D6 (§9) changed three proposals and
 > sharpened one:
@@ -412,37 +412,89 @@ is correct: G₂ needs a `b` that G₁'s callers need not provide.
 
 ## 9. Decision points
 
-* **D1. Exact remainder.** Declaratively require `r = rem(Σ, Σ_dom)` (proposed), or allow any
-  solution and restrict ρ to covariant occurrences in the codomain. *Proposed: exact.*
-  *(Review note:* exact remainder makes application **non-monotone** in the argument when ρ
-  occurs contravariantly in the result: a wider argument gives a result that is not a subtype.
-  This is harmless in F-ing, where module variables keep their concrete signature and
-  subsumption is always explicit (sealing). It should be stated as a known property, not
-  "fixed".)
-* **D2. `include` with open rows.** Forbid (proposed), and use module-level **`M with B`** (§5.3,
-  added in review) or `+`, `−`, `//` instead. `M with B` brings only the named components into
-  scope. The alternative is row-polymorphic environments, which is Rossberg's harder option.
-* **D3. `∃ρ`.** Excluded for now. Revisit for first-class packages.
-* **D4. Multiple tails.** *Refined in review:* allowed in results and bodies (with inferred
-  `ρᵢ # ρⱼ` constraints, Rose's `⊙` in simple rows), but **one tail per record in functor
-  domains**, so matching stays deterministic.
-* **D5. Inferred L.** Infer lacks constraints from all labels next to ρ (proposed), or require
-  annotations. *(Review note:* when the functor's result signature is not annotated, L is
-  collected from the body's `+`, `with` and `//`. For signatures written in interfaces, L is
-  read off the written signature.) (In Rose's terms, `ρ # L` is the definedness of `named ⊙ ρ ∼ ζ` in the simple
-  row theory, so lacks constraints and combination predicates are interchangeable.)
-* **D6. Target language.** An Rω fragment (§6), or plain Fω with the **product representation**
-  `{named} × α_ρ` and split/join isos at instantiation (§6, made concrete in review).
-  *Proposed after review: plain Fω.* It keeps F-ing's target, needs no new metatheory, and makes
-  I1 trivial.
-* **Join on open rows (review note).** Layer 1's `\/` is defined only on closed signatures, or on
-  open signatures with the *same* tail ρ. Two different tails would need combination, as in D4.
+*Restructured 2026-12-11.* The decisions are of three different kinds, and only the first kind
+narrows the research:
 
-**Input to D1 from Rose.** Rose does not fix a projected sub-row to an "exact remainder": the
-result row of `prj` is a variable chosen by the context, and principality is kept with qualified
-types. A module-level analogue would keep the passed-through part as a *constrained row variable
-resolved at the use site*. That might remove the variance trap of §4.2, at the cost of
-qualified-type inference at module level.
+* **Tier 1, the calculus:** decisions that change which programs are typable, or what types they
+  get. These are made now, and each alternative is recorded as a point in the design space.
+* **Tier 2, semantics and proof:** decisions about how soundness is shown. The source typing
+  rules are the same whatever is chosen. They are made on proof cost, except where they carry a
+  research claim (D6).
+* **Tier 3, surface language:** source syntax and conveniences. They do not belong in the
+  calculus. As in Layer 1 (`layer1.md` §2.4), Layer 2's source language stays a kernel with
+  explicit lacks constraints, and these decisions are deferred.
+
+**General framework vs. one instance.** The framework level is the semantic signatures with
+tails, with subtyping and matching over them. It could be parametrised by a row theory, as Rose
+is (`prior-art.md` §4): a scoped theory, where duplicate labels shadow, would give override
+directly. The cost is that matching needs a computable remainder in each theory, and the Lean
+development becomes abstract before one instance works. **Approach:** formalize one concrete
+instance (simple rows), and state the points where it generalises (D3, D4, the row theory).
+Extract the generic version afterwards, once the proofs show what they use.
+
+### 9.1 Tier 1: the calculus
+
+* **D1. Exact remainder.** At application, ρ is instantiated with
+  `r = rem(Σ, Σ_dom)`, required by the declarative rule itself (proposed). Matching stays a
+  function, and the declarative and algorithmic relations coincide.
+  * *Consequence, stated as a property, not fixed:* application is **non-monotone** in the
+    argument when ρ occurs contravariantly in the result: a wider argument gives a result that
+    is not a subtype (Example 4). This is harmless in F-ing, where module variables keep their
+    concrete signature and subsumption is explicit (sealing); a client who wants a coarser ρ
+    coerces the argument first.
+  * *Design space:* (i) allow any solution, and restrict ρ to covariant occurrences in the
+    codomain, which keeps a declarative "any solution" rule principal but forbids useful
+    signatures; (ii) **Rose-style constrained row variables**: the result row of `prj` is
+    chosen by the context and principality is kept by qualified types, so the passed-through
+    part stays a constrained variable resolved at the use site. This may remove the variance
+    trap of §4.2, but it is a different calculus, with qualified-type inference at module level.
+* **D3. No row variables under `∃`.** `∃ρ.{a, ..ρ}` ("some unknown extra fields") would be a
+  sealed open structure. Not needed for the examples, and it would make first-class packages and
+  `include` harder. Excluded for now (proposed); a restriction that can be lifted later. Revisit
+  together with first-class packages (M3).
+* **D4. Tails per record.**
+  * *First formalization (proposed):* **one tail per record everywhere.** `X + Y` of two open
+    arguments is rejected.
+  * *General calculus:* one tail per record in **functor domains**, where matching must split
+    the remainder and two tails would make it ambiguous; **several tails in results and bodies**,
+    e.g. `{a, b, ..ρ₁, ..ρ₂}`, with the constraint `ρ₁ # ρ₂` (Rose's `ρ₁ ⊙ ρ₂ ∼ ρ₃` in the simple
+    row theory), inferred like L and never solved by matching, so determinism is unaffected.
+    A conservative extension of the first formalization.
+  * *Join on open rows:* Layer 1's `\/` is defined on closed signatures, or on open signatures
+    with the *same* tail. Two different tails need several tails, as above.
+
+### 9.2 Tier 2: semantics and proof
+
+* **D6. Target language.** Options:
+  * **(a)** an Rω fragment (§6): row kind, record extension and restriction in the target. No
+    coercions, but it relies on Rω's metatheory, which has not been checked here.
+  * **(b)** plain Fω with the **product representation** `{named} × α_ρ`, where `α_ρ` is an
+    ordinary type variable of kind Ω (§6). No new kinds or term forms: it is the existing
+    `Target`, and E1/I1 carry over.
+
+  *Research claim attached:* (b) means *row modules are a mode of use of plain Fω*, with
+  soundness inherited from F-ing's own target; (a) means they need a richer core. Proposed: (b).
+* **D6′. Flattening under (b).** Internal; chosen on proof cost.
+  * **split/join** (§6): substitution flattens `Σ[r/ρ]`, and the iso coercions `split`/`join`
+    are inserted on the argument and on every occurrence of ρ in the result, flipping direction
+    in contravariant positions.
+  * **lazy flattening** (proposed): `Σ[r/ρ]` keeps the nested tail `{named, ..{r}}`. The
+    translation then commutes with substitution, `⟦Σ[r/ρ]⟧ = ⟦Σ⟧[⟦r⟧/α_ρ]`, so application
+    needs no coercion on the result. Flattening happens only where subtyping is used anyway
+    (matching, sealing, `nf`), and `coe` already rebuilds records by label.
+
+### 9.3 Tier 3: surface language (deferred)
+
+* **D2. `include` with open rows.** Forbid (proposed), and offer module-level **`M with B`**
+  (§5.3): bindings in M's scope, allowed to override; only M's *named* components come into
+  scope. Alternative: row-polymorphic environments, which is Rossberg's harder option. The kernel
+  calculus needs neither: `+`, `−` and `//` on whole records suffice (§5.3).
+* **D5. Inferred L.** Infer lacks constraints from all labels next to ρ, in the domain and in
+  the result (proposed), or require annotations. When the functor's result signature is not
+  annotated, L is collected from the body's `+`, `with` and `//`; for signatures written in
+  interfaces, L is read off the written signature. The kernel calculus carries L explicitly.
+  (In Rose's terms, `ρ # L` is the definedness of `named ⊙ ρ ∼ ζ` in the simple row theory, so
+  lacks constraints and combination predicates are interchangeable.)
 
 ## 10. What to prove (feeds `design.md` §7)
 

@@ -24,17 +24,22 @@ Each item is self-contained and can be done before or alongside M2.
 
 # M2. Layer 2: row-polymorphic functors
 
-1. *Decide the target language.* Proposed: plain Fω, with a product representation
-   `{named} × α_ρ` and split/join isomorphisms at instantiation. This reuses the existing target,
-   coercions and representation proof.
+The decisions are of three kinds, and only the first narrows the calculus. Layer 2 is
+formalized as one concrete instance (simple rows), with its generalisation points stated.
 
-2. *Decide exact remainder vs. constrained row variables.* With exact remainder, application is
-   non-monotone when `ρ` occurs contravariantly in the result; the alternative, after Rose, keeps
-   the passed-through part as a constrained variable resolved at the use site.
+1. *Decide the calculus.* Exact remainder at application (the alternative, after Rose, keeps the
+   passed-through part as a constrained variable resolved at the use site); no existentially
+   bound row variables; one row tail per record in the first formalization. With exact
+   remainder, application is non-monotone when `ρ` occurs contravariantly in the result: a
+   stated property, not a defect.
 
-3. *Decide the remaining points.* Proposed: no `include` of open rows; no existentially bound row
-   variables; several tails in results and bodies, but one per functor domain; lacks constraints
-   inferred.
+2. *Decide semantics and proof.* Proposed target: plain Fω, with a product representation
+   `{named} × α_ρ`. It reuses the existing target, coercions and representation proof, and
+   carries the claim that row modules are a mode of use of plain Fω. How nested tails are
+   flattened is chosen on proof cost.
+
+3. *Surface language, deferred.* `include` of open rows, module-level `M with B`, and inferred
+   lacks constraints. The kernel source carries lacks constraints explicitly.
 
 4. *Semantic signatures with tails.* Syntax, substitution of rows, and well-formedness with lacks
    constraints.
@@ -74,4 +79,4 @@ variables, purity, and the Handle pattern with modules as ordinary values. Not p
 # Order
 
 M1.1 and M1.2 are short and independent. M2 is the main line: its decisions come first, then
-steps 4–9 in order. M1.3 and M3 follow M2.
+steps 4–9 in order. M1.3, M3 and the surface language follow.
