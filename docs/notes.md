@@ -441,3 +441,25 @@ and `Ξ[u] ≤ Ξ`. By `Sig2.inj`, u fixes type variables; at a root, a row vari
 no fields ending in `∅` or itself; ending in `∅` forces every occurrence to be inert, which a
 normal form excludes. So u is the identity up to flattening, and the witnesses are inverse
 renamings.
+
+## N2, part 3: `nf` under simple substitutions; idempotence (Lean, 2026-12-11)
+
+`NormalForm2Subst.lean`. A *simple* substitution (`Subst2.simple ft fr`) sends each variable to a
+variable or makes it disappear (`int` for a type, `∅` for a row); `canon2` and all renamings are
+simple.
+* `pol` is closed under unions, so the joint inertness check never fails
+  (`inertEx_eq`, `inertFct_eq`: the inert set is the candidate set).
+* The lists `nf` reads (free variables by kind, the three kinds of roots) and polarity are
+  transported by simple substitutions (`filterMap` of the maps) and unchanged by flattening.
+* `Sig2.nf_simple`: `nf (Σ[σ]) = (nf Σ)[σ]↓` for simple σ (↓ = flatten). This is the form
+  "commutes with substitution" can take with rows; for arbitrary row substitutions it would be
+  `nf (Σ[σ]) = nf ((nf Σ)[σ])`, not proved.
+* `Sig2.nf_nf`: **`nf` is idempotent.** The output of a binder step has no inert rows (a kept
+  candidate would have been a candidate before the renaming) and computes the identity order.
+
+**Next: N1 extended.** With idempotence, it suffices that two *normal* well-formed signatures
+that are subtypes of each other are equal. At a functor, compose the witnesses of the two
+directions and apply `Sig2.inj`: types are fixed; each row variable goes to a fieldless row
+ending in itself (ending in `∅` would make it inert, which a normal form excludes). So the
+witnesses are inverse renamings up to flattening, and since both binder orders are the identity
+and `nf` commutes with renamings, the renaming is the identity.
