@@ -410,6 +410,14 @@ hypotheses, since Layer 2 subtyping needs no well-formedness. Proof:
 rooted in the input (WF's `RootsAll`); roots survive `nf` of the body and flattening, and move
 to the new index because the order has no duplicates.
 
-**Next for N2:** commutation with substitution, and N1 extended (`S ≤ S'`, `S' ≤ S` ⇒
-`nf S = nf S'`). Then use `nf` in `with` results, `Ops2`'s rooting check, `Join2`'s comparison of
-shared components, and the D8 solver's glb of polymorphic functors.
+**Uses of `nf`.** `Join2` compares shared `[= Ξ]`, row components and functors (after `θ`) by
+normal form, and normalises its result; J1 still holds (`Sub2.of_nf_eq` from N2's equivalence).
+The D8 solver's glb/lub of polymorphic functors, `[= Ξ]` and row components compares normal
+forms. Signature `with` normalises its result, so `S with type t = int` drops t's binder. Not
+done: `Ops2`'s rooting check. Normalising results of module operations would reorder fields,
+but elaborated terms of `+`/`//` follow the unnormalised field order, so E2 would need a
+coercion to the normal form. Unrooted `∃`-rows only arise in stage 2b, so this waits for 2b.
+
+**Next for N2:** commutation with substitution (for rows it can only hold up to flattening:
+`nf(Σ[σ]) = nf(nf(Σ)[σ])`), and N1 extended (`S ≤ S'`, `S' ≤ S` ⇒ `nf S = nf S'`), which J2/J3
+need.

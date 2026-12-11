@@ -1,5 +1,6 @@
 import RowModules.Ops2
 import RowModules.UnifyFacts
+import RowModules.NormalForm2Equiv
 
 /-!
 # Join with tails, stage 2a (spec §5.2) and J1
@@ -15,9 +16,9 @@ rigid ρ on both sides needs `ρ # K₁ ∪ K₂`; ρ on one side only needs `ρ
 extra labels; different tails are an error. Flexible (`∃`-bound) rows are stage 2b's row
 sharing, not done here: the join requires both prefixes to bind only types.
 
-**Interim comparison.** Shared `[= Ξ]` and row components must be syntactically equal, and
-shared functors syntactically equal after `θ`. Layer 1 compares normal forms; Layer 2's `nf` is
-not in Lean yet. This is sound and stricter: J1 holds, J2/J3 wait for `nf`.
+**Shared components** `[= Ξ]`, row components and functors (after `θ`) must have equal normal
+forms (`NormalForm2.lean`), as in Layer 1; the result is normalised. Equal normal forms imply
+equivalence (`Sig2.nf_eqv`), which is what J1 uses. J2/J3 also need the converse (N1 extended).
 
 **J1** (`ASig2.join_sub`): the join is below both operands, for well-formed operands.
 -/
@@ -44,8 +45,8 @@ mutual
             tl.map fun t =>
               (.str (Row2.ofFlat (fs ++ r₂.fields.filter (·.1 ∉ r₁.labels)) t), E, C)
         | none => none
-    | s₁@(.sig _), s₂@(.sig _) => if s₁ = s₂ then some (s₁, [], []) else none
-    | s₁@(.rcomp _), s₂@(.rcomp _) => if s₁ = s₂ then some (s₁, [], []) else none
+    | s₁@(.sig _), s₂@(.sig _) => if s₁.nf = s₂.nf then some (s₁, [], []) else none
+    | s₁@(.rcomp _), s₂@(.rcomp _) => if s₁.nf = s₂.nf then some (s₁, [], []) else none
     | s₁@(.fct _ _ _), s₂@(.fct _ _ _) => some (s₁, [], [(s₁, s₂)])
     | _, _ => none
   /-- The part of the meet on the left row's fields, through nested tails, in order. -/
@@ -78,7 +79,8 @@ def ASig2.join (Γ : Ctx2) : ASig2 → ASig2 → Option ASig2
           match unify ks.length E with
           | some θ =>
               let σ := Subst2.ofTy θ
-              if C.all fun (F₁, F₂) => F₁.subst σ = F₂.subst σ then some (.ex ks (m.subst σ))
+              if C.all fun (F₁, F₂) => (F₁.subst σ).nf = (F₂.subst σ).nf then
+                some (ASig2.ex ks (m.subst σ)).nf
               else none
           | none => none
         | none => none
@@ -98,8 +100,17 @@ theorem Row2.subst_ofTy_tailVar (θ : Subst) (r : Row2) :
   rw [Row2.subst_tailVar]
   cases r.tailVar <;> simp [Subst2.ofTy, Tail2.tailVar]
 
-/-- The functor pairs are equal after the substitution. -/
-def Checks2 (σ : Subst2) (C : List (Sig2 × Sig2)) : Prop := ∀ p ∈ C, p.1.subst σ = p.2.subst σ
+/-- The functor pairs have equal normal forms after the substitution. -/
+def Checks2 (σ : Subst2) (C : List (Sig2 × Sig2)) : Prop :=
+  ∀ p ∈ C, (p.1.subst σ).nf = (p.2.subst σ).nf
+
+/-- Equal normal forms give subtyping. -/
+theorem Sub2.of_nf_eq {Γ : Ctx2} {a b : Sig2} (e : a.nf = b.nf) : Sub2 Γ a b :=
+  Sub2.trans (Sig2.nf_eqv a Γ).1 (e ▸ (Sig2.nf_eqv b Γ).2)
+
+/-- A type substitution respects lacks constraints. -/
+theorem Subst2.ofTy_lok (θ : Subst) (Γ : Ctx2) : (Subst2.ofTy θ).LOk Γ Γ :=
+  fun _ _ hi => Tail2.var_fits hi
 
 theorem Unifies.append_iff {θ : Subst} {E E' : List Eqn} :
     Unifies θ (E ++ E') ↔ Unifies θ E ∧ Unifies θ E' := by
@@ -207,20 +218,20 @@ mutual
         split at h
         · rename_i e; simp only [Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
-          rw [← e]; exact ⟨Sub2.refl _ _, Sub2.refl _ _⟩
+          exact ⟨Sub2.refl _ _, Sub2.subst (Subst2.ofTy_lok θ Γ) (Sub2.of_nf_eq e)⟩
         · cases h
     | .rcomp r, .rcomp r', m, E, C, _, h, _, _ => by
         simp only [Sig2.meet] at h
         split at h
         · rename_i e; simp only [Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
-          rw [← e]; exact ⟨Sub2.refl _ _, Sub2.refl _ _⟩
+          exact ⟨Sub2.refl _ _, Sub2.subst (Subst2.ofTy_lok θ Γ) (Sub2.of_nf_eq e)⟩
         · cases h
     | .fct ks s x, .fct ks' s' x', m, E, C, _, h, _, hc => by
         simp only [Sig2.meet, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl, rfl⟩ := h
         have := hc (Sig2.fct ks s x, Sig2.fct ks' s' x') (by simp)
-        exact ⟨Sub2.refl _ _, by rw [this]; exact Sub2.refl _ _⟩
+        exact ⟨Sub2.refl _ _, Sub2.of_nf_eq this⟩
     | .val _, .typ _, _, _, _, _, h, _, _ | .val _, .str _, _, _, _, _, h, _, _
     | .val _, .sig _, _, _, _, _, h, _, _ | .val _, .rcomp _, _, _, _, _, h, _, _
     | .val _, .fct _ _ _, _, _, _, _, h, _, _ | .typ _, .val _, _, _, _, _, h, _, _
@@ -312,6 +323,8 @@ theorem ASig2.join_sub {Γ : Ctx2} {x y z : ASig2} (hx : x.WF Γ) (hy : y.WF Γ)
         · rename_i hc
           simp only [Option.some.injEq] at h
           subst h
+          refine (fun (p : ASub2 Γ _ _ ∧ ASub2 Γ _ _) => ⟨ASub2.trans (ASig2.nf_eqv _ Γ).2 p.1,
+            ASub2.trans (ASig2.nf_eqv _ Γ).2 p.2⟩) ?_
           have spec := unify_spec _ _ _ hθ
           have hcs : Checks2 (Subst2.ofTy θ) C := fun p hp => by
             simpa using List.all_eq_true.mp hc p hp

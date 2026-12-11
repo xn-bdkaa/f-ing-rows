@@ -230,7 +230,7 @@ mutual
     | .over S₁ S₂ => do ASig2.override C.kinds (← elabS2 C S₁) (← elabS2 C S₂)
     | .with_ S Ds =>
         match elabS2 C S with
-        | some (.ex ks (.str r)) => elabDs2 C true ks r Ds
+        | some (.ex ks (.str r)) => (elabDs2 C true ks r Ds).map ASig2.nf
         | _ => none
     | .join S₁ S₂ => do ASig2.join C.kinds (← elabS2 C S₁) (← elabS2 C S₂)
   def elabD2 (C : Cx) : DeclE2 → Option ASig2

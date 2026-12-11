@@ -1,4 +1,5 @@
 import RowModules.Match2
+import RowModules.NormalForm2
 
 /-!
 # The D8 solver: row witnesses from their bounds (spec §3, "Solving the bounds")
@@ -12,10 +13,9 @@ import RowModules.Match2
    required tails, or a missing glb, give no witness.
 
 `⊓`/`⊔` are as in the spec (records: union/intersection of labels; monomorphic functors:
-`∀.D₁ → C₁ ⊓ ∀.D₂ → C₂ = ∀.(D₁ ⊔ D₂) → (C₁ ⊓ C₂)`). Two differences from the prototype, both
-on the stated gap only: polymorphic functors and row components have a glb only when they are
-syntactically equal (the prototype compares normal forms, which Layer 2's Lean does not have
-yet).
+`∀.D₁ → C₁ ⊓ ∀.D₂ → C₂ = ∀.(D₁ ⊔ D₂) → (C₁ ⊓ C₂)`). Polymorphic functors, `[= Ξ]` and row
+components have a glb (and lub) only when their normal forms are equal (`NormalForm2.lean`), as
+in the prototype.
 
 **de Bruijn.** The flexible rows are the binders being instantiated, at the top of `a`'s
 context; under `d` further binders on `a`'s side, row `j` is index `j + d`. Bounds come from
@@ -46,9 +46,9 @@ mutual
       | .typ t₁, .typ t₂ => if t₁ = t₂ then some s₁ else none
       | .fct [] d₁ (.ex [] c₁), .fct [] d₂ (.ex [] c₂) =>
         (glbS f Γ c₁ c₂).map fun c => .fct [] ((lubS f d₁ d₂).getD (.str .nil)) (.ex [] c)
-      | .fct .., .fct .. => if s₁ = s₂ then some s₁ else none
-      | .rcomp r₁, .rcomp r₂ =>
-        if r₁.fields = r₂.fields ∧ r₁.tailVar = r₂.tailVar then some s₁ else none
+      | .fct .., .fct .. => if s₁.nf = s₂.nf then some s₁ else none
+      | .sig _, .sig _ => if s₁.nf = s₂.nf then some s₁ else none
+      | .rcomp _, .rcomp _ => if s₁.nf = s₂.nf then some s₁ else none
       | .str r₁, .str r₂ =>
         let f₁ := r₁.fields
         let f₂ := r₂.fields
@@ -77,9 +77,9 @@ mutual
         match glbS f [] d₁ d₂, lubS f c₁ c₂ with
         | some d, some c => some (.fct [] d (.ex [] c))
         | _, _ => none
-      | .fct .., .fct .. => if s₁ = s₂ then some s₁ else none
-      | .rcomp r₁, .rcomp r₂ =>
-        if r₁.fields = r₂.fields ∧ r₁.tailVar = r₂.tailVar then some s₁ else none
+      | .fct .., .fct .. => if s₁.nf = s₂.nf then some s₁ else none
+      | .sig _, .sig _ => if s₁.nf = s₂.nf then some s₁ else none
+      | .rcomp _, .rcomp _ => if s₁.nf = s₂.nf then some s₁ else none
       | .str r₁, .str r₂ =>
         let fs := r₁.fields.filterMap fun p =>
           (r₂.lookup p.1).bind fun c₂ => (lubS f p.2 c₂).map (p.1, ·)

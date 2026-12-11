@@ -104,6 +104,12 @@ def openOps : ModE2 := .fct [("ρ", ["a", "b"])] "X" (.decls (decls [.val "a" .i
 
 -- signature `with`
 #guard check (.seal M₀ (.with_ S₀ (decls [.val "x" .int])))
+-- `with type t = int` leaves the binder of the old `t` unused; `nf` drops it and sorts the fields:
+-- `sig type t ; val x : t ; val f : t → t end with type t = int ; val x : int ; val f : int → int`
+#guard (elabS2 C₀ (.with_ S₀ (decls [.typEq "t" .int, .val "x" .int,
+    .val "f" (.arr .int .int)]))).map Sig2.sig ==
+  some (.sig (.ex [] (.str (Row2.ofFlat [("f", .val (.arr .int .int)), ("t", .typ .int),
+    ("x", .val .int)] none))))
 
 -- signature join: `sig type t ; val x : t end \\/ sig type u ; val x : u ; val y : int end`
 -- unifies t and u; M₀ (t = int, x : int) seals against it only with y
@@ -112,6 +118,13 @@ def J₂ : SigE2 := .decls (decls [.typ "u", .val "x" (.path ["u"]), .val "y" .i
 #guard check (.seal (.struct (binds [.typ "t" .int, .typ "u" .int, .val "x" (.lit 1), .val "y" (.lit 2)]))
   (.join J₁ J₂))
 #guard fails (.seal (.struct (binds [.typ "t" .int, .typ "u" .int, .val "x" (.lit 1)])) (.join J₁ J₂))
+-- shared `[= Ξ]` components are compared by normal form: field order does not matter
+#guard (elabS2 C₀ (.join
+    (.decls (decls [.sig "S" (.decls (decls [.val "a" .int, .val "b" .int]) none)]) none)
+    (.decls (decls [.sig "S" (.decls (decls [.val "b" .int, .val "a" .int]) none)]) none))).isSome
+#guard (elabS2 C₀ (.join
+    (.decls (decls [.sig "S" (.decls (decls [.val "a" .int]) none)]) none)
+    (.decls (decls [.sig "S" (.decls (decls [.val "a" .int, .val "b" .int]) none)]) none))).isNone
 -- conflicting components: no join
 #guard fails (.seal M₀ (.join (.decls (decls [.val "x" .int]) none)
   (.decls (decls [.val "x" (.base "b")]) none)))
