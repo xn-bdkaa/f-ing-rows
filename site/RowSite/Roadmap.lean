@@ -71,7 +71,9 @@ formalized as one concrete instance (simple rows), with its generalisation point
    and substitution is proved to preserve well-formedness when the rows fit their lacks
    constraints. Subtyping with rows is proved reflexive, transitive and stable under substitution.
    The checker for subtyping and matching, with the exact remainder first and D8's solver second,
-   is proved sound: whatever it accepts is derivable. Type and row variables share one
+   is proved sound: whatever it accepts is derivable, and complete for the usual functor domains.
+   The operations on open records are proved to give well-formed results with the expected
+   subtyping. Type and row variables share one
    index space, so the translation keeps indices and commutes with substitution (proved).
 
 5. *Matching with a tail variable.* Deterministic and decidable; the exact remainder is sound.

@@ -138,7 +138,7 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
    * W4 (lacks and substitution); *done 2026-12-11* (`Wf2.lean`);
    * S1 (subtyping metatheory); *done 2026-12-11* (`Sub2.lean`);
    * M2/M4 (matching; witnesses from bounds); *M2 soundness and completeness (exact rule, first-order linear targets) done 2026-12-11* (`Match2.lean`, `Match2Complete.lean`);
-   * W5 and C2;
+   * W5 and C2; *W5 done 2026-12-11* (`Ops2.lean`);
    * E2 and I2;
    * ~~K1~~ (superseded: Layer 1 is generalized, see the last section);
    * then stage 2b (S1, M2, J4, N2, E2, I2, K2 for `∃ρ`).
@@ -200,7 +200,7 @@ carries the hypothesis, and it is trivially true for row-free signatures.
 |---|---|---|
 | `Syntax`, `Subst`, `Translate` | `Syntax2`, `Subst2`, `Translate2`, `Wf2` (W4) *(done)* | well-kinded (T1); witnesses fit their lacks constraints (W4) |
 | `Sub`: `Sub.subst`, `Sub.trans`, `Sub.inj` | S1 *(done: subst, trans, refl; `Sub.inj` not yet)* | substitution must respect lacks constraints |
-| `Rows`: W1–W3, O1 | W5, O2 | lacks side conditions of §5.1 |
+| `Rows`: W1–W3, O1 | W5 *(done: remove, diff, ext, override; `with`/`where` not yet)*, O2 | lacks side conditions of §5.1 |
 | `Unify`, `UnifyFacts` | type unification plus Rémy row unification (2b join) | |
 | `Join`, `JoinFacts`, `JoinGen`: J1–J3 | join with row sharing | J2 needs J4's proviso (rows only at positive tails); J3 Layer 1's functor caveat |
 | `NormalForm*`: N1 | N2 | |
@@ -290,3 +290,11 @@ still imports it. `Syntax`/`Subst`/`Sub` are imported by every later Layer 1 mod
 normal form, matching, elaboration), so they go last, not first; retirement proceeds from the
 top of the import graph (`Representation`, `ElabSound`, …) down, as each generalized result
 lands.
+
+**W5 (2026-12-11).** `Ops2.lean`: removal by path, difference, extension and override on open
+records, with flat results, prefixes combined as in Layer 1 (`∃(ks₂ ++ ks₁)`), and the lacks side
+conditions decided in the combined context. Each returns a well-formed signature; removal and
+difference give supertypes, extension a subtype of both operands, override a subtype of its left
+operand. Deviation until Layer 2 has `nf`: an `∃`-bound row left without a root makes the
+operation fail (the spec has `nf` collect it when it no longer occurs). Not yet: `with`
+(`where type`), O1's override-vs-where comparison. Tests: `Ops2Tests.lean`.
