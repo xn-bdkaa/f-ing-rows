@@ -490,3 +490,11 @@ other are equal (`Sig2.normal_eq`), by induction on the first.
   ways).
 
 **Next:** J2/J3 for the join (they need N1, now available), then stage 2b row sharing.
+
+## `nf` under type substitutions (Lean, 2026-12-11)
+
+`NormalForm2TySubst.lean`: `Sig2.nf_tr` generalizes `nf_simple` to substitutions with arbitrary
+core types for type variables (rows still to variables or `∅`); `Sig2.nf_ofTy`:
+`nf (Σ[θ]) = (nf Σ)[θ]` for a type substitution θ. Needed by the join: as in Layer 1, the meet
+should solve equations *through* shared `[= Ξ]` components (structural equations between normal
+forms), and J1–J3 then move between `nf (Ξ[θ])` and `(nf Ξ)[θ]`.
