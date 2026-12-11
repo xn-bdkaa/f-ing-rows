@@ -14,7 +14,7 @@ Where the project stands, how to work on it, and what is open. Details of each r
 * elaboration: E1 (`ElabSound.lean`) and I1 (`Representation.lean`) for the source language of
   `Source.lean`, into System F at kind Ω (`Target.lean`).
 
-**Layer 2 (row polymorphism) has not started.** Decisions in `layer2.md` §9 are grouped into tiers; Tier 1 is decided: D1 (exact remainder), D3 (abstract rows
+**Layer 2 (row polymorphism): specified and prototyped, not yet in Lean** (see the handoff at the end). Decisions in `layer2.md` §9 are grouped into tiers; Tier 1 is decided: D1 (exact remainder), D3 (abstract rows
 `∃ρ` alongside `∀ρ`), D4 (one tail per record), D7 (row components, option (c)), D8 (functor-subtyping witnesses
 solved from bounds; found by the prototype). D6 is decided
 (plain Fω, following F-ing), and so is D6′ (lazy flattening). D2, D5 deferred (tier 3). The precise
@@ -94,14 +94,62 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
 * `(FTy.ex n R).shift n` is only definitionally `ex n (R.subst …)`; rewrite with `FTy.shift_ex`.
 * `Σ` is reserved; combining characters (`ρ̂`) are not valid identifiers.
 
-## Next steps (options)
+## Handoff (2026-12-11): where to pick up
 
-1. **Layer 2** (roadmap M2). Decisions are grouped by kind in `layer2.md` §9: tier 1 (calculus:
-   D1, D3, D4, D7, all decided), tier 2 (proof: D6, D6′ decided), tier 3 (surface: D2, D5,
-   deferred). The spec is `layer2-spec.md`. Next: formalize stage 2a, starting with its §9
-   "First tasks": generalise the target's instantiation to `FTy`, then rows in `Sig`, then the
-   examples as `#guard` tests.
-2. **Type safety of the target** (closes the I1 caveat). Self-contained, moderate.
-3. **Kinding** in `Tm.infer` (closes the scoping caveat).
-4. Open questions from `design.md` §8: higher kinds, applicative functors, first-class packages
-   (need `nf` on package types, which exists).
+**Done this session.**
+* **Layer 2 spec** (`layer2-spec.md`): stages 2a (`∀ρ`) and 2b (`∃ρ`, row components, row
+  sharing). D6′ is decided (lazy flattening) and so is D8 (functor-subtyping witnesses solved
+  from their bounds).
+* **Prototype** (`ProtoRows*.lean`, plan in `prototype-plan.md`), covering both stages:
+  * branch coverage: 348 branches (2a) and 85 (2b), checked by `scripts/check-coverage.py FILE`;
+  * small-scope law checks: `ProtoRowsLaws.lean` (2a, with 137 functors) and the end of
+    `ProtoRowsAbsTests.lean` (2b, with 51 abstract signatures).
+* **Lean target:** type application and `pack` take `FTy` witnesses (`FSubst`,
+  `Tm.infer_tsubst`). Layer 1 is unchanged via `infer_tappT`/`infer_packT`, and I1 is stronger.
+
+**Waiting on the user.**
+* Confirm the **D8 extension**: (ex) and sealing use the same witness rule as (fct), and only
+  application stays exact (`layer2.md` §9.1, D8, "Extension"; `layer2-spec.md` §3–§4). It
+  follows the D8 decision but changes how sealing is specified.
+* Two minor spec questions, both rejections that are sound: `diff` with a closed left and an
+  open right operand, and `override` with the same tail (`prototype-plan.md`, "Spec questions").
+
+**Next: step 3, Lean syntax for both stages, then proofs** (order agreed with the user).
+
+1. **Decide first: extend Layer 1's syntax, or add a separate Layer 2 syntax?** This is the main
+   design choice, and it is not made yet.
+   * *Extend* `Sig`/`Fields`/`ASig` (`Syntax.lean`): new `Fields` tails, `fct` with row arity and
+     lacks constraints, `∃ρ` on `ASig`, and `Sig.rcomp`. Every Layer 1 definition and proof
+     (about 9,300 lines) then needs the new cases.
+   * *Separate* `Sig2`/`Fields2`/`ASig2`, with an embedding of Layer 1. K1 (conservativity)
+     becomes "the embedding commutes with each operation". Layer 1's proofs stay untouched, at
+     the cost of duplicated definitions.
+   * Recommendation: **separate**, with K1 via the embedding. Ask the user.
+2. **Representation choices** (from `layer2-spec.md` §1, §6, §9):
+   * row variables in their own de Bruijn index space;
+   * tails `∅`, `..ρ` and `..(r)` (nested, from substitution);
+   * the flat view `⌊r⌋` with access paths, and the reserved label `•` for a tail in the
+     target;
+   * the translation `⟦..ρ⟧ = {• : α_ρ}`, `⟦..(r)⟧ = {• : ⟦r⟧}`, `⟦[= r]⟧ = ⟦r⟧ → {}`, with
+     row binders adding type binders `α_ρ`.
+3. **Proof order** (`layer2-spec.md` §8):
+   * T1 (the translation commutes with substitution);
+   * W4 (lacks and substitution);
+   * S1 (subtyping metatheory);
+   * M2/M4 (matching; witnesses from bounds);
+   * W5 and C2;
+   * E2 and I2;
+   * K1;
+   * then stage 2b (S1, M2, J4, N2, E2, I2, K2 for `∃ρ`).
+4. **Oracle (P5).** Write a converter from prototype signatures to the Lean syntax. Run the
+   prototype tests (`ProtoRowsTests`, `ProtoRowsCoverage`, `ProtoRowsAbsTests`) against the
+   formal functions, as `ProtoTests` does for Layer 1.
+
+**Deliberately left out of the prototype.**
+* P2.3: unification for unrooted type variables (Layer 1 already proves it).
+* P2.4: `[= Ξ]` components.
+* K1 against `Proto`: better proved in Lean.
+* C10: functors whose results create fresh abstract rows.
+
+**Other open lines** (independent of the above): type safety of the target (closes the I1
+caveat, about 800 lines), kinding in `Tm.infer`, and `design.md` §8.2.
