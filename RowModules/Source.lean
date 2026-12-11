@@ -221,7 +221,7 @@ def idTs (n : Nat) : List Ty := (List.range n).map Ty.var
 
 /-- `pack ⟨0 … n-1, body⟩ as ∃n.R`, where `body : R` lives under the `n` binders. -/
 def repackId (n : Nat) (body : Tm) (R : FTy) : Tm :=
-  .pack (idTs n) body (R.subst ((Subst.shiftBy n).lift n))
+  .pack ((idTs n).map Ty.toF) body (R.subst ((Subst.shiftBy n).lift n))
 
 /-- `unpack ⟨a, y⟩ = e in pack ⟨ᾱ, body⟩`. -/
 def repack1 (a : Nat) (e body : Tm) (R : FTy) : Tm := .unpack a e (repackId a body R)
@@ -231,7 +231,7 @@ def repack2 (a b : Nat) (e₁ e₂ body : Tm) (R : FTy) : Tm :=
   .unpack a e₁ (.unpack b e₂ (repackId (a + b) body R))
 
 /-- Put a term elaborated in `Γ` under `unpack ⟨a, y⟩`. -/
-def Tm.under (a : Nat) (e : Tm) : Tm := (e.tsubst (Subst.shiftBy a)).wk 0
+def Tm.under (a : Nat) (e : Tm) : Tm := (e.tsubst (Subst.toF (Subst.shiftBy a))).wk 0
 
 /-- Apply `nf` to a module: coerce to the normal form. -/
 def nfStep (x : ASig) (e : Tm) : Option (ASig × Tm) :=
@@ -259,7 +259,7 @@ mutual
             match ASig.matchG (.ex 0 s₂) (.ex n s) with
             | some ts =>
                 (coe s₂ (s.subst (Subst.inst n 0 ts))).map fun c =>
-                  (x.subst (Subst.inst n 0 ts), .app (.tapp t₁ ((List.range n).map ts)) (.app c t₂))
+                  (x.subst (Subst.inst n 0 ts), .app (.tapp t₁ (((List.range n).map ts).map Ty.toF)) (.app c t₂))
             | none => none
         | _, _ => none
     | .seal M S =>

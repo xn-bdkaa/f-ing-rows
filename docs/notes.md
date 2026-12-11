@@ -42,7 +42,7 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
 | `UnifyFacts`, `JoinFacts`, `JoinGen` | unification; J1–J3 |
 | `Matching`, `MatchGen`, `MatchGenSound`, `MatchGenComplete` | first-order matcher; general matcher `ASig.matchG` (M1) |
 | `NormalForm`, `NormalFormGen`, `NormalFormN1`, `Metatheory` | `nf` facts, N1, `Sub.trans`/`Sub.inj` |
-| `Target` | System F at kind Ω: `FTy`, `Tm`, `Tm.infer`, typing-rule lemmas, `infer_tsubst`, `infer_wk` |
+| `Target` | System F at kind Ω: `FTy`, `Tm`, `Tm.infer`, typing-rule lemmas; witnesses are any `FTy` (`FSubst`, `fsubst`), with `infer_tappT`/`infer_packT` for core-type witnesses; `infer_tsubst`, `infer_wk` |
 | `Translate` | `Sig.tr` (= ⟦·⟧), `Tm.select`, `Tm.updateRec`, `Tm.removePath` |
 | `Coerce` | `coe`/`coeA`/`coeF`; `coe_typed` (C1), `coe_complete` |
 | `Source` | source syntax, `Env`, `elabS`, `elabM`; tests in `SourceTests` |

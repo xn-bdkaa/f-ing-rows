@@ -407,10 +407,11 @@ the translation commutes with it:
   target tail `..ρ` it copies the source's ρ-tail value; for a nested target tail `..(r)` it
   builds the nested record.
 
-**Lean note.** The Lean `Target` restricts instantiation to core types: `Subst` is `Nat → Ty`,
-and `tapp`/`pack` take `List Ty`. Stage 2a starts by generalising these to `FTy`, together with
-`FTy.subst` and `Tm.infer_tsubst` (§9). The calculus is unchanged; the formalization had
-specialised it.
+**Lean note.** *Done 2026-12-11.* The Lean `Target` used to restrict instantiation to core
+types. Now `tapp`/`pack` take `List FTy`, substituted by `FSubst := Nat → FTy`
+(`FTy.fsubst`), and `Tm.infer_tsubst` holds for any `FSubst`. Layer 1 keeps its statements
+through `FTy.subst_eq_fsubst` and the wrappers `infer_tappT`/`infer_packT`. I1 became stronger
+and simpler: a value of type `⟦∃n.Σ⟧` has exactly the fields of Σ, whatever the witnesses.
 
 ## 7. Source language and elaboration
 
@@ -594,7 +595,7 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 
 | Property | Lean | Scope |
 |---|---|---|
-| Target instantiation by `FTy` | — | |
+| Target instantiation by `FTy` | `Target.lean`: `FTy.fsubst`, `FTy.fsubst_lift_inst`, `Tm.infer_tsubst` (any `FSubst`); `Representation.lean`: `representation` (any witnesses) | all terms |
 | T1 | — | |
 | W4 | — | |
 | S1 | — | |
@@ -612,9 +613,8 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 | K2 | — | |
 
 **First tasks.**
-1. **Target.** Generalise `Subst` to `Nat → FTy`, and `tapp`/`pack` to `List FTy`. Reprove
-   `infer_tsubst` and the lemmas of `Coerce`, `ElabSound` and `Representation` that use `Ty`
-   witnesses. This is independent of rows and can be checked against Layer 1's tests.
+1. **Target.** *Done 2026-12-11.* `tapp`/`pack` take `FTy` witnesses; E1, I1 and all of
+   Layer 1 still build with no `sorry`.
 2. **Syntax.** Add the following to `Sig`/`Fields`:
    * row variables (a separate de Bruijn index space);
    * the tails `..ρ` and `..(r)`;

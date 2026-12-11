@@ -10,8 +10,11 @@ restricts to System F with
 * exact record types, written as rows `rnil` / `rcons l T R` (no record subtyping),
 * the core types of `Ty`.
 
-Type quantifiers range over core types: every witness in the fragment is a `Ty`. Type
-substitution therefore reuses `Subst := Nat → Ty` and `Subst.lift`.
+Type quantifiers range over **all** types (System F is impredicative): type application and
+`pack` take `FTy` witnesses, substituted by `FSubst := Nat → FTy`. Layer 1's witnesses are core
+types (`Subst := Nat → Ty`, the special case `Subst.toF`), and Layer 2's row witnesses are record
+types (`layer2-spec.md` §6). `FTy.subst_eq_fsubst` relates the two, and the `…T` lemmas
+(`infer_tappT`, `infer_packT`) restate the typing rules for core-type witnesses.
 
 Terms are fully annotated (Church style), so typing is the executable checker `infer`.
 Kinding is not checked: a type variable out of scope behaves as an opaque constant.
@@ -151,10 +154,246 @@ theorem FTy.lookup_subst (σ : Subst) (l : Label) :
       · rfl
       · exact FTy.lookup_subst σ l r
 
+/-- Witness lists as substitutions by core types (out-of-range indices default to `int`). -/
+def Subst.ofList (ts : List Ty) : Subst := fun i => ts.getD i .int
+
+/-! ## Substitution by arbitrary types (`FSubst`) -/
+
+abbrev FSubst := Nat → FTy
+
+/-- Go under a binder of arity `n`. -/
+def FSubst.lift (σ : FSubst) (n : Nat) : FSubst :=
+  fun i => if i < n then .var i else (σ (i - n)).shift n
+
+def FTy.fsubst (σ : FSubst) : FTy → FTy
+  | .var i => σ i
+  | .int => .int
+  | .base b => .base b
+  | .arr a b => .arr (a.fsubst σ) (b.fsubst σ)
+  | .all n a => .all n (a.fsubst (σ.lift n))
+  | .ex n a => .ex n (a.fsubst (σ.lift n))
+  | .rnil => .rnil
+  | .rcons l a r => .rcons l (a.fsubst σ) (r.fsubst σ)
+
+/-- A substitution by core types, as one by types. -/
+def Subst.toF (σ : Subst) : FSubst := fun i => (σ i).toF
+
+/-- Instantiate the `n` innermost variables with `ts`, removing their binders. -/
+def FSubst.inst (n : Nat) (ts : Nat → FTy) : FSubst :=
+  fun i => if i < n then ts i else .var (i - n)
+
+/-- Witness lists (out-of-range indices default to `int`). -/
+def FSubst.ofList (ts : List FTy) : Nat → FTy := fun i => ts.getD i .int
+
+theorem FSubst.lift_ext {σ τ : FSubst} (h : ∀ i, σ i = τ i) (n : Nat) :
+    ∀ i, σ.lift n i = τ.lift n i := by
+  intro i; unfold FSubst.lift; split <;> simp [h]
+
+theorem FTy.fsubst_ext {σ τ : FSubst} (h : ∀ i, σ i = τ i) : ∀ a : FTy, a.fsubst σ = a.fsubst τ
+  | .var i => by simp [FTy.fsubst, h]
+  | .int => rfl
+  | .base _ => rfl
+  | .arr a b => by simp [FTy.fsubst, FTy.fsubst_ext h a, FTy.fsubst_ext h b]
+  | .all n a => by simp [FTy.fsubst, FTy.fsubst_ext (FSubst.lift_ext h n) a]
+  | .ex n a => by simp [FTy.fsubst, FTy.fsubst_ext (FSubst.lift_ext h n) a]
+  | .rnil => rfl
+  | .rcons l a r => by simp [FTy.fsubst, FTy.fsubst_ext h a, FTy.fsubst_ext h r]
+
+theorem FTy.shift_var (n j : Nat) : (FTy.var j).shift n = .var (j + n) := rfl
+
+theorem FSubst.lift_var (n : Nat) (i : Nat) : FSubst.lift FTy.var n i = .var i := by
+  unfold FSubst.lift; split
+  · rfl
+  · rw [FTy.shift_var]; congr 1; omega
+
+theorem FTy.fsubst_var : ∀ a : FTy, a.fsubst FTy.var = a
+  | .var _ => rfl
+  | .int => rfl
+  | .base _ => rfl
+  | .arr a b => by simp [FTy.fsubst, FTy.fsubst_var a, FTy.fsubst_var b]
+  | .all n a => by
+      simp only [FTy.fsubst]; rw [FTy.fsubst_ext (FSubst.lift_var n), FTy.fsubst_var a]
+  | .ex n a => by
+      simp only [FTy.fsubst]; rw [FTy.fsubst_ext (FSubst.lift_var n), FTy.fsubst_var a]
+  | .rnil => rfl
+  | .rcons l a r => by simp [FTy.fsubst, FTy.fsubst_var a, FTy.fsubst_var r]
+
+theorem Ty.toF_shift (n : Nat) (t : Ty) : (t.shift n).toF = t.toF.shift n := by
+  rw [Ty.shift_eq_subst, Ty.toF_subst]; rfl
+
+theorem Subst.toF_lift (σ : Subst) (n : Nat) :
+    ∀ i, Subst.toF (σ.lift n) i = (Subst.toF σ).lift n i := by
+  intro i; simp only [Subst.toF, Subst.lift, FSubst.lift]; split
+  · rfl
+  · exact Ty.toF_shift n _
+
+/-- Substitution by core types is the special case `Subst.toF`. -/
+theorem FTy.subst_eq_fsubst (σ : Subst) : ∀ a : FTy, a.subst σ = a.fsubst (Subst.toF σ)
+  | .var _ => rfl
+  | .int => rfl
+  | .base _ => rfl
+  | .arr a b => by simp [FTy.subst, FTy.fsubst, FTy.subst_eq_fsubst σ a, FTy.subst_eq_fsubst σ b]
+  | .all n a => by
+      simp only [FTy.subst, FTy.fsubst]
+      rw [FTy.subst_eq_fsubst (σ.lift n) a, FTy.fsubst_ext (Subst.toF_lift σ n)]
+  | .ex n a => by
+      simp only [FTy.subst, FTy.fsubst]
+      rw [FTy.subst_eq_fsubst (σ.lift n) a, FTy.fsubst_ext (Subst.toF_lift σ n)]
+  | .rnil => rfl
+  | .rcons l a r => by simp [FTy.subst, FTy.fsubst, FTy.subst_eq_fsubst σ a, FTy.subst_eq_fsubst σ r]
+
+/-- Shifting a core type commutes with substitution (core types have no binders). -/
+theorem Ty.toF_shift_fsubst (n : Nat) (σ : FSubst) :
+    ∀ t : Ty, (t.toF.shift n).fsubst (σ.lift n) = (t.toF.fsubst σ).shift n
+  | .var j => by
+      simp only [Ty.toF, FTy.shift_var, FTy.fsubst, FSubst.lift,
+        show ¬ (j + n < n) by omega, ite_false, Nat.add_sub_cancel]
+  | .int => rfl
+  | .base _ => rfl
+  | .arr a b => by
+      have ha := Ty.toF_shift_fsubst n σ a
+      have hb := Ty.toF_shift_fsubst n σ b
+      simp only [Ty.toF, FTy.shift, FTy.subst, FTy.fsubst] at ha hb ⊢
+      rw [ha, hb]
+
+/-- Ty-substitution, then F-substitution. -/
+theorem FTy.subst_fsubst (ρ : Subst) (σ : FSubst) : ∀ a : FTy,
+    (a.subst ρ).fsubst σ = a.fsubst (fun i => (ρ i).toF.fsubst σ)
+  | .var _ => rfl
+  | .int => rfl
+  | .base _ => rfl
+  | .arr a b => by simp [FTy.subst, FTy.fsubst, FTy.subst_fsubst ρ σ a, FTy.subst_fsubst ρ σ b]
+  | .all n a => by
+      simp only [FTy.subst, FTy.fsubst]
+      rw [FTy.subst_fsubst (ρ.lift n) (σ.lift n) a]
+      congr 1; apply FTy.fsubst_ext; intro i
+      simp only [Subst.lift, FSubst.lift]; split
+      · simp [Ty.toF, FTy.fsubst, FSubst.lift, *]
+      · rw [Ty.toF_shift, Ty.toF_shift_fsubst]
+  | .ex n a => by
+      simp only [FTy.subst, FTy.fsubst]
+      rw [FTy.subst_fsubst (ρ.lift n) (σ.lift n) a]
+      congr 1; apply FTy.fsubst_ext; intro i
+      simp only [Subst.lift, FSubst.lift]; split
+      · simp [Ty.toF, FTy.fsubst, FSubst.lift, *]
+      · rw [Ty.toF_shift, Ty.toF_shift_fsubst]
+  | .rnil => rfl
+  | .rcons l a r => by simp [FTy.subst, FTy.fsubst, FTy.subst_fsubst ρ σ a, FTy.subst_fsubst ρ σ r]
+
+/-- F-substitution, then Ty-substitution. -/
+theorem FTy.fsubst_subst (σ : FSubst) (ρ : Subst) : ∀ a : FTy,
+    (a.fsubst σ).subst ρ = a.fsubst (fun i => (σ i).subst ρ)
+  | .var _ => rfl
+  | .int => rfl
+  | .base _ => rfl
+  | .arr a b => by simp [FTy.subst, FTy.fsubst, FTy.fsubst_subst σ ρ a, FTy.fsubst_subst σ ρ b]
+  | .all n a => by
+      simp only [FTy.subst, FTy.fsubst]
+      rw [FTy.fsubst_subst (σ.lift n) (ρ.lift n) a]
+      congr 1; apply FTy.fsubst_ext; intro i
+      simp only [FSubst.lift]; split
+      · simp [FTy.subst, Subst.lift, Ty.toF, *]
+      · exact FTy.shift_subst_lift ρ n _
+  | .ex n a => by
+      simp only [FTy.subst, FTy.fsubst]
+      rw [FTy.fsubst_subst (σ.lift n) (ρ.lift n) a]
+      congr 1; apply FTy.fsubst_ext; intro i
+      simp only [FSubst.lift]; split
+      · simp [FTy.subst, Subst.lift, Ty.toF, *]
+      · exact FTy.shift_subst_lift ρ n _
+  | .rnil => rfl
+  | .rcons l a r => by simp [FTy.subst, FTy.fsubst, FTy.fsubst_subst σ ρ a, FTy.fsubst_subst σ ρ r]
+
+/-- Shifting commutes with substitution under a binder. -/
+theorem FTy.shift_fsubst_lift (σ : FSubst) (n : Nat) (a : FTy) :
+    (a.shift n).fsubst (σ.lift n) = (a.fsubst σ).shift n := by
+  simp only [FTy.shift]
+  rw [FTy.subst_fsubst, FTy.fsubst_subst]
+  apply FTy.fsubst_ext; intro i
+  simp only [Subst.shiftBy, Ty.toF, FTy.fsubst, FSubst.lift,
+    show ¬ (i + n < n) by omega, ite_false, Nat.add_sub_cancel, FTy.shift]
+
+theorem FTy.fsubst_comp (σ τ : FSubst) : ∀ a : FTy,
+    (a.fsubst σ).fsubst τ = a.fsubst (fun i => (σ i).fsubst τ)
+  | .var _ => rfl
+  | .int => rfl
+  | .base _ => rfl
+  | .arr a b => by simp [FTy.fsubst, FTy.fsubst_comp σ τ a, FTy.fsubst_comp σ τ b]
+  | .all n a => by
+      simp only [FTy.fsubst]
+      rw [FTy.fsubst_comp (σ.lift n) (τ.lift n) a]
+      congr 1; apply FTy.fsubst_ext; intro i
+      simp only [FSubst.lift]; split
+      · simp [FTy.fsubst, FSubst.lift, *]
+      · exact FTy.shift_fsubst_lift τ n _
+  | .ex n a => by
+      simp only [FTy.fsubst]
+      rw [FTy.fsubst_comp (σ.lift n) (τ.lift n) a]
+      congr 1; apply FTy.fsubst_ext; intro i
+      simp only [FSubst.lift]; split
+      · simp [FTy.fsubst, FSubst.lift, *]
+      · exact FTy.shift_fsubst_lift τ n _
+  | .rnil => rfl
+  | .rcons l a r => by simp [FTy.fsubst, FTy.fsubst_comp σ τ a, FTy.fsubst_comp σ τ r]
+
+/-- Instantiating the `n` binders a shift introduced gives back the type. -/
+theorem FTy.shift_fsubst_inst (n : Nat) (ts : Nat → FTy) (a : FTy) :
+    (a.shift n).fsubst (FSubst.inst n ts) = a := by
+  simp only [FTy.shift]
+  rw [FTy.subst_fsubst]
+  conv => rhs; rw [← FTy.fsubst_var a]
+  apply FTy.fsubst_ext; intro i
+  simp only [Subst.shiftBy, Ty.toF, FTy.fsubst, FSubst.inst,
+    show ¬ (i + n < n) by omega, ite_false, Nat.add_sub_cancel]
+
+theorem FTy.fsubst_inst_zero (ts : Nat → FTy) (a : FTy) : a.fsubst (FSubst.inst 0 ts) = a := by
+  conv => rhs; rw [← FTy.fsubst_var a]
+  apply FTy.fsubst_ext; intro i; simp [FSubst.inst]
+
+theorem FSubst.ofList_map (σ : FSubst) (ts : List FTy) (j : Nat) :
+    FSubst.ofList (ts.map (·.fsubst σ)) j = (FSubst.ofList ts j).fsubst σ := by
+  simp only [FSubst.ofList, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases ts[j]? <;> rfl
+
+/-- Instantiating after substituting under the binder = substituting after instantiating. -/
+theorem FTy.fsubst_lift_inst (σ : FSubst) (n : Nat) (ts : List FTy) (b : FTy) :
+    (b.fsubst (σ.lift n)).fsubst (FSubst.inst n (FSubst.ofList (ts.map (·.fsubst σ)))) =
+      (b.fsubst (FSubst.inst n (FSubst.ofList ts))).fsubst σ := by
+  rw [FTy.fsubst_comp, FTy.fsubst_comp]
+  apply FTy.fsubst_ext; intro i
+  simp only [FSubst.lift, FSubst.inst]; split
+  · simp [FTy.fsubst, FSubst.inst, *, FSubst.ofList_map]
+  · rw [FTy.shift_fsubst_inst]; rfl
+
+theorem FTy.lookup_fsubst (σ : FSubst) (l : Label) :
+    ∀ (a A : FTy), a.lookup l = some A → (a.fsubst σ).lookup l = some (A.fsubst σ)
+  | .rcons l' a r, A, h => by
+      simp only [FTy.lookup] at h
+      simp only [FTy.fsubst, FTy.lookup]
+      split at h
+      · cases h; simp [*]
+      · simp [*, FTy.lookup_fsubst σ l r A h]
+  | .var _, _, h => by simp [FTy.lookup] at h
+  | .int, _, h => by simp [FTy.lookup] at h
+  | .base _, _, h => by simp [FTy.lookup] at h
+  | .arr _ _, _, h => by simp [FTy.lookup] at h
+  | .all _ _, _, h => by simp [FTy.lookup] at h
+  | .ex _ _, _, h => by simp [FTy.lookup] at h
+  | .rnil, _, h => by simp [FTy.lookup] at h
+
+/-- Core-type witnesses: instantiation by `FSubst` agrees with Layer 1's `Subst.inst`. -/
+theorem FTy.fsubst_inst_toF (n : Nat) (ts : List Ty) (b : FTy) :
+    b.fsubst (FSubst.inst n (FSubst.ofList (ts.map Ty.toF))) =
+      b.subst (Subst.inst n 0 (Subst.ofList ts)) := by
+  rw [FTy.subst_eq_fsubst]
+  apply FTy.fsubst_ext; intro i
+  simp only [FSubst.inst, Subst.toF, Subst.inst]; split
+  · simp only [FSubst.ofList, Subst.ofList, List.getD_eq_getElem?_getD, List.getElem?_map]
+    cases ts[i]? <;> rfl
+  · simp [Ty.toF]
+
 /-! ## Terms -/
 
-/-- Witness lists as substitutions (out-of-range indices default to `int`). -/
-def Subst.ofList (ts : List Ty) : Subst := fun i => ts.getD i .int
 
 inductive Tm where
   | var : Nat → Tm
@@ -163,10 +402,10 @@ inductive Tm where
   | app : Tm → Tm → Tm
   /-- `Λ n. e` -/
   | tlam : Nat → Tm → Tm
-  /-- `e [τ̄]` -/
-  | tapp : Tm → List Ty → Tm
+  /-- `e [τ̄]`, with arbitrary types τ̄ -/
+  | tapp : Tm → List FTy → Tm
   /-- `pack ⟨τ̄, e⟩ as ∃|τ̄|. T`; the annotation `T` binds `|τ̄|` variables. -/
-  | pack : List Ty → Tm → FTy → Tm
+  | pack : List FTy → Tm → FTy → Tm
   /-- `unpack ⟨n, x⟩ = e₁ in e₂`: binds `n` type variables and term variable 0 in `e₂`. -/
   | unpack : Nat → Tm → Tm → Tm
   /-- The empty record. -/
@@ -192,12 +431,12 @@ def Tm.infer (Γ : List FTy) : Tm → Option FTy
   | .tapp e ts =>
       match Tm.infer Γ e with
       | some (.all n b) =>
-          if ts.length = n then some (b.subst (Subst.inst n 0 (Subst.ofList ts))) else none
+          if ts.length = n then some (b.fsubst (FSubst.inst n (FSubst.ofList ts))) else none
       | _ => none
   | .pack ts e b =>
       match Tm.infer Γ e with
       | some a =>
-          if a = b.subst (Subst.inst ts.length 0 (Subst.ofList ts)) then some (.ex ts.length b)
+          if a = b.fsubst (FSubst.inst ts.length (FSubst.ofList ts)) then some (.ex ts.length b)
           else none
       | none => none
   | .unpack n e₁ e₂ =>
@@ -229,15 +468,28 @@ theorem infer_tlam {Γ : List FTy} {n : Nat} {B : FTy} {e : Tm}
     (h : infer (FCtx.shift n Γ) e = some B) : infer Γ (.tlam n e) = some (.all n B) := by
   simp [infer, h]
 
-theorem infer_tapp {Γ : List FTy} {n : Nat} {B : FTy} {e : Tm} {ts : List Ty}
+theorem infer_tapp {Γ : List FTy} {n : Nat} {B : FTy} {e : Tm} {ts : List FTy}
     (h : infer Γ e = some (.all n B)) (hl : ts.length = n) :
-    infer Γ (.tapp e ts) = some (B.subst (Subst.inst n 0 (Subst.ofList ts))) := by
+    infer Γ (.tapp e ts) = some (B.fsubst (FSubst.inst n (FSubst.ofList ts))) := by
   simp [infer, h, hl]
 
-theorem infer_pack {Γ : List FTy} {A B : FTy} {e : Tm} {ts : List Ty}
-    (h : infer Γ e = some A) (hA : A = B.subst (Subst.inst ts.length 0 (Subst.ofList ts))) :
+theorem infer_pack {Γ : List FTy} {A B : FTy} {e : Tm} {ts : List FTy}
+    (h : infer Γ e = some A) (hA : A = B.fsubst (FSubst.inst ts.length (FSubst.ofList ts))) :
     infer Γ (.pack ts e B) = some (.ex ts.length B) := by
   simp [infer, h, hA]
+
+/-- `infer_tapp` for core-type witnesses (Layer 1). -/
+theorem infer_tappT {Γ : List FTy} {n : Nat} {B : FTy} {e : Tm} {ts : List Ty}
+    (h : infer Γ e = some (.all n B)) (hl : ts.length = n) :
+    infer Γ (.tapp e (ts.map Ty.toF)) = some (B.subst (Subst.inst n 0 (Subst.ofList ts))) := by
+  rw [infer_tapp h (by simp [hl]), FTy.fsubst_inst_toF]
+
+/-- `infer_pack` for core-type witnesses (Layer 1). -/
+theorem infer_packT {Γ : List FTy} {A B : FTy} {e : Tm} {ts : List Ty}
+    (h : infer Γ e = some A) (hA : A = B.subst (Subst.inst ts.length 0 (Subst.ofList ts))) :
+    infer Γ (.pack (ts.map Ty.toF) e B) = some (.ex ts.length B) := by
+  have := infer_pack (ts := ts.map Ty.toF) (B := B) h (by rw [List.length_map, FTy.fsubst_inst_toF, hA])
+  simpa using this
 
 theorem infer_unpack {Γ : List FTy} {n : Nat} {B C : FTy} {e₁ e₂ : Tm}
     (h₁ : infer Γ e₁ = some (.ex n B)) (h₂ : infer (B :: FCtx.shift n Γ) e₂ = some (C.shift n)) :
@@ -256,47 +508,27 @@ end Tm
 
 /-! ## Type substitution on terms -/
 
-def Tm.tsubst (σ : Subst) : Tm → Tm
+def Tm.tsubst (σ : FSubst) : Tm → Tm
   | .var i => .var i
   | .lit k => .lit k
-  | .lam a e => .lam (a.subst σ) (e.tsubst σ)
+  | .lam a e => .lam (a.fsubst σ) (e.tsubst σ)
   | .app f e => .app (f.tsubst σ) (e.tsubst σ)
   | .tlam n e => .tlam n (e.tsubst (σ.lift n))
-  | .tapp e ts => .tapp (e.tsubst σ) (ts.map (·.subst σ))
-  | .pack ts e b => .pack (ts.map (·.subst σ)) (e.tsubst σ) (b.subst (σ.lift ts.length))
+  | .tapp e ts => .tapp (e.tsubst σ) (ts.map (·.fsubst σ))
+  | .pack ts e b => .pack (ts.map (·.fsubst σ)) (e.tsubst σ) (b.fsubst (σ.lift ts.length))
   | .unpack n e₁ e₂ => .unpack n (e₁.tsubst σ) (e₂.tsubst (σ.lift n))
   | .rnil => .rnil
   | .rcons l e r => .rcons l (e.tsubst σ) (r.tsubst σ)
   | .proj e l => .proj (e.tsubst σ) l
 
-theorem Subst.ofList_map (σ : Subst) (ts : List Ty) (j : Nat) :
-    Subst.ofList (ts.map (·.subst σ)) j = (Subst.ofList ts j).subst σ := by
-  simp only [Subst.ofList, List.getD_eq_getElem?_getD, List.getElem?_map]
-  cases ts[j]? <;> rfl
-
-/-- Instantiating after substituting under the binder = substituting after instantiating. -/
-theorem FTy.subst_lift_inst0 (σ : Subst) (n : Nat) (ts : List Ty) (b : FTy) :
-    (b.subst (σ.lift n)).subst (Subst.inst n 0 (Subst.ofList (ts.map (·.subst σ)))) =
-      (b.subst (Subst.inst n 0 (Subst.ofList ts))).subst σ := by
-  rw [FTy.subst_comp, FTy.subst_comp]
-  apply FTy.subst_ext; intro i
-  have h := Subst.lift_inst σ n 0 (Subst.ofList ts) i
-  rw [Subst.comp, Subst.comp] at h ⊢
-  have e1 : ∀ j, Subst.inst n 0 (Subst.ofList (ts.map (·.subst σ))) j =
-      Subst.inst n 0 (fun j => (Subst.ofList ts j).subst (σ.lift 0)) j := by
-    intro j; simp only [Subst.inst]; split
-    · rw [Subst.ofList_map]; exact Ty.subst_ext (fun k => (Subst.lift_zero σ k).symm) _
-    · rfl
-  rw [Ty.subst_ext e1, h, Ty.subst_ext (Subst.lift_zero σ)]
-
-theorem FCtx.shift_subst (σ : Subst) (n : Nat) (Γ : List FTy) :
-    (FCtx.shift n Γ).map (·.subst (σ.lift n)) = FCtx.shift n (Γ.map (·.subst σ)) := by
-  simp [FCtx.shift, FTy.shift_subst_lift]
+theorem FCtx.shift_fsubst (σ : FSubst) (n : Nat) (Γ : List FTy) :
+    (FCtx.shift n Γ).map (·.fsubst (σ.lift n)) = FCtx.shift n (Γ.map (·.fsubst σ)) := by
+  simp [FCtx.shift, FTy.shift_fsubst_lift]
 
 /-- **Typing is stable under type substitution.** -/
 theorem Tm.infer_tsubst :
-    ∀ (e : Tm) (σ : Subst) (Γ : List FTy) (T : FTy), Tm.infer Γ e = some T →
-      Tm.infer (Γ.map (·.subst σ)) (e.tsubst σ) = some (T.subst σ)
+    ∀ (e : Tm) (σ : FSubst) (Γ : List FTy) (T : FTy), Tm.infer Γ e = some T →
+      Tm.infer (Γ.map (·.fsubst σ)) (e.tsubst σ) = some (T.fsubst σ)
   | .var i, σ, Γ, T, h => by
       simp only [Tm.infer, Tm.tsubst, List.getElem?_map] at h ⊢; rw [h]; rfl
   | .lit _, σ, Γ, T, h => by simp only [Tm.infer] at h; cases h; rfl
@@ -308,7 +540,7 @@ theorem Tm.infer_tsubst :
           rw [he] at h; cases h
           have := Tm.infer_tsubst e σ _ _ he
           simp only [List.map_cons] at this
-          simp [Tm.infer, Tm.tsubst, this, FTy.subst]
+          simp [Tm.infer, Tm.tsubst, this, FTy.fsubst]
   | .app f e, σ, Γ, T, h => by
       simp only [Tm.infer] at h
       cases hf : Tm.infer Γ f with
@@ -325,7 +557,7 @@ theorem Tm.infer_tsubst :
               · cases h; rename_i hA; subst hA
                 have h1 := Tm.infer_tsubst f σ _ _ hf
                 have h2 := Tm.infer_tsubst e σ _ _ he
-                simp [Tm.infer, Tm.tsubst, h1, h2, FTy.subst]
+                simp [Tm.infer, Tm.tsubst, h1, h2, FTy.fsubst]
               · cases h
           | _ => cases h
   | .tlam n e, σ, Γ, T, h => by
@@ -335,7 +567,7 @@ theorem Tm.infer_tsubst :
       | some B =>
           rw [he] at h; cases h
           have := Tm.infer_tsubst e (σ.lift n) _ _ he
-          rw [FCtx.shift_subst] at this
+          rw [FCtx.shift_fsubst] at this
           simp only [Tm.infer, Tm.tsubst]; rw [this]; rfl
   | .tapp e ts, σ, Γ, T, h => by
       simp only [Tm.infer] at h
@@ -349,8 +581,8 @@ theorem Tm.infer_tsubst :
               split at h
               · cases h; rename_i hl
                 have h1 := Tm.infer_tsubst e σ _ _ he
-                simp only [Tm.infer, Tm.tsubst, h1, FTy.subst, List.length_map, hl, ite_true]
-                rw [← hl, FTy.subst_lift_inst0]
+                simp only [Tm.infer, Tm.tsubst, h1, FTy.fsubst, List.length_map, hl, ite_true]
+                rw [← hl, FTy.fsubst_lift_inst]
               · cases h
           | _ => cases h
   | .pack ts e b, σ, Γ, T, h => by
@@ -364,8 +596,8 @@ theorem Tm.infer_tsubst :
           · cases h; rename_i hA
             have h1 := Tm.infer_tsubst e σ _ _ he
             simp only [Tm.infer, Tm.tsubst, h1, List.length_map]
-            rw [FTy.subst_lift_inst0, ← hA]
-            simp [FTy.subst]
+            rw [FTy.fsubst_lift_inst, ← hA]
+            simp [FTy.fsubst]
           · cases h
   | .unpack n e₁ e₂, σ, Γ, T, h => by
       simp only [Tm.infer] at h
@@ -386,9 +618,9 @@ theorem Tm.infer_tsubst :
                     have hC := FTy.eq_of_unshift h
                     have h1 := Tm.infer_tsubst e₁ σ _ _ he
                     have h2' := Tm.infer_tsubst e₂ (σ.lift m) _ _ h2
-                    simp only [List.map_cons, FCtx.shift_subst] at h2'
-                    simp only [Tm.infer, Tm.tsubst, h1, FTy.subst, ite_true, h2', Option.bind_some]
-                    rw [hC, FTy.shift_subst_lift, FTy.unshift_shift]
+                    simp only [List.map_cons, FCtx.shift_fsubst] at h2'
+                    simp only [Tm.infer, Tm.tsubst, h1, FTy.fsubst, ite_true, h2', Option.bind_some]
+                    rw [hC, FTy.shift_fsubst_lift, FTy.unshift_shift]
               · cases h
           | _ => cases h
   | .rnil, σ, Γ, T, h => by simp only [Tm.infer] at h; cases h; rfl
@@ -403,7 +635,7 @@ theorem Tm.infer_tsubst :
           rw [he, hr] at h; cases h
           have h1 := Tm.infer_tsubst e σ _ _ he
           have h2 := Tm.infer_tsubst r σ _ _ hr
-          simp [Tm.infer, Tm.tsubst, h1, h2, FTy.subst]
+          simp [Tm.infer, Tm.tsubst, h1, h2, FTy.fsubst]
   | .proj e l, σ, Γ, T, h => by
       simp only [Tm.infer] at h
       cases he : Tm.infer Γ e with
@@ -412,7 +644,7 @@ theorem Tm.infer_tsubst :
           rw [he] at h
           simp only [Option.bind_some] at h
           have h1 := Tm.infer_tsubst e σ _ _ he
-          simp [Tm.infer, Tm.tsubst, h1, FTy.lookup_subst, h]
+          simp [Tm.infer, Tm.tsubst, h1, FTy.lookup_fsubst σ l R _ h]
 
 /-! ## Weakening by a term variable -/
 
@@ -571,5 +803,21 @@ namespace TargetTests
   some .rnil
 
 end TargetTests
+
+-- Witnesses may be any type: here a record type, as Layer 2's row witnesses are.
+-- (Λα. λx:α. x) [{x : int}]  :  {x : int} → {x : int}
+#guard Tm.infer [] (.tapp (.tlam 1 (.lam (.var 0) (.var 0))) [.rcons "x" .int .rnil]) =
+  some (.arr (.rcons "x" .int .rnil) (.rcons "x" .int .rnil))
+-- An open record `{a : int, ..ρ}` is `{a : int, • : α_ρ}`; instantiating α_ρ with the
+-- remainder `{b : int}` gives the nested representation `{a : int, • : {b : int}}`.
+#guard Tm.infer [] (.tapp (.tlam 1 (.lam (.rcons "a" .int (.rcons "•" (.var 0) .rnil)) (.var 0)))
+    [.rcons "b" .int .rnil]) =
+  some (.arr (.rcons "a" .int (.rcons "•" (.rcons "b" .int .rnil) .rnil))
+    (.rcons "a" .int (.rcons "•" (.rcons "b" .int .rnil) .rnil)))
+-- pack ⟨{b : int}, {a = 1, • = {b = 2}}⟩ as ∃α. {a : int, • : α}   (an abstract row, Layer 2b)
+#guard Tm.infer [] (.pack [.rcons "b" .int .rnil]
+    (.rcons "a" (.lit 1) (.rcons "•" (.rcons "b" (.lit 2) .rnil) .rnil))
+    (.rcons "a" .int (.rcons "•" (.var 0) .rnil))) =
+  some (.ex 1 (.rcons "a" .int (.rcons "•" (.var 0) .rnil)))
 
 end RowModules

@@ -279,7 +279,7 @@ independent named-variable prototype (`Proto.lean`).
 | M1, unique witnesses | `Matching.lean`: `Sub.witness_unique` | first-order target (false beyond, see below) |
 | coercions (C1) | `Coerce.lean`: `coe_typed` (well-typed by construction), `coeA_complete'` (exists for every valid subtyping) | all signatures; completeness for well-formed ones |
 | E1 | `ElabSound.lean`: `elabM_sound`, `elab_sound` | all modules of the source language (`Source.lean`) |
-| I1 | `Representation.lean`: `representation`, `elab_representation` | values of the elaborated type |
+| I1 | `Representation.lean`: `representation`, `elab_representation` | values of the elaborated type, any witnesses (since 2026-12-11) |
 
 **Elaboration (§6–§7, `Target.lean` … `Representation.lean`).** The target is System F at
 kind Ω with a type checker `Tm.infer`, so E1 reads `infer ⟦Γ⟧ e = some ⟦Ξ⟧`. Encoding:

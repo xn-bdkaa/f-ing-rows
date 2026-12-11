@@ -53,7 +53,7 @@ mutual
             match coe s' (s.subst (Subst.inst n m ts)), coeA (x.subst (Subst.inst n m ts)) x' with
             | some cd, some cc =>
                 some (.lam (Sig.fct n s x).tr (.tlam m (.lam s'.tr
-                  (.app cc (.app (.tapp (.var 1) ((List.range n).map ts)) (.app cd (.var 0)))))))
+                  (.app cc (.app (.tapp (.var 1) (((List.range n).map ts).map Ty.toF)) (.app cd (.var 0)))))))
             | _, _ => none
     | a, b => if Sig.beq a b then some (.lam a.tr (.var 0)) else none
   termination_by a b => a.size + b.size
@@ -72,7 +72,7 @@ mutual
             match coe s (s'.subst (Subst.inst m n ts)) with
             | some c =>
                 some (.lam (ASig.ex n s).tr (.unpack n (.var 0)
-                  (.pack ((List.range m).map ts) (.app c (.var 0))
+                  (.pack (((List.range m).map ts).map Ty.toF) (.app c (.var 0))
                     (s'.tr.subst ((Subst.shiftBy n).lift m)))))
             | none => none
   termination_by x y => x.size + y.size
@@ -160,7 +160,7 @@ mutual
                 have hf : Tm.infer Γ₂ (.var 1) =
                     some (.all n ((FTy.arr s.tr x.tr).subst ((Subst.shiftBy m).lift n))) := by
                   rw [hΓ₂]; rfl
-                have hv := Tm.infer_tapp (ts := (List.range n).map ts) hf (by simp)
+                have hv := Tm.infer_tappT (ts := (List.range n).map ts) hf (by simp)
                 rw [FTy.subst_shift_lift_inst] at hv
                 have h0 : Tm.infer Γ₂ (.var 0) = some s'.tr := by rw [hΓ₂]; rfl
                 have hb := Tm.infer_app h2 (Tm.infer_app hv (Tm.infer_app h1 h0))
@@ -203,7 +203,7 @@ mutual
               have h1 := coe_typed s _ c Γ' hc
               rw [Sig.tr_subst] at h1
               have h0 : Tm.infer Γ' (.var 0) = some s.tr := by rw [hΓ']; rfl
-              have hp := Tm.infer_pack (ts := (List.range m).map ts)
+              have hp := Tm.infer_packT (ts := (List.range m).map ts)
                 (B := s'.tr.subst ((Subst.shiftBy n).lift m)) (Tm.infer_app h1 h0)
                 (by simp only [List.length_map, List.length_range]; rw [FTy.subst_shift_lift_inst])
               simp only [List.length_map, List.length_range] at hp

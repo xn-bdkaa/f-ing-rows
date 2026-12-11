@@ -144,14 +144,14 @@ theorem elabE_typed : ∀ (Γ : Env) (E : ExpE) (τ : Ty) (t : Tm),
 
 theorem infer_pack0 {G : List FTy} {t : Tm} {B : FTy} (h : Tm.infer G t = some B) :
     Tm.infer G (.pack [] t B) = some (.ex 0 B) :=
-  Tm.infer_pack h (by simp [FTy.subst_inst_zero])
+  Tm.infer_pack h (FTy.fsubst_inst_zero _ _).symm
 
 theorem infer_repackId {G : List FTy} {n : Nat} {body : Tm} {R : FTy}
     (h : Tm.infer G body = some R) : Tm.infer G (repackId n body R) = some ((FTy.ex n R).shift n) := by
-  have := Tm.infer_pack (ts := idTs n) (B := R.subst ((Subst.shiftBy n).lift n)) h (by
+  have := Tm.infer_packT (ts := idTs n) (B := R.subst ((Subst.shiftBy n).lift n)) h (by
     simp only [idTs, List.length_map, List.length_range]
     rw [FTy.subst_shift_lift_inst, FTy.subst_inst_self])
-  simp only [idTs, List.length_map, List.length_range] at this
+  rw [show (idTs n).length = n by simp [idTs]] at this
   rw [FTy.shift_ex]; exact this
 
 theorem infer_repack1 {G : List FTy} {a : Nat} {A R : FTy} {e body : Tm}
@@ -169,7 +169,12 @@ theorem infer_repack2 {G : List FTy} {a b : Nat} {A B R : FTy} {e₁ e₂ body :
 
 theorem infer_under {G : List FTy} {a : Nat} {A T : FTy} {e : Tm} (h : Tm.infer G e = some T) :
     Tm.infer (A :: FCtx.shift a G) (e.under a) = some (T.shift a) :=
-  Tm.infer_wk0 A (Tm.infer_tsubst e (Subst.shiftBy a) G T h)
+  by
+    have h' := Tm.infer_tsubst e (Subst.toF (Subst.shiftBy a)) G T h
+    have hG : G.map (·.fsubst (Subst.toF (Subst.shiftBy a))) = FCtx.shift a G := by
+      simp [FCtx.shift, FTy.shift, FTy.subst_eq_fsubst]
+    rw [hG, ← FTy.subst_eq_fsubst] at h'
+    exact Tm.infer_wk0 A h'
 
 theorem nfStep_typed {G : List FTy} {x x' : ASig} {e e' : Tm} (he : Tm.infer G e = some x.tr)
     (h : nfStep x e = some (x', e')) : Tm.infer G e' = some x'.tr := by
@@ -237,7 +242,7 @@ mutual
             have h₂ := Env.resolve_typed hr₂
             have hcT := coe_typed _ _ c Γ.tr hc
             rw [Sig.tr_subst] at hcT
-            have hv := Tm.infer_tapp (ts := (List.range n).map ts) h₁ (by simp)
+            have hv := Tm.infer_tappT (ts := (List.range n).map ts) h₁ (by simp)
             rw [FTy.subst_ext (Subst.inst_ofList_range n ts)] at hv
             rw [ASig.tr_subst]
             exact Tm.infer_app hv (Tm.infer_app hcT h₂)
