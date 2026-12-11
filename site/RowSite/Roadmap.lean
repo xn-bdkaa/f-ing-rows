@@ -72,7 +72,8 @@ formalized as one concrete instance (simple rows), with its generalisation point
 
 8. *Conservativity.* With no row variables, every rule coincides with Layer 1.
 
-9. *Examples.* `AddLogging`, and a caching functor over weather providers, as tests.
+9. *Examples.* `AddLogging`, and a caching functor over weather providers, as tests. _Started:
+   the design examples run as executable tests on a prototype._
 
 10. *Abstract rows.* Row variables bound by the existential prefix, with their lacks
     constraints: a signature can hide which components exist while the implementation still

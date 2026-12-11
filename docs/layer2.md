@@ -329,8 +329,12 @@ Two things to notice:
 
 * `C.wind` **is** `W.wind` (both `ω`), so sharing is preserved through the functor, with no
   `where type` needed.
-* `C` matches `WEATHER` again (with a `flush` extra), so `Cached` can be applied repeatedly or
-  composed.
+* `C` matches `WEATHER` again (with a `flush` extra), so it can be sealed or passed to other
+  functors expecting `WEATHER`.
+* *Corrected 2026-12-11 (prototype, `ProtoRowsTests.lean`):* `Cached C` is **rejected**. The
+  exact remainder of `C` now contains `flush`, which ρ must lack. `Cached (C − flush)` works.
+  This is D1 and Example 2 working as designed; the earlier claim that `Cached` composes with
+  itself directly was wrong.
 
 **With F-ing alone (width subtyping):** the result could only mention `data` and
 `getWeatherData`, and `wind` and `temp` would be lost.

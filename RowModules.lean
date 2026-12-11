@@ -25,3 +25,5 @@ import RowModules.Coerce
 import RowModules.Source
 import RowModules.ElabSound
 import RowModules.Representation
+import RowModules.ProtoRows
+import RowModules.ProtoRowsTests

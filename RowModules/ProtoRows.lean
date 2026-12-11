@@ -1,0 +1,263 @@
+/-!
+# Executable prototype of Layer 2, stage 2a (signature level)
+
+Implements `docs/layer2-spec.md` §1–§4 and the open-record operations of §5.1 that the examples
+use (`remove`, `ext`), as plain programs tested with `#guard` (`ProtoRowsTests.lean`).
+Independent of the de Bruijn development and of the Layer 1 prototype.
+
+Simplifications, all on purpose for a prototype:
+* named variables, with **no capture avoidance**: tests use distinct names for distinct binders;
+* free variables are not scope-checked;
+* matching finds type witnesses **by lookup only** (rooted types); unrooted types, which Layer 1
+  solves by unification (`layer1-spec.md` §7.3), are reported as unsupported;
+* no `[= Ξ]` components, no `∃ρ` and no row components (stage 2b).
+-/
+
+namespace RowModules.ProtoRows
+
+/-! ## Semantic objects (§1) -/
+
+inductive Ty where
+  | var : String → Ty
+  | base : String → Ty
+  | arr : Ty → Ty → Ty
+  deriving BEq, Inhabited, Repr
+
+/-- Signatures and rows in one type. A record `str fs t` has named fields `fs` and a tail `t`,
+which is `nil` (closed), `rvar ρ` (`..ρ`) or another `str` (a nested row `..(r)`). -/
+inductive Sig where
+  | val : Ty → Sig
+  | typ : Ty → Sig
+  | str : List (String × Sig) → Sig → Sig
+  | nil : Sig
+  | rvar : String → Sig
+  /-- `∀ᾱ ρ̄. P ⇒ Σ → ∃β̄. Σ'`; the lacks constraints `P` are attached to the row variables. -/
+  | fct : List String → List (String × List String) → Sig → List String → Sig → Sig
+  deriving Inhabited
+
+abbrev Fields := List (String × Sig)
+
+/-- Rigid variables and lacks constraints in scope. -/
+structure Ctx where
+  tvars : List String := []
+  rows : List (String × List String) := []
+
+def Ty.toStr : Ty → String
+  | .var a => a
+  | .base b => b
+  | .arr a b =>
+    let l := match a with | .arr .. => s!"({a.toStr})" | _ => a.toStr
+    s!"{l} → {b.toStr}"
+
+def sortFields (fs : Fields) : Fields :=
+  (fs.toArray.qsort fun a b => decide (a.1 < b.1)).toList
+
+def tailSig : Option String → Sig
+  | some ρ => .rvar ρ
+  | none => .nil
+
+/-! ## Flat view (§1) -/
+
+/-- `⌊r⌋ = (F, t)`. Fails on duplicate labels (also across nested tails) and on non-records. -/
+partial def Sig.flat : Sig → Except String (Fields × Option String)
+  | .nil => pure ([], none)
+  | .rvar ρ => pure ([], some ρ)
+  | .str fs t => do
+    let (fs', t') ← t.flat
+    let all := fs ++ fs'
+    for (l, _) in all do
+      if (all.filter (·.1 == l)).length > 1 then throw s!"duplicate label `{l}`"
+    pure (all, t')
+  | _ => throw "not a structure"
+
+/-- Canonical printing: records flattened, labels sorted. Used to compare results. -/
+partial def Sig.toStr : Sig → String
+  | .val t => s!"[{t.toStr}]"
+  | .typ t => s!"[= {t.toStr}]"
+  | .fct as rs d bs c =>
+    let q := as ++ rs.map fun (ρ, L) => s!"{ρ}#{L}"
+    s!"∀{q}. {d.toStr} → ∃{bs}. {c.toStr}"
+  | s => match s.flat with
+    | .ok (fs, t) =>
+      let parts := (sortFields fs).map (fun (l, c) => s!"{l} : {c.toStr}") ++
+        (match t with | some ρ => [s!"..{ρ}"] | none => [])
+      "{" ++ ", ".intercalate parts ++ "}"
+    | .error e => s!"<{e}>"
+
+/-! ## Substitution (§1): rows nest (`..ρ` becomes `..(r)`) -/
+
+def Ty.subst (θ : List (String × Ty)) : Ty → Ty
+  | .var a => (θ.lookup a).getD (.var a)
+  | .base b => .base b
+  | .arr a b => .arr (a.subst θ) (b.subst θ)
+
+partial def Sig.subst (θ : List (String × Ty)) (φ : List (String × Sig)) : Sig → Sig
+  | .val t => .val (t.subst θ)
+  | .typ t => .typ (t.subst θ)
+  | .str fs t => .str (fs.map fun (l, s) => (l, s.subst θ φ)) (t.subst θ φ)
+  | .nil => .nil
+  | .rvar ρ => match φ.lookup ρ with
+    | some r => .str [] r
+    | none => .rvar ρ
+  | .fct as rs d bs c =>
+    let θd := θ.filter fun p => !as.contains p.1
+    let θc := θd.filter fun p => !bs.contains p.1
+    let φ' := φ.filter fun p => !(rs.map (·.1)).contains p.1
+    .fct as rs (d.subst θd φ') bs (c.subst θc φ')
+
+/-! ## Lacks entailment (§1) -/
+
+def Ctx.lacks (Γ : Ctx) (ρ : String) (L : List String) : Bool :=
+  let L' := (Γ.rows.filter (·.1 == ρ)).flatMap (·.2)
+  L.all L'.contains
+
+def rowLacks (Γ : Ctx) (r : Sig) (L : List String) : Except String Unit := do
+  let (fs, t) ← r.flat
+  for (l, _) in fs do
+    if L.contains l then throw s!"the argument already has `{l}`"
+  match t with
+  | some ρ => unless Γ.lacks ρ L do throw s!"`{ρ}` is not known to lack {L}"
+  | none => pure ()
+
+/-! ## Paths and roots (§1) -/
+
+def pathStr (p : List String) : String := ".".intercalate p
+
+partial def Sig.lookupPath : Sig → List String → Option Sig
+  | s, [] => some s
+  | s, l :: p => match s.flat with
+    | .ok (fs, _) => (fs.lookup l).bind (·.lookupPath p)
+    | .error _ => none
+
+/-- First tail root of ρ: pre-order, labels sorted, through records only. -/
+partial def Sig.firstRoot (ρ : String) (s : Sig) : Option (List String) :=
+  match s.flat with
+  | .ok (fs, t) =>
+    if t == some ρ then some []
+    else (sortFields fs).findSome? fun (l, c) => (c.firstRoot ρ).map (l :: ·)
+  | .error _ => none
+
+/-- Root of a type variable α: a path to `[= α]`. -/
+partial def Sig.typeRoot (α : String) : Sig → Option (List String)
+  | .typ (.var β) => if α == β then some [] else none
+  | s => match s.flat with
+    | .ok (fs, _) => (sortFields fs).findSome? fun (l, c) => (c.typeRoot α).map (l :: ·)
+    | .error _ => none
+
+/-! ## Well-formedness (§2) -/
+
+partial def Sig.wf (Γ : Ctx) : Sig → Except String Unit
+  | .val _ | .typ _ => pure ()
+  | .fct _ rs d _ c => do
+    let Γ' := { Γ with rows := rs ++ Γ.rows }
+    d.wf Γ'
+    c.wf Γ'
+    for (ρ, _) in rs do
+      if (d.firstRoot ρ).isNone then throw s!"row `{ρ}` is not rooted in the domain"
+  | s => do
+    let (fs, t) ← s.flat
+    for (_, c) in fs do c.wf Γ
+    match t with
+    | some ρ =>
+      let ls := fs.map (·.1)
+      unless Γ.lacks ρ ls do throw s!"`..{ρ}` sits next to {ls}, not covered by its lacks constraint"
+    | none => pure ()
+
+/-! ## Subtyping (§3) and matching (§4) -/
+
+mutual
+
+/-- `Γ ⊢ src ≤ ∃as rs. tgt ↑ θ, φ` (§4). -/
+partial def matchSig (Γ : Ctx) (src : Sig) (as : List String) (rs : List (String × List String))
+    (tgt : Sig) : Except String (List (String × Ty) × List (String × Sig)) := do
+  -- 1. row witnesses, by exact remainder at the first root
+  let mut φ : List (String × Sig) := []
+  for (ρ, _) in rs do
+    let some p := tgt.firstRoot ρ | throw s!"row `{ρ}` is not rooted"
+    let some sT := tgt.lookupPath p | throw "internal: root path"
+    let some sS := src.lookupPath p | throw s!"no component `{pathStr p}`"
+    let (fT, _) ← sT.flat
+    let (fS, tS) ← sS.flat
+    for (l, _) in fT do
+      unless fS.any (·.1 == l) do throw s!"missing component `{pathStr (p ++ [l])}`"
+    let rem := Sig.str (fS.filter fun (l, _) => !fT.any (·.1 == l)) (tailSig tS)
+    φ := φ ++ [(ρ, rem)]
+  -- 2. type witnesses, by lookup
+  let mut θ : List (String × Ty) := []
+  for α in as do
+    let some p := tgt.typeRoot α | throw s!"type `{α}` is unrooted (unsupported in the prototype)"
+    match src.lookupPath p with
+    | some (.typ τ) => θ := θ ++ [(α, τ)]
+    | _ => throw s!"no type component `{pathStr p}`"
+  -- 3. lacks
+  for (ρ, L) in rs do
+    rowLacks Γ ((φ.lookup ρ).getD .nil) L
+  -- 4. check
+  sub Γ src (tgt.subst θ φ)
+  pure (θ, φ)
+
+/-- `Γ ⊢ s₁ ≤ s₂` (§3). Only rigid row variables occur. -/
+partial def sub (Γ : Ctx) : Sig → Sig → Except String Unit
+  | .val t, .val t' =>
+    unless t == t' do throw s!"value types differ: {t.toStr} vs {t'.toStr}"
+  | .typ t, .typ t' =>
+    unless t == t' do throw s!"types differ: {t.toStr} vs {t'.toStr}"
+  | .fct as rs d bs c, .fct as' rs' d' bs' c' => do
+    let Γ' := { Γ with tvars := as' ++ Γ.tvars, rows := rs' ++ Γ.rows }
+    let (θ, φ) ← matchSig Γ' d' as rs d
+    let Γ'' := { Γ' with tvars := bs ++ Γ'.tvars }
+    let _ ← matchSig Γ'' (c.subst θ φ) bs' [] c'
+  | s₁, s₂ => do
+    let (f₁, t₁) ← s₁.flat
+    let (f₂, t₂) ← s₂.flat
+    for (l, c₂) in f₂ do
+      match f₁.lookup l with
+      | some c₁ => tryCatch (sub Γ c₁ c₂) fun e => throw s!"{l}: {e}"
+      | none => throw s!"missing component `{l}`"
+    match t₂ with
+    | none => pure ()
+    | some ρ => unless t₁ == some ρ do throw s!"tail `..{ρ}` is not provided"
+
+end
+
+/-- Functor application (`layer2-spec.md` §7.2, rule (app)), at the signature level. -/
+def apply (Γ : Ctx) (F arg : Sig) : Except String Sig :=
+  match F with
+  | .fct as rs d [] c => do
+    let (θ, φ) ← matchSig Γ arg as rs d
+    pure (c.subst θ φ)
+  | .fct .. => throw "generative codomain: unsupported in the prototype"
+  | _ => throw "not a functor"
+
+/-! ## Operations on open records (§5.1) -/
+
+def remove (s : Sig) (l : String) : Except String Sig := do
+  let (fs, t) ← s.flat
+  unless fs.any (·.1 == l) do throw s!"no component `{l}`"
+  pure (.str (fs.filter (·.1 != l)) (tailSig t))
+
+def ext (Γ : Ctx) (s₁ s₂ : Sig) : Except String Sig := do
+  let (f₁, t₁) ← s₁.flat
+  let (f₂, t₂) ← s₂.flat
+  for (l, _) in f₂ do
+    if f₁.any (·.1 == l) then throw s!"`{l}` is on both sides"
+  let check (ρ : String) (other : Fields) : Except String Unit := do
+    unless Γ.lacks ρ (other.map (·.1)) do
+      throw s!"`{ρ}` is not known to lack {other.map (·.1)}"
+  match t₁, t₂ with
+  | some _, some _ => throw "two tails (D4)"
+  | some ρ, none => do check ρ f₂; pure (.str (f₁ ++ f₂) (.rvar ρ))
+  | none, some ρ => do check ρ f₁; pure (.str (f₁ ++ f₂) (.rvar ρ))
+  | none, none => pure (.str (f₁ ++ f₂) .nil)
+
+/-- Result as text: the canonical signature, or `error: …`. -/
+def render (r : Except String Sig) : String :=
+  match r with
+  | .ok s => s.toStr
+  | .error e => s!"error: {e}"
+
+def ok {α} (r : Except String α) : Bool := match r with | .ok _ => true | .error _ => false
+
+def err {α} (r : Except String α) : String := match r with | .ok _ => "ok" | .error e => e
+
+end RowModules.ProtoRows

@@ -521,6 +521,13 @@ O2 is a counterexample, written as `#guard` tests.
 
 Nothing of Layer 2 is formalized yet.
 
+**Executable prototype (stage 2a).** `ProtoRows.lean` implements §1–§4 and `remove`/`ext` of
+§5.1 with named variables, independently of the de Bruijn development. It finds type witnesses by
+lookup only, has no `[= Ξ]` and no stage 2b. `ProtoRowsTests.lean` checks `layer2.md` §7,
+Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and rooting cases of
+§3, §5.3 and §2 as `#guard` tests. All pass. One correction to `layer2.md` came out of it:
+`Cached` does not compose with itself directly (Example 1).
+
 | Property | Lean | Scope |
 |---|---|---|
 | Target instantiation by `FTy` | — | |

@@ -130,7 +130,8 @@ approach is one concrete instance (simple rows), with its generalisation points 
    implication.
 7. **Elaboration.** Source syntax for row-polymorphic functors; E1 and I1 extended.
 8. **Conservativity.** With no row variables, every rule coincides with Layer 1.
-9. **Examples.** `AddLogging`, `Cached` on the weather providers, as `#guard` tests.
+9. **Examples.** `AddLogging`, `Cached` on the weather providers, as `#guard` tests. *(Started
+   2026-12-11: `ProtoRowsTests.lean` checks Examples 1–5 on a named-variable prototype.)*
 10. **Abstract rows (`∃ρ`).** Row variables in the existential prefix with packed lacks
     constraints; row components and `where row` (D7); sealing; row sharing in the join;
     generative abstract rows from functors; I1 with opaque tails; `nf`/N1 extended (`layer2.md`

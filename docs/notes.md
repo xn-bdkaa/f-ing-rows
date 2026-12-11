@@ -48,6 +48,7 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
 | `ElabSound` | E1 |
 | `Representation` | values, canonical forms, I1 |
 | `Proto` | independent named-variable prototype, used only to cross-check in tests |
+| `ProtoRows`, `ProtoRowsTests` | Layer 2 stage 2a prototype (named variables): matching with exact remainder, subtyping with tails; `layer2.md` §7 examples as `#guard` tests |
 
 ## Things worth remembering
 
