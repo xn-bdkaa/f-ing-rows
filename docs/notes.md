@@ -421,3 +421,23 @@ coercion to the normal form. Unrooted `∃`-rows only arise in stage 2b, so this
 **Next for N2:** commutation with substitution (for rows it can only hold up to flattening:
 `nf(Σ[σ]) = nf(nf(Σ)[σ])`), and N1 extended (`S ≤ S'`, `S' ≤ S` ⇒ `nf S = nf S'`), which J2/J3
 need.
+
+## `Sub.inj` with tails (Lean, 2026-12-11)
+
+`Sub2Inj.lean`, `Sig2.inj`/`ASig2.inj`: if `Σ[α] ≤ Σ[β]` (Σ well-formed, α and β respecting
+lacks constraints), then α and β agree on Σ's free type variables, and at each tail occurrence of
+ρ_j the images are ordered by its polarity: positive gives `α j ⊒ β j`, negative `β j ⊒ α j`,
+invariant both. Here `t₁ ⊒ t₂` (`Tail2.Le`) means the labels of `t₂` are among `t₁`'s and `t₂`
+ends in `∅` or in `t₁`'s tail. Equality is impossible for rows: `{..ρ}[ρ:={a}] ≤ {..ρ}[ρ:=∅]`.
+
+Proof by induction on the derivation height, with inversion lemmas per constructor. Under a binder
+the witnesses are composed into one side (as in Layer 1's `ASub.inj`), and outer variables come
+out shifted. At a record, WF's distinct labels identify the field the derivation relates; at the
+record's own tail, WF's lacks constraint plus `Fits` keeps the tail's labels apart from the
+record's, so the label inclusion lands in the tails.
+
+Planned use in N1 extended: composing the two directions' witnesses gives `u` with `Σ ≤ Σ[u]`
+and `Ξ[u] ≤ Ξ`. By `Sig2.inj`, u fixes type variables; at a root, a row variable goes to a row with
+no fields ending in `∅` or itself; ending in `∅` forces every occurrence to be inert, which a
+normal form excludes. So u is the identity up to flattening, and the witnesses are inverse
+renamings.
