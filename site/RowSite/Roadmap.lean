@@ -3,7 +3,7 @@ open Verso Genre Blog
 
 #doc (Page) "Roadmap" =>
 
-Row Modules is a _conservative extension_ of F-ing modules: without row operations and row
+F-ing Rows is a _conservative extension_ of F-ing modules: without row operations and row
 variables, every rule is F-ing's. The claims cover a fragment of F-ing: first-order type
 components, a monomorphic core, generative functors and a kernel syntax. The fragment is a
 deliberate boundary.

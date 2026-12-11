@@ -1,9 +1,9 @@
 import VersoBlog
 open Verso Genre Blog
 
-#doc (Page) "Row Modules" =>
+#doc (Page) "F-ing Rows" =>
 
-Row Modules makes rows first-class at the level of ML signatures, in the way types are at the
+F-ing Rows makes rows first-class at the level of ML signatures, in the way types are at the
 level of values. Signatures can be _computed with_: extended, restricted, overridden and joined.
 They can be _quantified over universally_: functors pass through components they do not know
 about. And they can be _abstracted existentially_: a signature can hide which components exist,
@@ -56,4 +56,4 @@ existential prefixes. Everything elaborates into plain Fω, so F-ing's soundness
 - [Goals](goals/): aims, research targets and deliverables.
 - [Results](results/): what is proved, with the Lean names of the theorems.
 - [Roadmap](roadmap/): milestones and their order.
-- [Related work](related/): prior work and how Row Modules relates to it.
+- [Related work](related/): prior work and how F-ing Rows relates to it.

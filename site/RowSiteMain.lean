@@ -13,14 +13,14 @@ def theme : Theme := { Theme.default with
           <meta charset="utf-8"/>
           <meta name="viewport" content="width=device-width, initial-scale=1"/>
           <meta name="color-scheme" content="light dark"/>
-          <title>{ (← param (α := String) "title") } — Row Modules</title>
+          <title>{ (← param (α := String) "title") } — F-ing Rows</title>
           {← builtinHeader }
           <link rel="stylesheet" href="static/style.css"/>
         </head>
         <body>
           <header class="site-header">
             <div class="inner">
-              <a class="brand" href=".">"Row Modules"</a>
+              <a class="brand" href=".">"F-ing Rows"</a>
               { ← topNav }
             </div>
           </header>

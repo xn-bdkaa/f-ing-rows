@@ -21,7 +21,7 @@ classes _without_ abstract types, or ML modules _without_ rows.
 - *Rossberg. 1ML: Core and Modules United.* ICFP 2015; JFP 2018.
   Modules as first-class values over the same semantic signatures. Proposes row polymorphism as
   future work, to recast width subtyping as quantification over row variables and so recover
-  completeness of type inference. Porting Row Modules to 1ML is our future work.
+  completeness of type inference. Porting F-ing Rows to 1ML is our future work.
 
 - *Rossberg. 1ML with Special Effects.* WadlerFest 2016.
   Effect polymorphism and generativity polymorphism, which row variables would interact with.
@@ -31,7 +31,7 @@ classes _without_ abstract types, or ML modules _without_ rows.
 - *Tang, Hillerström, McKinna, Steuwer, Dardha, Fu, Lindley. Structural Subtyping as Parametric
   Polymorphism.* OOPSLA 2023. [arXiv:2304.08267](https://arxiv.org/abs/2304.08267)
   For core records and variants, full structural subtyping cannot be encoded by row and presence
-  polymorphism. This is why Row Modules keeps subtyping and adds row variables alongside it.
+  polymorphism. This is why F-ing Rows keeps subtyping and adds row variables alongside it.
 
 - *Takikawa, Strickland, Dimoulas, Tobin-Hochstadt, Felleisen. Gradual Typing for First-Class
   Classes.* OOPSLA 2012; *Takikawa et al. Towards Practical Gradual Typing.* ECOOP 2015.
@@ -44,7 +44,7 @@ classes _without_ abstract types, or ML modules _without_ rows.
 - *Makholm, Wells. Type Inference, Principal Typings, and Let-Polymorphism for First-Class Mixin
   Modules.* ICFP 2005.
   Mixin modules typed by symmetric record concatenation with row variables. The authors name
-  ML-style type abstraction as further work: the gap Row Modules addresses.
+  ML-style type abstraction as further work: the gap F-ing Rows addresses.
 
 - *Harper, Pierce. A Record Calculus Based on Symmetric Concatenation.* POPL 1991.
   Merging records with disjoint fields: the ancestor of disjointness constraints for extension.
