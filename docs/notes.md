@@ -137,7 +137,7 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
    * T1 (the translation commutes with substitution); *done 2026-12-11*;
    * W4 (lacks and substitution); *done 2026-12-11* (`Wf2.lean`);
    * S1 (subtyping metatheory); *done 2026-12-11* (`Sub2.lean`);
-   * M2/M4 (matching; witnesses from bounds); *M2 soundness done 2026-12-11* (`Match2.lean`);
+   * M2/M4 (matching; witnesses from bounds); *M2 soundness and completeness (exact rule, first-order linear targets) done 2026-12-11* (`Match2.lean`, `Match2Complete.lean`);
    * W5 and C2;
    * E2 and I2;
    * ~~K1~~ (superseded: Layer 1 is generalized, see the last section);
@@ -272,3 +272,21 @@ the stated gap only: polymorphic functors and row components have a glb only whe
 equal (no `nf` for Layer 2 in Lean yet). Tests: `F₃ ≤ F₄` now holds; the D8 extension's
 `{H : {a, b}} ≤ ∃ρ # {a, b}. {H : {a, ..ρ}}`; Example 5 (M3) both ways; Example 4's exact
 remainder.
+
+**M2 completeness (2026-12-11).** `Match2Complete.lean`: `matchApp_complete`: if the argument is
+a subtype of the domain instantiated with the exact-remainder witnesses, and they fit the lacks
+constraints, application matching succeeds. Fragment: first-order targets (records, values,
+type components) where each row variable is the tail of at most one record (`Sig2.Linear`): the
+usual functor domain. Outside it, a second occurrence of ρ compares two parts of the *source*
+(possibly functors), whose completeness is D8's (M4, tested, not proved). The proof goes through
+a copy condition (`CopyOK`: the remainder fields substituted into the target are the source's
+fields at that place), discharged from linearity via paths (`tail_witness_at`). Exactness
+(C13): `Row2.rem_exact`. Still open in M2: type witnesses stated for the computed ones, not
+"some τ̄" (they agree on occurring variables; Layer 1's `Sub.witness_unique` analog), and
+unrooted type variables.
+
+**Retiring Layer 1 (correction).** A Layer 1 file can be deleted only when nothing in Layer 1
+still imports it. `Syntax`/`Subst`/`Sub` are imported by every later Layer 1 module (join,
+normal form, matching, elaboration), so they go last, not first; retirement proceeds from the
+top of the import graph (`Representation`, `ElabSound`, …) down, as each generalized result
+lands.

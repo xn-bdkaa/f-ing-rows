@@ -33,6 +33,7 @@ import RowModules.Subst2Comp
 import RowModules.Sub2
 import RowModules.Match2
 import RowModules.Solve2
+import RowModules.Match2Complete
 import RowModules.Match2Tests
 import RowModules.ProtoRows
 import RowModules.ProtoRowsTests
