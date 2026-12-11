@@ -50,3 +50,4 @@ existential prefixes. Everything elaborates into plain Fω, so F-ing's soundness
 - [Goals](goals/): aims, research targets and deliverables.
 - [Results](results/): what is proved, with the Lean names of the theorems.
 - [Roadmap](roadmap/): milestones and their order.
+- [Related work](related/): prior work and how Row Modules relates to it.

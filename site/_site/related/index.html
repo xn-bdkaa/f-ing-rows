@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="script-src 'self'; base-uri 'self'"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>Related Work — Row Modules</title><base href=".././"/><style>:root {
+    /** Typography **/
+    /* The font family used for headers, ToC entries, etc */
+    --verso-structure-font-family: "Helvetica Neue", "Segoe UI", "Roboto", Arial, sans-serif;
+    /* The font family used for body text */
+    --verso-text-font-family: "Helvetica Neue", "Segoe UI", "Roboto", Arial, sans-serif;
+    /* The font family used for code */
+    --verso-code-font-family: monospace;
+
+    /** Text colors **/
+    --verso-text-color: black;
+    --verso-code-color: black;
+    --verso-structure-color: black;
+
+    /** Selected items (e.g. search results) */
+    --verso-selected-color: #def;
+
+    /** Tooltips **/
+    /*
+    These colors are used for the tooltips that display documentation and messages for code,
+    and for the equivalent popups that are shown when scripts are unavailable. The
+    severity-specific tooltip colors below default to the foreground and background given
+    here. The separator color draws the rule between sections of a tooltip's content.
+    */
+    --verso-tooltip-color: black;
+    --verso-tooltip-bg-color: #e5e5e5;
+    --verso-tooltip-border-color: black;
+    --verso-tooltip-separator-color: #ccc;
+
+    /** Message colors **/
+    /*
+    These colors are used to render Lean's feedback. Each severity (info, warning, error)
+    has four sets of related styles:
+
+    - The affected code itself: foreground and background, both at rest and while hovered,
+      plus the indicator color, which draws the wavy underline marking that a message is
+      present.
+    - The text of the message, via the message color. This color is also used for embedded
+      code.
+    - The tooltip that displays the message: foreground, background, and border. The border
+      color also draws the accent bar next to a message when it is shown without scripts,
+      and the background also colors the tooltip's arrow.
+    - The marker bar in the margin of output blocks, via the output color.
+    */
+    --verso-code-info-color: currentcolor;
+    --verso-code-info-bg-color: transparent;
+    --verso-code-info-hover-color: currentcolor;
+    --verso-code-info-hover-bg-color: #4777ff;
+    --verso-info-indicator-color: #4777ff;
+    --verso-message-info-color: currentcolor;
+    --verso-tooltip-info-color: var(--verso-tooltip-color);
+    --verso-tooltip-info-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-info-border-color: #4777ff;
+    --verso-output-info-color: var(--verso-info-indicator-color);
+
+    --verso-code-warning-color: currentcolor;
+    --verso-code-warning-bg-color: transparent;
+    --verso-code-warning-hover-color: currentcolor;
+    --verso-code-warning-hover-bg-color: #ffd580;
+    --verso-warning-indicator-color: #e7a71d; /* 2.11 contrast ratio for white, 9.94 for black */
+    --verso-message-warning-color: currentcolor;
+    --verso-tooltip-warning-color: var(--verso-tooltip-color);
+    --verso-tooltip-warning-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-warning-border-color: #ffd580;
+    --verso-output-warning-color: var(--verso-warning-indicator-color);
+
+    --verso-code-error-color: currentcolor;
+    --verso-code-error-bg-color: transparent;
+    --verso-code-error-hover-color: currentcolor;
+    --verso-code-error-hover-bg-color: #ffb3b3;
+    --verso-error-indicator-color: #ff0000;
+    --verso-message-error-color: #cc0000;
+    --verso-tooltip-error-color: var(--verso-tooltip-color);
+    --verso-tooltip-error-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-error-border-color: #ffb3b3;
+    --verso-output-error-color: var(--verso-error-indicator-color);
+
+    /** Proof states **/
+    /*
+    These colors are used for the proof state displays that can be expanded inside of proofs
+    and shown in tooltips. The toggle colors are used for the control that expands and
+    collapses a proof state.
+    */
+    --verso-tactic-state-color: black;
+    --verso-tactic-state-bg-color: white;
+    --verso-tactic-state-border-color: #888888;
+    --verso-tactic-toggle-color: #bbbbbb;
+    --verso-tactic-toggle-checked-color: #999999;
+
+    /** Code Highlighting **/
+    /*
+    These variables control the rendering of Lean code emitted by Verso. Each category that can be
+    highlighted supports the customization of color, weight, style, and family.
+    */
+    /* Constants (e.g. `List` or `id` or `none`) */
+    --verso-code-const-color: var(--verso-code-color);
+    --verso-code-const-weight: normal;
+    --verso-code-const-style: normal;
+    --verso-code-const-font-family: var(--verso-code-font-family);
+
+    /* Keywords/atoms (e.g. `for` or `def` or `induction`) */
+    --verso-code-keyword-color: var(--verso-code-color);
+    --verso-code-keyword-weight: bold;
+    --verso-code-keyword-style: normal;
+    --verso-code-keyword-font-family: var(--verso-code-font-family);
+
+    /* Local bindings (e.g. `x` in `let x := 5`) */
+    --verso-code-var-color: var(--verso-code-color);
+    --verso-code-var-weight: normal;
+    --verso-code-var-style: italic;
+    --verso-code-var-font-family: var(--verso-code-font-family);
+
+    /* The background of interactive code while hovered (hoverable tokens, occurrences of a
+       hovered binding, and the tactics that expand to a proof state) */
+    --verso-code-hover-bg-color: #eeeeee;
+}
+</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"Row Modules"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>Related Work</h1><p>To our knowledge, no published work applies row types or row polymorphism to ML-style module
+signatures with abstract type components. The closest results either have rows over records or
+classes <em>without</em> abstract types, or ML modules <em>without</em> rows.</p><section><h2>The base: F-ing modules and 1ML</h2><ul><li><p><strong>Rossberg, Russo, Dreyer. F-ing Modules.</strong> TLDI 2010; JFP 2014.
+ML modules elaborate into plain System Fω, with abstract types hoisted into an outer existential.
+Width and depth subtyping are coercive. This is the representation on which row operations
+become well-scoped.</p></li><li><p><strong>Russo. Non-Dependent Types for Standard ML Modules.</strong> PPDP 1999.
+Semantic structures as unordered finite maps, and generativity as existential quantification:
+the origin of the non-dependent view F-ing builds on.</p></li><li><p><strong>Rossberg. 1ML: Core and Modules United.</strong> ICFP 2015; JFP 2018.
+Modules as first-class values over the same semantic signatures. Proposes row polymorphism as
+future work, to recast width subtyping as quantification over row variables and so recover
+completeness of type inference. Porting Row Modules to 1ML is our future work.</p></li><li><p><strong>Rossberg. 1ML with Special Effects.</strong> WadlerFest 2016.
+Effect polymorphism and generativity polymorphism, which row variables would interact with.</p></li></ul></section><section><h2>Limits of rows</h2><ul><li><p><strong>Tang, Hillerström, McKinna, Steuwer, Dardha, Fu, Lindley. Structural Subtyping as Parametric
+Polymorphism.</strong> OOPSLA 2023. <a href="https://arxiv.org/abs/2304.08267">arXiv:2304.08267</a>
+For core records and variants, full structural subtyping cannot be encoded by row and presence
+polymorphism. This is why Row Modules keeps subtyping and adds row variables alongside it.</p></li><li><p><strong>Takikawa, Strickland, Dimoulas, Tobin-Hochstadt, Felleisen. Gradual Typing for First-Class
+Classes.</strong> OOPSLA 2012; <strong>Takikawa et al. Towards Practical Gradual Typing.</strong> ECOOP 2015.
+Typed Racket gives mixins row-polymorphic class types, but forbids width subtyping on them,
+because forgotten methods remain at run time. Coercive subtyping, and our representation
+invariant, avoid this.</p></li></ul></section><section><h2>Rows over module-like things</h2><ul><li><p><strong>Makholm, Wells. Type Inference, Principal Typings, and Let-Polymorphism for First-Class Mixin
+Modules.</strong> ICFP 2005.
+Mixin modules typed by symmetric record concatenation with row variables. The authors name
+ML-style type abstraction as further work: the gap Row Modules addresses.</p></li><li><p><strong>Harper, Pierce. A Record Calculus Based on Symmetric Concatenation.</strong> POPL 1991.
+Merging records with disjoint fields: the ancestor of disjointness constraints for extension.</p></li><li><p><strong>Gaster, Jones. A Polymorphic Type System for Extensible Records and Variants.</strong> 1996.
+Lacks predicates, the source of the constraints on row variables in Layer 2.</p></li><li><p><strong>Leijen. Extensible Records with Scoped Labels.</strong> TFP 2005.
+Row-typed records with duplicate labels, used to encode first-class modules at the term level.</p></li></ul></section><section><h2>Row theories</h2><ul><li><p><strong>Morris, McKinna. Abstracting Extensible Data Types: Or, Rows by Any Other Name.</strong> POPL 2019.
+Rose: row theories with containment and combination predicates, translated into System F by
+evidence passing. Layer 1 needs only its simple row theory, and Layer 2's plain-Fω target
+follows its evidence-passing approach.</p></li><li><p><strong>Hubers, Morris. Generic Programming with Extensible Data Types.</strong> ICFP 2023.
+Rω, an extension of Fω with Rose-style rows; the alternative target for Layer 2.</p></li><li><p><strong>Chlipala. Ur: Statically-Typed Metaprogramming with Type-Level Record Computation.</strong> PLDI 2010.
+Type-level records with disjointness constraints. Rows live <em>inside</em> Ur's signatures, not as
+signatures.</p></li><li><p><strong>Garrigue. Private Row Types: Abstracting the Unnamed.</strong> APLAS 2006.
+Abstracting core-level row variables in OCaml signatures: rows inside modules, the converse
+direction.</p></li></ul></section><section><h2>Other module systems</h2><ul><li><p><strong>Dreyer, Rossberg. Mixin' Up the ML Module System.</strong> ICFP 2008.
+MixML: linking as merge without overriding. Renaming and removal are left as future work.</p></li><li><p><strong>White, Bour, Yallop. Modular Implicits.</strong> 2014.
+Implicit module arguments resolved by width matching; with Layer 2, they could be
+row-polymorphic.</p></li><li><p><strong>Tan, Khan, Oliveira. Polymorphic First-Class Environments.</strong> 2026.
+Run-time merge of dependency-carrying environments.</p></li><li><p><strong>Toohey, Jamalzadeh, Xie. Record Types Everywhere.</strong> 2026.
+First-class environments modelled with record types, mechanised in Lean 4.</p></li></ul></section><section><h2>The paper collection</h2><p>The literature survey started from a curated collection of papers on ML module systems:
+<a href="https://github.com/xn-bdkaa/modules-papers">modules-papers</a>.</p></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>

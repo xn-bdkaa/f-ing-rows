@@ -41,6 +41,7 @@ def rowSite : Site := site RowSite.Front /
   "goals" RowSite.Goals
   "results" RowSite.Results
   "roadmap" RowSite.Roadmap
+  "related" RowSite.Related
 
 def main (options : List String) : IO UInt32 :=
   blogMain theme rowSite (options := options)
