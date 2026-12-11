@@ -463,3 +463,30 @@ directions and apply `Sig2.inj`: types are fixed; each row variable goes to a fi
 ending in itself (ending in `∅` would make it inert, which a normal form excludes). So the
 witnesses are inverse renamings up to flattening, and since both binder orders are the identity
 and `nf` commutes with renamings, the renaming is the identity.
+
+## N1 extended (Lean, 2026-12-11)
+
+`NormalForm2Canon.lean`, `Sig2.nf_canonical`/`ASig2.nf_canonical`: if `Γ ⊢ S ≤ S'` and
+`Γ ⊢ S' ≤ S` (both well-kinded and well-formed), then `nf S = nf S'`. With N2's equivalence, the
+converse holds too (`ASig2.equiv_of_nf`), so `nf` decides equivalence. N2 is now complete except
+for commutation with arbitrary row substitutions (proved for simple ones).
+
+Proof: by idempotence it suffices that normal signatures (`nf S = S`) that are subtypes of each
+other are equal (`Sig2.normal_eq`), by induction on the first.
+* Records: equal tails (`TailLe` both ways), the same fields (each related by induction, using
+  distinct labels), and both sorted, so equal lists.
+* Functors and `∃` (`normal_eq_fct`, `normal_eq_ex`): a normal binder has no inert rows, the
+  identity order, and every binder used (`NormalFct`, `NormalEx`). Compose the two directions'
+  witnesses into `u`. By `Sig2.inj`, u fixes every used type binder, and sends every row binder
+  (rooted, hence positive) to a fieldless row ending in `∅` or in itself. Ending in `∅` would
+  make it an inert candidate, so u fixes it (`Fixes.of_fct`). Hence the witnesses are a
+  bijective renaming of the binders (`wit_fix`, `wit_kinds`). Type binders go to type binders
+  because a free type variable of a well-formed signature occurs in every equivalent one
+  (`Sig2.tyFv_sub_of_eqv`, from `Sig2.inj` with that variable replaced by `int`). Row binders go
+  to row binders by the lacks constraints the witnesses fit. Renaming the other side's body by
+  this bijection (`Subst2.ofWit`) gives a normal, well-formed signature equivalent to this side's,
+  so they are equal by induction. Both orders being the identity, `nfOrder_rename` forces the
+  bijection to be the identity; the binder lists are then equal (label sets sorted, included both
+  ways).
+
+**Next:** J2/J3 for the join (they need N1, now available), then stage 2b row sharing.

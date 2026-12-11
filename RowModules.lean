@@ -49,6 +49,7 @@ import RowModules.NormalForm2Equiv
 import RowModules.NormalForm2Wf
 import RowModules.Sub2Inj
 import RowModules.NormalForm2Subst
+import RowModules.NormalForm2Canon
 import RowModules.Match2Tests
 import RowModules.ProtoRows
 import RowModules.ProtoRowsTests
