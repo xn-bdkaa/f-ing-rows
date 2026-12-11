@@ -635,7 +635,7 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 |---|---|---|
 | Target instantiation by `FTy` | `Target.lean`: `FTy.fsubst`, `FTy.fsubst_lift_inst`, `Tm.infer_tsubst` (any `FSubst`); `Representation.lean`: `representation` (any witnesses) | all terms |
 | T1 | `Translate2.lean`: `Sig2.tr_subst` (any substitution, well-kinded Σ), `Sig2.tr_inst` | all signatures |
-| W4 | — | |
+| W4 | `Wf2.lean`: `Sig2.WF_subst` (any kind- and lacks-respecting substitution), `Sig2.WF_inst` (the spec's form); renaming first (`Sig2.WF_rename`) | all signatures, both stages |
 | S1 | — | |
 | M2 | — | |
 | M3 | — | |

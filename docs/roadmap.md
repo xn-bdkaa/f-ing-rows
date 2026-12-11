@@ -128,7 +128,7 @@ approach is one concrete instance (simple rows), with its generalisation points 
    First Lean task: generalise the target's instantiation to `FTy` (done). Lean syntax is
    `Sig2`/`Row2`/`ASig2`; **decided** 2026-12-11: Layer 1's Lean is *generalized* into it module by
    module, so there is one calculus and Layer 1's results become the row-free instances.
-   Done: `Syntax2.lean`, `Subst2.lean`, `Translate2.lean`, with T1 proved.)*
+   Done: `Syntax2.lean`, `Subst2.lean`, `Translate2.lean`, `Wf2.lean`, with T1 and W4 proved.)*
 5. **Matching with a tail variable.** Deterministic and decidable; the exact remainder is
    sound (`layer2.md` §10, items 1–2).
 6. **Subtyping with tails.** Reflexive and transitive; functor subtyping corresponds to lacks

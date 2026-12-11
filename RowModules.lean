@@ -28,6 +28,7 @@ import RowModules.Representation
 import RowModules.Syntax2
 import RowModules.Subst2
 import RowModules.Translate2
+import RowModules.Wf2
 import RowModules.ProtoRows
 import RowModules.ProtoRowsTests
 import RowModules.ProtoRowsCoverage

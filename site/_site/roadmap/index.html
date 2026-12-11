@@ -149,7 +149,8 @@ flattens them lazily, so application keeps F-ing's rule with no extra coercion.<
 lacks constraints. The kernel source carries lacks constraints explicitly.</p></li><li><p><strong>Semantic signatures with tails.</strong> Specified in the Layer 2 specification (draft). Syntax, substitution of rows, and well-formedness with lacks
 constraints. In Lean, Layer 1 is generalized into Layer 2 rather than kept alongside it:
 one calculus, with Layer 1's results recovered as the row-free instances, so conservativity
-holds by construction. <strong>Started:</strong> the syntax, substitution and translation are in Lean. Type and row variables share one
+holds by construction. <strong>Started:</strong> the syntax, substitution and translation are in Lean,
+and substitution is proved to preserve well-formedness when the rows fit their lacks constraints. Type and row variables share one
 index space, so the translation keeps indices and commutes with substitution (proved).</p></li><li><p><strong>Matching with a tail variable.</strong> Deterministic and decidable; the exact remainder is sound.</p></li><li><p><strong>Subtyping with tails.</strong> Reflexive and transitive; functor subtyping corresponds to lacks
 implication.</p></li><li><p><strong>Elaboration.</strong> Source syntax for row-polymorphic functors, with elaboration soundness and the
 representation invariant extended.</p></li><li><p><strong>Conservativity.</strong> With no row variables, every rule coincides with Layer 1. Holds by

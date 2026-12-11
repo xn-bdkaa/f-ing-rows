@@ -135,7 +135,7 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
      row binders adding type binders `α_ρ`.
 3. **Proof order** (`layer2-spec.md` §8):
    * T1 (the translation commutes with substitution); *done 2026-12-11*;
-   * W4 (lacks and substitution);
+   * W4 (lacks and substitution); *done 2026-12-11* (`Wf2.lean`);
    * S1 (subtyping metatheory);
    * M2/M4 (matching; witnesses from bounds);
    * W5 and C2;
@@ -198,7 +198,7 @@ carries the hypothesis, and it is trivially true for row-free signatures.
 
 | Layer 1 (closed records) | Generalized (rows) | Proviso for rows |
 |---|---|---|
-| `Syntax`, `Subst`, `Translate` | `Syntax2`, `Subst2`, `Translate2` *(done)* | well-kinded (T1) |
+| `Syntax`, `Subst`, `Translate` | `Syntax2`, `Subst2`, `Translate2`, `Wf2` (W4) *(done)* | well-kinded (T1); witnesses fit their lacks constraints (W4) |
 | `Sub`: `Sub.subst`, `Sub.trans`, `Sub.inj` | S1 with (fct) as decided in D8 | D8's stated gap: polymorphic functor components |
 | `Rows`: W1–W3, O1 | W5, O2 | lacks side conditions of §5.1 |
 | `Unify`, `UnifyFacts` | type unification plus Rémy row unification (2b join) | |

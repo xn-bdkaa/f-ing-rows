@@ -67,7 +67,8 @@ formalized as one concrete instance (simple rows), with its generalisation point
 4. *Semantic signatures with tails.* Specified in the Layer 2 specification (draft). Syntax, substitution of rows, and well-formedness with lacks
    constraints. In Lean, Layer 1 is generalized into Layer 2 rather than kept alongside it:
    one calculus, with Layer 1's results recovered as the row-free instances, so conservativity
-   holds by construction. *Started:* the syntax, substitution and translation are in Lean. Type and row variables share one
+   holds by construction. *Started:* the syntax, substitution and translation are in Lean,
+   and substitution is proved to preserve well-formedness when the rows fit their lacks constraints. Type and row variables share one
    index space, so the translation keeps indices and commutes with substitution (proved).
 
 5. *Matching with a tail variable.* Deterministic and decidable; the exact remainder is sound.
