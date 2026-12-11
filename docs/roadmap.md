@@ -132,7 +132,8 @@ approach is one concrete instance (simple rows), with its generalisation points 
 5. **Matching with a tail variable.** Deterministic and decidable; the exact remainder is
    sound (`layer2.md` §10, items 1–2).
 6. **Subtyping with tails.** Reflexive and transitive; functor subtyping corresponds to lacks
-   implication.
+   implication. *(S1 proved 2026-12-11, `Sub2.lean`: reflexive, transitive, stable under
+   substitution, for the declarative relation with explicit witnesses.)*
 7. **Elaboration.** Source syntax for row-polymorphic functors; E1 and I1 extended.
 8. **Conservativity.** With no row variables, every rule coincides with Layer 1. Holds by
    construction: Layer 1 is generalized into Layer 2, so each Layer 1 theorem is the row-free

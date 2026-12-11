@@ -401,15 +401,16 @@ end
 
 /-! ## W4 for instantiation, as stated in the spec -/
 
-/-- The witnesses fit the binders `ks` under Γ: types are well-kinded, and each row `rs i` for
-`ρ_i # L` is well-kinded, well-formed, and fits `L` (`Γ ⊢ r wf`, `Γ ⊢ r # L`). -/
-def Subst2.WitOk (Γ : Ctx2) (ks : List Kind2) (ts : Nat → Ty) (rs : Nat → Row2) : Prop :=
+/-- The witnesses fit the binders `ks` under Γ: types are well-kinded, and each row witness
+`rs i = ..(r)` for `ρ_i # L` is well-kinded, well-formed, and fits `L` (`Γ ⊢ r wf`,
+`Γ ⊢ r # L`). -/
+def Subst2.WitOk (Γ : Ctx2) (ks : List Kind2) (ts : Nat → Ty) (rs : Nat → Tail2) : Prop :=
   ∀ i (hi : i < ks.length), match ks[i] with
     | .ty => (ts i).WK Γ
-    | .row L => (rs i).WK Γ ∧ (rs i).WF Γ ∧ (Tail2.nest (rs i)).Fits Γ L
+    | .row L => (rs i).WK Γ ∧ (rs i).WF Γ ∧ (rs i).Fits Γ L
 
-theorem Subst2.inst_ok {Γ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → Row2}
-    (hw : Subst2.WitOk Γ ks ts rs) : (Subst2.inst ks.length ts rs).Ok (ks ++ Γ) Γ := by
+theorem Subst2.inst_ok {Γ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2}
+    (hw : Subst2.WitOk Γ ks ts rs) : (Subst2.inst ks.length 0 ts rs).Ok (ks ++ Γ) Γ := by
   constructor
   · intro i hi
     simp only [Subst2.inst]
@@ -435,16 +436,16 @@ theorem Subst2.inst_ok {Γ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat
 
 /-- **W4.** Instantiating the binders `ks` with fitting witnesses keeps a signature well-formed
 and well-kinded. -/
-theorem Sig2.WF_inst {Γ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → Row2} {s : Sig2}
+theorem Sig2.WF_inst {Γ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2} {s : Sig2}
     (hw : Subst2.WitOk Γ ks ts rs) (hk : s.WK (ks ++ Γ)) (hs : s.WF (ks ++ Γ)) :
-    (s.subst (Subst2.inst ks.length ts rs)).WF Γ ∧
-      (s.subst (Subst2.inst ks.length ts rs)).WK Γ :=
+    (s.subst (Subst2.inst ks.length 0 ts rs)).WF Γ ∧
+      (s.subst (Subst2.inst ks.length 0 ts rs)).WK Γ :=
   ⟨Sig2.WF_subst (Subst2.inst_ok hw) s hk hs, Sig2.WK_subst (Subst2.inst_ok hw) s hk⟩
 
-theorem ASig2.WF_inst {Γ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → Row2} {x : ASig2}
+theorem ASig2.WF_inst {Γ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2} {x : ASig2}
     (hw : Subst2.WitOk Γ ks ts rs) (hk : x.WK (ks ++ Γ)) (hs : x.WF (ks ++ Γ)) :
-    (x.subst (Subst2.inst ks.length ts rs)).WF Γ ∧
-      (x.subst (Subst2.inst ks.length ts rs)).WK Γ :=
+    (x.subst (Subst2.inst ks.length 0 ts rs)).WF Γ ∧
+      (x.subst (Subst2.inst ks.length 0 ts rs)).WK Γ :=
   ⟨ASig2.WF_subst (Subst2.inst_ok hw) x hk hs, ASig2.WK_subst (Subst2.inst_ok hw) x hk⟩
 
 end RowModules

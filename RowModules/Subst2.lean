@@ -6,7 +6,7 @@ import RowModules.Subst
 
 One substitution acts on both kinds of variables: `σ.ty i` replaces the type variable `i`, and
 `σ.row j` replaces the tail `..ρ_j`. Instantiating a row binder with a row `r` maps `..ρ` to the
-nested tail `..(r)` (`Subst2.inst`); this is the only way nesting arises (D6′).
+nested tail `..(r)` (`Subst2.inst` with `Tail2.nest`); this is the only way nesting arises (D6′).
 
 Binders shift both parts together (`Subst2.lift`), since the two kinds share one index space.
 -/
@@ -59,12 +59,14 @@ def ofTy (σ : Subst) : Subst2 := ⟨σ, Tail2.var⟩
 /-- A renaming as a substitution. -/
 def ofRen (f : Nat → Nat) : Subst2 := ⟨fun i => .var (f i), fun i => .var (f i)⟩
 
-/-- `inst n ts rs`: instantiate the `n` innermost variables, type variable `i` with `ts i` and
-row variable `i` with the nested tail `..(rs i)`, and drop the binders. Each index uses the
-part that matches its kind. -/
-def inst (n : Nat) (ts : Nat → Ty) (rs : Nat → Row2) : Subst2 where
-  ty := fun i => if i < n then ts i else .var (i - n)
-  row := fun i => if i < n then .nest (rs i) else .var (i - n)
+/-- `inst n m ts rs`: instantiate the `n` innermost variables, type variable `i` with `ts i` and
+row variable `i` with the tail `rs i`, drop the binders, and move the outer context to depth `m`
+(shift the remaining variables by `m`), as Layer 1's `Subst.inst`. Each index uses the part that
+matches its kind. A row `r` is passed as the nested tail `..(r)` (`Tail2.nest r`); passing
+`..ρ'` (`Tail2.var`) renames. -/
+def inst (n m : Nat) (ts : Nat → Ty) (rs : Nat → Tail2) : Subst2 where
+  ty := fun i => if i < n then ts i else .var (i - n + m)
+  row := fun i => if i < n then rs i else .var (i - n + m)
 
 /-- Pointwise equality on both parts. -/
 def Eqv (σ τ : Subst2) : Prop := (∀ i, σ.ty i = τ.ty i) ∧ (∀ i, σ.row i = τ.row i)

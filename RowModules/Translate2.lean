@@ -154,37 +154,36 @@ mutual
     | _, .nest r, h => by simp [Tail2.subst, Tail2.tr, Row2.tr_subst σ r h]
 end
 
-/-- The witness types of an instantiation: `⟦rs i⟧` at row binders, `τ_i` at type binders. -/
-def Subst2.instF (ks : List Kind2) (ts : Nat → Ty) (rs : Nat → Row2) : Nat → FTy := fun i =>
+/-- The witness types of an instantiation: `⟦rs i⟧` at row binders (`⟦r⟧` for `..(r)`), `τ_i` at
+type binders. -/
+def Subst2.instF (ks : List Kind2) (ts : Nat → Ty) (rs : Nat → Tail2) : Nat → FTy := fun i =>
   match ks[i]? with
   | some (.row _) => (rs i).tr
   | _ => (ts i).toF
 
-theorem Subst2.toF_inst (ks : List Kind2) (Γ : Ctx2) (ts : Nat → Ty) (rs : Nat → Row2) :
-    ∀ i, (Subst2.inst ks.length ts rs).toF (ks ++ Γ) i =
+theorem Subst2.toF_inst (ks : List Kind2) (Γ : Ctx2) (ts : Nat → Ty) (rs : Nat → Tail2) :
+    ∀ i, (Subst2.inst ks.length 0 ts rs).toF (ks ++ Γ) i =
       FSubst.inst ks.length (Subst2.instF ks ts rs) i := by
   intro i
-  simp only [Subst2.toF, Subst2.inst, FSubst.inst, Subst2.instF]
   by_cases h : i < ks.length
-  · rw [List.getElem?_append_left h]
-    simp only [h, ite_true, List.getElem?_eq_getElem h]
-    cases ks[i] <;> rfl
-  · rw [List.getElem?_append_right (by omega)]
-    simp only [h, ite_false]
+  · simp only [Subst2.toF, Subst2.inst, FSubst.inst, Subst2.instF, h, ite_true,
+      List.getElem?_append_left h, List.getElem?_eq_getElem h]
+  · simp only [Subst2.toF, Subst2.inst, FSubst.inst, Subst2.instF, h, ite_false, Nat.add_zero,
+      List.getElem?_append_right (Nat.le_of_not_lt h)]
     cases Γ[i - ks.length]? with
     | none => rfl
     | some k => cases k <;> rfl
 
-/-- **T1** for instantiation: `⟦Σ[τ̄/ᾱ, r̄/ρ̄]⟧ = ⟦Σ⟧[τ̄/ᾱ, ⟦r̄⟧/ᾱ_ρ]`. -/
-theorem Sig2.tr_inst {Γ : Ctx2} {ks : List Kind2} (ts : Nat → Ty) (rs : Nat → Row2) (s : Sig2)
+/-- **T1** for instantiation: `⟦Σ[τ̄/ᾱ, r̄/ρ̄]⟧ = ⟦Σ⟧[τ̄/ᾱ, ⟦r̄⟧/ᾱ_ρ]`, with `rs i = ..(r_i)`. -/
+theorem Sig2.tr_inst {Γ : Ctx2} {ks : List Kind2} (ts : Nat → Ty) (rs : Nat → Tail2) (s : Sig2)
     (h : s.WK (ks ++ Γ)) :
-    (s.subst (Subst2.inst ks.length ts rs)).tr =
+    (s.subst (Subst2.inst ks.length 0 ts rs)).tr =
       s.tr.fsubst (FSubst.inst ks.length (Subst2.instF ks ts rs)) := by
   rw [Sig2.tr_subst _ s h, FTy.fsubst_ext (Subst2.toF_inst ks Γ ts rs)]
 
-theorem ASig2.tr_inst {Γ : Ctx2} {ks : List Kind2} (ts : Nat → Ty) (rs : Nat → Row2) (x : ASig2)
+theorem ASig2.tr_inst {Γ : Ctx2} {ks : List Kind2} (ts : Nat → Ty) (rs : Nat → Tail2) (x : ASig2)
     (h : x.WK (ks ++ Γ)) :
-    (x.subst (Subst2.inst ks.length ts rs)).tr =
+    (x.subst (Subst2.inst ks.length 0 ts rs)).tr =
       x.tr.fsubst (FSubst.inst ks.length (Subst2.instF ks ts rs)) := by
   rw [ASig2.tr_subst _ x h, FTy.fsubst_ext (Subst2.toF_inst ks Γ ts rs)]
 

@@ -136,7 +136,7 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
 3. **Proof order** (`layer2-spec.md` §8):
    * T1 (the translation commutes with substitution); *done 2026-12-11*;
    * W4 (lacks and substitution); *done 2026-12-11* (`Wf2.lean`);
-   * S1 (subtyping metatheory);
+   * S1 (subtyping metatheory); *done 2026-12-11* (`Sub2.lean`);
    * M2/M4 (matching; witnesses from bounds);
    * W5 and C2;
    * E2 and I2;
@@ -199,7 +199,7 @@ carries the hypothesis, and it is trivially true for row-free signatures.
 | Layer 1 (closed records) | Generalized (rows) | Proviso for rows |
 |---|---|---|
 | `Syntax`, `Subst`, `Translate` | `Syntax2`, `Subst2`, `Translate2`, `Wf2` (W4) *(done)* | well-kinded (T1); witnesses fit their lacks constraints (W4) |
-| `Sub`: `Sub.subst`, `Sub.trans`, `Sub.inj` | S1 with (fct) as decided in D8 | D8's stated gap: polymorphic functor components |
+| `Sub`: `Sub.subst`, `Sub.trans`, `Sub.inj` | S1 *(done: subst, trans, refl; `Sub.inj` not yet)* | substitution must respect lacks constraints |
 | `Rows`: W1–W3, O1 | W5, O2 | lacks side conditions of §5.1 |
 | `Unify`, `UnifyFacts` | type unification plus Rémy row unification (2b join) | |
 | `Join`, `JoinFacts`, `JoinGen`: J1–J3 | join with row sharing | J2 needs J4's proviso (rows only at positive tails); J3 Layer 1's functor caveat |
@@ -217,3 +217,28 @@ pass: the syntax already covers it, and each module is generalized for both stag
 **Docs.** The spec becomes the spec of one calculus; "Layer 1" and "Layer 2" remain as names of
 fragments (row-free; with rows), and K1/K2 are read as "the row-free (resp. 2a) instance of each
 theorem is Layer 1's (resp. 2a's)".
+
+## S1 in Lean (2026-12-11)
+
+`Sub2.lean` (with `Subst2Comp.lean` for composition and instantiation lemmas). Declarative
+subtyping as in Layer 1: (fct) and (ex) take type and row witnesses as constructor arguments, and
+each row witness must fit its lacks constraint (`WitFits`). The relation holds if *some*
+witnesses work, which is exactly the declarative reading of D8; the algorithm's choice (exact
+remainder first, else from bounds) belongs to M2/M4. The D8 non-transitivity was a property of
+the *exact* rule; the declarative relation is transitive with no proviso.
+
+Representation choices, each forced by a failed alternative:
+* **Heights, and `refl` as a rule.** Layer 1's transitivity recursed on signature size, which
+  type substitution preserves. Row substitution does not. So derivations carry a height, and
+  substitution preserves it; transitivity is by induction on the sum of heights. A substitution
+  adds the same fields to both sides of `{F₁, ..ρ} ≤ {F₂, ..ρ}`; relating them by an admissible
+  reflexivity proof would raise the height, so `refl` is a rule.
+* **Record fields by membership** in the flat view, not first-match lookup. Then neither
+  reflexivity nor stability needs well-formedness; on well-formed rows it is Layer 1's lookup.
+* **Row witnesses are tails** (`Nat → Tail2`): `..(r)` for a row, `..ρ'` for renaming, so the
+  identity instantiation is literally the identity.
+* **Instantiation shifts** the outer context (`Subst2.inst n m`), as Layer 1's `Subst.inst`.
+* Substitutions need only respect lacks constraints (`Subst2.LOk`), not kinds or WF.
+
+Layer 1's core-type lemmas (`Ty.subst_comp`, `Subst.lift_comp`) are imported from `UnifyFacts`;
+move them to a core file when Layer 1 is retired.
