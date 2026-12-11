@@ -47,6 +47,10 @@ formalized as one concrete instance (simple rows), with its generalisation point
    components, which give them paths, `where row` and manifest rows; removing the component
    leaves an anonymous abstract row, as removing a type component leaves an unrooted abstract
    type. Records have one row tail each, which keeps row unification principal.
+   A later decision came from testing rather than design: an executable prototype checked the
+   laws on every small signature, and found that functor subtyping with the exact remainder is
+   not transitive. Functor subtyping now solves the row's witness from its bounds, while
+   application keeps the exact remainder.
 
 2. *Semantics and proof.* Decided: follow F-ing and elaborate into plain Fω, without extending
    the calculus. An open record is a product `{named} × α_ρ`, where `α_ρ` is an ordinary type

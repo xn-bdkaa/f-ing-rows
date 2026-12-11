@@ -110,7 +110,9 @@ approach is one concrete instance (simple rows), with its generalisation points 
    alongside `∀ρ`; **decided** 2026-12-11, `∃ρ` scheduled as step 10),
    D4 (one tail per record everywhere; **decided** 2026-12-11), D7 (abstract rows named by row
    components and found by lookup, anonymous once the component is removed and found by
-   remainder; **decided** 2026-12-11, option (c)). Each alternative is recorded as a point in the
+   remainder; **decided** 2026-12-11, option (c)), D8 (row witnesses in functor subtyping: solved
+   from their bounds, not fixed to the exact remainder; **decided** 2026-12-11 after the prototype
+   showed the exact rule is not transitive). Each alternative is recorded as a point in the
    design space (`layer2.md` §9.1). With exact remainder, application is non-monotone when ρ occurs
    contravariantly in the result: a stated property.
 2. **Tier 2, semantics and proof:** D6 (plain Fω with the product representation

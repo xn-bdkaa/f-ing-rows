@@ -138,44 +138,74 @@ or differently-tailed source against a target with a rigid tail. Nesting is invi
 
 The rule is equivalence, as for `[= Ξ]`. In particular, the tails must be the same.
 
-    Γ, ᾱ', ρ̄', P' ⊢ Σ' ≤ ∃ᾱ ρ̄. P. Σ  ↑ τ̄, r̄       (matching, §4)
-    Γ, ᾱ', ρ̄', P' ⊢ Ξ[τ̄/ᾱ, r̄/ρ̄] ≤ Ξ'
-    ─────────────────────────────────────────────────────────── (fct)
+    Γ' = Γ, ᾱ', ρ̄', P'
+    τ̄, r̄₀ := the witnesses of matching Σ' against ∃ᾱ ρ̄. P. Σ   (§4, steps 1–2)
+    r̄ := r̄₀ if it satisfies the premises below, else solve(ρ̄; Σ' ≤ Σ, Ξ ≤ Ξ')   (D8)
+    Γ' ⊢ P[r̄/ρ̄]      Γ' ⊢ Σ' ≤ Σ[τ̄/ᾱ, r̄/ρ̄]      Γ' ⊢ Ξ[τ̄/ᾱ, r̄/ρ̄] ≤ Ξ'
+    ──────────────────────────────────────────────────────────────────── (fct)
     Γ ⊢ ∀ᾱ ρ̄. P ⇒ Σ → Ξ  ≤  ∀ᾱ' ρ̄'. P' ⇒ Σ' → Ξ'
 
     Γ, ᾱ, ρ̄, P ⊢ Σ ≤ Ξ' ↑ τ̄, r̄
     ────────────────────────── (ex)
     Γ ⊢ ∃ᾱ ρ̄. P. Σ ≤ Ξ'
 
-As in Layer 1, the type witnesses τ̄ in (fct) are found from the domain and the codomain together
-(`layer1-spec.md` §9, `fctProbSrc`). Row witnesses need only the domain, because R-row roots
-every `∀ρ` there.
+* As in Layer 1, the type witnesses τ̄ in (fct) are found from the domain and the codomain
+  together (`layer1-spec.md` §9, `fctProbSrc`).
+* The row witnesses r̄ are **not** fixed to the exact remainder (D8, decided 2026-12-11).
+  Declaratively, (fct) holds if *some* r̄ satisfies the three premises. Algorithmically, the
+  exact remainder r̄₀ is tried first. Otherwise r̄ is computed from its bounds, as below.
+* The coercion uses the chosen r̄.
+* Application and sealing keep the exact remainder (D1): there the client controls the argument
+  and coerces explicitly. In (fct), the witness is the checker's own choice.
 
-**Open problem (D8, found by the prototype, 2026-12-11).** With the exact remainder,
-rule (fct) is **not transitive**. Counterexample, with every lacks set exact:
+**Why.** With the exact remainder alone, (fct) is not transitive. Counterexample:
 
     F₃ = ∀π # {a, b}. {a, ..π} → {b, ..π}      F₄ = ∀π # {a}. {a, ..π} → {}
-    F₃ ≤ ({a} → {}) ≤ F₄,   but  F₃ ≰ F₄
+    F₃ ≤ ({a} → {}) ≤ F₄,   but  F₃ ≰ F₄  with π := π'
 
-F₃ can serve as F₄: drop the caller's tail and run F₃ with `π := ∅`. But (fct) tries only
-`π := π'`, and π' is not known to lack `b`. Over the prototype's universe (`ProtoRowsLaws.lean`),
-the exact rule fails transitivity on 108 triples and N1 on 144 pairs.
+F₃ serves as F₄ with `π := ∅`. The decision record, with the variants tried and the
+counterexamples that beat them, is `layer2.md` §9.1, D8.
 
-D1 (exact remainder) is unaffected *for application and sealing*: there the client controls
-the argument. In (fct), the witness is the checker's own choice.
+**Solving the bounds**, `solve(ρ̄; Σ' ≤ Σ, Ξ ≤ Ξ')`.
 
-**Status.** Open, with the decision record in `layer2.md` §9.1, D8.
-* Searching among width-sub-remainders (option 1, `Ctx.fctSearch := 1`) and among target
-  components (1′, `:= 2`) each fix the universe, but each is beaten by a constructed
-  counterexample.
-* The proposed rule (1″) computes the witness from its bounds: per label, the glb of the upper
-  bounds, checked against the lower bounds. With a real glb (monomorphic functors included), it
-  gives 0 transitivity and 0 N1 failures on three functor families (137 functors). Its stated
-  gap is polymorphic functor components.
+1. **Collect.** Walk the two checks `Σ' ≤ Σ` and `Ξ ≤ Ξ'` in parallel, swapping sides in
+   functor domains. At every pair of records `{r₁} ≤ {r₂}` where `tail(r₁) = ρ ∈ ρ̄`:
+   * each label l that r₂ names and r₁ does not must come from ρ. Its component in r₂ is an
+     **upper bound** `U(ρ, l)`;
+   * if `tail(r₂)` is a rigid π, then ρ **requires** the tail π.
+2. **Solve.** `r_ρ := {l : ⊓ U(ρ, l) | l with an upper bound, ..π if required}`.
+   * Labels without an upper bound are left out, and the tail is left out unless required.
+     This minimal choice is best for all the other constraints: the lower bounds, the labels
+     allowed by contravariant uses, and the lacks constraint.
+   * Those other constraints are therefore not solved, only checked by the premises.
+   * Two different required tails, or a missing glb, mean no witness.
+
+**Greatest lower bound** `⊓` and **least upper bound** `⊔` of concrete signatures, used only
+here:
+
+    [τ] ⊓ [τ] = [τ]              [= τ] ⊓ [= τ] = [= τ]               (otherwise none)
+    {r₁} ⊓ {r₂}   = union of the labels, ⊓ at shared ones; tails as in the meet (§5.2)
+    (∀.D₁ → C₁) ⊓ (∀.D₂ → C₂) = ∀.(D₁ ⊔ D₂) → (C₁ ⊓ C₂)              (monomorphic functors)
+    F₁ ⊓ F₂ = F₁ if nf(F₁) = nf(F₂)                                  (polymorphic functors)
+
+    {r₁} ⊔ {r₂}   = the shared labels whose components have a ⊔; the tail if both have it
+    (∀.D₁ → C₁) ⊔ (∀.D₂ → C₂) = ∀.(D₁ ⊓ D₂) → (C₁ ⊔ C₂)              (if D₁ ⊓ D₂ exists)
+    otherwise as for ⊓, with "none" for a failed ⊔
+
+A record lub always exists, since unshared labels are dropped. ⊓ differs from the join's meet
+(§5.2): the meet only *checks* shared functor components, because unifying through them would
+break J2. Here there are no flexible type variables, so a real glb is safe.
+
+**Stated gap.** ⊓ of two *polymorphic* functors exists here only when they are equivalent.
+So a row field whose upper bounds are different polymorphic functors gets no witness, even
+when one exists. This is the same kind of limit as Layer 1's J3 caveat; M3.1 (polymorphic core)
+revisits it. The prototype keeps the case as a test.
 
 **Consequence (Example 5 of `layer2.md`).** Functor subtyping with rigid rows corresponds to
-lacks implication. Rule (fct) introduces ρ' with `ρ' # L'`. Matching gives `r = (k̄ ; ρ')`, and
-its lacks check `Γ ⊢ r # L` holds iff `k̄ ∩ L = ∅` and `L ⊆ L'`.
+lacks implication. Rule (fct) introduces ρ' with `ρ' # L'`. The exact remainder is
+`r = (k̄ ; ρ')`, and its lacks check `Γ ⊢ r # L` holds iff `k̄ ∩ L = ∅` and `L ⊆ L'`. When the
+codomain does not need all of r, the solved witness may drop fields or the tail and succeed
+where the exact one does not.
 
 ## 4. Matching
 
@@ -473,8 +503,10 @@ marks statements or parts that belong to stage 2b.
   * Each defined operation of §5.1 returns a well-formed signature.
   * W1–W3 hold with tails, e.g. `{r} ≤ {r ∖ L}` and `{r₁ ⊎ r₂} ≤ {r₁}` with `t` on either side.
 * **(S1) Subtyping metatheory with tails.**
-  * Reflexive and transitive. *False for (fct) with the exact remainder (D8, §3); holds on the
-    prototype's universe with the width-sub-remainder rule.*
+  * Reflexive and transitive, with (fct) as decided in D8 (§3). On every family the prototype
+    tests, there are no failures. Expected to hold for all signatures whose row fields are
+    values, types, records or monomorphic functors; the polymorphic-functor gap of §3 is a stated
+    exception.
   * Stable under substitution of types, and of rows that satisfy the lacks constraints.
   * `{r} ≤ {flat(r)} ≤ {r}`.
   * **[2b]** Row components and `∃ρ`.
@@ -485,6 +517,10 @@ marks statements or parts that belong to stage 2b.
     remainders at the first roots, and `Γ ⊢ P[r̄/ρ̄]`, then matching succeeds.
   * **Exact:** at its first root, `Σ'[r̄/ρ̄]` and Σ have the same flat label set.
   * **[2b]** Lookup at component roots.
+* **(M4) Witnesses in functor subtyping (D8).** If some r̄ satisfies the premises of (fct),
+  then the solved r̄ does, provided every glb it needs exists. (It takes the fewest labels, no
+  tail unless one is required, and for each label the greatest component below its upper bounds.)
+  Tested, not proved; the polymorphic-functor gap of §3 is where the proviso fails.
 * **(M3) Functor subtyping is lacks implication.**
   `∀ρ. ρ # L ⇒ {F, ..ρ} → ∃∅.{F, ..ρ}  ≤  ∀ρ'. ρ' # L' ⇒ {F ⊎ G, ..ρ'} → ∃∅.{F ⊎ G, ..ρ'}`
   iff `L ⊆ L'` and `dom G ∩ L = ∅` (`layer2.md` Example 5).
@@ -545,8 +581,9 @@ O2 is a counterexample, written as `#guard` tests.
 Nothing of Layer 2 is formalized yet.
 
 **Law checks (`ProtoRowsLaws.lean`).** S1, W4, W5, M2, O2, J4 (stage 2a) and N2 are checked on
-every signature of a small universe: 103 signatures and 87 row-polymorphic functors. All pass,
-except that S1 and N1 for functors need D8's candidate fix; the counterexamples are kept as tests.
+every signature of a small universe: 103 signatures and 137 row-polymorphic functors in three
+families. All pass with (fct) as decided in D8. The counterexamples to the rule before D8, and
+the stated gap of §3, are kept as tests.
 
 **Executable prototype (stage 2a).** `ProtoRows.lean` implements §1–§4 and `remove`/`ext` of
 §5.1 with named variables, independently of the de Bruijn development. It finds type witnesses by
@@ -563,6 +600,7 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 | S1 | — | |
 | M2 | — | |
 | M3 | — | |
+| M4 | — | |
 | O2 | — | |
 | W5 | — | |
 | C2 | — | |

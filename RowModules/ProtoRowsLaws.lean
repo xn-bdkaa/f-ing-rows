@@ -31,8 +31,10 @@ def rec (fs : Fields) : Sig := .str fs .nil
 def opn (fs : Fields) (ρ : String) : Sig := .str fs (.rvar ρ)
 
 def Γ : Ctx := { tvars := ["c"], rows := [("ρ", ["a", "b"]), ("σ", ["a", "b", "x"])] }
-/-- The same context with the experimental witness search in functor subtyping. -/
-def Γs : Ctx := { Γ with fctSearch := 3 }
+/-- The specified rule (D8, option 1″) is the default. -/
+def Γs : Ctx := Γ
+/-- The rule before D8: exact remainder only. Used to show the counterexamples. -/
+def Γ0 : Ctx := { Γ with fctSearch := 0 }
 
 def comps : List Sig := [.val int, .val bool, .typ int, .typ (.var "c")]
 
@@ -88,23 +90,23 @@ def fcts : Array Sig := Id.run do
         if ok (f.wf Γ) && !(out.any fun g => g.toStr == f.toStr) then out := out.push f
   return out
 
-/-! ## Finding (P2.8): functor subtyping as specified is not transitive
+/-! ## Finding (P2.8, D8): functor subtyping with the exact remainder is not transitive
 
-Rule (fct) of `layer2-spec.md` §3 takes the row witness by the exact remainder. On this universe
-that breaks transitivity (108 failing triples) and N1 (144 pairs). Two minimal counterexamples:
+Rule (fct) of `layer2-spec.md` §3 used to take the row witness by the exact remainder (`Γ0`).
+On this universe that breaks transitivity (108 failing triples) and N1 (144 pairs). Two minimal counterexamples:
 -/
 
 def F₁ : Sig := .fct [] [("π", ["G", "a", "b"])] (opn [("a", .val int)] "π") [] (rec [])
 def F₂ : Sig := .fct [] [("π", ["a", "b"])] (opn [("a", .val int)] "π") [] (rec [])
 def Fmid : Sig := .fct [] [] (rec [("a", .val int)]) [] (rec [])
 -- a lacks label that sits next to nothing
-#guard ok (sub Γ F₁ Fmid) && ok (sub Γ Fmid F₂) &&
-  err (sub Γ F₁ F₂) == "`π` is not known to lack [G, a, b]"
+#guard ok (sub Γ0 F₁ Fmid) && ok (sub Γ0 Fmid F₂) &&
+  err (sub Γ0 F₁ F₂) == "`π` is not known to lack [G, a, b]"
 -- exact lacks sets, but the result needs ρ only positively and the target forgets it
 def F₃ : Sig := .fct [] [("π", ["a", "b"])] (opn [("a", .val int)] "π") [] (opn [("b", .val int)] "π")
 def F₄ : Sig := .fct [] [("π", ["a"])] (opn [("a", .val int)] "π") [] (rec [])
-#guard ok (sub Γ F₃ Fmid) && ok (sub Γ Fmid F₄) &&
-  err (sub Γ F₃ F₄) == "`π` is not known to lack [a, b]"
+#guard ok (sub Γ0 F₃ Fmid) && ok (sub Γ0 Fmid F₄) &&
+  err (sub Γ0 F₃ F₄) == "`π` is not known to lack [a, b]"
 -- With option 1 (`fctSearch := 1`) and with option 1″ (`:= 3`, the proposal), both hold.
 #guard [1, 3].all fun lvl => let G := { Γ with fctSearch := lvl }; ok (sub G F₁ F₂) && ok (sub G F₃ F₄)
 
@@ -175,7 +177,7 @@ def matrix (xs : Array Sig) : Array (Array Bool) :=
   xs.map fun s => xs.map fun t => ok (sub Γ s t)
 
 def M : Array (Array Bool) := matrix univ
-/-- Functor laws are checked with the experimental search (see the finding above). -/
+/-- Functor laws use the specified rule (D8, option 1″). -/
 def MF : Array (Array Bool) := fcts.map fun s => fcts.map fun t => ok (sub Γs s t)
 
 def idx (n : Nat) : List Nat := List.range n
@@ -331,9 +333,9 @@ def MFF : Array (Array Bool) := fctsF.map fun s => fctsF.map fun t => ok (sub Γ
   (MD[i]![j]! && MD[j]![i]!) == (fctsD[i]!.nf.toStr == fctsD[j]!.nf.toStr)
 #guard (idx fctsF.size).all fun i => (idx fctsF.size).all fun j =>
   (MFF[i]![j]! && MFF[j]![i]!) == (fctsF[i]!.nf.toStr == fctsF[j]!.nf.toStr)
--- the spec's rule (level 0) fails on both families: the families do exercise D8
+-- the rule before D8 (level 0) fails on this family: it does exercise D8
 #guard (idx fctsD.size).any fun i => (idx fctsD.size).any fun j => (idx fctsD.size).any fun k =>
-  let m (a b : Nat) := ok (sub Γ fctsD[a]! fctsD[b]!)
+  let m (a b : Nat) := ok (sub Γ0 fctsD[a]! fctsD[b]!)
   m i j && m j k && !m i k
 
 -- the universe contains non-trivial equivalences (collapse is exercised)

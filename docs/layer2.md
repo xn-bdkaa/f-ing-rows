@@ -547,7 +547,7 @@ Extract the generic version afterwards, once the proofs show what they use.
   abstract types. Rejected: (a) anonymous only (no paths, no `where row`); (b) named only (Layer 1
   operations such as `S − internal` would stop being total).
 
-* **D8. Row witnesses in functor subtyping.** **[open; option 1″ explored, 2026-12-11]**
+* **D8. Row witnesses in functor subtyping.** **[decided 2026-12-11: option 1″, with the gap stated]**
   *Found by the prototype's law checks (`prototype-plan.md` P2.8), not by design.*
 
   **The problem.** Rule (fct) (`layer2-spec.md` §3) instantiates the source functor's row
@@ -635,11 +635,14 @@ Extract the generic version afterwards, once the proofs show what they use.
   `b : ∀α.… → {y}` do not yield `∀α.… → {x, y}`. This is the same kind of limit as Layer 1's J3
   caveat for functor components, and it is what M3.1 (polymorphic core) would revisit.
 
-  **State.** 1″ is the candidate. It is complete on every family tested for components that are
-  values, types, records or monomorphic functors, and the gap is stated. The counterexamples of
-  1 and 1′ and the residual gap are kept as tests in `ProtoRowsLaws.lean`. To decide: adopt 1″
-  for the core, with the gap stated, or first close polymorphic functor components (glb when the
-  domains coincide up to `nf`).
+  **Decision (2026-12-11): adopt 1″ for the core, with the gap stated.** Rule (fct)
+  (`layer2-spec.md` §3) tries the exact remainder first and otherwise solves the bounds. It uses a
+  glb/lub defined for values, types, records and monomorphic functors. The prototype uses it by
+  default (`Ctx.fctSearch := 3`); level 0 keeps the old rule, to show the counterexamples.
+  * *Why 1″ over the alternatives:* option 2 contradicts our claims (S1, N1, J2). Searches (1,
+    1′) can always be defeated. Option 3 changes the calculus and stays future work (M3.5).
+  * *Follow-up, not core:* close polymorphic functor components, e.g. take the glb when the
+    functors' binders and domains coincide up to `nf`. This belongs with M3.1.
 
 ### 9.2 Tier 2: semantics and proof
 

@@ -15,7 +15,8 @@ Where the project stands, how to work on it, and what is open. Details of each r
   `Source.lean`, into System F at kind Ω (`Target.lean`).
 
 **Layer 2 (row polymorphism) has not started.** Decisions in `layer2.md` §9 are grouped into tiers; Tier 1 is decided: D1 (exact remainder), D3 (abstract rows
-`∃ρ` alongside `∀ρ`), D4 (one tail per record), D7 (row components, option (c)). D6 is decided
+`∃ρ` alongside `∀ρ`), D4 (one tail per record), D7 (row components, option (c)), D8 (functor-subtyping witnesses
+solved from bounds; found by the prototype). D6 is decided
 (plain Fω, following F-ing), and so is D6′ (lazy flattening). D2, D5 deferred (tier 3). The precise
 rules are in `layer2-spec.md` (draft, 2026-12-11). `layer2.md` §11
 checks every F-ing type mechanism for its row counterpart.

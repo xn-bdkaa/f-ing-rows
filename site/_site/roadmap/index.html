@@ -134,7 +134,11 @@ contravariantly in the result: a stated property, not a defect. Also decided: La
 quantifiers. Abstract rows are named by <em>row components</em> (<code>row r</code>), the counterpart of type
 components, which give them paths, <code>where row</code> and manifest rows; removing the component
 leaves an anonymous abstract row, as removing a type component leaves an unrooted abstract
-type. Records have one row tail each, which keeps row unification principal.</p></li><li><p><strong>Semantics and proof.</strong> Decided: follow F-ing and elaborate into plain Fω, without extending
+type. Records have one row tail each, which keeps row unification principal.
+A later decision came from testing rather than design: an executable prototype checked the
+laws on every small signature, and found that functor subtyping with the exact remainder is
+not transitive. Functor subtyping now solves the row's witness from its bounds, while
+application keeps the exact remainder.</p></li><li><p><strong>Semantics and proof.</strong> Decided: follow F-ing and elaborate into plain Fω, without extending
 the calculus. An open record is a product <code>{named} × α_ρ</code>, where <code>α_ρ</code> is an ordinary type
 variable; row quantifiers become type quantifiers, and lacks constraints are erased, because
 no program inspects a row at run time. The existing target, coercions and representation

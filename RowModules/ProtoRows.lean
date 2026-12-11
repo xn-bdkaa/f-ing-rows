@@ -41,12 +41,12 @@ abbrev Fields := List (String × Sig)
 structure Ctx where
   tvars : List String := []
   rows : List (String × List String) := []
-  /-- **Experiment (D8):** witness search in functor subtyping, tried when the exact remainder
-  fails. `0`: the spec (exact remainder only). `1`: option 1, width-sub-remainders (subsets of the
+  /-- **D8:** row witnesses in functor subtyping, tried when the exact remainder fails.
+  The default `3` is the specified rule. `0`: exact remainder only (the rule before D8). `1`: option 1, width-sub-remainders (subsets of the
   named fields, with or without the tail). `2`: option 1′, as 1, but a kept field may also take a
   component that the target functor puts at that label next to one of its own row variables.
-  `3`: option 1″, the witness computed from its bounds (`collect`, `solveRow`). -/
-  fctSearch : Nat := 0
+  `3`: option 1″, the witness computed from its bounds (`collect`, `solveRow`); decided. -/
+  fctSearch : Nat := 3
 
 def ok {α} (r : Except String α) : Bool := match r with | .ok _ => true | .error _ => false
 

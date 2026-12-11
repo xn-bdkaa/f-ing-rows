@@ -417,7 +417,7 @@ def fn (d c : Sig) : Sig := .fct [] [] d [] c
   (.fct ["a"] [("ρ", [])] (opn [typ "t" (V "a")] "ρ") [] (opn [] "ρ")))      -- [s.fct.samenames]
 def Fwide : Sig := .fct [] [("π", ["a", "b"])] (opn [ia] "π") [] (opn [ib] "π")
 def Fnarrow : Sig := .fct [] [("π", ["a"])] (opn [ia] "π") [] (rec [])
-#guard err (sub {} Fwide Fnarrow) == "`π` is not known to lack [a, b]"      -- [s.search.off]
+#guard err (sub { fctSearch := 0 } Fwide Fnarrow) == "`π` is not known to lack [a, b]"  -- [s.search.off]
 #guard ok (sub { fctSearch := 1 } Fwide Fnarrow)                          -- [s.search.found]
 -- no sub-remainder helps when the codomain needs the row
 #guard err (sub { fctSearch := 1 } Fwide
