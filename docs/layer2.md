@@ -545,7 +545,8 @@ Extract the generic version afterwards, once the proofs show what they use.
 
 ### 9.2 Tier 2: semantics and proof
 
-* **D6. Target language.** Options:
+* **D6. Target language.** **[decided 2026-12-11: (b), plain Fω]** Follow F-ing: Layer 2
+  elaborates into plain Fω, without extending the calculus. Options:
   * **(a)** an Rω fragment (§6): row kind, record extension and restriction in the target. No
     coercions, but it relies on Rω's metatheory, which has not been checked here.
   * **(b)** plain Fω with the **product representation** `{named} × α_ρ`, where `α_ρ` is an
@@ -553,8 +554,24 @@ Extract the generic version afterwards, once the proofs show what they use.
     `Target`, and E1/I1 carry over.
 
   *Research claim attached:* (b) means *row modules are a mode of use of plain Fω*, with
-  soundness inherited from F-ing's own target; (a) means they need a richer core. Proposed: (b).
-* **D6′. Flattening under (b).** Internal; chosen on proof cost.
+  soundness inherited from F-ing's own target; (a) means they need a richer core.
+
+  *Checked against tier 1* (2026-12-11). Every Layer 2 construct maps to existing target forms:
+
+  | Layer 2 | Target |
+  |---|---|
+  | `∀ρ` | `∀α_ρ` |
+  | `{named, ..ρ}` | `{named} × α_ρ` |
+  | `∃ρ` (D3) | `∃α_ρ` |
+  | row component `[= ρ]` (D7) | `α_ρ → {}`, as type components |
+  | `where row`, row sharing in the join (C7, C8) | substitution on `α_ρ`; signature level only |
+  | lacks constraints `ρ # L` | erased: static only |
+
+  *No evidence is needed*, unlike Rose or Gaster–Jones, because no program inspects a row at run
+  time: ρ is passed through whole (exact remainder, D1), body operations touch only named fields,
+  and removing a label that might lie inside ρ is an error (L5). `α_ρ` stands for a record type,
+  so it has kind Ω: the existing `Target` (System F at kind Ω) suffices unchanged.
+* **D6′. Flattening under (b).** *Open.* Internal; chosen on proof cost when writing the spec.
   * **split/join** (§6): substitution flattens `Σ[r/ρ]`, and the iso coercions `split`/`join`
     are inserted on the argument and on every occurrence of ρ in the result, flipping direction
     in contravariant positions.

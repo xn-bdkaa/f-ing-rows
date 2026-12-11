@@ -15,8 +15,8 @@ Where the project stands, how to work on it, and what is open. Details of each r
   `Source.lean`, into System F at kind Ω (`Target.lean`).
 
 **Layer 2 (row polymorphism) has not started.** Decisions in `layer2.md` §9 are grouped into tiers; Tier 1 is decided: D1 (exact remainder), D3 (abstract rows
-`∃ρ` alongside `∀ρ`), D4 (one tail per record), D7 (row components, option (c)). Open: D6, D6′
-(tier 2); D2, D5 deferred (tier 3). `layer2.md` §11
+`∃ρ` alongside `∀ρ`), D4 (one tail per record), D7 (row components, option (c)). D6 is decided
+(plain Fω, following F-ing). Open: D6′ (internal); D2, D5 deferred (tier 3). `layer2.md` §11
 checks every F-ing type mechanism for its row counterpart.
 
 ## Building
@@ -94,7 +94,7 @@ Version control is jj (colocated with git). One commit per step; `main` is moved
 ## Next steps (options)
 
 1. **Layer 2** (roadmap M2). Decisions are grouped by kind in `layer2.md` §9: tier 1 (calculus:
-   D1, D3, D4, D7, all decided), tier 2 (proof: D6, D6′), tier 3 (surface: D2, D5, deferred). Decide tier 2,
+   D1, D3, D4, D7, all decided), tier 2 (proof: D6 decided, D6′ open), tier 3 (surface: D2, D5, deferred). Write the spec,
    then formalize one concrete instance (simple rows, one tail).
 2. **Type safety of the target** (closes the I1 caveat). Self-contained, moderate.
 3. **Kinding** in `Tm.infer` (closes the scoping caveat).

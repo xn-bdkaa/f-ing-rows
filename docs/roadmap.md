@@ -83,9 +83,10 @@ approach is one concrete instance (simple rows), with its generalisation points 
    remainder; **decided** 2026-12-11, option (c)). Each alternative is recorded as a point in the
    design space (`layer2.md` §9.1). With exact remainder, application is non-monotone when ρ occurs
    contravariantly in the result: a stated property.
-2. **Decide tier 2, semantics and proof:** D6 (plain Fω with the product representation
-   `{named} × α_ρ`; proposed, and it carries the claim that row modules are a mode of use of
-   Fω), and D6′ (lazy flattening vs. split/join; chosen on proof cost). This reuses `Target`,
+2. **Tier 2, semantics and proof:** D6 (plain Fω with the product representation
+   `{named} × α_ρ`, following F-ing; **decided** 2026-12-11: no extension of the calculus, no
+   evidence, the existing `Target` suffices), and D6′ (lazy flattening vs. split/join; open,
+   chosen on proof cost). This reuses `Target`,
    `Coerce` and the I1 machinery.
 3. **Tier 3, surface language, is deferred:** D2 (`include`, `M with B`) and D5 (inferred lacks
    constraints). The kernel source carries lacks constraints explicitly.

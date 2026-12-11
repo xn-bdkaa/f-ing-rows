@@ -37,10 +37,11 @@ formalized as one concrete instance (simple rows), with its generalisation point
    leaves an anonymous abstract row, as removing a type component leaves an unrooted abstract
    type. Records have one row tail each, which keeps row unification principal.
 
-2. *Decide semantics and proof.* Proposed target: plain Fω, with a product representation
-   `{named} × α_ρ`. It reuses the existing target, coercions and representation proof, and
-   carries the claim that row modules are a mode of use of plain Fω. How nested tails are
-   flattened is chosen on proof cost.
+2. *Semantics and proof.* Decided: follow F-ing and elaborate into plain Fω, without extending
+   the calculus. An open record is a product `{named} × α_ρ`, where `α_ρ` is an ordinary type
+   variable; row quantifiers become type quantifiers, and lacks constraints are erased, because
+   no program inspects a row at run time. The existing target, coercions and representation
+   proof are reused. How nested tails are flattened is chosen on proof cost.
 
 3. *Surface language, deferred.* `include` of open rows, module-level `M with B`, and inferred
    lacks constraints. The kernel source carries lacks constraints explicitly.

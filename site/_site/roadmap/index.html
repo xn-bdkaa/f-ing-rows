@@ -129,10 +129,11 @@ contravariantly in the result: a stated property, not a defect. Also decided: La
 quantifiers. Abstract rows are named by <em>row components</em> (<code>row r</code>), the counterpart of type
 components, which give them paths, <code>where row</code> and manifest rows; removing the component
 leaves an anonymous abstract row, as removing a type component leaves an unrooted abstract
-type. Records have one row tail each, which keeps row unification principal.</p></li><li><p><strong>Decide semantics and proof.</strong> Proposed target: plain Fω, with a product representation
-<code>{named} × α_ρ</code>. It reuses the existing target, coercions and representation proof, and
-carries the claim that row modules are a mode of use of plain Fω. How nested tails are
-flattened is chosen on proof cost.</p></li><li><p><strong>Surface language, deferred.</strong> <code>include</code> of open rows, module-level <code>M with B</code>, and inferred
+type. Records have one row tail each, which keeps row unification principal.</p></li><li><p><strong>Semantics and proof.</strong> Decided: follow F-ing and elaborate into plain Fω, without extending
+the calculus. An open record is a product <code>{named} × α_ρ</code>, where <code>α_ρ</code> is an ordinary type
+variable; row quantifiers become type quantifiers, and lacks constraints are erased, because
+no program inspects a row at run time. The existing target, coercions and representation
+proof are reused. How nested tails are flattened is chosen on proof cost.</p></li><li><p><strong>Surface language, deferred.</strong> <code>include</code> of open rows, module-level <code>M with B</code>, and inferred
 lacks constraints. The kernel source carries lacks constraints explicitly.</p></li><li><p><strong>Semantic signatures with tails.</strong> Syntax, substitution of rows, and well-formedness with lacks
 constraints.</p></li><li><p><strong>Matching with a tail variable.</strong> Deterministic and decidable; the exact remainder is sound.</p></li><li><p><strong>Subtyping with tails.</strong> Reflexive and transitive; functor subtyping corresponds to lacks
 implication.</p></li><li><p><strong>Elaboration.</strong> Source syntax for row-polymorphic functors, with elaboration soundness and the

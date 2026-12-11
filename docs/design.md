@@ -7,8 +7,8 @@ unified. Elaboration into System F at kind Ω is formalized too: elaborated term
 translated signature (E1), and values have exactly their signature's fields (I1). See the
 status table in [`layer1-spec.md`](layer1-spec.md) §9.
 
-**Current focus (2026-12-10): Layer 1 only.** Layer 2 (row polymorphism, `layer2.md`) is
-**deferred**, and its decisions D1–D6 stay open. Layer 1 is specified precisely in
+**Current focus (2026-12-11): Layer 2 design.** Layer 1 is formalized. Layer 2's calculus
+decisions and its target (D6: plain Fω, following F-ing) are settled; see §8 and `layer2.md` §9. Layer 1 is specified precisely in
 [`layer1-spec.md`](layer1-spec.md).
 
 **Scope:** the design is based on **F-ing modules**. 1ML (which elaborates into the same
@@ -267,7 +267,8 @@ alternative (allowing ρ := any supertype of the remainder) loses principality.
 
 ### 4.3 Elaboration target
 
-Plain Fω has no rows, so Layer 2 needs one of these. **This is pending decision D6**
+Plain Fω has no rows, so Layer 2 needs one of these. **Decided (D6, 2026-12-11): (b), plain
+Fω**, following F-ing; no evidence is needed (`layer2.md` §9.2). The options were
 (`layer2.md` §9):
 
 * **(a) Target Rω** (Hubers–Morris 2023, an extension of Fω with row types), or a fragment with
@@ -433,12 +434,15 @@ Status as of 2026-12-11. The roadmap is in [`roadmap.md`](roadmap.md).
   `row r` name and root abstract rows (lookup); removing one leaves an anonymous row rooted at a
   tail (exact remainder); unrooted rows are excluded. The mirror of Layer 1's rooted and unrooted
   abstract types.
+* **Layer 2, D6: target language.** *Decided 2026-12-11.* Plain Fω, following F-ing: open
+  records are `{named} × α_ρ`, `∀ρ`/`∃ρ` are `∀α_ρ`/`∃α_ρ`, lacks constraints are erased. No
+  extension of the calculus; the existing `Target` (System F at kind Ω) suffices.
 * **Recursive modules** stay out of scope.
 
 ### 8.2 Open
 
-* **Layer 2 decisions D2, D5, D6** (`layer2.md` §9): tier 2 (proof: D6, D6′), tier 3 (surface,
-  deferred: D2, D5). Tier 1 is settled (§8.1).
+* **Layer 2 decisions D6′, D2, D5** (`layer2.md` §9): D6′ (lazy flattening vs. split/join,
+  internal), tier 3 (surface, deferred: D2, D5). Tier 1 and D6 are settled (§8.1).
 * **Rose-style constrained row variables** (future work, the alternative to D1): more general
   than exact remainder, but needs qualified types on module types.
 * **Higher kinds** for `\/` and for row matching with κ ≠ Ω: restrict to rooted variables as
