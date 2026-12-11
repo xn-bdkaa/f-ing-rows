@@ -1,7 +1,9 @@
 # Notes for later (2026-12-10)
 
 Where the project stands, how to work on it, and what is open. Details of each result are in
-`layer1-spec.md` §9; the design is in `design.md`; Layer 2 is in `layer2.md`.
+`layer1-spec.md` §9; the design is in `design.md`; Layer 2 is in `layer2.md`. The roadmap
+(aims, research targets, milestones) is in `roadmap.md`; settled vs. open questions are in
+`design.md` §8.
 
 ## State
 

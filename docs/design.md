@@ -385,17 +385,45 @@ F-ing subtyping and matching (with reflexivity proved). In order:
 
 ## 8. Open questions
 
-* **Higher kinds.** `agree` and row matching with κ ≠ Ω: restrict to rooted variables as F-ing
-  does, or give up principality?
-* **Depth in rows.** Should `\/` recurse into nested structures (meet of substructures) or
-  require equality? The recursive meet is natural, but interacts with `agree`'s unification.
+Status as of 2026-12-11. The roadmap is in [`roadmap.md`](roadmap.md).
+
+### 8.1 Settled
+
+* **Depth in rows.** *Settled by L2 (`layer1.md` §7).* `\/` is deep, and it means *sharing*: it
+  unifies hoisted variables and requires value specifications to be equal after substitution.
+  Shared functor components are *checked*, not unified, because unifying them breaks the glb
+  (counterexample in `layer1-spec.md` §4 and `JoinTests`). Proved: J1 (`ASig.join_sub`),
+  J2 (`ASig.join_glb`, the glb in a monomorphic core), and J3 as restated (`ASig.join_defined`).
+* **Normal form (needed for first-class packages).** *Settled by L4.* `nf` = gc, then sorted
+  fields, then F-ing quantifier order, applied recursively. Proved: `ASig.nf_good`,
+  `ASig.nf_subst`, N1 (`ASig.nf_unique`, converse `ASig.equiv_of_nf`). Packages themselves are
+  not yet in the source language (open, §8.2).
+* **Override warnings.** *Settled by L3.* Overriding a type component is allowed, with a warning
+  when it disconnects sharing (mainly on `S with D`). It is not forbidden. O1 proves that the
+  disconnected result is not below `where type` (`O1.not_override_le_where`).
+* **Higher kinds, unrooted variables.** *Decided by L1, not formalized.* Unrooted variables are
+  allowed at kind Ω only, and are solved by first-order unification. Higher-kinded variables
+  must stay rooted, giving invariant (R) "rooted or kind Ω".
+* **Dependent extension.** *Settled by L0.* `S with D` (D sees S's scope and may redeclare its
+  labels) is separate from `//`, which takes independent operands.
+* **Elaboration primitives.** *Settled by L5 and formalized.* `restrict` and `concat` only, with
+  one coercion generator (`coe`) for matching, sealing, application and `nf`. Proved: C1
+  (`coe_typed`, `coe_complete`), E1 (`elab_sound`), I1 (`elab_representation`).
+* **Matching with unrooted variables.** *Settled and formalized:* sound and complete for all
+  well-formed signatures (M1: `matchG_sound`, `matchG_complete`). Functor witnesses are found
+  from the domain and codomain together. Witnesses are unique only on first-order targets.
+* **Recursive modules** stay out of scope.
+
+### 8.2 Open
+
+* **Layer 2 decisions D1–D6** (`layer2.md` §9), with D6 (target language) first.
+* **Higher kinds** for `\/` and for row matching with κ ≠ Ω: restrict to rooted variables as
+  F-ing does, or give up principality?
 * **Applicative functors** (F-ing JFP 2014): how do row variables interact with
   applicativity / purity?
-* **First-class packages (F-ing).** Package types need a normal form for rows: sort labels,
-  `gc` the prefix, and order the quantifiers canonically as F-ing already does.
-* **Override warnings** (§3.4). Is "disconnects sharing" the right diagnostic, or should `//`
-  on type fields be forbidden outright?
-* **Recursive modules** are out of scope.
+* **Polymorphic core.** The glb property (J2) and unique unrooted witnesses rely on a
+  monomorphic core. What survives with core polymorphism?
+* **First-class packages** in the source language (the normal form they need exists).
 
 ## 9. Future work: porting to 1ML
 

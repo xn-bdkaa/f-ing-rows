@@ -1,0 +1,98 @@
+# Roadmap
+
+Written 2026-12-11. Current state: `notes.md`. Settled and open design questions: `design.md` §8.
+
+## Aim
+
+Give ML module signatures an **algebra of rows**: name and compute with interfaces through
+extension, removal, difference, override and join. Let functors be **row-polymorphic**, so they
+pass through components they do not know about. All of this must work in the presence of
+**abstract types**, and come with machine-checked metatheory.
+
+The central claim: on F-ing's semantic signatures, abstract types are hoisted, so row operations
+never need avoidance. Row modules are then a **mode of use of plain Fω**: they elaborate into
+F-ing's own target, and soundness is inherited.
+
+## Research targets
+
+1. **Row operations on signatures with abstract types.** Semantics of `+ − \\ // \/` and
+   `S with D`, and the distinction between override and `where type`. *(Done: Layer 1.)*
+2. **Join as sharing.** `\/` as the semantic counterpart of SML `sharing`, and as the glb of its
+   operands. *(Done for a monomorphic core at kind Ω.)*
+3. **Unrooted abstract types.** Hiding a type's name while keeping it abstract, with matching
+   that stays sound and complete. *(Done at kind Ω.)*
+4. **Row-polymorphic functors.** Row variables in functor domains, matching with a tail
+   variable, lacks constraints, elaboration into plain Fω. *(Layer 2, not started.)*
+5. **Representation invariant I1.** Coercive subtyping keeps a module's run-time fields exactly
+   equal to its static ones. This is what makes rows sound next to width subtyping, unlike Typed
+   Racket. *(Proved for Layer 1. Must be carried through Layer 2.)*
+6. **Limits of the design.** How far it extends to a polymorphic core, higher kinds and
+   applicative functors, and where principality or the glb property fail.
+
+## Deliverables
+
+* **D-Lean.** A Lean 4 formalization of Layers 1 and 2: executable operations, matcher and
+  elaborator, with soundness theorems and no `sorry`.
+* **D-Spec.** A precise specification: `layer1-spec.md` and a Layer 2 counterpart.
+* **D-Doc.** A self-contained account of the design: motivation (the Handle pattern), the
+  semantics, worked examples (weather providers, `AddLogging`, `Cached`), the theorems with their
+  Lean names, and comparison with prior art.
+
+## Milestones
+
+### M0. Layer 1 — done
+
+W1–W3, O1, subtyping metatheory, J1–J3, N1, M1, C1, E1, I1. See `layer1-spec.md` §9.
+
+### M1. Close Layer 1's formal gaps
+
+Each is self-contained and can be done before or alongside M2.
+
+1. **Target type safety.** Small-step semantics for `Tm`, term substitution, progress and
+   preservation. Removes the caveat on I1: values produced by evaluation have exactly their
+   signature's fields. *(Estimated ~800 lines; `infer_tsubst`/`infer_wk` exist.)*
+2. **Kinding in the target.** Check type-variable scoping in `Tm.infer`, and prove that the
+   witnesses `matchG` returns are in scope (the matcher already checks this at run time).
+3. **Declarative module judgement and elaboration completeness.** If the declarative rules give
+   `M : Ξ`, then `elabM` succeeds. `coe_complete` is the main ingredient. *(Can be deferred.)*
+
+### M2. Layer 2: row-polymorphic functors
+
+1. **Decide D6 (target).** Proposed: plain Fω with the product representation `{named} × α_ρ`,
+   with split/join isomorphisms at instantiation. This reuses `Target`, `Coerce` and the I1
+   machinery.
+2. **Decide D1 (exact remainder vs. Rose-style constrained row variable).** State the
+   consequence either way. With exact remainder, application is non-monotone when ρ occurs
+   contravariantly in the result.
+3. **Decide D2–D5.** Proposed defaults: no `include` of open rows (use `M with B`); no `∃ρ`;
+   several tails in results and bodies but one per functor domain; lacks constraints inferred.
+4. **Semantic signatures with tails.** Syntax, substitution of rows, well-formedness with lacks
+   constraints.
+5. **Matching with a tail variable.** Deterministic and decidable; the exact remainder is
+   sound (`layer2.md` §10, items 1–2).
+6. **Subtyping with tails.** Reflexive and transitive; functor subtyping corresponds to lacks
+   implication.
+7. **Elaboration.** Source syntax for row-polymorphic functors; E1 and I1 extended.
+8. **Conservativity.** With no row variables, every rule coincides with Layer 1.
+9. **Examples.** `AddLogging`, `Cached` on the weather providers, as `#guard` tests.
+
+### M3. Widening the fragment
+
+Each item: decide, then specify; formalize where it is cheap enough.
+
+1. **Polymorphic core.** What becomes of J2 and of witness uniqueness. Expected: join is
+   principal among sharing joins, but not the glb.
+2. **Higher kinds.** Rooted-only for unrooted variables (L1, decided); row matching and join
+   with κ ≠ Ω (open).
+3. **First-class packages** in the source language, using `nf`.
+4. **Applicative functors.** How row variables interact with purity and applicativity.
+
+### M4. Beyond F-ing (future work)
+
+The 1ML port (`design.md` §9): rows for inference, `include` with open rows, small vs. large
+row variables, purity, and the Handle pattern with modules as values.
+
+## Order
+
+M1.1 and M1.2 are short and independent. M2 is the main line: steps 1–3 (decisions) come first,
+then 4–9 in order. M1.3 and M3 follow M2. M4 is not planned.
