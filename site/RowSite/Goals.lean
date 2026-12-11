@@ -5,14 +5,26 @@ open Verso Genre Blog
 
 # Aim
 
-Give ML module signatures an _algebra of rows_: name and compute with interfaces through
-extension, removal, difference, override and join. Let functors be _row-polymorphic_, so they
-pass through components they do not know about. All of this must work in the presence of
-_abstract types_, and come with machine-checked metatheory.
+Make rows first-class at the level of ML signatures, in the way types are at the level of
+values. Signatures can be:
 
-The central claim: on F-ing's semantic signatures, abstract types are hoisted, so row operations
-never need avoidance. Row modules are then a _mode of use of plain Fω_: they elaborate into
-F-ing's own target, and soundness is inherited.
+- _computed with:_ an algebra of extension, removal, difference, override and join;
+- _quantified over universally:_ row-polymorphic functors, which pass through components they do
+  not know about;
+- _abstracted existentially:_ abstract rows, which hide which components exist while the
+  implementation still uses them.
+
+All of this lives alongside ML's abstract types, elaborates into plain Fω as F-ing does, and
+comes with machine-checked metatheory.
+
+# Thesis
+
+On F-ing's semantic signatures, rows behave like types: an algebra, `∀` and `∃`. All three
+elaborate into plain Fω, with soundness inherited. The enabling fact: F-ing hoists abstract
+types, so row operations never need avoidance.
+
+The thesis doubles as a completeness check: every mechanism F-ing has for types should have a
+row counterpart that is included, deferred, or excluded for a stated reason.
 
 # Research targets
 

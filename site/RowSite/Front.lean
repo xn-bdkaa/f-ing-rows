@@ -3,10 +3,14 @@ open Verso Genre Blog
 
 #doc (Page) "Row Modules" =>
 
-Row Modules gives ML module signatures an _algebra of rows_.
-Signatures can be extended, restricted, compared, overridden and joined as first-class operations,
-and functors can pass through components they do not know about.
-All of this works in the presence of _abstract types_, and the metatheory is machine-checked in Lean 4.
+Row Modules makes rows first-class at the level of ML signatures, in the way types are at the
+level of values. Signatures can be _computed with_: extended, restricted, overridden and joined.
+They can be _quantified over universally_: functors pass through components they do not know
+about. And they can be _abstracted existentially_: a signature can hide which components exist,
+while the implementation still uses them.
+
+All of this lives alongside ML's abstract types, elaborates into plain System Fω, and comes with
+metatheory machine-checked in Lean 4.
 
 # The question
 

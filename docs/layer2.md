@@ -527,6 +527,11 @@ Extract the generic version afterwards, once the proofs show what they use.
   * *Join on open rows:* Layer 1's `\/` is defined on closed signatures, or on open signatures
     with the *same* tail. Two different tails need several tails, as above.
 
+* **D7. Naming and rooting abstract rows.** *(Added from the correspondence check, §11.1.)*
+  (a) anonymous `∃ρ`, rooted at a tail and found by remainder; or (b) **row components**
+  `row r` / `row r = sig … end`, rooted and found by lookup as type components are, giving
+  paths, `where row` and manifest rows. Proposed: (b).
+
 ### 9.2 Tier 2: semantics and proof
 
 * **D6. Target language.** Options:
@@ -571,6 +576,65 @@ Extract the generic version afterwards, once the proofs show what they use.
    lacks implication (Example 5).
 5. **Elaboration soundness into the Rω fragment, including I1.**
 6. **Conservativity:** with no row variables, every rule reduces to F-ing's.
-7. **Abstract rows (D3):** sealing with `∃ρ` is sound with the exact remainder; packed lacks
+7. **Abstract rows (D3, D7, §11):** sealing with `∃ρ` is sound (lookup at row components under
+   D7 (b)); row sharing in the join (C8) is sound and principal; packed lacks
    constraints justify the operations on the abstract row; I1 holds with opaque tails; the
    `∀ρ` rules are unchanged (conservative extension).
+
+## 11. Correspondence check: type mechanisms and their row counterparts
+
+*Added 2026-12-11.* The thesis (`roadmap.md`) says rows behave like types. This section walks
+every mechanism F-ing has for types and gives its row counterpart a verdict: **in** (part of
+Layer 2), **follows** (in, with no new design: a consequence of other rows), **open** (a decision
+is needed), **deferred** or **out**. Verdicts are proposals unless marked decided.
+
+| # | F-ing, for types | Row counterpart | Verdict |
+|---|---|---|---|
+| C1 | `∀α`: functor type parameters | `∀ρ`: row-polymorphic functors | **in**, designed (§1–§6) |
+| C2 | `∃α`: abstract types | `∃ρ`: abstract rows | **in**, decided (D3); after `∀ρ` |
+| C3 | Type components `type t` / `[= α]`: give abstract types a *name* and a *root* | Row components `row r` / `[= ρ]` of kind Row | **open: D7** |
+| C4 | Manifest types `type t = τ` | Manifest rows `row r = sig … end` (row aliases) | **follows** from D7 (b) |
+| C5 | Lookup: witnesses of rooted `α` found at their type component | Witness of `∀ρ` found by exact remainder at its tail (D1); witness of `∃ρ`: remainder or lookup (D7) | **in** for `∀ρ`; `∃ρ` with D7 |
+| C6 | Unrooted abstract types (Layer 1, L1): solved by unification on value types | Unrooted rows: a row variable with no tail occurrence in a positive position (e.g. `SERVER` without `H`: ρ only in `Register`'s domain) | **out** for now: rows do not occur in core types, so no unification can find them, and functor domains give non-unique witnesses. Well-formedness requires every row variable to be rooted (R-row) |
+| C7 | `where type t = τ`: substitute for a hoisted `α` | `where row r = r'`: substitute for a hoisted `ρ`, checking `r'` against ρ's lacks constraint | **in** with `∃ρ` if D7 (b); without row components there is nothing to name |
+| C8 | Join as sharing: unify hoisted `α₁ = α₂` | Join unifies hoisted rows: `{a, ..ρ₁} \/ {a, ..ρ₂}` gives `ρ₁ = ρ₂`; `{a, b, ..ρ₁} \/ {a, ..ρ₂}` gives `ρ₂ = {b, ..ρ₁}` (Rémy-style row unification, principal for single tails, with a lacks check) | **in** with `∃ρ`, as row *sharing*; J1–J3 restated. Layer 1's "same tail only" becomes the special case |
+| C9 | Override ≠ `where type` (O1): overriding a type field disconnects it | Overriding a row component disconnects it from the tails that use ρ | **follows** from D7 (b), by the same argument; L3's warning applies |
+| C10 | Generativity: functors mint fresh `∃α` per application | Functors mint fresh `∃ρ` per application | **follows** from hoisting |
+| C11 | `nf`: canonical order and gc of the `∃α` prefix (L4) | `nf` orders and collects row variables, with their lacks constraints | **in** with `∃ρ`; N1 extended |
+| C12 | Width subtyping: forget fields | Forget the tail (`{r, ..ρ} ≤ {r}`) | **in**, designed (§3) |
+| C13 | Depth subtyping on fields | No subtyping inside ρ: the remainder is exact | **in**, designed (D1) |
+| C14 | Sealing `M :> S` packs fresh `∃α` | Sealing packs fresh `∃ρ` | **in** with `∃ρ` |
+| C15 | Higher kinds `κ → κ'` (type operators) | Row operators (type-level functions on rows, Rω's maps) | **out**, as higher kinds are for Layer 1 |
+| C16 | Type variables in core types (`[α → α]`) | Rows in core types (records in the core language) | **out**: the core stays monomorphic and row-free |
+
+### 11.1 The new decision: D7, naming and rooting abstract rows
+
+F-ing gives every abstract type a **type component** that names it (`S.t`) and *roots* it: at
+sealing, the witness is found by lookup at that component. The `SERVER` example (§7, Example 6)
+already wrote `row internal`, which presumes the row counterpart. Two options:
+
+* **(a) Anonymous abstract rows.** `∃ρ` is rooted only at a record tail, and its witness is
+  found by the exact remainder at that tail. No new component sort. But a row cannot be named by
+  path, so there is no `where row` (C7), no manifest rows (C4), and other signatures cannot
+  mention `S.internal`.
+* **(b) Row components** `row r` (abstract, `[= ρ]` of kind Row) and `row r = sig … end`
+  (manifest). This is F-ing-faithful: an abstract row is named and rooted at its component, and
+  sealing finds its witness by **lookup**, as for types; tails that use ρ are then *checked*
+  against it. It gives paths (`S.internal`), `where row` and manifest rows for free. The cost is
+  a new component sort in semantic signatures, with its kinding, subtyping and coercion cases.
+  *Implementations must define the row* (`row internal = sig val metrics : …; val trace : … end`),
+  as they must define abstract types.
+
+  `∀ρ` in functor domains keeps tail rooting and the exact remainder: an argument module is an
+  arbitrary structure and has no row component to look up.
+
+**Proposed: (b).** It is the option the thesis predicts, and C4, C7 and C9 follow from it.
+
+### 11.2 Summary
+
+* Already designed: C1, C12, C13.
+* Part of the `∃ρ` step: C2, C5, C8, C11, C14, and C7 with D7.
+* Follow without new design: C4, C9 (with D7 (b)) and C10.
+* Excluded, with reasons: C6 (unrooted rows), C15, C16.
+* Genuinely new: **D7** (row components), and **row sharing in the join** (C8), which extends
+  Layer 1's join to abstract rows.

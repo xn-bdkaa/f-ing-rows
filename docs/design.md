@@ -42,6 +42,13 @@ included, with row operations or row polymorphism:
 1ML itself names row polymorphism as future work, for type inference (see `prior-art.md` §1).
 This design fills that gap by building on F-ing modules, and leaves the 1ML port as future work.
 
+**Aim and thesis** *(restated 2026-12-11; `roadmap.md`)*. Make rows first-class at the level of
+signatures, in the way types are at the level of values: signatures can be *computed with* (the
+row algebra, Layer 1), *quantified over universally* (row-polymorphic functors, `∀ρ`) and
+*abstracted existentially* (abstract rows, `∃ρ`). On F-ing's semantic signatures, rows behave
+like types, and all three elaborate into plain Fω. "In the presence of abstract types" means
+*alongside* `∃α`; abstract rows are a separate, row-level abstraction.
+
 ## 1. Why F-ing is the right base
 
 F-ing (Rossberg–Russo–Dreyer) gives every signature a **semantic signature**, which is a plain
@@ -423,7 +430,7 @@ Status as of 2026-12-11. The roadmap is in [`roadmap.md`](roadmap.md).
 
 ### 8.2 Open
 
-* **Layer 2 decisions D3–D6** (`layer2.md` §9), grouped by kind: tier 1 (calculus: D4),
+* **Layer 2 decisions D2, D4–D7** (`layer2.md` §9), grouped by kind: tier 1 (calculus: D4, D7),
   tier 2 (proof: D6), tier 3 (surface, deferred: D2, D5). D1 and D3 are settled (§8.1).
 * **Rose-style constrained row variables** (future work, the alternative to D1): more general
   than exact remainder, but needs qualified types on module types.

@@ -115,10 +115,12 @@
        hovered binding, and the tactics that expand to a proof state) */
     --verso-code-hover-bg-color: #eeeeee;
 }
-</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"Row Modules"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>Row Modules</h1><p>Row Modules gives ML module signatures an <em>algebra of rows</em>.
-Signatures can be extended, restricted, compared, overridden and joined as first-class operations,
-and functors can pass through components they do not know about.
-All of this works in the presence of <em>abstract types</em>, and the metatheory is machine-checked in Lean 4.</p><section><h2>The question</h2><p>In a core language, records have row types, and rows come with an algebra:
+</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"Row Modules"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>Row Modules</h1><p>Row Modules makes rows first-class at the level of ML signatures, in the way types are at the
+level of values. Signatures can be <em>computed with</em>: extended, restricted, overridden and joined.
+They can be <em>quantified over universally</em>: functors pass through components they do not know
+about. And they can be <em>abstracted existentially</em>: a signature can hide which components exist,
+while the implementation still uses them.</p><p>All of this lives alongside ML's abstract types, elaborates into plain System Fω, and comes with
+metatheory machine-checked in Lean 4.</p><section><h2>The question</h2><p>In a core language, records have row types, and rows come with an algebra:
 disjoint extension, removal, difference, left-biased override and join.
 In Haskell's Handle pattern, an interface is a record of methods, and that algebra is how
 interfaces are built from one another.</p><p>ML signatures are the module-level counterpart of record types. They differ from records in two ways:

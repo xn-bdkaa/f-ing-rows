@@ -115,12 +115,14 @@
        hovered binding, and the tactics that expand to a proof state) */
     --verso-code-hover-bg-color: #eeeeee;
 }
-</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"Row Modules"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>Goals</h1><section><h2>Aim</h2><p>Give ML module signatures an <em>algebra of rows</em>: name and compute with interfaces through
-extension, removal, difference, override and join. Let functors be <em>row-polymorphic</em>, so they
-pass through components they do not know about. All of this must work in the presence of
-<em>abstract types</em>, and come with machine-checked metatheory.</p><p>The central claim: on F-ing's semantic signatures, abstract types are hoisted, so row operations
-never need avoidance. Row modules are then a <em>mode of use of plain Fω</em>: they elaborate into
-F-ing's own target, and soundness is inherited.</p></section><section><h2>Research targets</h2><ol start="1"><li><p><strong>Row operations on signatures with abstract types.</strong> Semantics of extension, removal,
+</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"Row Modules"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>Goals</h1><section><h2>Aim</h2><p>Make rows first-class at the level of ML signatures, in the way types are at the level of
+values. Signatures can be:</p><ul><li><p><em>computed with:</em> an algebra of extension, removal, difference, override and join;</p></li><li><p><em>quantified over universally:</em> row-polymorphic functors, which pass through components they do
+not know about;</p></li><li><p><em>abstracted existentially:</em> abstract rows, which hide which components exist while the
+implementation still uses them.</p></li></ul><p>All of this lives alongside ML's abstract types, elaborates into plain Fω as F-ing does, and
+comes with machine-checked metatheory.</p></section><section><h2>Thesis</h2><p>On F-ing's semantic signatures, rows behave like types: an algebra, <code>∀</code> and <code>∃</code>. All three
+elaborate into plain Fω, with soundness inherited. The enabling fact: F-ing hoists abstract
+types, so row operations never need avoidance.</p><p>The thesis doubles as a completeness check: every mechanism F-ing has for types should have a
+row counterpart that is included, deferred, or excluded for a stated reason.</p></section><section><h2>Research targets</h2><ol start="1"><li><p><strong>Row operations on signatures with abstract types.</strong> Semantics of extension, removal,
 difference, override, join and dependent extension, and the distinction between override and
 <code>where type</code>. <em>Done (Layer 1).</em></p></li><li><p><strong>Join as sharing.</strong> The join as the semantic counterpart of SML <code>sharing</code>, and as the greatest
 lower bound of its operands. <em>Done for a monomorphic core at kind Ω.</em></p></li><li><p><strong>Unrooted abstract types.</strong> Hiding a type's name while keeping it abstract, with matching that

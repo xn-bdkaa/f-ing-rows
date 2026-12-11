@@ -4,14 +4,25 @@ Written 2026-12-11. Current state: `notes.md`. Settled and open design questions
 
 ## Aim
 
-Give ML module signatures an **algebra of rows**: name and compute with interfaces through
-extension, removal, difference, override and join. Let functors be **row-polymorphic**, so they
-pass through components they do not know about. All of this must work in the presence of
-**abstract types**, and come with machine-checked metatheory.
+Make rows first-class at the level of ML signatures, in the way types are at the level of
+values. Signatures can be:
 
-The central claim: on F-ing's semantic signatures, abstract types are hoisted, so row operations
-never need avoidance. Row modules are then a **mode of use of plain Fω**: they elaborate into
-F-ing's own target, and soundness is inherited.
+* **computed with:** an algebra of extension, removal, difference, override and join;
+* **quantified over universally:** row-polymorphic functors, which pass through components they
+  do not know about;
+* **abstracted existentially:** abstract rows, which hide which components exist while the
+  implementation still uses them.
+
+All of this lives alongside ML's abstract types, elaborates into plain Fω as F-ing does, and
+comes with machine-checked metatheory.
+
+**Thesis.** On F-ing's semantic signatures, rows behave like types: an algebra, `∀` and `∃`. All
+three elaborate into plain Fω, with soundness inherited. The enabling fact: abstract types are
+hoisted, so row operations never need avoidance.
+
+The thesis doubles as a completeness check: every mechanism F-ing has for types should have a
+row counterpart that is either included, deferred or excluded for a stated reason
+(`layer2.md` §11).
 
 ## Research targets
 
@@ -67,7 +78,8 @@ approach is one concrete instance (simple rows), with its generalisation points 
 1. **Decide tier 1, the calculus:** D1 (exact remainder; **decided** 2026-12-11, Rose-style
    constrained row variables recorded as future work, M3.5), D3 (both row quantifiers: abstract rows `∃ρ`
    alongside `∀ρ`; **decided** 2026-12-11, `∃ρ` scheduled as step 10),
-   D4 (one tail per record in the first formalization; proposed). Record each alternative as a
+   D4 (one tail per record in the first formalization; proposed), D7 (row components for abstract
+   rows; proposed, from the correspondence check, `layer2.md` §11). Record each alternative as a
    point in the design space. With exact remainder, application is non-monotone when ρ occurs
    contravariantly in the result: a stated property.
 2. **Decide tier 2, semantics and proof:** D6 (plain Fω with the product representation
@@ -86,8 +98,9 @@ approach is one concrete instance (simple rows), with its generalisation points 
 8. **Conservativity.** With no row variables, every rule coincides with Layer 1.
 9. **Examples.** `AddLogging`, `Cached` on the weather providers, as `#guard` tests.
 10. **Abstract rows (`∃ρ`).** Row variables in the existential prefix with packed lacks
-    constraints; sealing by exact remainder; generative abstract rows from functors; I1 with
-    opaque tails; `nf`/N1 extended. A conservative extension of steps 4–9. Example: the
+    constraints; row components and `where row` (D7); sealing; row sharing in the join;
+    generative abstract rows from functors; I1 with opaque tails; `nf`/N1 extended (`layer2.md`
+    §11). A conservative extension of steps 4–9. Example: the
     `SERVER` library (`layer2.md` §7, Example 6).
 
 ### M3. Widening the fragment

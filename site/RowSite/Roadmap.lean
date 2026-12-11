@@ -32,7 +32,10 @@ formalized as one concrete instance (simple rows), with its generalisation point
    and subtyping is an explicit coercion. Application is then non-monotone when `ρ` occurs
    contravariantly in the result: a stated property, not a defect. Also decided: Layer 2 has
    _both_ row quantifiers, row-polymorphic functors and abstract rows, mirroring F-ing's two type
-   quantifiers. Still to decide: one row tail per record in the first formalization.
+   quantifiers. Still to decide: one row tail per record in the first formalization, and how
+   abstract rows are named. The proposal is _row components_ (`row r`), the counterpart of type
+   components, which give abstract rows paths, `where row` and manifest rows. It came out of
+   checking each F-ing mechanism for types against its row counterpart.
 
 2. *Decide semantics and proof.* Proposed target: plain Fω, with a product representation
    `{named} × α_ρ`. It reuses the existing target, coercions and representation proof, and
@@ -59,7 +62,8 @@ formalized as one concrete instance (simple rows), with its generalisation point
 
 10. *Abstract rows.* Row variables bound by the existential prefix, with their lacks
     constraints: a signature can hide which components exist while the implementation still
-    sees them. A conservative extension of steps 4–9.
+    sees them. With them come row components, `where row`, and row sharing in the join. A
+    conservative extension of steps 4–9.
 
 # M3. Widening the fragment
 

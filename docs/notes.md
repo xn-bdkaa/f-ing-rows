@@ -15,7 +15,8 @@ Where the project stands, how to work on it, and what is open. Details of each r
   `Source.lean`, into System F at kind Ω (`Target.lean`).
 
 **Layer 2 (row polymorphism) has not started.** Decisions in `layer2.md` §9 are grouped into tiers; D1 (exact remainder) and D3 (abstract rows `∃ρ`
-alongside `∀ρ`) are decided; D2, D4–D6 are open.
+alongside `∀ρ`) are decided; D2, D4–D7 are open. `layer2.md` §11
+checks every F-ing type mechanism for its row counterpart.
 
 ## Building
 
