@@ -523,3 +523,13 @@ injectively). N1 needs the instances well-kinded, but a declarative subtyping's 
 not be: the witness of a type variable that occurs is well-kinded because the instance is
 equivalent to a well-kinded component (`Sig2.inst_wk`); the others are replaced by `int`
 (`Subst2.clean`). Well-formedness ignores types (`Sig2.WF_tyIrrel`).
+
+## J3 for the stage 2a join (Lean, 2026-12-11)
+
+`Join2Glb.lean`, `ASig2.join_defined`: if some Ξ is below both operands, the meet succeeds
+(`Sig2.meet_defined`: shapes agree because subtyping preserves head constructors; shared
+`[= Ξ]`/`[= r]` components have solvable structural equations by `shared_eqs`; the tail checks
+hold because the lower bound's tail lacks its labels, which include both sides'), and `unifyD`
+succeeds (`W` solves the equations and is rigid outside the prefix). The join is then defined
+exactly when the shared functor components have equal normal forms under θ. So stage 2a's J1–J3
+are proved, with Layer 1's J3 caveat for functor components. Next: stage 2b row sharing.

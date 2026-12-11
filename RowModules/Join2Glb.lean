@@ -881,4 +881,287 @@ theorem ASig2.join_glb {Γ : Ctx2} {x y z Ξ : ASig2} (wx : x.WK Γ) (fx : x.WF 
     · cases h
   · cases h
 
+/-! ## J3: a common lower bound makes the meet and the unification succeed -/
+
+/-- The head constructor. -/
+def Sig2.tag : Sig2 → Nat
+  | .val _ => 0
+  | .typ _ => 1
+  | .sig _ => 2
+  | .str _ => 3
+  | .rcomp _ => 4
+  | .fct _ _ _ => 5
+
+theorem Sub2.tag_eq {Θ : Ctx2} {a b : Sig2} (h : Sub2 Θ a b) : a.tag = b.tag := by
+  obtain ⟨_, h⟩ := h
+  cases h <;> rfl
+
+theorem Sig2.tag_subst (σ : Subst2) : ∀ s : Sig2, (s.subst σ).tag = s.tag
+  | .val _ => rfl
+  | .typ _ => rfl
+  | .sig _ => rfl
+  | .str _ => rfl
+  | .rcomp _ => rfl
+  | .fct _ _ _ => rfl
+
+theorem Row2.labels_sub_of_cover {Θ : Ctx2} {W : Subst2} {r ra : Row2}
+    (g : ∀ q ∈ (r.subst W).fields, ∃ c, (q.1, c) ∈ ra.fields ∧ Sub2 Θ c q.2) :
+    ∀ l ∈ r.labels, l ∈ ra.labels := by
+  intro l hl
+  obtain ⟨⟨l', c⟩, hc, rfl⟩ := List.mem_map.mp hl
+  obtain ⟨c', hc', -⟩ := g _ (Row2.mem_subst_fields hc)
+  exact List.mem_map.mpr ⟨_, hc', rfl⟩
+
+section Defined
+
+variable {Δ Θ : Ctx2} {W : Subst2} {fr : Nat → Option Nat}
+
+/-- The tail of a record under `W`, when the lower bound's tail must match it. -/
+theorem tail_image (hrow : W.RowOk Δ Θ) {r ra : Row2} (w : (Sig2.str r).WK Δ)
+    (t : ra.TailLe (r.subst W)) {k : Nat} (hk : r.tailVar = some k) :
+    ∃ k', W.row k = .var k' ∧ ra.tailVar = some k' := by
+  obtain ⟨L, hL⟩ := ((Row2.WK_iff r Δ).mp w).2 k hk
+  obtain ⟨⟨k', e⟩, -⟩ := hrow k L hL
+  refine ⟨k', e, ?_⟩
+  have : (r.subst W).tailVar = some k' := by
+    rw [Row2.subst_tailVar, hk]; simp [e, Tail2.tailVar]
+  rcases t with t | t
+  · rw [this] at t; cases t
+  · rw [this] at t; exact t.symm
+
+mutual
+  theorem Sig2.meet_defined (hW : W.Eqv (Subst2.tr W.ty fr)) (hinj : W.RowInj)
+      (hrow : W.RowOk Δ Θ) (hctx : ∀ k k', W.row k = .var k' → Θ[k']? = Δ[k]?) :
+      ∀ (s₁ s₂ : Sig2), s₁.WK Δ → s₁.WF Δ → s₂.WK Δ → s₂.WF Δ →
+        ∀ Z : Sig2, Z.WK Θ → Z.WF Θ → Sub2 Θ Z (s₁.subst W) → Sub2 Θ Z (s₂.subst W) →
+        ∃ m E C, Sig2.meet Δ s₁ s₂ = some (m, E, C)
+    | s₁, s₂, w₁, f₁, w₂, f₂, Z, wz, fz, z₁, z₂ => by
+        have t₁ := (Sub2.tag_eq z₁).trans (Sig2.tag_subst W s₁)
+        have t₂ := (Sub2.tag_eq z₂).trans (Sig2.tag_subst W s₂)
+        cases s₁ <;> cases s₂ <;> simp only [Sig2.tag] at t₁ t₂ <;> (try omega)
+        · exact ⟨_, _, _, rfl⟩
+        · exact ⟨_, _, _, rfl⟩
+        · rename_i x y
+          obtain ⟨E, e, -⟩ := shared_eqs hW hinj hrow w₁ f₁ w₂ f₂ wz z₁ (Sub2.back_sig z₁) z₂
+            (Sub2.back_sig z₂)
+          exact ⟨_, _, _, by simp only [Sig2.meet, e, Option.map_some]; rfl⟩
+        · rename_i r₁ r₂
+          simp only [Sig2.subst] at z₁ z₂
+          obtain ⟨ra, rfl, g₁, tl₁⟩ := Sub2.inv_tgt_str z₁
+          obtain ⟨ra', e, g₂, tl₂⟩ := Sub2.inv_tgt_str z₂
+          simp only [Sig2.str.injEq] at e; subst e
+          have kr := (Row2.WK_iff r₁ Δ).mp w₁
+          have kr₂ := (Row2.WK_iff r₂ Δ).mp w₂
+          have kz := (Row2.WK_iff ra Θ).mp wz
+          obtain ⟨fs, E, C, hm⟩ := Row2.meetL_defined hW hinj hrow hctx r₁ r₂
+            (fun p hp => ⟨kr.1 p hp, (Row2.WF_iff r₁ Δ).mp f₁.2.2 p hp⟩)
+            (fun p hp => ⟨kr₂.1 p hp, (Row2.WF_iff r₂ Δ).mp f₂.2.2 p hp⟩) f₂.1.1 ra fz.1.1
+            (fun p hp => ⟨kz.1 p hp, (Row2.WF_iff ra Θ).mp fz.2.2 p hp⟩) g₁ g₂
+          have s₁ := Row2.labels_sub_of_cover g₁
+          have s₂ := Row2.labels_sub_of_cover g₂
+          -- the lacks checks hold in Δ because they hold for the lower bound in Θ
+          have lk : ∀ k L, (∃ k', W.row k = .var k' ∧ ra.tailVar = some k') →
+              (∀ l ∈ L, l ∈ ra.labels) → Δ.lacksB k L = true := by
+            rintro k L ⟨k', e, hk'⟩ hL
+            obtain ⟨L', h', hsub⟩ := fz.2.1 k' hk'
+            exact Ctx2.lacksB_complete ⟨L', by rw [← hctx k k' e]; exact h',
+              fun l hl => hsub l (hL l hl)⟩
+          simp only [Sig2.meet, hm]
+          cases e₁ : r₁.tailVar <;> cases e₂ : r₂.tailVar
+          · exact ⟨_, _, _, rfl⟩
+          · rename_i k
+            have := lk k (r₁.labels.filter (· ∉ r₂.labels)) (tail_image hrow w₂ tl₂ e₂)
+              (fun l hl => s₁ l (List.mem_filter.mp hl).1)
+            dsimp only
+            rw [if_pos (by simpa using this)]
+            exact ⟨_, _, _, rfl⟩
+          · rename_i k
+            have := lk k (r₂.labels.filter (· ∉ r₁.labels)) (tail_image hrow w₁ tl₁ e₁)
+              (fun l hl => s₂ l (List.mem_filter.mp hl).1)
+            dsimp only
+            rw [if_pos (by simpa using this)]
+            exact ⟨_, _, _, rfl⟩
+          · rename_i k k'
+            obtain ⟨j, ej, hj⟩ := tail_image hrow w₁ tl₁ e₁
+            obtain ⟨j', ej', hj'⟩ := tail_image hrow w₂ tl₂ e₂
+            rw [hj] at hj'; cases hj'
+            have hkk := hinj k k' j ej ej'
+            subst hkk
+            have := lk k (r₁.labels.filter (· ∉ r₂.labels) ++ r₂.labels.filter (· ∉ r₁.labels))
+              ⟨j, ej, hj⟩ (fun l hl => by
+              rcases List.mem_append.mp hl with hl | hl
+              · exact s₁ l (List.mem_filter.mp hl).1
+              · exact s₂ l (List.mem_filter.mp hl).1)
+            dsimp only
+            rw [if_pos (by simpa using this)]
+            exact ⟨_, _, _, rfl⟩
+        · rename_i r r'
+          obtain ⟨E, e, -⟩ := shared_eqs hW hinj hrow w₁ f₁ w₂ f₂ wz z₁ (Sub2.back_rcomp z₁) z₂
+            (Sub2.back_rcomp z₂)
+          exact ⟨_, _, _, by simp only [Sig2.meet, e, Option.map_some]; rfl⟩
+        · exact ⟨_, _, _, rfl⟩
+  theorem Row2.meetL_defined (hW : W.Eqv (Subst2.tr W.ty fr)) (hinj : W.RowInj)
+      (hrow : W.RowOk Δ Θ) (hctx : ∀ k k', W.row k = .var k' → Θ[k']? = Δ[k]?) :
+      ∀ (r₁ r₂ : Row2),
+        (∀ p ∈ r₁.fields, p.2.WK Δ ∧ p.2.WF Δ) → (∀ p ∈ r₂.fields, p.2.WK Δ ∧ p.2.WF Δ) →
+        r₂.labels.Nodup → ∀ ra : Row2, ra.labels.Nodup → (∀ p ∈ ra.fields, p.2.WK Θ ∧ p.2.WF Θ) →
+        (∀ q ∈ (r₁.subst W).fields, ∃ c, (q.1, c) ∈ ra.fields ∧ Sub2 Θ c q.2) →
+        (∀ q ∈ (r₂.subst W).fields, ∃ c, (q.1, c) ∈ ra.fields ∧ Sub2 Θ c q.2) →
+        ∃ fs E C, Row2.meetL Δ r₁ r₂ = some (fs, E, C)
+    | .nil, _, _, _, _, _, _, _, _, _ => ⟨_, _, _, rfl⟩
+    | .cons l s r, r₂, k₁, k₂, nd₂, ra, ndz, kz, g₁, g₂ => by
+        obtain ⟨m, E₀, C₀, hr⟩ := Row2.meetL_defined hW hinj hrow hctx r r₂
+          (fun p hp => k₁ p (by simp [Row2.fields, hp])) k₂ nd₂ ra ndz kz
+          (fun q hq => g₁ q (by simp [Row2.subst, Row2.fields, hq])) g₂
+        simp only [Row2.meetL, hr]
+        cases hl : r₂.lookup l with
+        | none => exact ⟨_, _, _, rfl⟩
+        | some s' =>
+            obtain ⟨c₁, hc₁, s₁⟩ := g₁ (l, s.subst W) (by simp [Row2.subst, Row2.fields])
+            have hs' : (l, s') ∈ r₂.fields := List.mem_of_lookup hl
+            obtain ⟨c₂, hc₂, s₂⟩ := g₂ (l, s'.subst W) (Row2.mem_subst_fields hs')
+            have e := Row2.mem_unique ndz hc₁ hc₂
+            subst e
+            obtain ⟨kc, fc⟩ := kz _ hc₁
+            obtain ⟨ms, E', C', hms⟩ := Sig2.meet_defined hW hinj hrow hctx s s'
+              (k₁ (l, s) (by simp [Row2.fields])).1 (k₁ (l, s) (by simp [Row2.fields])).2
+              (k₂ _ hs').1 (k₂ _ hs').2 c₁ kc fc s₁ s₂
+            simp only [hms]
+            exact ⟨_, _, _, rfl⟩
+    | .tail (.var _), _, _, _, _, _, _, _, _, _ => ⟨_, _, _, rfl⟩
+    | .tail (.nest r), r₂, k₁, k₂, nd₂, ra, ndz, kz, g₁, g₂ => by
+        simp only [Row2.meetL]
+        exact Row2.meetL_defined hW hinj hrow hctx r r₂ k₁ k₂ nd₂ ra ndz kz g₁ g₂
+end
+
+end Defined
+
+/-- The combined witness of two lower-bound derivations, with what J2 and J3 need of it. -/
+theorem join_witness {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂ : Row2} {Z : Sig2}
+    (hty : Kind2.allTy ks₁ = true ∧ Kind2.allTy ks₂ = true)
+    (wx : (ASig2.ex ks₁ (.str r₁)).WK Γ) (wy : (ASig2.ex ks₂ (.str r₂)).WK Γ)
+    (h₁ : ASub2 Γ (.ex kZ Z) (.ex ks₁ (.str r₁))) (h₂ : ASub2 Γ (.ex kZ Z) (.ex ks₂ (.str r₂))) :
+    ∃ (ρ : Nat → Ty) (fr : Nat → Option Nat),
+      let W := Subst2.inst (ks₂ ++ ks₁).length kZ.length ρ (fun _ => .nest .nil)
+      W.Eqv (Subst2.tr W.ty fr) ∧ W.RowInj ∧ W.RowOk (ks₂ ++ ks₁ ++ Γ) (kZ ++ Γ) ∧
+      (∀ k k', W.row k = .var k' → (kZ ++ Γ)[k']? = (ks₂ ++ ks₁ ++ Γ)[k]?) ∧
+      Sub2 (kZ ++ Γ) Z ((Sig2.str (ASig2.left ks₂.length r₁)).subst W) ∧
+      Sub2 (kZ ++ Γ) Z ((Sig2.str (ASig2.right ks₁.length ks₂.length r₂)).subst W) := by
+  obtain ⟨n₁, h₁⟩ := h₁
+  obtain ⟨n₂, h₂⟩ := h₂
+  obtain ⟨_, ts₁, rs₁, -, -, g₁⟩ := ASubH.inv_ex' h₁
+  obtain ⟨_, ts₂, rs₂, -, -, g₂⟩ := ASubH.inv_ex' h₂
+  have hN : (ks₂ ++ ks₁).length = ks₂.length + ks₁.length := List.length_append
+  refine ⟨fun i => if i < ks₂.length then ts₂ i else ts₁ (i - ks₂.length),
+    fun i => if i < (ks₂ ++ ks₁).length then none else some (i - (ks₂ ++ ks₁).length + kZ.length),
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨fun _ => rfl, fun i => ?_⟩
+    simp only [Subst2.inst, Subst2.tr]
+    split <;> rfl
+  · intro j j' m e e'
+    simp only [Subst2.inst] at e e'
+    split at e
+    · cases e
+    · split at e'
+      · cases e'
+      · simp only [Tail2.var.injEq] at e e'; omega
+  · intro j L hj
+    have hjN : (ks₂ ++ ks₁).length ≤ j := by
+      refine Nat.not_lt.mp fun hlt => ?_
+      rw [getElem?_ks hlt, Kind2.allTy_spec (Kind2.allTy_append hty.2 hty.1) j hlt] at hj
+      cases hj
+    have hk : (kZ ++ Γ)[j - (ks₂ ++ ks₁).length + kZ.length]? = some (.row L) := by
+      rw [List.getElem?_append_right (by omega)]
+      rw [List.getElem?_append_right hjN] at hj
+      simpa using hj
+    simp only [Subst2.inst, show ¬ j < (ks₂ ++ ks₁).length by omega, ite_false]
+    exact ⟨⟨_, rfl⟩, ⟨L, hk⟩, trivial, Tail2.var_fits hk⟩
+  · intro k k' e
+    simp only [Subst2.inst] at e
+    split at e
+    · cases e
+    · rename_i hk
+      simp only [Tail2.var.injEq] at e
+      subst e
+      rw [List.getElem?_append_right (by omega), List.getElem?_append_right (by omega)]
+      congr 1; omega
+  · have e₁ : (Sig2.str r₁).subst (Subst2.inst ks₁.length kZ.length ts₁ rs₁) =
+        (Sig2.str (ASig2.left ks₂.length r₁)).subst
+          (Subst2.inst (ks₂ ++ ks₁).length kZ.length
+            (fun i => if i < ks₂.length then ts₂ i else ts₁ (i - ks₂.length)) (fun _ => .nest .nil)) := by
+      show _ = ((Sig2.str r₁).rename (· + ks₂.length)).subst _
+      rw [Sig2.subst_rename]
+      refine Sig2.subst_ext_fv _ (fun i _ => ?_) (fun j hj => ?_)
+      · simp only [Subst2.inst, Subst2.precomp, hN]
+        by_cases hi : i < ks₁.length
+        · simp [hi, show i + ks₂.length < ks₂.length + ks₁.length by omega,
+            show ¬ i + ks₂.length < ks₂.length by omega]
+        · simp [hi, show ¬ i + ks₂.length < ks₂.length + ks₁.length by omega]; omega
+      · have := rowFv_outer hty.1 wx j hj
+        simp only [Subst2.inst, Subst2.precomp, hN, show ¬ j < ks₁.length by omega,
+          show ¬ j + ks₂.length < ks₂.length + ks₁.length by omega, ite_false]
+        congr 1; omega
+    exact ⟨_, e₁ ▸ g₁⟩
+  · have e₂ : (Sig2.str r₂).subst (Subst2.inst ks₂.length kZ.length ts₂ rs₂) =
+        (Sig2.str (ASig2.right ks₁.length ks₂.length r₂)).subst
+          (Subst2.inst (ks₂ ++ ks₁).length kZ.length
+            (fun i => if i < ks₂.length then ts₂ i else ts₁ (i - ks₂.length)) (fun _ => .nest .nil)) := by
+      show _ = ((Sig2.str r₂).rename (Ren.lift (· + ks₁.length) ks₂.length)).subst _
+      rw [Sig2.subst_rename]
+      refine Sig2.subst_ext_fv _ (fun i _ => ?_) (fun j hj => ?_)
+      · simp only [Subst2.inst, Subst2.precomp, hN, Ren.lift]
+        by_cases hi : i < ks₂.length
+        · simp [hi, show i < ks₂.length + ks₁.length by omega]
+        · simp [hi, show ¬ i - ks₂.length + ks₁.length + ks₂.length < ks₂.length + ks₁.length
+            by omega]; omega
+      · have := rowFv_outer hty.2 wy j hj
+        simp only [Subst2.inst, Subst2.precomp, hN, Ren.lift,
+          show ¬ j < ks₂.length by omega, ite_false,
+          show ¬ j - ks₂.length + ks₁.length + ks₂.length < ks₂.length + ks₁.length by omega]
+        congr 1; omega
+    exact ⟨_, e₂ ▸ g₂⟩
+
+/-- **J3 (stage 2a).** If some `Ξ` is below both operands, the meet and the unification succeed,
+and the join is then defined exactly when the shared functor components have equal normal forms
+under the computed solution θ. In particular, without shared functor components the join is
+defined whenever a common lower bound exists. -/
+theorem ASig2.join_defined {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Row2} {Ξ : ASig2}
+    (hty : Kind2.allTy ks₁ = true ∧ Kind2.allTy ks₂ = true)
+    (wx : (ASig2.ex ks₁ (.str r₁)).WK Γ) (fx : (ASig2.ex ks₁ (.str r₁)).WF Γ)
+    (wy : (ASig2.ex ks₂ (.str r₂)).WK Γ) (fy : (ASig2.ex ks₂ (.str r₂)).WF Γ)
+    (wΞ : Ξ.WK Γ) (fΞ : Ξ.WF Γ)
+    (h₁ : ASub2 Γ Ξ (.ex ks₁ (.str r₁))) (h₂ : ASub2 Γ Ξ (.ex ks₂ (.str r₂))) :
+    ∃ m E C θ, Sig2.meet (ks₂ ++ ks₁ ++ Γ) (.str (ASig2.left ks₂.length r₁))
+        (.str (ASig2.right ks₁.length ks₂.length r₂)) = some (m, E, C) ∧
+      unifyD (ks₂ ++ ks₁).length E = some θ ∧
+      (ASig2.join Γ (.ex ks₁ (.str r₁)) (.ex ks₂ (.str r₂)) =
+          some (ASig2.ex (ks₂ ++ ks₁) (m.subst (Subst2.ofTy θ))).nf ↔
+        ∀ p ∈ C, (p.1.subst (Subst2.ofTy θ)).nf = (p.2.subst (Subst2.ofTy θ)).nf) := by
+  obtain ⟨kZ, Z⟩ := Ξ
+  obtain ⟨ρ, fr, hW, hinj, hrow, hctx, z₁, z₂⟩ := join_witness hty wx wy h₁ h₂
+  have wl : (Sig2.str (ASig2.left ks₂.length r₁)).WK (ks₂ ++ ks₁ ++ Γ) := by
+    have := Sig2.WK_rename (Ctx2.RenOk.shift (ks₁ ++ Γ) ks₂) (.str r₁) wx
+    rw [List.append_assoc]; simpa only [Sig2.rename, ASig2.left] using this
+  have wr : (Sig2.str (ASig2.right ks₁.length ks₂.length r₂)).WK (ks₂ ++ ks₁ ++ Γ) := by
+    have := Sig2.WK_rename ((Ctx2.RenOk.shift Γ ks₁).lift ks₂) (.str r₂) wy
+    rw [List.append_assoc]; simpa only [Sig2.rename, ASig2.right] using this
+  obtain ⟨m, E, C, hm⟩ := Sig2.meet_defined hW hinj hrow hctx _ _ wl (ASig2.left_wf fx.2) wr
+    (ASig2.right_wf fy.2) Z wΞ fΞ.2 z₁ z₂
+  obtain ⟨d, -⟩ := Sig2.meet_glb hW hinj hrow _ _ m E C hm wl (ASig2.left_wf fx.2) wr
+    (ASig2.right_wf fy.2) Z wΞ fΞ.2 z₁ z₂
+  obtain ⟨θ, hθ⟩ := unifyD_complete (N := (ks₂ ++ ks₁).length) (c := kZ.length) d (fun j hj => by
+    simp only [Subst2.inst, show ¬ j < (ks₂ ++ ks₁).length by omega, ite_false])
+  refine ⟨m, E, C, θ, hm, hθ, ?_⟩
+  simp only [ASig2.join, hty, Bool.and_self, ite_true, hm, hθ]
+  constructor
+  · intro h p hp
+    split at h
+    · rename_i hc
+      have := List.all_eq_true.mp hc p hp
+      simpa using this
+    · cases h
+  · intro h
+    rw [if_pos]
+    exact List.all_eq_true.mpr fun p hp => by simpa using h p hp
+
 end RowModules

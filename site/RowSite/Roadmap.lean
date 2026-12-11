@@ -79,7 +79,9 @@ formalized as one concrete instance (simple rows), with its generalisation point
    type has exactly the fields of the signature, with a tail field exactly where it has a tail.
    The normal form with rows (flattening, collapsing unobservable rows, canonical binder order) is
    proved well-formed, equivalent to its input and canonical: two signatures are equivalent exactly
-   when their normal forms are equal. Type and row variables share one
+   when their normal forms are equal. The join of two signatures (stage 2a) is proved to be their
+   greatest lower bound, and to be defined whenever a common lower bound exists, except for shared
+   functor components, as in Layer 1. Type and row variables share one
    index space, so the translation keeps indices and commutes with substitution (proved).
 
 5. *Matching with a tail variable.* Deterministic and decidable; the exact remainder is sound.
