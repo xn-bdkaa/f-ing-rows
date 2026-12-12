@@ -738,3 +738,38 @@ Consequences:
   is gone. Proof: Rémy mgu, then the lacks argument, then a J2-style argument for the body.
 * Plain J3's 528 failures (the refinement's motivation) are not failures of the restricted J3.
 * The prototype (`ProtoRowsAbs.lean`) still has the refinement; the spec says so.
+
+## Handoff (2026-12-12, fifth): where to pick up
+
+**Done since the fourth handoff** (all build, no `sorry`, standard axioms):
+* `Ops2.lean`: module operations collect unused `∃`-binders in place (`ASig2.gc`, `close`,
+  `gc_eqv`, `close_spec`); unrooted rows that still occur stay an error (C6). `Source2.finishM`
+  coerces the term by `coeA2` when a binder is dropped (`finishM_sound`). W5 now assumes
+  well-kinded operands.
+* J4 2b statement fixed (spec J4): principal among *sharing* lower bounds, sharing including
+  absorption. Plain "inclusion" sharing is false (counterexample in `Join2bTests.lean`).
+* Exact sharing in the 2b join (`solveRowsB` is plain Rémy; lacks checked by `witFitsB`); the
+  2026-12-11 refinement dropped because it made the join depend on field order.
+
+**Next, in order:**
+1. J4 2b proof. Steps:
+   a. Make `solveRowsB` provable: fuel from a size measure (not 10000), and derive that the
+      fresh counter stays `≤ B` (or size `B` from the measure). `resolveR` fuel and
+      `RBind.rows` iteration likewise.
+   b. Rémy mgu: any sharing σ (satisfies row equations and requests as flat-view equalities)
+      factors through the solver's solution; the solver succeeds when such σ exists.
+   c. Types: `unifyD`'s `UnifyDSpec.mgu` for `o.eqs ++ E'`.
+   d. Lacks: the solution fits whenever an instance does; every sharing σ fits `joinKinds`.
+   e. Body: J2-style argument (as `Join2Glb.lean`) that every sharing lower bound is below
+      `nf(∃ks'. m[σ₀])`; component checks by `nf` equality under instances.
+2. Optionally bring the prototype (`ProtoRowsAbs.lean`) in line with exact sharing.
+3. Smaller: signature `where`/`whereType`; `coe2` completeness w.r.t. `subA`; unrooted type
+   variables in matching; `nf` under arbitrary row substitutions; P5 oracle; C10.
+4. Retiring Layer 1 (move shared helpers first, then delete top-down).
+
+**Environment:** if `lake` fails with missing `libstdc++`/`libuv`, the shell's `LD_LIBRARY_PATH`
+is wrong (the user fixed it 2026-12-12); do not hack around it, ask.
+
+**Conventions:** jj, one commit per step, `jj bookmark set main -r @-`, no attribution lines, no
+push. After each step: spec §9 table, this file, roadmap/site (`site/`, rebuild `_site`), memory.
+The project's public name is now "F-ing Rows" (user's rename).
