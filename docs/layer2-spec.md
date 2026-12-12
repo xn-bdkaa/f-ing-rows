@@ -573,22 +573,27 @@ marks statements or parts that belong to stage 2b.
       `z` and `z'` are incomparable.
     * So a statement over lower bounds that merely satisfy the inclusions is false. Checked in
       `Join2bTests.lean`.
-  * *Statement.* Let `ks = fresh ++ ks₂ ++ ks₁` be the combined prefix and `(m, o)` the meet.
-    * An *instantiation* σ of `ks` into Δ maps the operands' rows to rows that fit their lacks
-      constraints in Δ.
+  * *Statement.* Let `(m, o)` be the meet, taken in `ks₂ ++ ks₁ ++ Γ` with its fresh rows drawn
+    from above Γ.
+    * An *instantiation* σ of `ks₂ ++ ks₁` and the fresh rows into Δ maps the operands' rows
+      to rows that fit their lacks constraints in Δ, and Γ to itself.
     * σ is *sharing* if it satisfies the meet's constraints: the type equations, the component
       checks (equal normal forms), the row equations (equal flat views), and the absorption
       equations `σ(ρ) = (K ; σ(t))` (equal flat views) for every request `(ρ, K, t)`. The tail
       obligations then hold.
     * A common lower bound `w = ∃ks_w. Σ_w` is *sharing* if its witnesses for the two operands
-      extend, on the fresh block, to a sharing σ into `ks_w ++ Γ`.
+      extend, on the fresh rows, to a sharing σ into `ks_w ++ Γ`.
     * **Definedness:** if a sharing lower bound exists, the join is defined.
       **Principality:** every sharing lower bound is below the join.
   * *Proof plan.* The row solver is Rémy's unification. It is complete and most general: every
     sharing σ factors through its solution. Types use Layer 1's mgu (`unifyD`). Lacks: the
     solution's rows fit their constraints whenever some instance does, and the result's
-    constraints (`joinKinds`) are those every sharing σ meets. To be settled with the proof:
-    the fresh block `B` and the solver's fuel must be shown sufficient.
+    constraints (`joinKinds`) are those every sharing σ meets.
+  * *Fuel and fresh rows (step 1a, done 2026-12-12).* Fresh rows are drawn from above Γ, so no
+    bound on their number is needed. The solver skips equations it has already queued or
+    solved, so a run takes at most one step per pair of input rows and one per request.
+    `solveRows` gives it that much fuel, and more fuel gives the same result
+    (`Join2bFuel.lean`, `solveRows_fuel`).
 * **(N2) Normal form with rows.**
   * `nf` is well-formed, equivalent to its input, and commutes with substitution.
   * **N1 extended:** if `S ≤ S'` and `S' ≤ S`, then `nf(S) = nf(S')`. This needs step 2 of
@@ -678,7 +683,7 @@ Examples 1, 2, 4 and 5, Example 3's sealing, and the subtyping, inert-row and ro
 | E2 | `Source2.lean`, `ElabSound2.lean`, `elabM2_sound`; tests `Source2Tests.lean` | paths, structures, row-polymorphic functors, application, sealing, module `+ − // with` (results of `−` and `//` collected by `finishM`, which coerces the term when a binder is dropped), signature operations and `with`, `include` of open signatures and structures. Signature `join` (with row sharing, `ASig2.joinB`) and `with` (normalised). **Stage 2b**: `row r # L`, `row r = S` (declarations and bindings), `S where row p = S'` (normalised), open-signature tails naming a row component by path (`..P.r`); tests: `layer2.md` Example 6 (`SERVER`: sealing, middleware, forging and reading the hidden row rejected, `where row`, join of two views). Not yet: signature `where` |
 | I2 | `Representation2.lean`: `representation2` (fields of Σ's representation, `•` exactly at tails, each tail a value of its witness type), `tail_row_witness` (row witnesses: the tail value has the row's fields), `elab_representation2` (with E2) | values of the elaborated type (subject reduction not formalized, as for I1); [2b] opaque tails covered by the witness-type clause |
 | K1 | by construction: Layer 1 is generalized into Layer 2 (`notes.md`). Meanwhile `Sig.emb_subst`, `Sig.tr_emb` | |
-| J4 | J1 for stage 2a: `Join2.lean`, `ASig2.join_sub` (rigid tails per §5.2's table; type equations by Layer 1's `unify`) | stage 2a only; shared `[= Ξ]` and row components drive unification through structural equations between normal forms (`Sig2.structEqs`, Layer 1's `unifyD`), functors checked by `nf` under θ, result normalised. **J2**: `Join2Glb.lean`, `ASig2.join_glb` (anything below both operands is below the join). **J3**: `ASig2.join_defined` (a common lower bound makes the meet and the unification succeed; the join is then defined exactly when shared functor components have equal normal forms under θ). Well-kinded, well-formed signatures. **Stage 2b (row sharing)**: `Join2b.lean`, `ASig2.joinB` (flexible `∃`-rows, §5.2's tail table with fresh rows, Rémy row unification); the row solver is untrusted and its result is checked (tail obligations, component checks, lacks of every row witness), so **J1** (`ASig2.joinB_sub`) holds whatever the solver returns; without row binders `joinB` is the 2a join (`ASig2.joinB_allTy`, K2 for the join); tests `Join2bTests.lean` (the prototype's C8 joins). Used by signature `join` in `Source2`. Sharing is exact (Rémy unification of the two views; lacks violations make the join undefined), so the join does not depend on field order. Principality (J4 2b): statement fixed (principal among sharing lower bounds, sharing including absorption), proof not yet |
+| J4 | J1 for stage 2a: `Join2.lean`, `ASig2.join_sub` (rigid tails per §5.2's table; type equations by Layer 1's `unify`) | stage 2a only; shared `[= Ξ]` and row components drive unification through structural equations between normal forms (`Sig2.structEqs`, Layer 1's `unifyD`), functors checked by `nf` under θ, result normalised. **J2**: `Join2Glb.lean`, `ASig2.join_glb` (anything below both operands is below the join). **J3**: `ASig2.join_defined` (a common lower bound makes the meet and the unification succeed; the join is then defined exactly when shared functor components have equal normal forms under θ). Well-kinded, well-formed signatures. **Stage 2b (row sharing)**: `Join2b.lean`, `ASig2.joinB` (flexible `∃`-rows, §5.2's tail table with fresh rows, Rémy row unification); the row solver is untrusted and its result is checked (tail obligations, component checks, lacks of every row witness), so **J1** (`ASig2.joinB_sub`) holds whatever the solver returns; without row binders `joinB` is the 2a join (`ASig2.joinB_allTy`, K2 for the join); tests `Join2bTests.lean` (the prototype's C8 joins). Used by signature `join` in `Source2`. Sharing is exact (Rémy unification of the two views; lacks violations make the join undefined), so the join does not depend on field order. Principality (J4 2b): statement fixed (principal among sharing lower bounds, sharing including absorption); proof under way: the solver's fuel is proved sufficient (`Join2bFuel.lean`, `solveRows_fuel`; fresh rows drawn above Γ, so no bound on them is needed) |
 | N2 | `NormalForm2.lean`: `Sig2.nf`, `ASig2.nf` (flatten, collapse inert rows, collect, sort, order binders, sorted label sets, canonical renaming); tests `NormalForm2Tests.lean`. Equivalence: `NormalForm2Equiv.lean`, `Sig2.nf_eqv`, `ASig2.nf_eqv` (any context, no hypotheses). Well-formedness: `NormalForm2Wf.lean`, `Sig2.nf_wf`, `ASig2.nf_wf`, `nf_wk`. Substitution and idempotence: `NormalForm2Subst.lean`, `Sig2.nf_simple` (`nf(Σ[σ]) = (nf Σ)[σ]↓` for simple σ: variables to variables, `int` or `∅`), `Sig2.nf_nf`. **N1 extended**: `NormalForm2Canon.lean`, `Sig2.nf_canonical`, `ASig2.nf_canonical` (equivalent ⇒ equal normal forms), converse `ASig2.equiv_of_nf` | well-kinded, well-formed signatures; commutation with substitution: `Sig2.nf_tr` (any types for type variables, rows to variables or `∅`, up to flattening) and `Sig2.nf_ofTy` (type substitutions, exact) in `NormalForm2TySubst.lean`; arbitrary row substitutions not yet. Used by signature `with`, `Join2` and the D8 solver. Module operations do not normalise (elaborated terms follow their field order); they collect unused binders in place (`ASig2.gc`) and coerce the term (`finishM`) |
 | K2 | — | |
 

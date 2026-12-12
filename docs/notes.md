@@ -572,7 +572,8 @@ push. After each step: spec §9 table, this file, roadmap/site (`site/`, rebuild
 
 * **Prefix.** The combined prefix is `fresh(B) ++ ks₂ ++ ks₁`: a block of `B` row variables
   (bounded by the operands' size) from which the meet and the solver draw fresh tails. Unused
-  and solved variables are collected by `nf`.
+  and solved variables are collected by `nf`. *(Superseded 2026-12-12: fresh rows are drawn
+  from above Γ and moved to the front afterwards; see "Solver fuel and fresh rows".)*
 * **Meet** (`Sig2.meetB`). §5.2's tail table (`meetTail`), threading a fresh-row counter. Besides
   type equations and component checks, it emits absorption requests `(ρ, K, t)`, exact row
   equations from shared `[= r]`, and *tail obligations* `(R, k)`: after the solution σ, every
@@ -773,3 +774,39 @@ is wrong (the user fixed it 2026-12-12); do not hack around it, ask.
 **Conventions:** jj, one commit per step, `jj bookmark set main -r @-`, no attribution lines, no
 push. After each step: spec §9 table, this file, roadmap/site (`site/`, rebuild `_site`), memory.
 The project's public name is now "F-ing Rows" (user's rename).
+
+## Solver fuel and fresh rows (J4 2b step 1a, 2026-12-12)
+
+The handoff's step 1a asked for a size-based fuel and a proof that the fresh counter stays
+`≤ B`. Both are now settled, the second by removing the need for it.
+
+* **Fresh rows above Γ.** The meet and the solver now work in `ks₂ ++ ks₁ ++ Γ` (the left
+  operand shifted by `|ks₂|`, the right one by `joinRight`), and fresh rows are numbered from
+  `|ks₂ ++ ks₁| + |Γ|` up. A fresh row cannot collide with an operand's variable, whatever the
+  counter reaches. Afterwards `joinOut` moves everything into the result's prefix
+  `fresh(B) ++ ks₂ ++ ks₁`, with `B` the number of fresh rows actually drawn. The solution is
+  the solver-space substitution followed by that renaming (`postRen`). The check `c' ≤ B` is
+  gone.
+* **Cost: J1 now assumes well-kinded operands** (`joinB_sub hkx hky hx hy h`). The witnesses
+  agree with the instantiation only on the operands' variables in scope (`Sig2.subst_ext_fv`):
+  the solver space has no room for out-of-scope variables beyond Γ, since the fresh rows live
+  there. The only caller is `Source2`'s signature `join`, which has no theorem attached yet.
+* **Fuel.** The solver now keeps the list `D` of solved row equations, and `pushNew` queues only
+  equations not already queued or solved. Skipping loses nothing: a solved equation stays solved
+  as the bindings grow, and a re-solve would only produce trivial pairs. Every equation is a pair
+  of *input rows* (`solverRows`: rows reachable through fields, not under binders, from the row
+  equations and the requests' fields), because bindings only hold fields of resolved rows, and
+  those come from the input. So a run takes at most `R²` equation steps, plus one per request
+  and the last. `solveRows` gives fuel `R² + |A| + 1`.
+* **Proved** (`Join2bFuel.lean`): the invariant `SolveInv` (rows of queued and solved equations
+  are input rows, queue ++ solved has no duplicates, binding and request fields reach only
+  input rows) is kept by both kinds of step, and the measure `(R² - |D|) + |A|` drops.
+  `solveRowsB_fuel`: under the invariant, any fuel above the measure gives the same result.
+  `solveRows_fuel`: `solveRows` equals the solver with any larger fuel. The completeness proof
+  (step b) can therefore reason about an unbounded run.
+* **Not needed for fuel, still needed for step b:** acyclicity of the bindings (so `resolveR`'s
+  fuel `|φ| + 1` resolves completely, and `RBind.rows`'s `|φ| + 1` rounds reach a fixpoint).
+  That needs fresh rows unused when drawn, hence again well-kinded operands. The plan: an
+  invariant "each binding's target is unbound when it is added", which bounds chains by `|φ|`.
+* Join results and tests are unchanged: `nf` canonicalises the prefix.
+

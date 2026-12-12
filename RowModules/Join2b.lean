@@ -5,9 +5,10 @@ import RowModules.Join2
 
     join(∃ks₁.{r₁}, ∃ks₂.{r₂}) = nf(∃ks. σ(meet(r₁, r₂)))
 
-The operands' prefixes, now including `∃`-bound rows, are flexible. The combined prefix is
-`ks = fresh ++ ks₂ ++ ks₁`, where `fresh` is a block of `B` row variables the meet and the row
-solver draw fresh tails from (unused ones are collected by `nf`).
+The operands' prefixes, now including `∃`-bound rows, are flexible. The meet and the row solver
+work in the context `ks₂ ++ ks₁ ++ Γ` and draw fresh rows from above Γ, so a fresh row never
+meets an operand's variable and their number needs no bound. The result's prefix is
+`fresh(B) ++ ks₂ ++ ks₁` (`joinOut` moves the variables there; unused ones are collected by `nf`).
 
 **The meet** (`Sig2.meetB`) follows §5.2's tail table: a flexible tail absorbs the other side's
 extra fields, with a fresh tail unless the other side's tail is rigid. Besides the type equations
@@ -18,7 +19,9 @@ and the component checks, it emits:
   that σ puts behind the operand's tail `k`, and end in the same tail. These are exactly what
   J1 needs at a record.
 
-**The solver** (`solveRowsB`) is Rémy's row unification. Sharing is exact (§5.2, decided
+**The solver** (`solveRowsB`) is Rémy's row unification. It skips an equation it has already
+queued or solved, so it runs at most one step per pair of input rows and one per request;
+`solveRows` gives it that much fuel, and `Join2bFuel.lean` proves that more changes nothing. Sharing is exact (§5.2, decided
 2026-12-12): a request `(ρ, K, t)` is the equation `ρ ≐ (K ; t)`, and a lacks violation makes the
 join undefined. It is not trusted: the join checks
 its result (type equations by `unifyD`, component checks by `nf` equality, tail obligations,
@@ -291,6 +294,8 @@ end
 
 /-! ## The row solver (Rémy), not trusted -/
 
+instance : DecidableEq Row2 := fun a b => decidable_of_iff (Sig2.str a = Sig2.str b) (by simp)
+
 /-- Row bindings `ρ ↦ (K ; t)`. -/
 abbrev RBind := List (Nat × List (Label × Sig2) × Option Nat)
 
@@ -347,44 +352,80 @@ def pairWork : List (Sig2 × Sig2) → List (Row2 × Row2) × List DEqn
       | .rcomp r₁, .rcomp r₂ => ((r₁, r₂) :: Q, E)
       | _, _ => (Q, (Sig2.structEqs 0 a.nf b.nf).getD [] ++ E)
 
+/-- Queue the row equations `es` in front of `Q`, skipping those already queued or solved (`D`).
+A solved equation stays solved as the bindings grow, so skipping it loses nothing; it bounds
+the run by the number of row pairs. -/
+def pushNew (D : List (Row2 × Row2)) : List (Row2 × Row2) → List (Row2 × Row2) → List (Row2 × Row2)
+  | [], Q => Q
+  | e :: es, Q =>
+      let Q' := pushNew D es Q
+      if e ∈ Q' ∨ e ∈ D then Q' else e :: Q'
+
 /-- Solve the row equations, then the absorption requests, by Rémy's unification. Sharing is
 exact (decided 2026-12-12): a request `(ρ, K, t)` is the equation `ρ ≐ (K ; t)`, so the two
 views of a shared record are unified. Lacks constraints are not consulted here: the join checks
 them on the result (`witFitsB`), which is complete since every unifier is an instance of the
-most general one. -/
+most general one. `D`: the equations solved so far. -/
 def solveRowsB (flex : Nat → Bool) :
-    Nat → RBind → Nat → List (Row2 × Row2) → List (Nat × List (Label × Sig2) × Option Nat) →
-      List DEqn → Option (RBind × List DEqn × Nat)
-  | 0, _, _, _, _, _ => none
-  | f + 1, φ, c, (r₁, r₂) :: Q, A, E =>
+    Nat → RBind → Nat → List (Row2 × Row2) → List (Row2 × Row2) →
+      List (Nat × List (Label × Sig2) × Option Nat) → List DEqn → Option (RBind × List DEqn × Nat)
+  | 0, _, _, _, _, _, _ => none
+  | f + 1, φ, c, (r₁, r₂) :: Q, D, A, E =>
       match unifyRowsB flex φ c (r₁.fields, r₁.tailVar) (r₂.fields, r₂.tailVar) with
       | none => none
       | some (φ', ps, c') =>
           let (Q', E') := pairWork ps
-          solveRowsB flex f φ' c' (Q' ++ Q) A (E ++ E')
-  | f + 1, φ, c, [], (v, k, t) :: A, E =>
+          solveRowsB flex f φ' c' (pushNew ((r₁, r₂) :: D) Q' Q) ((r₁, r₂) :: D) A (E ++ E')
+  | f + 1, φ, c, [], D, (v, k, t) :: A, E =>
       match unifyRowsB flex φ c ([], some v) (k, t) with
       | none => none
       | some (φ', ps, c') =>
           let (Q', E') := pairWork ps
-          solveRowsB flex f φ' c' Q' A (E ++ E')
-  | _ + 1, φ, c, [], [], E => some (φ, E, c)
+          solveRowsB flex f φ' c' (pushNew D Q' []) D A (E ++ E')
+  | _ + 1, φ, c, [], _, [], E => some (φ, E, c)
+
+mutual
+  /-- The rows of records and row components reachable through fields (not under binders):
+  every row equation the solver meets is a pair of these. -/
+  def Sig2.rowsIn : Sig2 → List Row2
+    | .str r => r :: r.rowsInF
+    | .rcomp r => r :: r.rowsInF
+    | _ => []
+  def Row2.rowsInF : Row2 → List Row2
+    | .nil => []
+    | .cons _ s r => s.rowsIn ++ r.rowsInF
+    | .tail (.var _) => []
+    | .tail (.nest r) => r.rowsInF
+end
+
+/-- The rows of the solver's input. -/
+def solverRows (Q : List (Row2 × Row2)) (A : List (Nat × List (Label × Sig2) × Option Nat)) :
+    List Row2 :=
+  Q.flatMap (fun e => (Sig2.str e.1).rowsIn ++ (Sig2.str e.2).rowsIn) ++
+    A.flatMap fun a => a.2.1.flatMap fun p => p.2.rowsIn
+
+/-- The solver with its fuel: one step per row pair (each is solved at most once), one per
+request, and the last. -/
+def solveRows (flex : Nat → Bool) (c : Nat) (Q : List (Row2 × Row2))
+    (A : List (Nat × List (Label × Sig2) × Option Nat)) : Option (RBind × List DEqn × Nat) :=
+  let R := (solverRows Q A).length
+  solveRowsB flex (R * R + A.length + 1) [] c (pushNew [] Q []) [] A []
 
 /-! ## The solution as a substitution -/
 
-/-- A row substitution from resolved rows (`N`: size of the flexible prefix). -/
-def rowsSubst (N : Nat) (θ : Subst) (rows : List (Nat × Row2)) : Subst2 where
+/-- A row substitution from resolved rows; rigid rows stay. -/
+def rowsSubst (flex : Nat → Bool) (θ : Subst) (rows : List (Nat × Row2)) : Subst2 where
   ty := θ
-  row := fun v => if v < N then (match rows.lookup v with | some r => .nest r | none => .var v)
+  row := fun v => if flex v then (match rows.lookup v with | some r => .nest r | none => .var v)
     else .var v
 
 /-- Resolve the bindings: tails by `resolve`, then components by repeated substitution. -/
-def RBind.rows (N : Nat) (φ : RBind) : List (Nat × Row2) :=
+def RBind.rows (flex : Nat → Bool) (φ : RBind) : List (Nat × Row2) :=
   let r₀ : List (Nat × Row2) := φ.map fun (v, _, _) =>
     let (fs, t) := φ.resolve [] (some v)
     (v, Row2.ofFlat fs t)
   (List.range (φ.length + 1)).foldl
-    (fun rs _ => rs.map fun (v, r) => (v, r.subst (rowsSubst N Ty.var rs))) r₀
+    (fun rs _ => rs.map fun (v, r) => (v, r.subst (rowsSubst flex Ty.var rs))) r₀
 
 /-! ## Lacks constraints of the result -/
 
@@ -407,71 +448,67 @@ mutual
 end
 
 /-- The kinds of the result's prefix: an unsolved row keeps its constraint and inherits those of
-the rows resolving to it, their labels, and the labels next to it in the body. -/
-def joinKinds (ks : List Kind2) (σ : Subst2) (solved : List Nat) (body : Sig2) : List Kind2 :=
+the rows resolving to it, their labels, and the labels next to it in the body. `solved`: the
+solved rows' positions in `ks`; `sol`: each solved row's constraint and solution. -/
+def joinKinds (ks : List Kind2) (solved : List Nat) (sol : List (List Label × Tail2)) (body : Sig2) :
+    List Kind2 :=
   ks.mapIdx fun i k =>
     match k with
     | .ty => .ty
     | .row L =>
         if i ∈ solved then .row L else
-        let inh := solved.flatMap fun v =>
-          if (σ.row v).tailVar = some i then
-            (match ks[v]? with | some (.row L') => L' | _ => []) ++ (σ.row v).labels
-          else []
+        let inh := sol.flatMap fun (L', t) => if t.tailVar = some i then L' ++ t.labels else []
         .row (L ++ inh ++ body.adj i).eraseDups
 
 /-! ## The join -/
-
-mutual
-  /-- Rows and fields, for the size of the fresh block. -/
-  def Sig2.rowCount : Sig2 → Nat
-    | .str r => r.rowCount + 1
-    | .rcomp r => r.rowCount + 1
-    | _ => 0
-  def Row2.rowCount : Row2 → Nat
-    | .nil => 0
-    | .cons _ s r => s.rowCount + r.rowCount + 1
-    | .tail (.var _) => 0
-    | .tail (.nest r) => r.rowCount
-end
 
 def Kind2.isRowO : Option Kind2 → Bool
   | some (.row _) => true
   | _ => false
 
-/-- The left operand in the combined context `fresh(B) ++ ks₂ ++ ks₁`. -/
-def joinLeft (B n₂ : Nat) : Nat → Nat := (· + (n₂ + B))
+def Kind2.rowLabels : Option Kind2 → List Label
+  | some (.row L) => L
+  | _ => []
 
-/-- The right operand in the combined context. -/
-def joinRight (B n₁ n₂ : Nat) : Nat → Nat := fun i => if i < n₂ then i + B else i + B + n₁
+/-- The left operand in the solver's context `ks₂ ++ ks₁ ++ Γ`. -/
+def joinLeft (n₂ : Nat) : Nat → Nat := (· + n₂)
+
+/-- The right operand in the solver's context. -/
+def joinRight (n₁ n₂ : Nat) : Nat → Nat := fun i => if i < n₂ then i else i + n₁
+
+/-- From the solver's context to the result's. The solver works in `ks₂ ++ ks₁ ++ Γ` (`n` binders,
+`g` = |Γ|) and draws fresh rows from `n + g` on, above Γ, so they never meet the operands'
+variables; the result's prefix is `fresh(B) ++ ks₂ ++ ks₁`. -/
+def joinOut (n g B : Nat) : Nat → Nat := fun k => if k < n + g then k + B else k - (n + g)
 
 /-- The join with flexible rows, given the bodies' rows. -/
 def ASig2.joinFlex (Γ : Ctx2) (ks₁ ks₂ : List Kind2) (r₁ r₂ : Row2) : Option ASig2 :=
-  let B := 2 * (r₁.rowCount + r₂.rowCount) + 2
-  let ks : List Kind2 := List.replicate B (.row []) ++ ks₂ ++ ks₁
-  let N := ks.length
-  let flex : Nat → Bool := fun k => decide (k < N) && Kind2.isRowO ks[k]?
-  match Sig2.meetB (ks ++ Γ) flex 0 ((Sig2.str r₁).rename (joinLeft B ks₂.length))
-      ((Sig2.str r₂).rename (joinRight B ks₁.length ks₂.length)) with
+  let ks := ks₂ ++ ks₁
+  let n := ks.length
+  let g := Γ.length
+  let flex : Nat → Bool := fun k => (decide (k < n) && Kind2.isRowO ks[k]?) || decide (n + g ≤ k)
+  match Sig2.meetB (ks ++ Γ) flex (n + g) ((Sig2.str r₁).rename (joinLeft ks₂.length))
+      ((Sig2.str r₂).rename (joinRight ks₁.length ks₂.length)) with
   | none => none
   | some (m, o, c) =>
-    match solveRowsB flex 10000 [] c o.roweqs o.absorb [] with
+    match solveRows flex c o.roweqs o.absorb with
     | none => none
     | some (φ, E', c') =>
-      if c' ≤ B then
-        match unifyD N (o.eqs ++ E') with
-        | none => none
-        | some θ =>
-          let σ := rowsSubst N θ ((φ.rows N).map fun (v, r) => (v, r.subst (Subst2.ofTy θ)))
-          if o.checks.all (fun p => (p.1.subst σ).nf = (p.2.subst σ).nf) && o.obls.all (oblB σ) then
-            let body := m.subst σ
-            let ks' := joinKinds ks σ (φ.map (·.1)) body
-            if witFitsB (ks' ++ Γ) ks₁ (fun i => σ.row (joinLeft B ks₂.length i)) &&
-                witFitsB (ks' ++ Γ) ks₂ (fun i => σ.row (joinRight B ks₁.length ks₂.length i)) then
-              some (ASig2.ex ks' body).nf
-            else none
+      match unifyD n (o.eqs ++ E') with
+      | none => none
+      | some θ =>
+        let B := c' - (n + g)
+        let σ := (rowsSubst flex θ ((φ.rows flex).map fun (v, r) => (v, r.subst (Subst2.ofTy θ)))).postRen
+          (joinOut n g B)
+        if o.checks.all (fun p => (p.1.subst σ).nf = (p.2.subst σ).nf) && o.obls.all (oblB σ) then
+          let body := m.subst σ
+          let ks' := joinKinds (List.replicate B (.row []) ++ ks) (φ.map fun e => joinOut n g B e.1)
+            (φ.map fun e => (Kind2.rowLabels ks[e.1]?, σ.row e.1)) body
+          if witFitsB (ks' ++ Γ) ks₁ (fun i => σ.row (joinLeft ks₂.length i)) &&
+              witFitsB (ks' ++ Γ) ks₂ (fun i => σ.row (joinRight ks₁.length ks₂.length i)) then
+            some (ASig2.ex ks' body).nf
           else none
-      else none
+        else none
 
 /-- `join(Ξ₁, Ξ₂)` (§5.2) with row sharing. Without `∃`-bound rows, it is the stage 2a join. -/
 def ASig2.joinB (Γ : Ctx2) (x y : ASig2) : Option ASig2 :=
@@ -483,47 +520,61 @@ def ASig2.joinB (Γ : Ctx2) (x y : ASig2) : Option ASig2 :=
 
 /-! ## J1 -/
 
-theorem joinRight_renOk (B : Nat) (ks₁ ks₂ : List Kind2) (Γ : Ctx2) :
-    Ctx2.RenOk (joinRight B ks₁.length ks₂.length) (ks₂ ++ Γ)
-      (List.replicate B (.row []) ++ ks₂ ++ ks₁ ++ Γ) := by
+theorem Ty.subst_postRen_lift (σ : Subst2) (f : Nat → Nat) (d : Nat) (t : Ty) :
+    t.subst (Subst.lift (σ.postRen f).ty d) = (t.subst (Subst.lift σ.ty d)).rename (Ren.lift f d) := by
+  rw [Ty.rename_eq_subst, Ty.subst_comp]
+  refine Ty.subst_ext (fun i => ?_) t
+  have := (Subst2.lift_postRen σ f d).1 i
+  simp only [Subst2.lift, Subst2.postRen] at this
+  exact this.trans (by rw [Ty.rename_eq_subst]; rfl)
+
+theorem joinRight_renOk (ks₁ ks₂ : List Kind2) (Γ : Ctx2) :
+    Ctx2.RenOk (joinRight ks₁.length ks₂.length) (ks₂ ++ Γ) (ks₂ ++ ks₁ ++ Γ) := by
   intro i k hi
   simp only [joinRight]
   split
   · rename_i h
     rw [List.getElem?_append_left h] at hi
-    rw [List.append_assoc, List.append_assoc, List.getElem?_append_right (by simp),
-      List.length_replicate, Nat.add_sub_cancel, ← List.append_assoc,
-      List.getElem?_append_left (by simp; omega), List.getElem?_append_left h]
+    rw [List.append_assoc, List.getElem?_append_left h]
     exact hi
   · rename_i h
     rw [List.getElem?_append_right (by omega)] at hi
     rw [List.getElem?_append_right (by simp; omega)]
-    simp only [List.length_append, List.length_replicate]
-    rw [show i + B + ks₁.length - (B + ks₂.length + ks₁.length) = i - ks₂.length by omega]
+    simp only [List.length_append]
+    rw [show i + ks₁.length - (ks₂.length + ks₁.length) = i - ks₂.length by omega]
     exact hi
 
-theorem joinLeft_renOk (B : Nat) (ks₁ ks₂ : List Kind2) (Γ : Ctx2) :
-    Ctx2.RenOk (joinLeft B ks₂.length) (ks₁ ++ Γ)
-      (List.replicate B (.row []) ++ ks₂ ++ ks₁ ++ Γ) := by
+theorem joinLeft_renOk (ks₁ ks₂ : List Kind2) (Γ : Ctx2) :
+    Ctx2.RenOk (joinLeft ks₂.length) (ks₁ ++ Γ) (ks₂ ++ ks₁ ++ Γ) := by
   intro i k hi
   simp only [joinLeft]
-  rw [List.append_assoc (List.replicate B _ ++ ks₂) ks₁ Γ,
-    List.getElem?_append_right (by simp; omega)]
-  simp only [List.length_append, List.length_replicate]
-  rw [show i + (ks₂.length + B) - (B + ks₂.length) = i by omega]
+  rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel]
   exact hi
+
+theorem lt_of_getElem?_eq_some {α : Type} {l : List α} {i : Nat} {a : α} (h : l[i]? = some a) :
+    i < l.length := by
+  rcases Nat.lt_or_ge i l.length with h' | h'
+  · exact h'
+  · rw [List.getElem?_eq_none h'] at h; cases h
+
+/-- The variables of a well-kinded signature are in scope. -/
+theorem Sig2.fv_lt {Γ : Ctx2} {s : Sig2} (h : s.WK Γ) :
+    (∀ i ∈ s.tyFv, i < Γ.length) ∧ (∀ j ∈ s.rowFv, j < Γ.length) := by
+  obtain ⟨a, b⟩ := Sig2.WK_fv s h
+  exact ⟨fun i hi => lt_of_getElem?_eq_some (a i hi),
+    fun j hj => by obtain ⟨_, e⟩ := b j hj; exact lt_of_getElem?_eq_some e⟩
 
 /-- **J1 for the join with flexible rows.** Whatever the row solver returns, a defined join is
 below both operands: the checks it passes are what the meet lemma and the witnesses need. -/
 theorem ASig2.joinFlex_sub {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Row2} {z : ASig2}
+    (hkx : (Sig2.str r₁).WK (ks₁ ++ Γ)) (hky : (Sig2.str r₂).WK (ks₂ ++ Γ))
     (hy : (Sig2.str r₂).WF (ks₂ ++ Γ)) (h : ASig2.joinFlex Γ ks₁ ks₂ r₁ r₂ = some z) :
     ASub2 Γ z (.ex ks₁ (.str r₁)) ∧ ASub2 Γ z (.ex ks₂ (.str r₂)) := by
   simp only [ASig2.joinFlex] at h
-  generalize 2 * (r₁.rowCount + r₂.rowCount) + 2 = B at h
-  have wb := Sig2.WF_rename (joinRight_renOk B ks₁ ks₂ Γ) (.str r₂) hy
-  generalize hks : List.replicate B (Kind2.row []) ++ ks₂ ++ ks₁ = ks at h wb
-  have hN : ks.length = B + ks₂.length + ks₁.length := by
-    rw [← hks]; simp; omega
+  have wb := Sig2.WF_rename (joinRight_renOk ks₁ ks₂ Γ) (.str r₂) hy
+  have fx := Sig2.fv_lt hkx
+  have fy := Sig2.fv_lt hky
+  simp only [List.length_append] at fx fy
   split at h
   · cases h
   · rename_i m o c hm
@@ -531,79 +582,107 @@ theorem ASig2.joinFlex_sub {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : R
     · cases h
     · rename_i φ E' c' _
       split at h
-      · split at h
-        · cases h
-        · rename_i θ hθ
-          have spec := unifyD_spec hθ
-          split at h
-          · rename_i hcs
-            simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hcs
-            split at h
-            · rename_i hwf
-              simp only [Bool.and_eq_true] at hwf
-              simp only [Option.some.injEq] at h
-              subst h
-              generalize hσ : rowsSubst ks.length θ
-                ((φ.rows ks.length).map fun (v, r) => (v, r.subst (Subst2.ofTy θ))) = σ at *
-              have hty : σ.ty = θ := by rw [← hσ]; rfl
-              have hrow : ∀ i, ks.length ≤ i → σ.row i = .var i := by
-                intro i hi; rw [← hσ]; simp only [rowsSubst]; split
-                · omega
-                · rfl
-              have hu : DHolds σ.ty o.eqs := hty ▸ (DHolds.append.mp spec.sound).1
-              have hc : Checks2 σ o.checks := fun p hp => hcs.1 p hp
-              have ho : ∀ x ∈ o.obls, OblOk σ x := fun x hx => oblB_sound (hcs.2 x hx)
-              generalize hks' : joinKinds ks σ (φ.map (·.1)) (m.subst σ) = ks' at *
-              have hN' : ks'.length = ks.length := by rw [← hks']; exact List.length_mapIdx
-              obtain ⟨⟨n₁, h₁⟩, ⟨n₂, h₂⟩⟩ :=
-                Sig2.meetB_lower (Γ' := ks' ++ Γ) _ _ _ m o c wb hm hu hc ho
-              suffices hs : ASub2 Γ (.ex ks' (m.subst σ)) (.ex ks₁ (.str r₁)) ∧
-                  ASub2 Γ (.ex ks' (m.subst σ)) (.ex ks₂ (.str r₂)) from
-                ⟨ASub2.trans (ASig2.nf_eqv _ Γ).2 hs.1, ASub2.trans (ASig2.nf_eqv _ Γ).2 hs.2⟩
-              refine ⟨⟨n₁ + 1, .ex (fun i => θ (joinLeft B ks₂.length i))
-                (fun i => σ.row (joinLeft B ks₂.length i)) (witFitsB_sound hwf.1) ?_⟩,
-                ⟨n₂ + 1, .ex (fun i => θ (joinRight B ks₁.length ks₂.length i))
-                (fun i => σ.row (joinRight B ks₁.length ks₂.length i))
-                (witFitsB_sound hwf.2) ?_⟩⟩
-              · rw [Sig2.subst_rename] at h₁
-                have e : (σ.precomp (joinLeft B ks₂.length)).Eqv (Subst2.inst ks₁.length ks'.length
-                    (fun i => θ (joinLeft B ks₂.length i)) (fun i => σ.row (joinLeft B ks₂.length i))) := by
-                  refine ⟨fun i => ?_, fun i => ?_⟩
-                  · by_cases hi : i < ks₁.length
-                    · simp [Subst2.inst, Subst2.precomp, hty, hi]
-                    · simp only [Subst2.inst, Subst2.precomp, hty, joinLeft, hN', hi, ite_false]
-                      rw [spec.rigid _ (by omega)]; congr 1; omega
-                  · by_cases hi : i < ks₁.length
-                    · simp [Subst2.inst, Subst2.precomp, hi]
-                    · simp only [Subst2.inst, Subst2.precomp, joinLeft, hN', hi, ite_false]
-                      rw [hrow _ (by omega)]; congr 1; omega
-                rwa [Sig2.subst_ext e] at h₁
-              · rw [Sig2.subst_rename] at h₂
-                have e : (σ.precomp (joinRight B ks₁.length ks₂.length)).Eqv
-                    (Subst2.inst ks₂.length ks'.length (fun i => θ (joinRight B ks₁.length ks₂.length i))
-                      (fun i => σ.row (joinRight B ks₁.length ks₂.length i))) := by
-                  refine ⟨fun i => ?_, fun i => ?_⟩
-                  · by_cases hi : i < ks₂.length
-                    · simp [Subst2.inst, Subst2.precomp, hty, hi]
-                    · simp only [Subst2.inst, Subst2.precomp, hty, joinRight, hN', hi, ite_false]
-                      rw [spec.rigid _ (by omega)]; congr 1; omega
-                  · by_cases hi : i < ks₂.length
-                    · simp [Subst2.inst, Subst2.precomp, hi]
-                    · simp only [Subst2.inst, Subst2.precomp, joinRight, hN', hi, ite_false]
-                      rw [hrow _ (by omega)]; congr 1; omega
-                rwa [Sig2.subst_ext e] at h₂
-            · cases h
-          · cases h
       · cases h
+      · rename_i θ hθ
+        have spec := unifyD_spec hθ
+        generalize c' - ((ks₂ ++ ks₁).length + Γ.length) = B at h
+        generalize hσ : Subst2.postRen _ (joinOut (ks₂ ++ ks₁).length Γ.length B) = σ at h
+        split at h
+        · rename_i hcs
+          simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hcs
+          split at h
+          · rename_i hwf
+            simp only [Bool.and_eq_true] at hwf
+            simp only [Option.some.injEq] at h
+            subst h
+            have hn : (ks₂ ++ ks₁).length = ks₂.length + ks₁.length := List.length_append
+            -- rigid variables (the operands' context Γ) go to their place in the result
+            have hty : ∀ k, (ks₂ ++ ks₁).length ≤ k → k < (ks₂ ++ ks₁).length + Γ.length →
+                σ.ty k = .var (k + B) := by
+              intro k h₁ h₂
+              rw [← hσ]
+              simp only [Subst2.postRen, rowsSubst]
+              rw [spec.rigid _ h₁]
+              simp only [Ty.rename, joinOut, h₂, ite_true]
+            have hrow : ∀ k, (ks₂ ++ ks₁).length ≤ k → k < (ks₂ ++ ks₁).length + Γ.length →
+                σ.row k = .var (k + B) := by
+              intro k h₁ h₂
+              rw [← hσ]
+              simp only [Subst2.postRen, rowsSubst]
+              have hf : ((decide (k < (ks₂ ++ ks₁).length) && Kind2.isRowO (ks₂ ++ ks₁)[k]?) ||
+                  decide ((ks₂ ++ ks₁).length + Γ.length ≤ k)) = false := by simp; omega
+              simp only [hf, Bool.false_eq_true, ite_false, Tail2.rename, joinOut, h₂, ite_true]
+            have hu : DHolds σ.ty o.eqs := by
+              have e := (DHolds.append.mp spec.sound).1
+              rw [← hσ]
+              intro x hx
+              rw [Ty.subst_postRen_lift, Ty.subst_postRen_lift]
+              exact congrArg _ (e x hx)
+            have hc : Checks2 σ o.checks := fun p hp => hcs.1 p hp
+            have ho : ∀ x ∈ o.obls, OblOk σ x := fun x hx => oblB_sound (hcs.2 x hx)
+            generalize hks' : joinKinds _ _ _ (m.subst σ) = ks' at *
+            have hN' : ks'.length = B + (ks₂.length + ks₁.length) := by
+              rw [← hks']; simp [joinKinds, List.length_mapIdx]
+            obtain ⟨⟨n₁, h₁⟩, ⟨n₂, h₂⟩⟩ :=
+              Sig2.meetB_lower (Γ' := ks' ++ Γ) _ _ _ m o c wb hm hu hc ho
+            suffices hs : ASub2 Γ (.ex ks' (m.subst σ)) (.ex ks₁ (.str r₁)) ∧
+                ASub2 Γ (.ex ks' (m.subst σ)) (.ex ks₂ (.str r₂)) from
+              ⟨ASub2.trans (ASig2.nf_eqv _ Γ).2 hs.1, ASub2.trans (ASig2.nf_eqv _ Γ).2 hs.2⟩
+            refine ⟨⟨n₁ + 1, .ex (fun i => σ.ty (joinLeft ks₂.length i))
+              (fun i => σ.row (joinLeft ks₂.length i)) (witFitsB_sound hwf.1) ?_⟩,
+              ⟨n₂ + 1, .ex (fun i => σ.ty (joinRight ks₁.length ks₂.length i))
+              (fun i => σ.row (joinRight ks₁.length ks₂.length i))
+              (witFitsB_sound hwf.2) ?_⟩⟩
+            · rw [Sig2.subst_rename] at h₁
+              have e : (Sig2.str r₁).subst (σ.precomp (joinLeft ks₂.length)) =
+                  (Sig2.str r₁).subst (Subst2.inst ks₁.length ks'.length
+                    (fun i => σ.ty (joinLeft ks₂.length i)) (fun i => σ.row (joinLeft ks₂.length i))) := by
+                refine Sig2.subst_ext_fv _ (fun i hi => ?_) (fun i hi => ?_)
+                · have := fx.1 i hi
+                  simp only [Subst2.precomp, Subst2.inst]
+                  split
+                  · rfl
+                  · rw [hty _ (by simp [joinLeft]; omega) (by simp [joinLeft]; omega)]
+                    simp only [joinLeft, hN']; congr 1; omega
+                · have := fx.2 i hi
+                  simp only [Subst2.precomp, Subst2.inst]
+                  split
+                  · rfl
+                  · rw [hrow _ (by simp [joinLeft]; omega) (by simp [joinLeft]; omega)]
+                    simp only [joinLeft, hN']; congr 1; omega
+              rwa [e] at h₁
+            · rw [Sig2.subst_rename] at h₂
+              have e : (Sig2.str r₂).subst (σ.precomp (joinRight ks₁.length ks₂.length)) =
+                  (Sig2.str r₂).subst (Subst2.inst ks₂.length ks'.length
+                    (fun i => σ.ty (joinRight ks₁.length ks₂.length i))
+                    (fun i => σ.row (joinRight ks₁.length ks₂.length i))) := by
+                refine Sig2.subst_ext_fv _ (fun i hi => ?_) (fun i hi => ?_)
+                · have := fy.1 i hi
+                  simp only [Subst2.precomp, Subst2.inst]
+                  split
+                  · rfl
+                  · rename_i hlt
+                    rw [hty _ (by simp [joinRight, hlt]; omega) (by simp [joinRight, hlt]; omega)]
+                    simp only [joinRight, hlt, ite_false, hN']; congr 1; omega
+                · have := fy.2 i hi
+                  simp only [Subst2.precomp, Subst2.inst]
+                  split
+                  · rfl
+                  · rename_i hlt
+                    rw [hrow _ (by simp [joinRight, hlt]; omega) (by simp [joinRight, hlt]; omega)]
+                    simp only [joinRight, hlt, ite_false, hN']; congr 1; omega
+              rwa [e] at h₂
+          · cases h
+        · cases h
 
 /-- **J1** (stages 2a and 2b): the join is below both operands. -/
-theorem ASig2.joinB_sub {Γ : Ctx2} {x y z : ASig2} (hx : x.WF Γ) (hy : y.WF Γ)
-    (h : ASig2.joinB Γ x y = some z) : ASub2 Γ z x ∧ ASub2 Γ z y := by
+theorem ASig2.joinB_sub {Γ : Ctx2} {x y z : ASig2} (hkx : x.WK Γ) (hky : y.WK Γ)
+    (hx : x.WF Γ) (hy : y.WF Γ) (h : ASig2.joinB Γ x y = some z) : ASub2 Γ z x ∧ ASub2 Γ z y := by
   obtain ⟨ks₁, s₁⟩ := x; obtain ⟨ks₂, s₂⟩ := y
   cases s₁ <;> cases s₂ <;> simp only [ASig2.joinB, reduceCtorEq] at h
   split at h
   · exact ASig2.join_sub hx hy h
-  · exact ASig2.joinFlex_sub hy.2 h
+  · exact ASig2.joinFlex_sub hkx hky hy.2 h
 
 /-- K2 for the join: without row binders, the 2b join is the 2a join. -/
 theorem ASig2.joinB_allTy {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Row2}
