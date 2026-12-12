@@ -523,7 +523,7 @@ Extract the generic version afterwards, once the proofs show what they use.
 * **D4. Tails per record.** **[decided 2026-12-11]** **One tail per record everywhere** in
   Layer 2. `X + Y` of two open arguments is rejected.
   * *Why:* with one tail, row unification has a most general unifier (Rémy), so row sharing in
-    the join (C8) has a most general solution (principal among maximally absorbing joins, spec J4), and anonymous abstract rows (D7 (c)) are well-defined by the
+    the join (C8) has a most general solution (sharing is exact unification of the two views, spec §5.2 and J4), and anonymous abstract rows (D7 (c)) are well-defined by the
     exact remainder. Unifying `{..ρ₁, ..ρ₂}` with `{..ρ₃}` is like AC-unification and has
     several incomparable solutions.
   * *Workarounds:* nest instead of merging
@@ -727,7 +727,7 @@ Extract the generic version afterwards, once the proofs show what they use.
 5. **Elaboration soundness into the Rω fragment, including I1.**
 6. **Conservativity:** with no row variables, every rule reduces to F-ing's.
 7. **Abstract rows (D3, D7, §11):** sealing with `∃ρ` is sound (lookup at row components,
-   exact remainder for anonymous rows; D7 (c)); row sharing in the join (C8) is sound, and principal among lower bounds that absorb as the join does (plain principality fails when an absorbing row also occurs exactly; spec J4); packed lacks
+   exact remainder for anonymous rows; D7 (c)); row sharing in the join (C8) is sound, and principal among lower bounds that share the two views as the join does (spec J4); packed lacks
    constraints justify the operations on the abstract row; I1 holds with opaque tails; the
    `∀ρ` rules are unchanged (conservative extension).
 

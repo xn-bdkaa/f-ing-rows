@@ -710,3 +710,31 @@ argument (as in `Join2Glb.lean`) for the body. Risks, in order:
    size measure for completeness.
 3. *Result constraints.* `joinKinds` adds inherited and adjacent labels; any absorbing sharing σ
    must fit them (expected from the operands' well-formedness and the obligations).
+
+## Exact sharing (2026-12-12)
+
+Starting on risk 1 of the J4 2b plan confirmed it: with the 2026-12-11 refinement (a row absorbs
+only labels it may contain), `∃ρ.{A : {..ρ}, B : {..ρ}} ∨ ∃τ, σ#{l}.{A : {l, ..τ}, B : {..σ}}`
+was undefined, and defined (`{A : {l}, B : {}}`) with fields `B` before `A`. The request at `A`
+absorbed `l` before the request at `B` tied ρ to σ # {l}. Computing exclusions from the final
+tail classes (iterating the solver) over-excluded: it broke `{a, b, ..ρ₁} ∨ {a, ..ρ₂}`, where ρ₂
+rightly absorbs `b` in front of the tail it shares with ρ₁ # {b}. The precise exclusion set
+("rows that end up containing what ρ absorbs") is hard to state, and a maximal absorption need
+not be unique.
+
+**Decision (the user's): exact sharing.** Options were exact sharing, keeping the refinement and
+fixing the order by iteration, or deferring. Each record meet now unifies the two views (Rémy;
+closed side width-open, rigid tails kept); a request `(ρ, K, t)` is `ρ ≐ (K ; t)`. Lacks
+constraints are checked on the result by the existing `witFitsB`; that is complete, since every
+unifier is an instance of the most general one and fresh tails inherit constraints
+(`joinKinds`). The solver lost `lacksOf`, `flexs` and the exclusion filter. J1 untouched.
+
+Consequences:
+* `Join2bTests`: the "exact equations first" case is now `none` (the views disagree on `b`); new
+  tests show both field orders of the example agree (both `none`: the shared row would hold and
+  lack `l`).
+* J4 2b statement (spec): *sharing* lower bounds are those whose witnesses satisfy the meet's
+  equations, absorption included. This subsumes "absorbing principality"; the exclusion clause
+  is gone. Proof: Rémy mgu, then the lacks argument, then a J2-style argument for the body.
+* Plain J3's 528 failures (the refinement's motivation) are not failures of the restricted J3.
+* The prototype (`ProtoRowsAbs.lean`) still has the refinement; the spec says so.

@@ -69,10 +69,12 @@ def closedH : ASig2 := .ex [] (rec [("H", rec [ia, ib])])
 -- a rigid tail must lack what the abstract row it replaces lacks
 #guard J [.row []] (.ex [.row ["c"]] (rec [("r", rc [] (some 0))]))
   (.ex [] (rec [("r", rc [] (some 0))])) == "none"
--- exact equations first, constraints follow equality (§5.2, "What a row absorbs")
+-- sharing is exact (2026-12-12): the views disagree (`H = {a, ..r}` and `H = {a, b, ..r}` for
+-- the same row `r`), so ρ ≐ (b ; ρ) has no solution. (The prototype's 2026-12-11 refinement,
+-- which left `b` next to the row, gave `{H : {a, b, ..ρ}, r : [= ..ρ]}`; it made the join
+-- depend on field order, see below.)
 #guard J [] (.ex [.row ["a"]] (rec [("H", rec [ia] (some 0)), ("r", rc [] (some 0))]))
-  (.ex [.row ["a", "b"]] (rec [("H", rec [ia, ib] (some 0)), ("r", rc [] (some 0))])) ==
-  "∃[#[a, b]]. {H : {a : [int], b : [int], ..ρ0}, r : [= {..ρ0}]}"
+  (.ex [.row ["a", "b"]] (rec [("H", rec [ia, ib] (some 0)), ("r", rc [] (some 0))])) == "none"
 -- one hidden row shared by two records absorbs both sides' extra fields; the tail is then
 -- unobservable and `nf` collapses it
 #guard J [] (.ex [.row ["a"]] (rec [("A", rec [ia] (some 0)), ("B", rec [ia] (some 0))]))
@@ -99,5 +101,19 @@ def W : ASig2 := .ex [] (rec [("H", rec [ia, ib]), ("R", rc [])])
 def Z' : ASig2 := .ex [.row ["a", "b"]] (rec [("H", rec [ia, ib] (some 0)), ("R", rc [] (some 0))])
 #guard sub Z' Xi && sub Z' Yc && sub W Z'
 #guard (ASig2.joinB [] Xi Yc).all fun z => !sub Z' z && !sub z Z'
+
+-- The join does not depend on field order. With the 2026-12-11 refinement (excluded labels
+-- stay next to the row), x ∨ y was undefined and x' ∨ y' (fields B before A) was not.
+def Xo : ASig2 := .ex [.row []] (rec [("A", rec [] (some 0)), ("B", rec [] (some 0))])
+def il : Label × Sig2 := ("l", .val .int)
+def Yo : ASig2 := .ex [.row [], .row ["l"]] (rec [("A", rec [il] (some 0)), ("B", rec [] (some 1))])
+def Xo' : ASig2 := .ex [.row []] (rec [("B", rec [] (some 0)), ("A", rec [] (some 0))])
+def Yo' : ASig2 := .ex [.row [], .row ["l"]] (rec [("B", rec [] (some 1)), ("A", rec [il] (some 0))])
+-- both undefined: the shared row would have to hold `l` (A) and lack it (B, through σ # {l})
+#guard J [] Xo Yo == "none" && J [] Xo' Yo' == "none" && J [] Yo Xo == "none"
+-- {A : {l}, B : {}} is still a lower bound, but not a sharing one (ρ := ∅ does not unify the
+-- views of A)
+#guard sub (.ex [] (rec [("A", rec [il]), ("B", rec [])])) Xo &&
+  sub (.ex [] (rec [("A", rec [il]), ("B", rec [])])) Yo
 
 end RowModules.Join2bTests

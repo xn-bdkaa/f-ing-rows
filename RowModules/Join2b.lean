@@ -18,8 +18,9 @@ and the component checks, it emits:
   that σ puts behind the operand's tail `k`, and end in the same tail. These are exactly what
   J1 needs at a record.
 
-**The solver** (`solveRowsB`) is Rémy's row unification with the refinements of §5.2 (exact
-equations first; a row absorbs only labels it may contain). It is not trusted: the join checks
+**The solver** (`solveRowsB`) is Rémy's row unification. Sharing is exact (§5.2, decided
+2026-12-12): a request `(ρ, K, t)` is the equation `ρ ≐ (K ; t)`, and a lacks violation makes the
+join undefined. It is not trusted: the join checks
 its result (type equations by `unifyD`, component checks by `nf` equality, tail obligations,
 and the lacks constraints of every row witness). So **J1** (`ASig2.joinB_sub`) holds whatever
 the solver returns; the solver matters only for when the join is defined.
@@ -346,11 +347,12 @@ def pairWork : List (Sig2 × Sig2) → List (Row2 × Row2) × List DEqn
       | .rcomp r₁, .rcomp r₂ => ((r₁, r₂) :: Q, E)
       | _, _ => (Q, (Sig2.structEqs 0 a.nf b.nf).getD [] ++ E)
 
-/-- Solve the row equations first, then the absorption requests. `lacksOf k`: the packed lacks
-constraint of flexible row `k`; `flexs`: the flexible rows. A request `(ρ, K, t)` absorbs only
-the labels ρ already has, or, if its resolved tail is still open, the labels not excluded by
-the constraint of any row resolving to that tail (§5.2, "What a row absorbs"). -/
-def solveRowsB (flex : Nat → Bool) (lacksOf : Nat → List Label) (flexs : List Nat) :
+/-- Solve the row equations, then the absorption requests, by Rémy's unification. Sharing is
+exact (decided 2026-12-12): a request `(ρ, K, t)` is the equation `ρ ≐ (K ; t)`, so the two
+views of a shared record are unified. Lacks constraints are not consulted here: the join checks
+them on the result (`witFitsB`), which is complete since every unifier is an instance of the
+most general one. -/
+def solveRowsB (flex : Nat → Bool) :
     Nat → RBind → Nat → List (Row2 × Row2) → List (Nat × List (Label × Sig2) × Option Nat) →
       List DEqn → Option (RBind × List DEqn × Nat)
   | 0, _, _, _, _, _ => none
@@ -359,18 +361,13 @@ def solveRowsB (flex : Nat → Bool) (lacksOf : Nat → List Label) (flexs : Lis
       | none => none
       | some (φ', ps, c') =>
           let (Q', E') := pairWork ps
-          solveRowsB flex lacksOf flexs f φ' c' (Q' ++ Q) A (E ++ E')
+          solveRowsB flex f φ' c' (Q' ++ Q) A (E ++ E')
   | f + 1, φ, c, [], (v, k, t) :: A, E =>
-      let (fv, tv) := φ.resolve [] (some v)
-      let eff := (flexs.filter fun x => (φ.resolve [] (some x)).2 == tv).flatMap lacksOf
-      let has : Label → Bool := fun l => l ∈ fv.map Prod.fst
-      let open_ : Bool := match tv with | some u => flex u | none => false
-      let k' := if open_ then k.filter (fun p => has p.1 || p.1 ∉ eff) else k.filter (fun p => has p.1)
-      match unifyRowsB flex φ c ([], some v) (k', t) with
+      match unifyRowsB flex φ c ([], some v) (k, t) with
       | none => none
       | some (φ', ps, c') =>
           let (Q', E') := pairWork ps
-          solveRowsB flex lacksOf flexs f φ' c' Q' A (E ++ E')
+          solveRowsB flex f φ' c' Q' A (E ++ E')
   | _ + 1, φ, c, [], [], E => some (φ, E, c)
 
 /-! ## The solution as a substitution -/
@@ -454,13 +451,11 @@ def ASig2.joinFlex (Γ : Ctx2) (ks₁ ks₂ : List Kind2) (r₁ r₂ : Row2) : O
   let ks : List Kind2 := List.replicate B (.row []) ++ ks₂ ++ ks₁
   let N := ks.length
   let flex : Nat → Bool := fun k => decide (k < N) && Kind2.isRowO ks[k]?
-  let lacksOf : Nat → List Label := fun k => match ks[k]? with | some (.row L) => L | _ => []
-  let flexs := (List.range N).filter flex
   match Sig2.meetB (ks ++ Γ) flex 0 ((Sig2.str r₁).rename (joinLeft B ks₂.length))
       ((Sig2.str r₂).rename (joinRight B ks₁.length ks₂.length)) with
   | none => none
   | some (m, o, c) =>
-    match solveRowsB flex lacksOf flexs 10000 [] c o.roweqs o.absorb [] with
+    match solveRowsB flex 10000 [] c o.roweqs o.absorb [] with
     | none => none
     | some (φ, E', c') =>
       if c' ≤ B then

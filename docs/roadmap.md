@@ -132,8 +132,8 @@ approach is one concrete instance (simple rows), with its generalisation points 
    Normal form with rows: `NormalForm2*.lean`, proved equivalent to its input, well-formed,
    idempotent and canonical (N1 extended: equivalent signatures have equal normal forms).
    Join for stage 2a: J1–J3 proved (`Join2.lean`, `Join2Glb.lean`). Join with row sharing
-   (stage 2b): J1 proved (`Join2b.lean`); principality stated among maximally absorbing lower
-   bounds (plain sharing principality is false), proof next. Source-side abstract rows (`row r # L`, `row r = S`,
+   (stage 2b): J1 proved (`Join2b.lean`); sharing is exact (Rémy unification of the two views,
+   2026-12-12), and principality is stated among sharing lower bounds; proof next. Source-side abstract rows (`row r # L`, `row r = S`,
    `where row`) elaborate, with E2 extended; Example 6 runs as a test. Module operations
    collect hidden rows that no longer occur, keeping binder order, and coerce the term;
    a row left unrooted but still occurring is an error.)*
