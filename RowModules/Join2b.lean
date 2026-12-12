@@ -342,7 +342,32 @@ def unifyRowsB (flex : Nat → Bool) (φ : RBind) (c : Nat)
     else none
   else none
 
-/-- Component pairs of unified rows: rows give new row equations, the rest type equations. -/
+mutual
+  /-- The flat-sorted form: every row rebuilt from its flat view, fields sorted by label,
+  recursively (also under binders). Two signatures have the same flat-sorted form when they
+  are equal up to field order and tail nesting: flat-view equality, which defines sharing
+  (J4 2b, decided 2026-12-12). -/
+  def Sig2.flatSort : Sig2 → Sig2
+    | .val t => .val t
+    | .typ t => .typ t
+    | .sig x => .sig x.flatSort
+    | .str r => .str (Row2.ofFlat (sortF r.fsFields) r.tailVar)
+    | .rcomp r => .rcomp (Row2.ofFlat (sortF r.fsFields) r.tailVar)
+    | .fct ks s x => .fct ks s.flatSort x.flatSort
+  def ASig2.flatSort : ASig2 → ASig2
+    | .ex ks s => .ex ks s.flatSort
+  /-- The flat view's fields, each flat-sorted. -/
+  def Row2.fsFields : Row2 → List (Label × Sig2)
+    | .nil => []
+    | .cons l s r => (l, s.flatSort) :: r.fsFields
+    | .tail t => t.fsFields
+  def Tail2.fsFields : Tail2 → List (Label × Sig2)
+    | .var _ => []
+    | .nest r => r.fsFields
+end
+
+/-- Component pairs of unified rows: rows give new row equations, the rest type equations
+(positional, on flat-sorted forms). -/
 def pairWork : List (Sig2 × Sig2) → List (Row2 × Row2) × List DEqn
   | [] => ([], [])
   | (a, b) :: ps =>
@@ -350,7 +375,7 @@ def pairWork : List (Sig2 × Sig2) → List (Row2 × Row2) × List DEqn
       match a, b with
       | .str r₁, .str r₂ => ((r₁, r₂) :: Q, E)
       | .rcomp r₁, .rcomp r₂ => ((r₁, r₂) :: Q, E)
-      | _, _ => (Q, (Sig2.structEqs 0 a.nf b.nf).getD [] ++ E)
+      | _, _ => (Q, (Sig2.structEqs 0 a.flatSort b.flatSort).getD [] ++ E)
 
 /-- Queue the row equations `es` in front of `Q`, skipping those already queued or solved (`D`).
 A solved equation stays solved as the bindings grow, so skipping it loses nothing; it bounds

@@ -810,3 +810,25 @@ The handoff's step 1a asked for a size-based fuel and a proof that the fresh cou
   invariant "each binding's target is unbound when it is added", which bounds chains by `|φ|`.
 * Join results and tests are unchanged: `nf` canonicalises the prefix.
 
+
+## J4 2b step b in progress: Rémy completeness, one step (2026-12-16)
+
+**Decided (user, 2026-12-12 session):** sharing is *flat-view equality*: the two views are equal
+up to field order and tail nesting, recursively, also under binders (`Sig2.flatSort`). The
+solver's type equations from component pairs are now `structEqs` of flat-sorted forms
+(`pairWork`), not of normal forms, so step b needs no new `nf` theory. Tests unchanged.
+
+**Proved so far** (`Join2bRemy.lean`, no `sorry`):
+* A size `Sig2.sz` kept by `flatSort` and renaming, and grown by substitution
+  (`sz_subst_ge`): a sharing σ never meets the occurs check (`ViewEq.no_occurs`).
+* Flat views under σ (`flatI`, `tailI`, `viewI`), `ViewEq` (equal flat views), `NdI` (no repeated
+  labels), `Resp σ φ` (σ agrees with every binding). Resolving keeps the view (`resolve_agree`);
+  no acyclicity is needed for completeness.
+* **One step** (`unifyRowsB_complete`): on a sharing σ (rigid rows to distinct row variables),
+  `unifyRowsB` succeeds, its component pairs have equal flat views (`PairOk`), and σ, changed only
+  on the fresh row (set to the common remainder, `ViewEq.split`), respects the new bindings.
+
+**Next:** the solver-level induction (`solveRowsB_complete`): export the fuel file's step
+lemmas (`SolveInv` preservation), transfer `EqOk`/`ReqOk` along `Below`, and pairWork's row
+pairs become `ViewEq` equations. Then lemma S (`structEqs` of flat-sorted forms holds under
+any σ equating them), then generality (b2), lacks (d), body (e).
