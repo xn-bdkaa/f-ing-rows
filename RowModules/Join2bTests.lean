@@ -1,4 +1,5 @@
 import RowModules.Join2b
+import RowModules.Solve2
 
 /-!
 # Tests for the join with row sharing (`Join2b.lean`, spec §5.2)
@@ -82,5 +83,21 @@ def closedH : ASig2 := .ex [] (rec [("H", rec [ia, ib])])
 #guard J [] (.ex [.ty] (rec [("t", .typ (.var 0)), ("x", .val (.var 0))]))
   (.ex [.ty] (rec [("t", .typ (.var 0)), ("y", .val (.var 0))])) ==
   "∃[ty]. {t : [= α0], x : [α0], y : [α0]}"
+
+-- Absorption is a choice when the absorbing row also occurs exactly (`[= ..ρ]`): plain sharing
+-- principality fails (J4 2b, `notes.md`). x = ∃ρ. {H : {a, ..ρ}, R : [= ..ρ]}, y = {H : {a, b}}.
+def Xi : ASig2 := .ex [.row []] (rec [("H", rec [ia] (some 0)), ("R", rc [] (some 0))])
+def Yc : ASig2 := .ex [] (rec [("H", rec [ia, ib])])
+-- the join absorbs `b` into ρ
+#guard J [] Xi Yc == "∃[#[a, b]]. {H : {a : [int], b : [int], ..ρ0}, R : [= {b : [int], ..ρ0}]}"
+def sub (x y : ASig2) : Bool := asubA d8Solver 50 [] x y
+-- w = {H : {a, b}, R : [= ∅]} is below both operands (ρ := ∅) but not below the join
+def W : ASig2 := .ex [] (rec [("H", rec [ia, ib]), ("R", rc [])])
+#guard sub W Xi && sub W Yc
+#guard (ASig2.joinB [] Xi Yc).all fun z => !sub W z
+-- z' = ∃ρ. {H : {a, b, ..ρ}, R : [= ..ρ]} (no absorption) is also a lower bound, incomparable
+def Z' : ASig2 := .ex [.row ["a", "b"]] (rec [("H", rec [ia, ib] (some 0)), ("R", rc [] (some 0))])
+#guard sub Z' Xi && sub Z' Yc && sub W Z'
+#guard (ASig2.joinB [] Xi Yc).all fun z => !sub Z' z && !sub z Z'
 
 end RowModules.Join2bTests

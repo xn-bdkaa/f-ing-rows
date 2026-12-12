@@ -637,7 +637,7 @@ generative abstract rows from functor results (C10).
 
 **Next, in order:**
 1. ~~`Ops2`'s rooting check via `nf`~~ done, see "Collecting binders in module operations" below.
-2. J4 2b: fix the principality statement ("below every lower bound obtained by a row and type
+2. J4 2b (statement fixed 2026-12-12, see "J4 2b: the statement" below): fix the principality statement ("below every lower bound obtained by a row and type
    substitution identifying the shared components") and prove it, or a completeness result for
    the solver.
 3. Smaller: signature `where`/`whereType`; `coe2` completeness w.r.t. `subA`; unrooted type
@@ -677,3 +677,36 @@ row inside a functor rejected, diff and override collect); `Source2Tests.lean` o
 removing `Register`, `internal` and then `H` collects ρ (module and signature), removing
 `internal` and `H` leaves ρ unrooted in `Register`'s domain and is rejected, and overriding `H`
 from the left drops the right's hidden row.
+
+## J4 2b: the statement (2026-12-12)
+
+**Decision (the user's): absorbing principality.** The first choice was "sharing principality":
+the join is below every lower bound whose witnesses satisfy the meet's constraints. Fixing the
+statement against the code showed it is **false**:
+`x = ∃ρ. {H : {a, ..ρ}, R : [= ..ρ]}`, `y = {H : {a, b}}`. The join absorbs `b` into ρ, giving
+`∃ρ'. {H : {a, b, ..ρ'}, R : [= {b, ..ρ'}]}`. `{H : {a, b}, R : [= ∅]}` is a lower bound whose
+witness (ρ := ∅) satisfies all the meet's constraints, yet it is not below the join. The
+non-absorbing `∃ρ'. {H : {a, b, ..ρ'}, R : [= ..ρ']}` is a lower bound incomparable with the
+join. Absorbing more is harmless at positive and negative positions (records, functor domains),
+which is why the prototype's law checks did not see it. At invariant positions (`[= …]`) it is a
+choice. Tests in `Join2bTests.lean` confirm all four facts with the sound checker.
+
+Options offered then: (1) absorbing principality: count maximal absorption as part of sharing;
+(2) plain sharing principality under the proviso that no absorbing row occurs invariantly (more
+work, and excludes signatures); (3) record and defer. **Chosen: (1).** The statement is in the
+spec (J4): definedness (an absorbing sharing lower bound exists ⇒ the join is defined) and
+principality (every absorbing sharing lower bound is below the join). `layer2.md`'s claims
+(D4, §10 item 7) now say "principal among maximally absorbing joins".
+
+**Proof plan.** Solver completeness plus a most-general-solution property, then a J2-style
+argument (as in `Join2Glb.lean`) for the body. Risks, in order:
+1. *Exclusion sets depend on processing order.* `solveRowsB` computes `eff` (constraints of rows
+   with the same resolved tail) from the partial solution when it handles each request. A later
+   merge can grow a class after a label was absorbed. Likely fix: compute the tail classes first
+   (they do not depend on which labels are absorbed, except through component pairs), then
+   absorb. Also check whether same-tail rows really need to exclude each other's labels, or only
+   rows that are equal.
+2. *Fuel and fresh block.* The fuel is a constant (10000), and `c' ≤ B` is a check. Both need a
+   size measure for completeness.
+3. *Result constraints.* `joinKinds` adds inherited and adjacent labels; any absorbing sharing σ
+   must fit them (expected from the operands' well-formedness and the obligations).
