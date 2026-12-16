@@ -1,4 +1,5 @@
 import RowModules.Coerce2
+import RowModules.Match2GenSolver
 import RowModules.Join2b
 import RowModules.ElabSound
 
@@ -11,7 +12,8 @@ Generalizes Layer 1's `Source.lean` to Layer 2's semantic signatures:
     M ::= X.p | struct B̄ end | fun [ρ̄ # L̄] (X : S) ⇒ M | X₁ X₂ | M :> S
 
 Rows are never applied explicitly: application matches (`matchApp`, exact remainder), and
-sealing coerces (`coeA2`, exact remainder first, then D8's solver).
+sealing coerces (`coeA2`, exact remainder first, then `genSolver`: D8, or unification when a type
+variable is unrooted).
 
 **State.** `Cx` carries the kinds context (`Ctx2`), a name for each kind position (row variables
 from functor headers are named, the rest anonymous), and the environment of term variables
@@ -359,7 +361,7 @@ def finishM (C : Cx) : ASig2 → Tm → Option (ASig2 × Tm)
       | some (.ex ks' s') =>
           if ks' = ks ∧ s' = s then some (.ex ks s, e)
           else if (ASig2.ex ks s).wkB C.kinds && (ASig2.ex ks' s').wkB C.kinds then
-            (coeA2 d8Solver elabFuel C.kinds (.ex ks s) (.ex ks' s')).map fun c =>
+            (coeA2 genSolver elabFuel C.kinds (.ex ks s) (.ex ks' s')).map fun c =>
               (.ex ks' s', .app c e)
           else none
       | none => none
@@ -383,12 +385,12 @@ mutual
     | .app P₁ P₂ =>
         match C.env.resolve P₁, C.env.resolve P₂ with
         | some (t₁, .fct ks s x), some (t₂, s₂) =>
-            match matchApp d8Solver elabFuel C.kinds s₂ ks s with
+            match matchApp genSolver elabFuel C.kinds s₂ ks s with
             | some (ts, rs) =>
                 let σ := Subst2.inst ks.length 0 ts rs
                 if s₂.wkB C.kinds && s.wkB (ks ++ C.kinds) && x.wkB (ks ++ C.kinds) &&
                     witWKB C.kinds ks ts rs then
-                  (coe2 d8Solver elabFuel C.kinds s₂ (s.subst σ)).map fun c =>
+                  (coe2 genSolver elabFuel C.kinds s₂ (s.subst σ)).map fun c =>
                     (x.subst σ, .app (.tapp t₁ (Subst2.witTys ks ts rs)) (.app c t₂))
                 else none
             | none => none
@@ -397,7 +399,7 @@ mutual
         match elabM2 C M, elabS2 C S with
         | some (x, e), some y =>
             if x.wkB C.kinds && y.wkB C.kinds then
-              (coeA2 d8Solver elabFuel C.kinds x y).map fun c => (y, .app c e)
+              (coeA2 genSolver elabFuel C.kinds x y).map fun c => (y, .app c e)
             else none
         | _, _ => none
     | .ext M₁ M₂ =>

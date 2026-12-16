@@ -350,11 +350,14 @@ def fctOk (sv : Solver) (f : Nat) (Γ : Ctx2) (ks : List Kind2) (s : Sig2) (x : 
 def pickFct (sv : Solver) (f : Nat) (Γ : Ctx2) (ks : List Kind2) (s : Sig2) (x : ASig2)
     (ks' : List Kind2) (s' : Sig2) (x' : ASig2) : Option ((Nat → Ty) × (Nat → Tail2)) :=
   match wits ks s' s with
-  | none => none
   | some (ts, rs) =>
     if fctOk sv f Γ ks s x ks' s' x' ts rs then some (ts, rs) else
       match sv f (ks' ++ Γ) ks [(x, x', true), (.ex [] s, .ex [] s', false)] with
-      | some rs' => if fctOk sv f Γ ks s x ks' s' x' ts rs' then some (ts, rs') else none
+      | some (ts', rs') => if fctOk sv f Γ ks s x ks' s' x' ts' rs' then some (ts', rs') else none
+      | none => none
+  | none =>
+      match sv f (ks' ++ Γ) ks [(x, x', true), (.ex [] s, .ex [] s', false)] with
+      | some (ts', rs') => if fctOk sv f Γ ks s x ks' s' x' ts' rs' then some (ts', rs') else none
       | none => none
 
 /-- The checks (ex) makes on candidate witnesses. -/
@@ -367,11 +370,14 @@ def exOk (sv : Solver) (f : Nat) (Γ : Ctx2) (ks : List Kind2) (s : Sig2)
 def pickEx (sv : Solver) (f : Nat) (Γ : Ctx2) (ks : List Kind2) (s : Sig2)
     (ks' : List Kind2) (s' : Sig2) : Option ((Nat → Ty) × (Nat → Tail2)) :=
   match wits ks' s s' with
-  | none => none
   | some (ts, rs) =>
     if exOk sv f Γ ks s ks' s' ts rs then some (ts, rs) else
       match sv f (ks ++ Γ) ks' [(.ex [] s', .ex [] s, false)] with
-      | some rs' => if exOk sv f Γ ks s ks' s' ts rs' then some (ts, rs') else none
+      | some (ts', rs') => if exOk sv f Γ ks s ks' s' ts' rs' then some (ts', rs') else none
+      | none => none
+  | none =>
+      match sv f (ks ++ Γ) ks' [(.ex [] s', .ex [] s, false)] with
+      | some (ts', rs') => if exOk sv f Γ ks s ks' s' ts' rs' then some (ts', rs') else none
       | none => none
 
 theorem pickFct_ok {sv : Solver} {f : Nat} {Γ : Ctx2} {ks : List Kind2} {s : Sig2} {x : ASig2}
@@ -380,40 +386,42 @@ theorem pickFct_ok {sv : Solver} {f : Nat} {Γ : Ctx2} {ks : List Kind2} {s : Si
     fctOk sv f Γ ks s x ks' s' x' ts rs = true := by
   unfold pickFct at h
   split at h
-  · simp at h
-  · rename_i ts₀ rs₀ _
-    by_cases e : fctOk sv f Γ ks s x ks' s' x' ts₀ rs₀ = true
-    · simp only [e, ite_true, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h; exact e
-    · simp only [Bool.not_eq_true] at e
-      simp only [e, Bool.false_eq_true, ite_false] at h
-      split at h
-      · rename_i rs' _
-        by_cases e' : fctOk sv f Γ ks s x ks' s' x' ts₀ rs' = true
-        · simp only [e', ite_true, Option.some.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl⟩ := h; exact e'
-        · simp [e'] at h
-      · simp at h
+  · split at h
+    · simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h; assumption
+    · split at h
+      · split at h
+        · simp only [Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h; assumption
+        · cases h
+      · cases h
+  · split at h
+    · split at h
+      · simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h; assumption
+      · cases h
+    · cases h
 
 theorem pickEx_ok {sv : Solver} {f : Nat} {Γ : Ctx2} {ks : List Kind2} {s : Sig2}
     {ks' : List Kind2} {s' : Sig2} {ts : Nat → Ty} {rs : Nat → Tail2}
     (h : pickEx sv f Γ ks s ks' s' = some (ts, rs)) : exOk sv f Γ ks s ks' s' ts rs = true := by
   unfold pickEx at h
   split at h
-  · simp at h
-  · rename_i ts₀ rs₀ _
-    by_cases e : exOk sv f Γ ks s ks' s' ts₀ rs₀ = true
-    · simp only [e, ite_true, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h; exact e
-    · simp only [Bool.not_eq_true] at e
-      simp only [e, Bool.false_eq_true, ite_false] at h
-      split at h
-      · rename_i rs' _
-        by_cases e' : exOk sv f Γ ks s ks' s' ts₀ rs' = true
-        · simp only [e', ite_true, Option.some.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl⟩ := h; exact e'
-        · simp [e'] at h
-      · simp at h
+  · split at h
+    · simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h; assumption
+    · split at h
+      · split at h
+        · simp only [Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h; assumption
+        · cases h
+      · cases h
+  · split at h
+    · split at h
+      · simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h; assumption
+      · cases h
+    · cases h
 
 theorem pickFct_wk {sv : Solver} {f : Nat} {Γ : Ctx2} {ks : List Kind2} {s : Sig2} {x : ASig2}
     {ks' : List Kind2} {s' : Sig2} {x' : ASig2} {ts : Nat → Ty} {rs : Nat → Tail2}

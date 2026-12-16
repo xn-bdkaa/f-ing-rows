@@ -150,7 +150,12 @@ def d8Solver : Solver := fun f Γ ks probs =>
     match (ks[i]? : Option Kind2) with
     | some (Kind2.row _) => solveRow f Γ i b
     | _ => some (.var 0)
-  rsL.map fun rsL i => rsL.getD i (.var 0)
+  -- types: the exact witnesses, when the problem has them
+  let tys : Nat → Ty := match probs with
+    | [(.ex [] tgt, .ex [] src, false)] => ((wits ks src tgt).map (·.1)).getD fun _ => .int
+    | [(_, _, true), (.ex [] s, .ex [] s', false)] => ((wits ks s' s).map (·.1)).getD fun _ => .int
+    | _ => fun _ => .int
+  rsL.map fun rsL => (tys, fun i => rsL.getD i (.var 0))
 
 /-- Algorithmic subtyping as decided: exact remainder first, then D8's solver. Sound by
 `subA_sound`. -/

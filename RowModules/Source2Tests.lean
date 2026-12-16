@@ -111,6 +111,17 @@ def openOps : ModE2 := .fct [("ρ", ["a", "b"])] "X" (.decls (decls [.val "a" .i
   some (.sig (.ex [] (.str (Row2.ofFlat [("f", .val (.arr .int .int)), ("t", .typ .int),
     ("x", .val .int)] none))))
 
+-- unrooted type variables: `S₀ − t` is `∃α. {x : [α], f : [α → α]}` (α no longer a component);
+-- sealing and application unify α (here `int → int`, which D8's `int` default would miss)
+def S₀t : SigE2 := .remove S₀ ["t"]
+def Mu : ModE2 := .struct (binds [.val "x" (.lam "y" .int (.path ["y"])),
+  .val "f" (.lam "z" (.arr .int .int) (.path ["z"]))])
+#guard check (.seal Mu S₀t)
+#guard check (.seal M₀ S₀t)
+#guard fails (.seal (.struct (binds [.val "x" (.lit 1), .val "f" (.lam "z" (.arr .int .int) (.path ["z"]))])) S₀t)
+def F₁ : ModE2 := .fct [] "X" S₀t (.struct (binds [.val "y" (.app (.path ["X", "f"]) (.path ["X", "x"]))]))
+#guard check (.struct (binds [.module "F" F₁, .module "A" Mu, .module "B" (.app ["F"] ["A"])]))
+
 -- signature `where type`: `S₀ where type t = int` is transparent (no binders, `t = int`)
 #guard (elabS2 C₀ (.whereType S₀ ["t"] .int)).map Sig2.sig ==
   some (.sig (.ex [] (.str (Row2.ofFlat [("f", .val (.arr .int .int)), ("t", .typ .int),

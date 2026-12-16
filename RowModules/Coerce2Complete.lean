@@ -139,12 +139,13 @@ theorem witWKB_of {Γ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → 
   | ty => exact Ty.wkB_complete _ (ht i hi' hk)
   | row L => exact Tail2.wkB_complete _ (hr i hi' L hk)
 
-/-- The D8 solver's proposals are well-kinded and well-formed rows. -/
+/-- The solver's proposals are well-kinded (types) and well-kinded, well-formed (rows). -/
 def SolverOk (sv : Solver) : Prop :=
-  ∀ f Γ ks P rs, sv f Γ ks P = some rs →
-    ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs i).WK Γ ∧ (rs i).WF Γ
+  ∀ f Γ ks P ts rs, sv f Γ ks P = some (ts, rs) →
+    (∀ i (hi : i < ks.length), ks[i] = .ty → (ts i).WK Γ) ∧
+      ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs i).WK Γ ∧ (rs i).WF Γ
 
-theorem Solver.none_ok : SolverOk Solver.none := fun _ _ _ _ _ h => by cases h
+theorem Solver.none_ok : SolverOk Solver.none := fun _ _ _ _ _ _ h => by cases h
 
 /-! ## Instantiation -/
 
@@ -260,21 +261,26 @@ theorem pickFct_complete {sv : Solver} (hsv : SolverOk sv) {f : Nat} {Γ : Ctx2}
     {ks : List Kind2} {s : Sig2} {x : ASig2} {ks' : List Kind2} {s' : Sig2} {x' : ASig2}
     (wk : s'.WK (ks' ++ Γ)) (wf : s'.WF (ks' ++ Γ))
     (h : (match wits ks s' s with
-      | none => false
       | some (ts, rs) =>
         witFitsB (ks' ++ Γ) ks rs &&
             subA sv f (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts rs)) &&
           asubA sv f (ks' ++ Γ) (x.subst (Subst2.inst ks.length ks'.length ts rs)) x' ||
         match sv f (ks' ++ Γ) ks [(x, x', true), (ASig2.ex [] s, ASig2.ex [] s', false)] with
-        | some rs' =>
+        | some (ts', rs') =>
           witFitsB (ks' ++ Γ) ks rs' &&
-              subA sv f (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts rs')) &&
-            asubA sv f (ks' ++ Γ) (x.subst (Subst2.inst ks.length ks'.length ts rs')) x'
+              subA sv f (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts' rs')) &&
+            asubA sv f (ks' ++ Γ) (x.subst (Subst2.inst ks.length ks'.length ts' rs')) x'
+        | none => false
+      | none =>
+        match sv f (ks' ++ Γ) ks [(x, x', true), (ASig2.ex [] s, ASig2.ex [] s', false)] with
+        | some (ts', rs') =>
+          witFitsB (ks' ++ Γ) ks rs' &&
+              subA sv f (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts' rs')) &&
+            asubA sv f (ks' ++ Γ) (x.subst (Subst2.inst ks.length ks'.length ts' rs')) x'
         | none => false) = true) :
     ∃ ts rs, pickFct sv f Γ ks s x ks' s' x' = some (ts, rs) ∧
       ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs i).WF (ks' ++ Γ) := by
   split at h
-  · cases h
   · rename_i ts rs hw
     obtain ⟨wt, wr⟩ := wits_ok hw wk wf
     unfold pickFct
@@ -288,32 +294,47 @@ theorem pickFct_complete {sv : Solver} (hsv : SolverOk sv) {f : Nat} {Γ : Ctx2}
       rcases h with ⟨⟨a, b⟩, c⟩ | h
       · exact absurd (by simp only [fctOk, wkb, a, b, c, Bool.and_self]) c₁
       · split at h
-        · rename_i rs' hs
-          have hok := hsv _ _ _ _ _ hs
-          have wkb' := witWKB_of wt fun i hi L hk => (hok i hi L hk).1
-          have c₂ : fctOk sv f Γ ks s x ks' s' x' ts rs' = true := by
+        · rename_i ts₁ rs' hs
+          obtain ⟨hot, hok⟩ := hsv _ _ _ _ _ _ hs
+          have wkb' := witWKB_of hot fun i hi L hk => (hok i hi L hk).1
+          have c₂ : fctOk sv f Γ ks s x ks' s' x' ts₁ rs' = true := by
             simp only [fctOk, wkb', Bool.and_true]; exact h
           rw [hs]; simp only
-          exact ⟨ts, rs', by rw [if_pos c₂], fun i hi L hk => (hok i hi L hk).2⟩
+          exact ⟨ts₁, rs', by rw [if_pos c₂], fun i hi L hk => (hok i hi L hk).2⟩
         · cases h
+  · rename_i hw
+    split at h
+    · rename_i ts' rs' hs
+      obtain ⟨ht, hr⟩ := hsv _ _ _ _ _ _ hs
+      have wkb' := witWKB_of ht fun i hi L hk => (hr i hi L hk).1
+      have c₂ : fctOk sv f Γ ks s x ks' s' x' ts' rs' = true := by
+        simp only [fctOk, wkb', Bool.and_true]; exact h
+      unfold pickFct
+      rw [hw]; simp only; rw [hs]; simp only
+      exact ⟨ts', rs', by rw [if_pos c₂], fun i hi L hk => (hr i hi L hk).2⟩
+    · cases h
 
 theorem pickEx_complete {sv : Solver} (hsv : SolverOk sv) {f : Nat} {Γ : Ctx2}
     {ks : List Kind2} {s : Sig2} {ks' : List Kind2} {s' : Sig2}
     (wk : s.WK (ks ++ Γ)) (wf : s.WF (ks ++ Γ))
     (h : (match wits ks' s s' with
-      | none => false
       | some (ts, rs) =>
         witFitsB (ks ++ Γ) ks' rs &&
             subA sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts rs)) ||
         match sv f (ks ++ Γ) ks' [(ASig2.ex [] s', ASig2.ex [] s, false)] with
-        | some rs' =>
+        | some (ts', rs') =>
           witFitsB (ks ++ Γ) ks' rs' &&
-            subA sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts rs'))
+            subA sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts' rs'))
+        | none => false
+      | none =>
+        match sv f (ks ++ Γ) ks' [(ASig2.ex [] s', ASig2.ex [] s, false)] with
+        | some (ts', rs') =>
+          witFitsB (ks ++ Γ) ks' rs' &&
+            subA sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts' rs'))
         | none => false) = true) :
     ∃ ts rs, pickEx sv f Γ ks s ks' s' = some (ts, rs) ∧
       ∀ i (hi : i < ks'.length) L, ks'[i] = .row L → (rs i).WF (ks ++ Γ) := by
   split at h
-  · cases h
   · rename_i ts rs hw
     obtain ⟨wt, wr⟩ := wits_ok hw wk wf
     unfold pickEx
@@ -327,14 +348,25 @@ theorem pickEx_complete {sv : Solver} (hsv : SolverOk sv) {f : Nat} {Γ : Ctx2}
       rcases h with ⟨a, b⟩ | h
       · exact absurd (by simp only [exOk, wkb, a, b, Bool.and_self]) c₁
       · split at h
-        · rename_i rs' hs
-          have hok := hsv _ _ _ _ _ hs
-          have wkb' := witWKB_of wt fun i hi L hk => (hok i hi L hk).1
-          have c₂ : exOk sv f Γ ks s ks' s' ts rs' = true := by
+        · rename_i ts₁ rs' hs
+          obtain ⟨hot, hok⟩ := hsv _ _ _ _ _ _ hs
+          have wkb' := witWKB_of hot fun i hi L hk => (hok i hi L hk).1
+          have c₂ : exOk sv f Γ ks s ks' s' ts₁ rs' = true := by
             simp only [exOk, wkb', Bool.and_true]; exact h
           rw [hs]; simp only
-          exact ⟨ts, rs', by rw [if_pos c₂], fun i hi L hk => (hok i hi L hk).2⟩
+          exact ⟨ts₁, rs', by rw [if_pos c₂], fun i hi L hk => (hok i hi L hk).2⟩
         · cases h
+  · rename_i hw
+    split at h
+    · rename_i ts' rs' hs
+      obtain ⟨ht, hr⟩ := hsv _ _ _ _ _ _ hs
+      have wkb' := witWKB_of ht fun i hi L hk => (hr i hi L hk).1
+      have c₂ : exOk sv f Γ ks s ks' s' ts' rs' = true := by
+        simp only [exOk, wkb', Bool.and_true]; exact h
+      unfold pickEx
+      rw [hw]; simp only; rw [hs]; simp only
+      exact ⟨ts', rs', by rw [if_pos c₂], fun i hi L hk => (hr i hi L hk).2⟩
+    · cases h
 
 /-! ## C2, completeness -/
 

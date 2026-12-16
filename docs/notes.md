@@ -1145,3 +1145,23 @@ live in the scope (`Scope`), placeholder witnesses at the other kind are `int` a
 **Open:** `matchG2` completeness (Layer 1's `MatchGenComplete` analogue), and wiring it into
 the checker (`asubA` could fall back to it when a type witness is unrooted) and into
 elaboration (`coeA2` needs the witnesses, which `matchG2` returns).
+
+## Unrooted type variables in the checker and elaboration (2026-12-16)
+
+The `Solver` hook now proposes type witnesses too: `Solver` returns `(types, rows)`, and the
+checker (`subA`, `asubA`), coercion generation (`pickFct`, `pickEx`) and application
+(`matchApp`, new fallback when the exact witnesses are missing) try the solver's pair after the
+exact witnesses. Soundness is unchanged (everything is re-checked); `coe2_complete` now asks
+`SolverOk` for the solver's types as well.
+* `d8Solver` returns the exact type witnesses when the problem has them (its behaviour is
+  unchanged), else `int`.
+* `genSolver` (`Match2GenSolver.lean`): D8 when every type binder is rooted in the root
+  signature; otherwise the generator (`matchG2` for `∃` and application, `matchFctG2` for a
+  functor's `∀`; exact rows, so application stays exact, D1). Found by the tests: an unrooted
+  α that does not occur in a functor's domain gets `int` from lookup, so `wits` succeeds, yet α
+  may occur in the codomain; hence the rootedness test rather than "`wits` failed".
+* `Source2` uses `genSolver`. Tests: `Match2GenSolver.lean` (D8 vs generator), and in
+  `Source2Tests.lean` sealing and functor application against `S₀ − t`
+  (`∃α. {x : [α], f : [α → α]}` with α := `int → int`).
+Open: `matchG2` completeness; `SolverOk genSolver` (WK/WF of the generator's witnesses), which
+`coe2_complete` would need for `genSolver`.

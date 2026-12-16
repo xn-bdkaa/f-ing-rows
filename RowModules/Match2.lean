@@ -184,9 +184,11 @@ def Row2.tailLeB (r₁ r₂ : Row2) : Bool := r₂.tailVar.isNone || r₂.tailVa
 `pos = true` means `a ≤ b`, `false` means `b ≤ a`. Signatures are passed as `∃[]. Σ`. -/
 abbrev Prob := ASig2 × ASig2 × Bool
 
-/-- A D8 solver: given fuel, the context of the witnesses, the binders and the problems,
-proposes row witnesses. Soundness does not depend on it. -/
-abbrev Solver := Nat → Ctx2 → List Kind2 → List Prob → Option (Nat → Tail2)
+/-- A solver: given fuel, the context of the witnesses, the binders and the problems,
+proposes witnesses, tried when the exact ones are missing or fail: rows from their bounds (D8),
+types by unification when a type variable is unrooted (spec §4, step 2).
+Soundness does not depend on it. -/
+abbrev Solver := Nat → Ctx2 → List Kind2 → List Prob → Option ((Nat → Ty) × (Nat → Tail2))
 
 /-- The solver that proposes nothing: the exact rule. -/
 def Solver.none : Solver := fun _ _ _ _ => Option.none
@@ -203,15 +205,18 @@ mutual
       | .sig x, .sig y => asubA sv f Γ x y && asubA sv f Γ y x
       | .fct ks s x, .fct ks' s' x' =>
         -- the left functor's binders are instantiated, under the right one's
+        let try_ := fun (ts : Nat → Ty) (rs : Nat → Tail2) =>
+          let σ := Subst2.inst ks.length ks'.length ts rs
+          witFitsB (ks' ++ Γ) ks rs && subA sv f (ks' ++ Γ) s' (s.subst σ) &&
+            asubA sv f (ks' ++ Γ) (x.subst σ) x'
         match wits ks s' s with
-        | none => false
         | some (ts, rs) =>
-          let try_ := fun (rs : Nat → Tail2) =>
-            let σ := Subst2.inst ks.length ks'.length ts rs
-            witFitsB (ks' ++ Γ) ks rs && subA sv f (ks' ++ Γ) s' (s.subst σ) &&
-              asubA sv f (ks' ++ Γ) (x.subst σ) x'
-          try_ rs || match sv f (ks' ++ Γ) ks [(x, x', true), (.ex [] s, .ex [] s', false)] with
-            | some rs' => try_ rs'
+          try_ ts rs || match sv f (ks' ++ Γ) ks [(x, x', true), (.ex [] s, .ex [] s', false)] with
+            | some (ts', rs') => try_ ts' rs'
+            | none => false
+        | none =>
+          match sv f (ks' ++ Γ) ks [(x, x', true), (.ex [] s, .ex [] s', false)] with
+            | some (ts', rs') => try_ ts' rs'
             | none => false
       | _, _ => false
   /-- Records: every field of the right is in the left with a subtype; tails fit. -/
@@ -224,26 +229,34 @@ mutual
   def asubA (sv : Solver) : Nat → Ctx2 → ASig2 → ASig2 → Bool
     | 0, _, _, _ => false
     | f + 1, Γ, .ex ks s, .ex ks' s' =>
+      let try_ := fun (ts : Nat → Ty) (rs : Nat → Tail2) =>
+        witFitsB (ks ++ Γ) ks' rs &&
+          subA sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts rs))
       match wits ks' s s' with
-      | none => false
       | some (ts, rs) =>
-        let try_ := fun (rs : Nat → Tail2) =>
-          witFitsB (ks ++ Γ) ks' rs &&
-            subA sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts rs))
-        try_ rs || match sv f (ks ++ Γ) ks' [(.ex [] s', .ex [] s, false)] with
-          | some rs' => try_ rs'
+        try_ ts rs || match sv f (ks ++ Γ) ks' [(.ex [] s', .ex [] s, false)] with
+          | some (ts', rs') => try_ ts' rs'
+          | none => false
+      | none =>
+        match sv f (ks ++ Γ) ks' [(.ex [] s', .ex [] s, false)] with
+          | some (ts', rs') => try_ ts' rs'
           | none => false
 end
 
 /-- Matching for functor application: the exact remainder only (D1). -/
 def matchApp (sv : Solver) (f : Nat) (Γ : Ctx2) (s : Sig2) (ks : List Kind2) (t : Sig2) :
     Option ((Nat → Ty) × (Nat → Tail2)) :=
-  match wits ks s t with
-  | none => none
-  | some (ts, rs) =>
+  let check := fun (ts : Nat → Ty) (rs : Nat → Tail2) =>
     if witFitsB Γ ks rs && subA sv f Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) then
       some (ts, rs)
     else none
+  match wits ks s t with
+  | some (ts, rs) => check ts rs
+  | none =>
+    -- an unrooted type variable: the solver's witnesses (its rows must be exact, D1)
+    match sv f Γ ks [(.ex [] t, .ex [] s, false)] with
+    | some (ts, rs) => check ts rs
+    | none => none
 
 /-! ## Soundness of the decidable checks -/
 
@@ -319,28 +332,29 @@ mutual
             obtain ⟨n₂, g₂⟩ := asubA_sound sv f Γ _ _ h.2
             exact ⟨max n₁ n₂ + 1, .sig (ASubH.mono g₁ (by omega)) (ASubH.mono g₂ (by omega))⟩
           · rename_i ks s₀ x ks' s' x'
+            -- any candidate: the check decides
+            have key : ∀ (ts' : Nat → Ty) (rs' : Nat → Tail2),
+                (witFitsB (ks' ++ Γ) ks rs' &&
+                  subA sv f (ks' ++ Γ) s' (s₀.subst (Subst2.inst ks.length ks'.length ts' rs')) &&
+                  asubA sv f (ks' ++ Γ) (x.subst (Subst2.inst ks.length ks'.length ts' rs')) x')
+                  = true → Sub2 Γ (.fct ks s₀ x) (.fct ks' s' x') := by
+              intro ts' rs' hc
+              simp only [Bool.and_eq_true] at hc
+              obtain ⟨⟨hw, hd⟩, hx⟩ := hc
+              obtain ⟨n₁, d⟩ := subA_sound sv f _ _ _ hd
+              obtain ⟨n₂, c⟩ := asubA_sound sv f _ _ _ hx
+              exact ⟨max n₁ n₂ + 1, .fct ts' rs' (witFitsB_sound hw)
+                (SubH.mono d (by omega)) (ASubH.mono c (by omega))⟩
             split at h
-            · simp at h
-            · rename_i ts rs _
-              -- either candidate: the check decides
-              have key : ∀ rs' : Nat → Tail2,
-                  (witFitsB (ks' ++ Γ) ks rs' &&
-                    subA sv f (ks' ++ Γ) s' (s₀.subst (Subst2.inst ks.length ks'.length ts rs')) &&
-                    asubA sv f (ks' ++ Γ) (x.subst (Subst2.inst ks.length ks'.length ts rs')) x')
-                    = true → Sub2 Γ (.fct ks s₀ x) (.fct ks' s' x') := by
-                intro rs' hc
-                simp only [Bool.and_eq_true] at hc
-                obtain ⟨⟨hw, hd⟩, hx⟩ := hc
-                obtain ⟨n₁, d⟩ := subA_sound sv f _ _ _ hd
-                obtain ⟨n₂, c⟩ := asubA_sound sv f _ _ _ hx
-                exact ⟨max n₁ n₂ + 1, .fct ts rs' (witFitsB_sound hw)
-                  (SubH.mono d (by omega)) (ASubH.mono c (by omega))⟩
-              simp only [Bool.or_eq_true] at h
+            · simp only [Bool.or_eq_true] at h
               rcases h with h | h
-              · exact key rs h
+              · exact key _ _ h
               · split at h
-                · exact key _ h
+                · exact key _ _ h
                 · simp at h
+            · split at h
+              · exact key _ _ h
+              · simp at h
           · simp at h
   theorem recA_sound (sv : Solver) : ∀ (f : Nat) (Γ : Ctx2) (r r' : Row2),
       recA sv f Γ r r' = true → Sub2 Γ (.str r) (.str r') := by
@@ -363,23 +377,24 @@ mutual
     | 0, _, _, _, h => by simp [asubA] at h
     | f + 1, Γ, .ex ks s, .ex ks' s', h => by
         unfold asubA at h
+        have key : ∀ (ts' : Nat → Ty) (rs' : Nat → Tail2),
+            (witFitsB (ks ++ Γ) ks' rs' &&
+              subA sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts' rs')))
+              = true → ASub2 Γ (.ex ks s) (.ex ks' s') := by
+          intro ts' rs' hc
+          simp only [Bool.and_eq_true] at hc
+          obtain ⟨n, d⟩ := subA_sound sv f _ _ _ hc.2
+          exact ⟨n + 1, .ex ts' rs' (witFitsB_sound hc.1) d⟩
         split at h
-        · simp at h
-        · rename_i ts rs _
-          have key : ∀ rs' : Nat → Tail2,
-              (witFitsB (ks ++ Γ) ks' rs' &&
-                subA sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts rs')))
-                = true → ASub2 Γ (.ex ks s) (.ex ks' s') := by
-            intro rs' hc
-            simp only [Bool.and_eq_true] at hc
-            obtain ⟨n, d⟩ := subA_sound sv f _ _ _ hc.2
-            exact ⟨n + 1, .ex ts rs' (witFitsB_sound hc.1) d⟩
-          simp only [Bool.or_eq_true] at h
+        · simp only [Bool.or_eq_true] at h
           rcases h with h | h
-          · exact key rs h
+          · exact key _ _ h
           · split at h
-            · exact key _ h
+            · exact key _ _ h
             · simp at h
+        · split at h
+          · exact key _ _ h
+          · simp at h
 end
 
 /-- **M2, soundness for application:** the returned witnesses fit the lacks constraints, and the
@@ -388,15 +403,21 @@ theorem matchApp_sound {sv : Solver} {f : Nat} {Γ : Ctx2} {s t : Sig2} {ks : Li
     {ts : Nat → Ty} {rs : Nat → Tail2} (h : matchApp sv f Γ s ks t = some (ts, rs)) :
     WitFits Γ ks rs ∧ Sub2 Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) := by
   unfold matchApp at h
-  split at h
-  · simp at h
-  · rename_i ts₀ rs₀ _
+  have key : ∀ ts₀ rs₀, (if witFitsB Γ ks rs₀ &&
+      subA sv f Γ s (t.subst (Subst2.inst ks.length 0 ts₀ rs₀)) then some (ts₀, rs₀) else none) =
+      some (ts, rs) → WitFits Γ ks rs ∧ Sub2 Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) := by
+    intro ts₀ rs₀ h
     split at h
     · rename_i hc
       simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       simp only [Bool.and_eq_true] at hc
       exact ⟨witFitsB_sound hc.1, subA_sound sv f Γ _ _ hc.2⟩
+    · simp at h
+  split at h
+  · exact key _ _ h
+  · split at h
+    · exact key _ _ h
     · simp at h
 
 end RowModules
