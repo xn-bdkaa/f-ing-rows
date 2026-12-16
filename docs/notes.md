@@ -937,9 +937,20 @@ every row equation and request holds with views equal up to the normal form of c
 * A covered obligation holds under any τ that keeps rigid rows as variables and satisfies the
   requests up to normal forms (`OblCovered.ok`), so `oblB` passes (`oblB_complete`).
 
-**Next (definedness):** formalise "sharing lower bound" (the spec's J4 statement) and assemble:
-from it, the solver's hypotheses (`EqOk`, `ReqOk`, `RigidOk`), then meet, solver, unification,
-obligations; the
+## J4 2b definedness, assembled from a sharing σ (2026-12-16)
+
+`Join2bAssemble.lean`, no `sorry`. `Sharing flex c n k o σ` is "sharing σ" in the solver's
+terms (type equations, row equations and requests with equal flat views and no repeated labels,
+fresh; rigid rows to distinct variables; Γ's type variables in place). **`joinFlex_defined`**:
+given the meet's output and a sharing σ, the solver and the type unification succeed, and
+`joinFlex` is defined exactly when the component checks (the meet's and the solver's pairs) pass
+by normal form and the lacks check (`joinLacksOk`) passes. The tail obligations need no
+condition (`joinFlex_sharing`).
+
+**Next (definedness):** (a) derive `Sharing` from the spec's sharing lower bound (the combined
+witness `joinB_witness`, extended on fresh rows; no repeated labels from the operands'
+well-formedness and the witnesses' lacks constraints); (b) lacks: `joinLacksOk` passes below a
+sharing σ (step d); the
 `[= r]` checks pass under the final σ (components compared by `nf`: likely needs `nf` of
 flat-sorted forms, or `nf` under row substitutions), then the output renaming `joinOut`, lacks (d),
 body (e).

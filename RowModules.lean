@@ -61,6 +61,7 @@ import RowModules.Join2bDefined
 import RowModules.Join2bAcyclic
 import RowModules.Join2bSound
 import RowModules.Join2bFinal
+import RowModules.Join2bAssemble
 import RowModules.Join2bTests
 import RowModules.Match2Tests
 import RowModules.ProtoRows
