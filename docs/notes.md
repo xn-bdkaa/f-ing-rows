@@ -835,7 +835,13 @@ solver's type equations from component pairs are now `structEqs` of flat-sorted 
   steps are exported (`SolveInv.stepQ`, `stepA`). `LNd` now covers every row, also under
   binders (`Sig2.allRows`), as lemma S needs.
 
-**Next:** lemma S: if `σ` gives `a` and `b` equal flat-sorted forms (no repeated labels), the
-equations `structEqs 0 a.flatSort b.flatSort` hold under `σ.ty`. Via C:
-`flatSort((flatSort s)σ) = flatSort(sσ)` (sorting permutations without repeated labels gives
-the same list). Then generality (b2, needs binding acyclicity), lacks (d), body (e).
+* **Type equations** (`Join2bTypes.lean`, 2026-12-16): `GenOk.holds`, so the equations the
+  solver generates hold under σ. Via `Sig2.lnd_flatSort` (flat-sorting keeps "no repeated
+  label"), C `Sig2.flatSort_subst_flatSort` (flat-sorting commutes with substitution up to
+  flat-sorting, given no repeated labels), and S `Sig2.structEqs_flat` (`structEqs` holds under
+  any σ giving equal flat-sorted forms). Step b's completeness half is done.
+
+**Next:** generality (b2): every σ respecting the bindings factors through the solution
+`rowsSubst … (φ.rows …)` (needs binding acyclicity so that `resolveR` and `RBind.rows` reach
+fixpoints within their bounds; invariant "each binding's target is unbound when added", which
+needs fresh rows unused, i.e. well-kinded operands). Then lacks (d), body (e).
