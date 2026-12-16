@@ -1026,9 +1026,8 @@ def ReqOk (σ : Subst2) (c : Nat) (x : Nat × List (Label × Sig2) × Option Nat
   ViewEq σ ([], some x.1) x.2 ∧ NdI σ ([], some x.1) ∧ NdI σ x.2 ∧
     FreshR c ([], some x.1) ∧ FreshR c x.2
 
-/-- Type equations, each from a component pair with equal flat views. -/
-def GenOk (σ : Subst2) (c : Nat) (E : List DEqn) : Prop :=
-  ∀ e ∈ E, ∃ q, PairOk σ c q ∧ e ∈ (Sig2.structEqs 0 q.1.flatSort q.2.flatSort).getD []
+/-- Component pairs, each with equal flat views. -/
+def GenOk (σ : Subst2) (c : Nat) (P : List (Sig2 × Sig2)) : Prop := ∀ q ∈ P, PairOk σ c q
 
 theorem EqOk.below {c c' : Nat} {σ σ' : Subst2} (h : Below c σ σ') (hc : c ≤ c') {e : Row2 × Row2}
     (o : EqOk σ c e) : EqOk σ' c' e :=
@@ -1048,12 +1047,10 @@ theorem PairOk.below {c c' : Nat} {σ σ' : Subst2} (h : Below c σ σ') (hc : c
   refine ⟨by rw [a₁, a₂]; exact e, by rw [a₁]; exact l₁, by rw [a₂]; exact l₂, fun j hj => Nat.lt_of_lt_of_le (f₁ j hj) hc,
     fun j hj => Nat.lt_of_lt_of_le (f₂ j hj) hc⟩
 
-theorem GenOk.below {c c' : Nat} {σ σ' : Subst2} (h : Below c σ σ') (hc : c ≤ c') {E : List DEqn}
-    (o : GenOk σ c E) : GenOk σ' c' E := fun e he => by
-  obtain ⟨q, hq, hm⟩ := o e he
-  exact ⟨q, hq.below h hc, hm⟩
+theorem GenOk.below {c c' : Nat} {σ σ' : Subst2} (h : Below c σ σ') (hc : c ≤ c')
+    {E : List (Sig2 × Sig2)} (o : GenOk σ c E) : GenOk σ' c' E := fun q hq => (o q hq).below h hc
 
-theorem GenOk.append {σ : Subst2} {c : Nat} {E E' : List DEqn} (h : GenOk σ c E)
+theorem GenOk.append {σ : Subst2} {c : Nat} {E E' : List (Sig2 × Sig2)} (h : GenOk σ c E)
     (h' : GenOk σ c E') : GenOk σ c (E ++ E') := fun e he =>
   (List.mem_append.mp he).elim (h e) (h' e)
 
@@ -1084,8 +1081,8 @@ theorem pairWork_ok {σ : Subst2} {c : Nat} : ∀ {ps : List (Sig2 × Sig2)},
             Row2.freshR f₁, Row2.freshR f₂⟩
         · exact ih₁ x hx
       · refine ⟨ih₁, fun x hx => ?_⟩
-        rcases List.mem_append.mp hx with hx | hx
-        · exact ⟨(a, b), ⟨e, l₁, l₂, f₁, f₂⟩, hx⟩
+        rcases List.mem_cons.mp hx with rfl | hx
+        · exact ⟨e, l₁, l₂, f₁, f₂⟩
         · exact ih₂ x hx
 
 /-! ## The solver succeeds -/
@@ -1107,7 +1104,7 @@ bindings that σ, extended on the fresh rows, respects, and type equations that 
 pairs generate. -/
 theorem solveRowsB_complete {Rows : List Row2} {flex : Nat → Bool} :
     ∀ (f : Nat) (σ : Subst2) (φ : RBind) (c : Nat) (Q D : List (Row2 × Row2))
-      (A : List (Nat × List (Label × Sig2) × Option Nat)) (E : List DEqn),
+      (A : List (Nat × List (Label × Sig2) × Option Nat)) (E : List (Sig2 × Sig2)),
       RigidOk flex σ → (∀ k, c ≤ k → flex k = true) →
       SolveInv Rows φ Q D A → solveMeasure Rows D A < f →
       Resp σ φ → FreshB c φ → (∀ e ∈ Q, EqOk σ c e) → (∀ x ∈ A, ReqOk σ c x) → GenOk σ c E →

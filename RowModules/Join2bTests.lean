@@ -145,4 +145,16 @@ def Yl' : ASig2 := .ex [] (rec [("A", rec [("l", rec [ia, ib])]), ("B", rec [("l
 #guard J [] Xl Yl == J [] Xl Yl' && J [] Xl Yl ==
   "∃[]. {A : {l : {a : [int], b : [int]}}, B : {l : {a : [int], b : [int]}}}"
 
+-- The exception also covers functor components that the row solver pairs inside shared rows
+-- (decided 2026-12-16): the solver returns its non-row component pairs and the join checks them
+-- by normal form. Here ρ's two views pair `F : {..ρ₀} → {}` with `F : {..ρ₁} → {}`.
+def Xn : ASig2 := .ex [.row []] (rec [("A", rec [] (some 0)), ("B", rec [] (some 0))])
+def Yn : ASig2 := .ex [.row [], .row []]
+  (rec [("A", rec [("F", fn (rec [] (some 0)))]), ("B", rec [("F", fn (rec [] (some 1)))]),
+        ("H", rec [] (some 0)), ("G", rec [] (some 1))])
+def Wn : ASig2 := .ex [.row []]
+  (rec [("A", rec [("F", fn (rec [] (some 0)))]), ("B", rec [("F", fn (rec [] (some 0)))]),
+        ("H", rec [] (some 0)), ("G", rec [] (some 0))])
+#guard J [] Xn Yn == "none" && sub Wn Xn && sub Wn Yn
+
 end RowModules.Join2bTests

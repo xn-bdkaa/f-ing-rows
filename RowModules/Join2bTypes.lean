@@ -328,9 +328,11 @@ mutual
 end
 
 /-- **The solver's type equations hold under σ.** -/
-theorem GenOk.holds {σ : Subst2} {c : Nat} {E : List DEqn} (h : GenOk σ c E) : DHolds σ.ty E := by
+theorem GenOk.holds {σ : Subst2} {c : Nat} {P : List (Sig2 × Sig2)} (h : GenOk σ c P) :
+    DHolds σ.ty (pairEqs P) := by
   intro e he
-  obtain ⟨q, ⟨eq, _, l₂, _, _⟩, hm⟩ := h e he
+  obtain ⟨q, hq, hm⟩ := List.mem_flatMap.mp he
+  obtain ⟨eq, _, l₂, _, _⟩ := h q hq
   cases hs : Sig2.structEqs 0 q.1.flatSort q.2.flatSort with
   | none => simp [hs] at hm
   | some E₀ =>

@@ -887,6 +887,17 @@ other order: again a dependence on field order, against the exact-sharing decisi
 with the same label and normal form suffices (`OblOk`); J1 uses `Sub2.of_nf_eq` there. Test in
 `Join2bTests.lean`.
 
+**Decided (user, 2026-12-16): solver pairs become checks.** The exception also bit inside
+shared rows: the solver pairs components of two views (e.g. `F : {..ρ₀} → {}` with
+`F : {..ρ₁} → {}`), which gave neither row equations nor checks, so the join failed at a tail
+obligation (test in `Join2bTests.lean`). Now `pairWork` returns the non-row pairs, the solver
+accumulates them, and `joinFlex` derives their type equations (`pairEqs`) and checks them by
+normal form with the meet's checks. `GenOk` is now "every pair has equal flat views";
+`GenOk.holds` gives `DHolds σ.ty (pairEqs P)`. J1 and the tests unchanged.
+
+**Also (2026-12-16): `RBind.rows` iterates `rs ↦ rows₀[rs]`** (substituting into the resolved
+bindings, not into the current rows), so a fixpoint satisfies the bindings outright.
+
 **Next:** acyclicity moves to *definedness*: the join's checks (`o.checks` by `nf` under σ₀,
 `oblB`, `witFitsB`) must pass whenever a sharing σ exists, which needs σ₀ itself to unify,
 i.e. `resolveR` and `RBind.rows` to reach fixpoints within their bounds (invariant "each

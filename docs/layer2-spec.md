@@ -586,7 +586,8 @@ marks statements or parts that belong to stage 2b.
     * **Definedness** *(weakened 2026-12-16, as J3 in stage 2a)*: if a sharing lower bound
       exists, the meet, the row solver and the type unification succeed, and the join is
       defined exactly when the shared functor and `[= Ξ]` components agree (equal normal forms)
-      under the solution. **Principality:** every sharing lower bound is below the join when
+      under the solution, whether the meet pairs them or the row solver does (inside shared
+      rows; the solver returns its non-row component pairs and the join checks them). **Principality:** every sharing lower bound is below the join when
       it is defined.
     * *Why the exception.* Shared functor and `[= Ξ]` components emit a check but no row
       equations, so rows linked only through them stay apart in the solution:

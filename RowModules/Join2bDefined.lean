@@ -242,10 +242,10 @@ theorem joinB_meet_defined {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂ 
 /-- **Step c.** If σ solves the meet's type equations `Eo` and the solver's equations come from
 component pairs with equal flat views under σ, the join's type unification succeeds and σ
 absorbs its solution. `rig`: σ moves the outer type variables to the lower bound's context. -/
-theorem types_complete {N k c : Nat} {σ : Subst2} {Eo E' : List DEqn} (ho : DHolds σ.ty Eo)
-    (hE : GenOk σ c E') (rig : ∀ j, N ≤ j → σ.ty j = .var (j - N + k)) :
-    ∃ θ, unifyD N (Eo ++ E') = some θ ∧ ∀ i, (θ i).subst σ.ty = σ.ty i := by
-  have h : DHolds σ.ty (Eo ++ E') := DHolds.append.mpr ⟨ho, hE.holds⟩
+theorem types_complete {N k c : Nat} {σ : Subst2} {Eo : List DEqn} {P : List (Sig2 × Sig2)}
+    (ho : DHolds σ.ty Eo) (hE : GenOk σ c P) (rig : ∀ j, N ≤ j → σ.ty j = .var (j - N + k)) :
+    ∃ θ, unifyD N (Eo ++ pairEqs P) = some θ ∧ ∀ i, (θ i).subst σ.ty = σ.ty i := by
+  have h : DHolds σ.ty (Eo ++ pairEqs P) := DHolds.append.mpr ⟨ho, hE.holds⟩
   obtain ⟨θ, hθ⟩ := unifyD_complete h rig
   exact ⟨θ, hθ, (unifyD_spec hθ).mgu σ.ty h⟩
 

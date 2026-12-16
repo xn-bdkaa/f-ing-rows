@@ -268,7 +268,7 @@ theorem SolveInv.stepA {Rows : List Row2} {flex : Nat → Bool} {φ φ' : RBind}
 /-- **Fuel.** With the invariant, any fuel above the measure gives the same result. -/
 theorem solveRowsB_fuel {Rows : List Row2} {flex : Nat → Bool} :
     ∀ (f f' : Nat) (φ : RBind) (c : Nat) (Q D : List (Row2 × Row2))
-      (A : List (Nat × List (Label × Sig2) × Option Nat)) (E : List DEqn),
+      (A : List (Nat × List (Label × Sig2) × Option Nat)) (E : List (Sig2 × Sig2)),
       SolveInv Rows φ Q D A → solveMeasure Rows D A < f → solveMeasure Rows D A < f' →
       solveRowsB flex f φ c Q D A E = solveRowsB flex f' φ c Q D A E
   | 0, _, _, _, _, _, _, _, _, h, _ => absurd h (Nat.not_lt_zero _)

@@ -370,16 +370,22 @@ mutual
     | .nest r => r.fsFields
 end
 
-/-- Component pairs of unified rows: rows give new row equations, the rest type equations
-(positional, on flat-sorted forms). -/
-def pairWork : List (Sig2 × Sig2) → List (Row2 × Row2) × List DEqn
+/-- Component pairs of unified rows: rows give new row equations, the rest are kept as pairs.
+The join derives their type equations (`pairEqs`) and checks them by normal form, like the
+meet's component checks (2026-12-16: functor and `[= Ξ]` pairs give no row equations, so they
+must be checked; the definedness exception covers them). -/
+def pairWork : List (Sig2 × Sig2) → List (Row2 × Row2) × List (Sig2 × Sig2)
   | [] => ([], [])
   | (a, b) :: ps =>
-      let (Q, E) := pairWork ps
+      let (Q, P) := pairWork ps
       match a, b with
-      | .str r₁, .str r₂ => ((r₁, r₂) :: Q, E)
-      | .rcomp r₁, .rcomp r₂ => ((r₁, r₂) :: Q, E)
-      | _, _ => (Q, (Sig2.structEqs 0 a.flatSort b.flatSort).getD [] ++ E)
+      | .str r₁, .str r₂ => ((r₁, r₂) :: Q, P)
+      | .rcomp r₁, .rcomp r₂ => ((r₁, r₂) :: Q, P)
+      | _, _ => (Q, (a, b) :: P)
+
+/-- The type equations of the solver's component pairs (positional, on flat-sorted forms). -/
+def pairEqs (P : List (Sig2 × Sig2)) : List DEqn :=
+  P.flatMap fun q => (Sig2.structEqs 0 q.1.flatSort q.2.flatSort).getD []
 
 /-- Queue the row equations `es` in front of `Q`, skipping those already queued or solved (`D`).
 A solved equation stays solved as the bindings grow, so skipping it loses nothing; it bounds
@@ -397,7 +403,8 @@ them on the result (`witFitsB`), which is complete since every unifier is an ins
 most general one. `D`: the equations solved so far. -/
 def solveRowsB (flex : Nat → Bool) :
     Nat → RBind → Nat → List (Row2 × Row2) → List (Row2 × Row2) →
-      List (Nat × List (Label × Sig2) × Option Nat) → List DEqn → Option (RBind × List DEqn × Nat)
+      List (Nat × List (Label × Sig2) × Option Nat) → List (Sig2 × Sig2) →
+        Option (RBind × List (Sig2 × Sig2) × Nat)
   | 0, _, _, _, _, _, _ => none
   | f + 1, φ, c, (r₁, r₂) :: Q, D, A, E =>
       match unifyRowsB flex φ c (r₁.fields, r₁.tailVar) (r₂.fields, r₂.tailVar) with
@@ -436,7 +443,7 @@ def solverRows (Q : List (Row2 × Row2)) (A : List (Nat × List (Label × Sig2) 
 /-- The solver with its fuel: one step per row pair (each is solved at most once), one per
 request, and the last. -/
 def solveRows (flex : Nat → Bool) (c : Nat) (Q : List (Row2 × Row2))
-    (A : List (Nat × List (Label × Sig2) × Option Nat)) : Option (RBind × List DEqn × Nat) :=
+    (A : List (Nat × List (Label × Sig2) × Option Nat)) : Option (RBind × List (Sig2 × Sig2) × Nat) :=
   let R := (solverRows Q A).length
   solveRowsB flex (R * R + A.length + 1) [] c (pushNew [] Q []) [] A []
 
@@ -528,13 +535,14 @@ def ASig2.joinFlex (Γ : Ctx2) (ks₁ ks₂ : List Kind2) (r₁ r₂ : Row2) : O
     match solveRows flex c o.roweqs o.absorb with
     | none => none
     | some (φ, E', c') =>
-      match unifyD n (o.eqs ++ E') with
+      match unifyD n (o.eqs ++ pairEqs E') with
       | none => none
       | some θ =>
         let B := c' - (n + g)
         let σ := (rowsSubst flex θ ((φ.rows flex).map fun (v, r) => (v, r.subst (Subst2.ofTy θ)))).postRen
           (joinOut n g B)
-        if o.checks.all (fun p => (p.1.subst σ).nf = (p.2.subst σ).nf) && o.obls.all (oblB σ) then
+        if (o.checks ++ E').all (fun p => (p.1.subst σ).nf = (p.2.subst σ).nf) &&
+            o.obls.all (oblB σ) then
           let body := m.subst σ
           let ks' := joinKinds (List.replicate B (.row []) ++ ks) (φ.map fun e => joinOut n g B e.1)
             (φ.map fun e => (Kind2.rowLabels ks[e.1]?, σ.row e.1)) body
@@ -652,7 +660,7 @@ theorem ASig2.joinFlex_sub {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : R
               intro x hx
               rw [Ty.subst_postRen_lift, Ty.subst_postRen_lift]
               exact congrArg _ (e x hx)
-            have hc : Checks2 σ o.checks := fun p hp => hcs.1 p hp
+            have hc : Checks2 σ o.checks := fun p hp => hcs.1 p (List.mem_append_left _ hp)
             have ho : ∀ x ∈ o.obls, OblOk σ x := fun x hx => oblB_sound (hcs.2 x hx)
             generalize hks' : joinKinds _ _ _ (m.subst σ) = ks' at *
             have hN' : ks'.length = B + (ks₂.length + ks₁.length) := by
