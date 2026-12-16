@@ -1057,3 +1057,8 @@ supertype's functor domain is a *sub*type, which may carry extra, ill-formed fie
 The principality proof uses well-formed witnesses (the meet is well-formed under σ, no repeated
 labels for the solver), so the bridge keeps `Subst2.Ok` as a hypothesis. The spec's J4 says only
 that an instantiation "maps the operands' rows to rows that fit their lacks constraints".
+
+**Decision (2026-12-16):** J4 2b requires well-formed witnesses: a sharing lower bound's
+witnesses are well-kinded, well-formed and fit (`Subst2.Ok`), as `joinFlex_J4_of_sub` assumes;
+the spec's J4 is restated. Adding the premise to `ASub2`'s (ex)/(fct) rules is future work (it
+would mean redoing S1, M2 soundness and what builds on them).

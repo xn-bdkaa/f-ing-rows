@@ -86,7 +86,8 @@ formalized as one concrete instance (simple rows), with its generalisation point
    views of a shared component are unified, and views that disagree do not share. A test
    showed that the earlier, laxer rule made the join depend on the order of fields. The join is
    proved principal among lower bounds that share rows as it does: every such lower bound is below
-   the join. On the way, the row solver is proved to finish within its step budget, to succeed
+   the join, for lower bounds whose witnesses are well-formed (the subtyping rules only ask
+   witnesses to fit, which can let ill-formed ones through). On the way, the row solver is proved to finish within its step budget, to succeed
    whenever the operands can share rows, and to return the most general solution; below a sharing
    substitution the join is proved defined exactly when the components it pairs agree (as in
    stage 2a, shared functor components are the exception). Abstract rows can be
