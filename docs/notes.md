@@ -1011,3 +1011,31 @@ binding's target is unbound when added"; fresh rows unused, i.e. well-kinded ope
 θ is most general for the type equations (step c, `UnifyDSpec.mgu`), the output renaming
 `joinOut`, then lacks (d), body (e). Step e will likely need subtyping to respect flat-sorted
 equality.
+
+## J4 2b step e: principality (2026-12-16)
+
+`Join2bFits.lean`, no `sorry`. **`joinFlex_J4_principal`**: for well-kinded, well-formed
+operands and a sharing σ in the spec's terms (`LowerUnder`, `MeetSat`), whenever `joinFlex` is
+defined its result is above `∃kZ. Z`. The witnesses are `body_below`'s (σ', extended on the
+solver's fresh rows, read through `joinIn`); the remaining obligation was that they fit the
+result's kinds (`joinWit_fits`):
+* **Fits of each flexible row's image.** An operand row: σ's fit. A row the meet drew: it occurs
+  in the meet (`Sig2.meetB_occ`), which is well-formed under σ (`Sig2.meetB_wf`: the tail cases
+  use the requests' label permutations, `ReqEq.perm`, and rigid tails keep their lacks
+  constraints), so `Sig2.adj_fits` applies. A row the solver drew: a new solver invariant,
+  `FreshSub` (added to `unifyRowsB_complete` / `solveRows_complete`): its image is part of an
+  earlier flexible row's (the split case of Rémy's step), so it inherits the fit (`SubRowT.fits`).
+* **Inherited labels.** A row `v` resolving to `u`: σ'(v)'s labels are the solution's labels
+  followed by σ'(u)'s (`sol_perm`), so σ'(u) fits v's constraint and those labels
+  (`Tail2.Fits.part`).
+* **Adjacent labels.** The instantiated body is well-formed: it has the same flat-sorted form as
+  the meet under σ (`body_below` now also returns this transfer and `FreshSub`), and
+  well-formedness only sees flat views (`Sig2.WF_flatSort_iff`). In a well-formed instance, an
+  occurring row variable's witness fits the labels next to it (`Sig2.adj_fits`); a row that does
+  not occur has none (`Sig2.adj_nil`).
+The meet's variables are bounded by its counter (`Sig2.meetB_wk`), which `body_below`'s transfer
+needs.
+
+**Left open** (as before): relating `LowerUnder` to `ASub2` derivations of the lower bound; then
+the smaller items (signature `where`, coe2 completeness, `nf` under row substitutions) and the
+remaining Layer 1 results.

@@ -86,16 +86,20 @@ theorem body_below {Γ' Δ' Θ : Ctx2} {flex : Nat → Bool} {n g kz c : Nat} {s
     (fz : Z.WF Θ) (low₁ : Sub2 Θ Z (s₁.subst σ)) (low₂ : Sub2 Θ Z (s₂.subst σ))
     (hsol : solveRows flex c o.roweqs o.absorb = some (φ, P, c'))
     (hθ : unifyD n (o.eqs ++ pairEqs P) = some θ) :
-    ∃ σ' : Subst2, Below c σ σ' ∧ Resp σ' φ ∧ FreshB c' φ ∧ c ≤ c' ∧
+    ∃ σ' : Subst2, Below c σ σ' ∧ Resp σ' φ ∧ FreshB c' φ ∧ c ≤ c' ∧ FreshSub flex c c' σ' ∧
+      (∀ s : Sig2, (∀ i ∈ s.tyFv, i < c) → (∀ j ∈ s.rowFv, j < c) → LNd (s.subst σ) →
+        (s.subst σ).flatSort = ((s.subst (joinSol flex θ φ (joinOut n g (c' - (n + g))))).subst
+          (Subst2.inst (c' - (n + g) + n) kz (fun p => σ'.ty (joinIn n g (c' - (n + g)) p))
+            (fun p => σ'.row (joinIn n g (c' - (n + g)) p)))).flatSort) ∧
       Sub2 Θ Z ((m.subst (joinSol flex θ φ (joinOut n g (c' - (n + g))))).subst
         (Subst2.inst (c' - (n + g) + n) kz (fun p => σ'.ty (joinIn n g (c' - (n + g)) p))
           (fun p => σ'.row (joinIn n g (c' - (n + g)) p)))) := by
-  obtain ⟨φ₂, P₂, c₂, hsol₂, hcc, σ', hb, hφ', fφ', hP', -⟩ :=
+  obtain ⟨φ₂, P₂, c₂, hsol₂, hcc, σ', hb, hφ', fφ', hP', hfs⟩ :=
     solveRows_complete hs.rig hs.fresh hs.roweqs hs.reqs
   rw [hsol] at hsol₂
   simp only [Option.some.injEq, Prod.mk.injEq] at hsol₂
   obtain ⟨rfl, rfl, rfl⟩ := hsol₂
-  refine ⟨σ', hb, hφ', fφ', hcc, ?_⟩
+  refine ⟨σ', hb, hφ', fφ', hcc, hfs, ?_⟩
   -- the solver's input is well-kinded in the solver's context
   have hQ : CompClosed (fun s : Sig2 => s.WK Δ') :=
     ⟨fun r p h hp => ((Row2.WK_iff r Δ').mp h).1 p hp, fun r h => h⟩
@@ -235,7 +239,13 @@ theorem body_below {Γ' Δ' Θ : Ctx2} {flex : Nat → Bool} {n g kz c : Nat} {s
   have eqv : ((joinSol flex θ φ f).comp W).Eqv ((sol flex φ).comp κ) :=
     (Subst2.comp_eqv_left (joinSol_eqv flex θ φ f) W).trans
       (Subst2.comp_assoc_eqv (sol flex φ) (joinRen θ f) W)
-  rw [Sig2.subst_comp, Sig2.subst_ext eqv]
-  exact glb
+  refine ⟨fun s ht hr hl => ?_, ?_⟩
+  · have e₁ : s.subst σ = s.subst κ := by
+      rw [hσσ'.sig ht hr]
+      exact hκ.sig (fun i hi => by have := ht i hi; omega) (fun j hj => by have := hr j hj; omega)
+    rw [Sig2.subst_comp, Sig2.subst_ext eqv, e₁]
+    exact gen s (e₁ ▸ hl)
+  · rw [Sig2.subst_comp, Sig2.subst_ext eqv]
+    exact glb
 
 end RowModules
