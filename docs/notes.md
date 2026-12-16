@@ -1094,3 +1094,24 @@ design, and its proposals are checked by `subA`, not by `coe2`'s well-kindedness
 any σ respecting kinds and lacks constraints (`Subst2.Ok`), arbitrary rows included. No new
 induction: Σ and `nf Σ` are equivalent (N2), S1 carries the equivalence through σ, W4 keeps both
 instances well-formed, and N1 extended (`nf_canonical`) equates their normal forms.
+
+## Matching with unrooted type variables: the algorithm (2026-12-16)
+
+User decision: port Layer 1's `MatchGen` (unification under a mixed prefix) to Layer 2.
+`Match2Gen.lean`, `matchG2`: the exact rule for rows, unification for all type witnesses (spec
+§4, step 2). Design:
+* **Global form, locally nameless.** Free variables are fixed ids (outer `i` ↦ `2i+1`, slots
+  `2k`); de Bruijn indices still bind inside, and a global id `g` appears as `g + d` under `d`
+  binders, so the walk instantiates binders with `Subst2.inst` and needs no environments (Layer 1
+  carried environments instead).
+* Abstract binders (target functor's `∀`, source's `∃`) become constants; row constants keep
+  their lacks sets (`G2.kinds`), which `fitsG` reads. Instantiated type binders become flexible
+  slots with the constants in scope; instantiated row binders get their exact remainder from the
+  source in global form (`rowWit`, unchanged), lacks-checked. Rows are never unified.
+* Equations: `[τ] ≤ [τ']`, `[= τ]`, and for `[= Ξ]` the structural equations of the normal
+  forms (`Sig2.structEqs`), their binders closed by fresh constants (`closeD`). Solved once by
+  Layer 1's `unifyP`, grounded, escape-checked; witnesses translated back (`backG`).
+* No D8 fallback here (exact rule); `subA` keeps D8.
+Tests: `Match2GenTests.lean` (Layer 1's cases in Layer 2 syntax; rows with lacks; an unrooted α
+next to a row in a functor domain solved from the codomain; outer rigid rows; a case `asubA`
+rejects). Next: soundness (`Match2GenSound.lean`), then wiring it into the checker.
