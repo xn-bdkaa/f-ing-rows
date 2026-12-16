@@ -116,4 +116,24 @@ def Yo' : ASig2 := .ex [.row [], .row ["l"]] (rec [("B", rec [] (some 1)), ("A",
 #guard sub (.ex [] (rec [("A", rec [il]), ("B", rec [])])) Xo &&
   sub (.ex [] (rec [("A", rec [il]), ("B", rec [])])) Yo
 
+-- Definedness has the stage 2a exception (decided 2026-12-16): shared functor and `[= Ξ]`
+-- components emit only a check, no row equations, so rows linked only through them stay apart
+-- in the solution. x = ∃ρ₁.{H : {..ρ₁}, F : {..ρ₁} → {}}, y = ∃ρ₂.{G : {..ρ₂}, F : {..ρ₂} → {}}:
+-- w = ∃ρ.{H, G : {..ρ}, F : {..ρ} → {}} is a sharing lower bound (ρ₁ = ρ₂ = ρ), the join is undefined.
+def Xf : ASig2 := .ex [.row []] (rec [("H", rec [] (some 0)), ("F", fn (rec [] (some 0)))])
+def Yf : ASig2 := .ex [.row []] (rec [("G", rec [] (some 0)), ("F", fn (rec [] (some 0)))])
+def Wf : ASig2 := .ex [.row []]
+  (rec [("H", rec [] (some 0)), ("G", rec [] (some 0)), ("F", fn (rec [] (some 0)))])
+#guard J [] Xf Yf == "none" && sub Wf Xf && sub Wf Yf
+-- the same through `[= Ξ]`
+def Xs : ASig2 := .ex [.row []] (rec [("H", rec [] (some 0)), ("T", .sig (.ex [] (rec [] (some 0))))])
+def Ys : ASig2 := .ex [.row []] (rec [("G", rec [] (some 0)), ("T", .sig (.ex [] (rec [] (some 0))))])
+def Ws : ASig2 := .ex [.row []]
+  (rec [("H", rec [] (some 0)), ("G", rec [] (some 0)), ("T", .sig (.ex [] (rec [] (some 0))))])
+#guard J [] Xs Ys == "none" && sub Ws Xs && sub Ws Ys
+-- a shared record linking the rows makes the join defined
+#guard J [] (.ex [.row []] (rec [("H", rec [] (some 0)), ("K", rec [] (some 0)), ("F", fn (rec [] (some 0)))]))
+  (.ex [.row []] (rec [("G", rec [] (some 0)), ("K", rec [] (some 0)), ("F", fn (rec [] (some 0)))])) ==
+  "∃[#[]]. {F : ∀[]. {..ρ0} → ∃[]. {}, G : {..ρ0}, H : {..ρ0}, K : {..ρ0}}"
+
 end RowModules.Join2bTests

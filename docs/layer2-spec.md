@@ -583,8 +583,17 @@ marks statements or parts that belong to stage 2b.
       obligations then hold.
     * A common lower bound `w = ∃ks_w. Σ_w` is *sharing* if its witnesses for the two operands
       extend, on the fresh rows, to a sharing σ into `ks_w ++ Γ`.
-    * **Definedness:** if a sharing lower bound exists, the join is defined.
-      **Principality:** every sharing lower bound is below the join.
+    * **Definedness** *(weakened 2026-12-16, as J3 in stage 2a)*: if a sharing lower bound
+      exists, the meet, the row solver and the type unification succeed, and the join is
+      defined exactly when the shared functor and `[= Ξ]` components agree (equal normal forms)
+      under the solution. **Principality:** every sharing lower bound is below the join when
+      it is defined.
+    * *Why the exception.* Shared functor and `[= Ξ]` components emit a check but no row
+      equations, so rows linked only through them stay apart in the solution:
+      `x = ∃ρ₁.{H : {..ρ₁}, F : {..ρ₁} → {}}`, `y = ∃ρ₂.{G : {..ρ₂}, F : {..ρ₂} → {}}` have the
+      sharing lower bound `∃ρ.{H : {..ρ}, G : {..ρ}, F : {..ρ} → {}}`, yet the join is undefined
+      (`Join2bTests.lean`). Future work: unify such components structurally under binders, so
+      that they feed the solver.
   * *Proof plan.* The row solver is Rémy's unification. It is complete and most general: every
     sharing σ factors through its solution. Types use Layer 1's mgu (`unifyD`). Lacks: the
     solution's rows fit their constraints whenever some instance does, and the result's

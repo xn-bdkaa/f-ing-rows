@@ -869,6 +869,17 @@ solver's type equations from component pairs are now `structEqs` of flat-sorted 
   `unifyD n (o.eqs ++ E')` succeeds (E' holds by `GenOk.holds`) and σ absorbs θ
   (`UnifyDSpec.mgu`), the hypothesis of `Sig2.flatSort_solution`.
 
+**Decided (user, 2026-12-16): definedness weakened as in 2a.** The spec's "a sharing lower
+bound exists ⇒ the join is defined" is false: shared functor and `[= Ξ]` components emit only a
+check, no row equations, so rows linked only through them stay apart in the solution
+(`x = ∃ρ₁.{H : {..ρ₁}, F : {..ρ₁} → {}}`, `y` the same with `G`; tests in `Join2bTests.lean`).
+Options were: weaken as J3 in 2a (chosen), fix the algorithm (structural unification of such
+components under binders, feeding the solver; recorded as future work), or a syntactic side
+condition. New statement: below a sharing lower bound the meet, solver and type unification
+succeed, and the join is defined exactly when the shared functor and `[= Ξ]` components agree
+under the solution; principality as before. Still to prove for definedness: the solution
+unifies the row equations, so the tail obligations and the `[= r]` checks pass, and lacks.
+
 **Next:** acyclicity moves to *definedness*: the join's checks (`o.checks` by `nf` under σ₀,
 `oblB`, `witFitsB`) must pass whenever a sharing σ exists, which needs σ₀ itself to unify,
 i.e. `resolveR` and `RBind.rows` to reach fixpoints within their bounds (invariant "each
