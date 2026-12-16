@@ -203,8 +203,41 @@ def viewI (σ : Subst2) (a : FRow) : List (Label × Sig2) :=
 def ViewEq (σ : Subst2) (a b : FRow) : Prop :=
   tailI σ a = tailI σ b ∧ ∀ p, p ∈ viewI σ a ↔ p ∈ viewI σ b
 
-/-- No repeated labels, in a signature's rows reachable through fields. -/
-def LNd (s : Sig2) : Prop := ∀ r ∈ s.rowsIn, (r.fields.map Prod.fst).Nodup
+mutual
+  /-- Every row of a signature, also under binders. -/
+  def Sig2.allRows : Sig2 → List Row2
+    | .val _ => []
+    | .typ _ => []
+    | .sig x => x.allRows
+    | .str r => r :: r.allRowsF
+    | .rcomp r => r :: r.allRowsF
+    | .fct _ s x => s.allRows ++ x.allRows
+  def ASig2.allRows : ASig2 → List Row2
+    | .ex _ s => s.allRows
+  def Row2.allRowsF : Row2 → List Row2
+    | .nil => []
+    | .cons _ s r => s.allRows ++ r.allRowsF
+    | .tail (.var _) => []
+    | .tail (.nest r) => r.allRowsF
+end
+
+theorem Row2.allRows_fields : ∀ (r : Row2) (p : Label × Sig2), p ∈ r.fields →
+    ∀ x ∈ p.2.allRows, x ∈ r.allRowsF
+  | .nil, _, h, _, _ => by simp [Row2.fields] at h
+  | .cons l s r, p, h, x, hx => by
+      simp only [Row2.fields, List.mem_cons] at h
+      simp only [Row2.allRowsF, List.mem_append]
+      rcases h with rfl | h
+      · exact .inl hx
+      · exact .inr (Row2.allRows_fields r p h x hx)
+  | .tail (.var _), _, h, _, _ => by simp [Row2.fields, Tail2.fields] at h
+  | .tail (.nest r), p, h, x, hx => by
+      simp only [Row2.fields, Tail2.fields] at h
+      simp only [Row2.allRowsF]
+      exact Row2.allRows_fields r p h x hx
+
+/-- No repeated labels in any row of a signature (as in any well-formed one). -/
+def LNd (s : Sig2) : Prop := ∀ r ∈ s.allRows, (r.fields.map Prod.fst).Nodup
 
 /-- The flat view has no repeated label, nor have the rows reachable through its fields. -/
 def NdI (σ : Subst2) (a : FRow) : Prop :=
@@ -873,5 +906,261 @@ theorem unifyRowsB_complete {flex : Nat → Bool} {σ : Subst2} {φ : RBind} {c 
                 · exact ⟨by omega, fd₂.mono (Nat.le_succ _), fun j hj => by
                     simp only [Option.mem_def, Option.some.injEq] at hj; omega⟩
                 · exact ⟨Nat.lt_of_lt_of_le (fφ x hx).1 (Nat.le_succ _), (fφ x hx).2.mono (Nat.le_succ _)⟩
+
+/-! ## From component pairs to row equations -/
+
+mutual
+  theorem Row2.fsFields_eq : ∀ r : Row2, r.fsFields = viewL r.fields
+    | .nil => rfl
+    | .cons l s r => by simp [Row2.fsFields, Row2.fields, viewL, Row2.fsFields_eq r]
+    | .tail t => by simp only [Row2.fsFields, Row2.fields]; exact Tail2.fsFields_eq t
+  theorem Tail2.fsFields_eq : ∀ t : Tail2, t.fsFields = viewL t.fields
+    | .var _ => rfl
+    | .nest r => by simp only [Tail2.fsFields, Tail2.fields]; exact Row2.fsFields_eq r
+end
+
+theorem Row2.subst_flatI (σ : Subst2) (r : Row2) :
+    (r.subst σ).fields = flatI σ (r.fields, r.tailVar) ∧
+      (r.subst σ).tailVar = tailI σ (r.fields, r.tailVar) := by
+  refine ⟨?_, Row2.subst_tailVar σ r⟩
+  rw [Row2.subst_fields, flatI_eq]
+  cases r.tailVar <;> rfl
+
+mutual
+  theorem Row2.rowFv_fields : ∀ (r : Row2) (p : Label × Sig2), p ∈ r.fields →
+      ∀ j ∈ p.2.rowFv, j ∈ r.rowFv
+    | .nil, _, h, _, _ => by simp [Row2.fields] at h
+    | .cons l s r, p, h, j, hj => by
+        simp only [Row2.fields, List.mem_cons] at h
+        simp only [Row2.rowFv, List.mem_append]
+        rcases h with rfl | h
+        · exact .inl hj
+        · exact .inr (Row2.rowFv_fields r p h j hj)
+    | .tail t, p, h, j, hj => by
+        simp only [Row2.fields] at h
+        simp only [Row2.rowFv]
+        exact Tail2.rowFv_fields t p h j hj
+  theorem Tail2.rowFv_fields : ∀ (t : Tail2) (p : Label × Sig2), p ∈ t.fields →
+      ∀ j ∈ p.2.rowFv, j ∈ t.rowFv
+    | .var _, _, h, _, _ => by simp [Tail2.fields] at h
+    | .nest r, p, h, j, hj => by
+        simp only [Tail2.fields] at h
+        simp only [Tail2.rowFv]
+        exact Row2.rowFv_fields r p h j hj
+end
+
+mutual
+  theorem Row2.tailVar_rowFv : ∀ (r : Row2) (j : Nat), r.tailVar = some j → j ∈ r.rowFv
+    | .nil, _, h => by simp [Row2.tailVar] at h
+    | .cons _ s r, j, h => by
+        simp only [Row2.tailVar] at h
+        simp only [Row2.rowFv, List.mem_append]
+        exact .inr (Row2.tailVar_rowFv r j h)
+    | .tail t, j, h => by
+        simp only [Row2.tailVar] at h
+        simp only [Row2.rowFv]
+        exact Tail2.tailVar_rowFv t j h
+  theorem Tail2.tailVar_rowFv : ∀ (t : Tail2) (j : Nat), t.tailVar = some j → j ∈ t.rowFv
+    | .var k, j, h => by
+        simp only [Tail2.tailVar, Option.some.injEq] at h
+        subst h; simp [Tail2.rowFv]
+    | .nest r, j, h => by
+        simp only [Tail2.tailVar] at h
+        simp only [Tail2.rowFv]
+        exact Row2.tailVar_rowFv r j h
+end
+
+theorem Row2.freshR {c : Nat} {r : Row2} (h : ∀ j ∈ r.rowFv, j < c) :
+    FreshR c (r.fields, r.tailVar) :=
+  ⟨fun p hp j hj => h j (Row2.rowFv_fields r p hp j hj),
+    fun j hj => h j (Row2.tailVar_rowFv r j hj)⟩
+
+theorem Row2.ndI_of_lnd {σ : Subst2} {r : Row2} (h : LNd (Sig2.str (r.subst σ))) :
+    NdI σ (r.fields, r.tailVar) := by
+  have e := (Row2.subst_flatI σ r).1
+  refine ⟨?_, fun p hp => ?_⟩
+  · rw [← e]; exact h _ (by simp [Sig2.allRows])
+  · rw [← e] at hp
+    intro x hx
+    exact h x (by simp only [Sig2.allRows, List.mem_cons]
+                  exact .inr (Row2.allRows_fields _ p hp x hx))
+
+theorem Row2.ofFlat_inj {fs fs' : List (Label × Sig2)} {t t' : Option Nat}
+    (h : Row2.ofFlat fs t = Row2.ofFlat fs' t') : fs = fs' ∧ t = t' := by
+  have a := congrArg Row2.fields h
+  have b := congrArg Row2.tailVar h
+  rw [Row2.ofFlat_fields, Row2.ofFlat_fields] at a
+  rw [Row2.ofFlat_tailVar, Row2.ofFlat_tailVar] at b
+  exact ⟨a, b⟩
+
+/-- Records (or row components) with equal flat-sorted forms have equal flat views. -/
+theorem Row2.viewEq_of_flatSort {σ : Subst2} {r₁ r₂ : Row2}
+    (h : Row2.ofFlat (sortF (r₁.subst σ).fsFields) (r₁.subst σ).tailVar =
+      Row2.ofFlat (sortF (r₂.subst σ).fsFields) (r₂.subst σ).tailVar) :
+    ViewEq σ (r₁.fields, r₁.tailVar) (r₂.fields, r₂.tailVar) := by
+  obtain ⟨a, b⟩ := Row2.ofFlat_inj h
+  obtain ⟨e₁, t₁⟩ := Row2.subst_flatI σ r₁
+  obtain ⟨e₂, t₂⟩ := Row2.subst_flatI σ r₂
+  refine ⟨by rw [← t₁, ← t₂]; exact b, fun p => ?_⟩
+  have m₁ := (sortF_perm (r₁.subst σ).fsFields).mem_iff (a := p)
+  have m₂ := (sortF_perm (r₂.subst σ).fsFields).mem_iff (a := p)
+  rw [a, m₂, Row2.fsFields_eq, Row2.fsFields_eq, e₁, e₂] at m₁
+  exact m₁.symm
+
+/-- A row equation the solver holds: equal flat views, no repeated labels, fresh. -/
+def EqOk (σ : Subst2) (c : Nat) (e : Row2 × Row2) : Prop :=
+  ViewEq σ (e.1.fields, e.1.tailVar) (e.2.fields, e.2.tailVar) ∧
+    NdI σ (e.1.fields, e.1.tailVar) ∧ NdI σ (e.2.fields, e.2.tailVar) ∧
+    FreshR c (e.1.fields, e.1.tailVar) ∧ FreshR c (e.2.fields, e.2.tailVar)
+
+/-- A request `ρ ≐ (K ; t)` the solver holds. -/
+def ReqOk (σ : Subst2) (c : Nat) (x : Nat × List (Label × Sig2) × Option Nat) : Prop :=
+  ViewEq σ ([], some x.1) x.2 ∧ NdI σ ([], some x.1) ∧ NdI σ x.2 ∧
+    FreshR c ([], some x.1) ∧ FreshR c x.2
+
+/-- Type equations, each from a component pair with equal flat views. -/
+def GenOk (σ : Subst2) (c : Nat) (E : List DEqn) : Prop :=
+  ∀ e ∈ E, ∃ q, PairOk σ c q ∧ e ∈ (Sig2.structEqs 0 q.1.flatSort q.2.flatSort).getD []
+
+theorem EqOk.below {c c' : Nat} {σ σ' : Subst2} (h : Below c σ σ') (hc : c ≤ c') {e : Row2 × Row2}
+    (o : EqOk σ c e) : EqOk σ' c' e :=
+  ⟨o.1.below h o.2.2.2.1 o.2.2.2.2, o.2.1.below h o.2.2.2.1, o.2.2.1.below h o.2.2.2.2,
+    o.2.2.2.1.mono hc, o.2.2.2.2.mono hc⟩
+
+theorem ReqOk.below {c c' : Nat} {σ σ' : Subst2} (h : Below c σ σ') (hc : c ≤ c')
+    {x : Nat × List (Label × Sig2) × Option Nat} (o : ReqOk σ c x) : ReqOk σ' c' x :=
+  ⟨o.1.below h o.2.2.2.1 o.2.2.2.2, o.2.1.below h o.2.2.2.1, o.2.2.1.below h o.2.2.2.2,
+    o.2.2.2.1.mono hc, o.2.2.2.2.mono hc⟩
+
+theorem PairOk.below {c c' : Nat} {σ σ' : Subst2} (h : Below c σ σ') (hc : c ≤ c')
+    {q : Sig2 × Sig2} (o : PairOk σ c q) : PairOk σ' c' q := by
+  obtain ⟨e, l₁, l₂, f₁, f₂⟩ := o
+  have a₁ := Sig2.subst_below h q.1 f₁
+  have a₂ := Sig2.subst_below h q.2 f₂
+  refine ⟨by rw [a₁, a₂]; exact e, by rw [a₁]; exact l₁, by rw [a₂]; exact l₂, fun j hj => Nat.lt_of_lt_of_le (f₁ j hj) hc,
+    fun j hj => Nat.lt_of_lt_of_le (f₂ j hj) hc⟩
+
+theorem GenOk.below {c c' : Nat} {σ σ' : Subst2} (h : Below c σ σ') (hc : c ≤ c') {E : List DEqn}
+    (o : GenOk σ c E) : GenOk σ' c' E := fun e he => by
+  obtain ⟨q, hq, hm⟩ := o e he
+  exact ⟨q, hq.below h hc, hm⟩
+
+theorem GenOk.append {σ : Subst2} {c : Nat} {E E' : List DEqn} (h : GenOk σ c E)
+    (h' : GenOk σ c E') : GenOk σ c (E ++ E') := fun e he =>
+  (List.mem_append.mp he).elim (h e) (h' e)
+
+theorem pairWork_ok {σ : Subst2} {c : Nat} : ∀ {ps : List (Sig2 × Sig2)},
+    (∀ q ∈ ps, PairOk σ c q) →
+      (∀ e ∈ (pairWork ps).1, EqOk σ c e) ∧ GenOk σ c (pairWork ps).2
+  | [], _ => ⟨fun e he => by simp [pairWork] at he, fun e he => by simp [pairWork] at he⟩
+  | (a, b) :: ps, h => by
+      obtain ⟨ih₁, ih₂⟩ := pairWork_ok (ps := ps) (fun q hq => h q (List.mem_cons_of_mem _ hq))
+      have hab := h (a, b) List.mem_cons_self
+      obtain ⟨e, l₁, l₂, f₁, f₂⟩ := hab
+      simp only [pairWork]
+      split
+      · rename_i r₁ r₂
+        refine ⟨fun x hx => ?_, ih₂⟩
+        rcases List.mem_cons.mp hx with rfl | hx
+        · simp only [Sig2.subst, Sig2.flatSort, Sig2.str.injEq] at e
+          exact ⟨Row2.viewEq_of_flatSort e, Row2.ndI_of_lnd l₁, Row2.ndI_of_lnd l₂,
+            Row2.freshR f₁, Row2.freshR f₂⟩
+        · exact ih₁ x hx
+      · rename_i r₁ r₂
+        refine ⟨fun x hx => ?_, ih₂⟩
+        rcases List.mem_cons.mp hx with rfl | hx
+        · simp only [Sig2.subst, Sig2.flatSort, Sig2.rcomp.injEq] at e
+          have lr : ∀ r : Row2, LNd (Sig2.rcomp r) → LNd (Sig2.str r) := fun r h x hx =>
+            h x (by simpa [Sig2.allRows] using hx)
+          exact ⟨Row2.viewEq_of_flatSort e, Row2.ndI_of_lnd (lr _ l₁), Row2.ndI_of_lnd (lr _ l₂),
+            Row2.freshR f₁, Row2.freshR f₂⟩
+        · exact ih₁ x hx
+      · refine ⟨ih₁, fun x hx => ?_⟩
+        rcases List.mem_append.mp hx with hx | hx
+        · exact ⟨(a, b), ⟨e, l₁, l₂, f₁, f₂⟩, hx⟩
+        · exact ih₂ x hx
+
+/-! ## The solver succeeds -/
+
+/-- Rigid rows go to distinct row variables. -/
+structure RigidOk (flex : Nat → Bool) (σ : Subst2) : Prop where
+  var : ∀ k, flex k = false → ∃ j, σ.row k = .var j
+  inj : ∀ k k', flex k = false → flex k' = false → σ.row k = σ.row k' → k = k'
+
+theorem RigidOk.below {flex : Nat → Bool} {c : Nat} {σ σ' : Subst2} (h : RigidOk flex σ)
+    (hb : Below c σ σ') (hfl : ∀ k, c ≤ k → flex k = true) : RigidOk flex σ' := by
+  have e : ∀ k, flex k = false → σ'.row k = σ.row k := fun k hk =>
+    hb.2 k (Nat.lt_of_not_le fun hc => by rw [hfl k hc] at hk; cases hk)
+  exact ⟨fun k hk => e k hk ▸ h.var k hk,
+    fun k k' hk hk' he => h.inj k k' hk hk' (by rw [← e k hk, ← e k' hk']; exact he)⟩
+
+/-- **The row solver succeeds on a sharing σ** (with fuel above the measure): it returns
+bindings that σ, extended on the fresh rows, respects, and type equations that σ's component
+pairs generate. -/
+theorem solveRowsB_complete {Rows : List Row2} {flex : Nat → Bool} :
+    ∀ (f : Nat) (σ : Subst2) (φ : RBind) (c : Nat) (Q D : List (Row2 × Row2))
+      (A : List (Nat × List (Label × Sig2) × Option Nat)) (E : List DEqn),
+      RigidOk flex σ → (∀ k, c ≤ k → flex k = true) →
+      SolveInv Rows φ Q D A → solveMeasure Rows D A < f →
+      Resp σ φ → FreshB c φ → (∀ e ∈ Q, EqOk σ c e) → (∀ x ∈ A, ReqOk σ c x) → GenOk σ c E →
+      ∃ φ' E' c', solveRowsB flex f φ c Q D A E = some (φ', E', c') ∧ c ≤ c' ∧
+        ∃ σ', Below c σ σ' ∧ Resp σ' φ' ∧ FreshB c' φ' ∧ GenOk σ' c' E'
+  | 0, _, _, _, _, _, _, _, _, _, _, h, _, _, _, _, _ => absurd h (Nat.not_lt_zero _)
+  | f + 1, σ, φ, c, (r₁, r₂) :: Q, D, A, E, hr, hfl, hi, hf, hφ, fφ, hQ, hA, hE => by
+      simp only [solveRowsB]
+      obtain ⟨ag, n₁, n₂, fr₁, fr₂⟩ := hQ (r₁, r₂) List.mem_cons_self
+      obtain ⟨φ', ps, c', hu, hc, σ', hb, hφ', fφ', hps⟩ :=
+        unifyRowsB_complete hr.var hr.inj hφ fφ fr₁ fr₂ n₁ n₂ ag
+      rw [hu]
+      simp only
+      obtain ⟨hi', hm⟩ := hi.stepQ hu
+      obtain ⟨pQ, pE⟩ := pairWork_ok hps
+      obtain ⟨φ'', E'', c'', h, hc', σ'', hb', r'', f'', g''⟩ :=
+        solveRowsB_complete f σ' φ' c' _ _ A _ (hr.below hb hfl)
+          (fun k hk => hfl k (by omega)) hi' (by omega) hφ' fφ'
+          (fun e he => by
+            rcases pushNew_mem he with he | he
+            · exact (pQ e he).below hb hc
+            · exact (hQ e (List.mem_cons_of_mem _ he)).below hb hc)
+          (fun x hx => (hA x hx).below hb hc)
+          ((hE.below hb hc).append (pE.below hb hc))
+      exact ⟨φ'', E'', c'', h, by omega, σ'', hb.trans hb' hc, r'', f'', g''⟩
+  | f + 1, σ, φ, c, [], D, (v, k, t) :: A, E, hr, hfl, hi, hf, hφ, fφ, hQ, hA, hE => by
+      simp only [solveRowsB]
+      obtain ⟨ag, n₁, n₂, fr₁, fr₂⟩ := hA (v, k, t) List.mem_cons_self
+      obtain ⟨φ', ps, c', hu, hc, σ', hb, hφ', fφ', hps⟩ :=
+        unifyRowsB_complete hr.var hr.inj hφ fφ fr₁ fr₂ n₁ n₂ ag
+      rw [hu]
+      simp only
+      obtain ⟨hi', hm⟩ := hi.stepA hu
+      obtain ⟨pQ, pE⟩ := pairWork_ok hps
+      obtain ⟨φ'', E'', c'', h, hc', σ'', hb', r'', f'', g''⟩ :=
+        solveRowsB_complete f σ' φ' c' _ _ A _ (hr.below hb hfl)
+          (fun k hk => hfl k (by omega)) hi' (by omega) hφ' fφ'
+          (fun e he => by
+            rcases pushNew_mem he with he | he
+            · exact (pQ e he).below hb hc
+            · simp at he)
+          (fun x hx => (hA x (List.mem_cons_of_mem _ hx)).below hb hc)
+          ((hE.below hb hc).append (pE.below hb hc))
+      exact ⟨φ'', E'', c'', h, by omega, σ'', hb.trans hb' hc, r'', f'', g''⟩
+  | f + 1, σ, φ, c, [], D, [], E, _, _, _, _, hφ, fφ, _, _, hE => by
+      simp only [solveRowsB]
+      exact ⟨φ, E, c, rfl, Nat.le_refl _, σ, Below.refl _ _, hφ, fφ, hE⟩
+
+/-- **The solver as called by the join succeeds on a sharing σ.** -/
+theorem solveRows_complete {flex : Nat → Bool} {σ : Subst2} {c : Nat} {Q : List (Row2 × Row2)}
+    {A : List (Nat × List (Label × Sig2) × Option Nat)}
+    (hr : RigidOk flex σ) (hfl : ∀ k, c ≤ k → flex k = true)
+    (hQ : ∀ e ∈ Q, EqOk σ c e) (hA : ∀ x ∈ A, ReqOk σ c x) :
+    ∃ φ E c', solveRows flex c Q A = some (φ, E, c') ∧ c ≤ c' ∧
+      ∃ σ', Below c σ σ' ∧ Resp σ' φ ∧ FreshB c' φ ∧ GenOk σ' c' E :=
+  solveRowsB_complete _ σ [] c _ [] A [] hr hfl (solverRows_inv Q A)
+    (by simp [solveMeasure]) (fun _ h => by simp at h) (fun _ h => by simp at h)
+    (fun e he => by
+      rcases pushNew_mem he with he | he
+      · exact hQ e he
+      · simp at he)
+    hA (fun _ h => by simp at h)
 
 end RowModules

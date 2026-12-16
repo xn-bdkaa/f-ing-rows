@@ -212,6 +212,59 @@ theorem RowOk.mem {Rows : List Row2} {r : Row2} (h : RowOk Rows r) : r ∈ Rows 
 def solveMeasure (Rows : List Row2) (D : List (Row2 × Row2)) (A : List α) : Nat :=
   (Rows.length * Rows.length - D.length) + A.length
 
+/-- A row-equation step keeps the invariant and lowers the measure. -/
+theorem SolveInv.stepQ {Rows : List Row2} {flex : Nat → Bool} {φ φ' : RBind} {c c' : Nat}
+    {r₁ r₂ : Row2} {Q D : List (Row2 × Row2)} {A : List (Nat × List (Label × Sig2) × Option Nat)}
+    {ps : List (Sig2 × Sig2)} (hi : SolveInv Rows φ ((r₁, r₂) :: Q) D A)
+    (hu : unifyRowsB flex φ c (r₁.fields, r₁.tailVar) (r₂.fields, r₂.tailVar) = some (φ', ps, c')) :
+    SolveInv Rows φ' (pushNew ((r₁, r₂) :: D) (pairWork ps).1 Q) ((r₁, r₂) :: D) A ∧
+      solveMeasure Rows ((r₁, r₂) :: D) A < solveMeasure Rows D A := by
+  have hr := hi.rows (r₁, r₂) List.mem_cons_self
+  obtain ⟨hφ', hps⟩ := unifyRowsB_ok hi.bind (fun p hp => hr.1.field hp)
+    (fun p hp => hr.2.field hp) hu
+  have hQ := pairWork_rows hps
+  have hnd : (Q ++ (r₁, r₂) :: D).Nodup := by
+    have := hi.nodup
+    rw [List.cons_append] at this
+    exact (List.perm_middle.nodup_iff).mpr this
+  have hD : ((r₁, r₂) :: D).length ≤ Rows.length * Rows.length := by
+    refine solved_length_le (List.Nodup.sublist (List.sublist_append_right Q _) hnd)
+      (fun e he => ?_)
+    have := hi.rows e (by
+      rcases List.mem_cons.mp he with rfl | he
+      · exact List.mem_cons_self
+      · exact List.mem_append_right _ he)
+    exact ⟨this.1.mem, this.2.mem⟩
+  refine ⟨⟨fun e he => ?_, pushNew_nodup hnd _, hφ', hi.req⟩, ?_⟩
+  · rcases List.mem_append.mp he with he | he
+    · rcases pushNew_mem he with he | he
+      · exact hQ e he
+      · exact hi.rows e (List.mem_append_left _ (List.mem_cons_of_mem _ he))
+    · rcases List.mem_cons.mp he with rfl | he
+      · exact hr
+      · exact hi.rows e (List.mem_append_right _ he)
+  · simp only [solveMeasure, List.length_cons] at hD ⊢; omega
+
+/-- A request step keeps the invariant and lowers the measure. -/
+theorem SolveInv.stepA {Rows : List Row2} {flex : Nat → Bool} {φ φ' : RBind} {c c' : Nat}
+    {v : Nat} {k : List (Label × Sig2)} {t : Option Nat} {D : List (Row2 × Row2)}
+    {A : List (Nat × List (Label × Sig2) × Option Nat)} {ps : List (Sig2 × Sig2)}
+    (hi : SolveInv Rows φ [] D ((v, k, t) :: A))
+    (hu : unifyRowsB flex φ c ([], some v) (k, t) = some (φ', ps, c')) :
+    SolveInv Rows φ' (pushNew D (pairWork ps).1 []) D A ∧
+      solveMeasure Rows D A < solveMeasure Rows D ((v, k, t) :: A) := by
+  obtain ⟨hφ', hps⟩ := unifyRowsB_ok hi.bind (fun p hp => by simp at hp)
+    (hi.req (v, k, t) List.mem_cons_self) hu
+  have hQ := pairWork_rows hps
+  refine ⟨⟨fun e he => ?_, pushNew_nodup hi.nodup _, hφ',
+    fun a ha => hi.req a (List.mem_cons_of_mem _ ha)⟩, ?_⟩
+  · rcases List.mem_append.mp he with he | he
+    · rcases pushNew_mem he with he | he
+      · exact hQ e he
+      · simp at he
+    · exact hi.rows e he
+  · simp only [solveMeasure, List.length_cons]; omega
+
 /-- **Fuel.** With the invariant, any fuel above the measure gives the same result. -/
 theorem solveRowsB_fuel {Rows : List Row2} {flex : Nat → Bool} :
     ∀ (f f' : Nat) (φ : RBind) (c : Nat) (Q D : List (Row2 × Row2))
@@ -222,61 +275,20 @@ theorem solveRowsB_fuel {Rows : List Row2} {flex : Nat → Bool} :
   | _ + 1, 0, _, _, _, _, _, _, _, _, h => absurd h (Nat.not_lt_zero _)
   | f + 1, f' + 1, φ, c, (r₁, r₂) :: Q, D, A, E, hi, hf, hf' => by
       simp only [solveRowsB]
-      have hr := hi.rows (r₁, r₂) List.mem_cons_self
       cases hu : unifyRowsB flex φ c (r₁.fields, r₁.tailVar) (r₂.fields, r₂.tailVar) with
       | none => rfl
       | some res =>
         obtain ⟨φ', ps, c'⟩ := res
-        simp only
-        obtain ⟨hφ', hps⟩ := unifyRowsB_ok hi.bind (fun p hp => hr.1.field hp)
-          (fun p hp => hr.2.field hp) hu
-        have hQ := pairWork_rows hps
-        -- the solved list grows by the equation just solved
-        have hnd : (Q ++ (r₁, r₂) :: D).Nodup := by
-          have := hi.nodup
-          rw [List.cons_append] at this
-          exact (List.perm_middle.nodup_iff).mpr this
-        have hD : ((r₁, r₂) :: D).length ≤ Rows.length * Rows.length := by
-          refine solved_length_le (List.Nodup.sublist (List.sublist_append_right Q _) hnd)
-            (fun e he => ?_)
-          have := hi.rows e (by
-            rcases List.mem_cons.mp he with rfl | he
-            · exact List.mem_cons_self
-            · exact List.mem_append_right _ he)
-          exact ⟨this.1.mem, this.2.mem⟩
-        have hi' : SolveInv Rows φ' (pushNew ((r₁, r₂) :: D) (pairWork ps).1 Q) ((r₁, r₂) :: D) A := by
-          refine ⟨fun e he => ?_, pushNew_nodup hnd _, hφ', hi.req⟩
-          rcases List.mem_append.mp he with he | he
-          · rcases pushNew_mem he with he | he
-            · exact hQ e he
-            · exact hi.rows e (List.mem_append_left _ (List.mem_cons_of_mem _ he))
-          · rcases List.mem_cons.mp he with rfl | he
-            · exact hr
-            · exact hi.rows e (List.mem_append_right _ he)
-        simp only [solveMeasure, List.length_cons] at hf hf' hD
-        exact solveRowsB_fuel f f' _ _ _ _ _ _ hi' (by simp only [solveMeasure, List.length_cons]; omega)
-          (by simp only [solveMeasure, List.length_cons]; omega)
+        obtain ⟨hi', hm⟩ := hi.stepQ hu
+        exact solveRowsB_fuel f f' _ _ _ _ _ _ hi' (by omega) (by omega)
   | f + 1, f' + 1, φ, c, [], D, (v, k, t) :: A, E, hi, hf, hf' => by
       simp only [solveRowsB]
       cases hu : unifyRowsB flex φ c ([], some v) (k, t) with
       | none => rfl
       | some res =>
         obtain ⟨φ', ps, c'⟩ := res
-        simp only
-        obtain ⟨hφ', hps⟩ := unifyRowsB_ok hi.bind (fun p hp => by simp at hp)
-          (hi.req (v, k, t) List.mem_cons_self) hu
-        have hQ := pairWork_rows hps
-        have hi' : SolveInv Rows φ' (pushNew D (pairWork ps).1 []) D A := by
-          refine ⟨fun e he => ?_, pushNew_nodup hi.nodup _, hφ',
-            fun a ha => hi.req a (List.mem_cons_of_mem _ ha)⟩
-          rcases List.mem_append.mp he with he | he
-          · rcases pushNew_mem he with he | he
-            · exact hQ e he
-            · simp at he
-          · exact hi.rows e he
-        simp only [solveMeasure, List.length_cons] at hf hf'
-        exact solveRowsB_fuel f f' _ _ _ _ _ _ hi' (by simp only [solveMeasure]; omega)
-          (by simp only [solveMeasure]; omega)
+        obtain ⟨hi', hm⟩ := hi.stepA hu
+        exact solveRowsB_fuel f f' _ _ _ _ _ _ hi' (by omega) (by omega)
   | _ + 1, _ + 1, _, _, [], _, [], _, _, _, _ => by simp only [solveRowsB]
 
 theorem solverRows_inv (Q : List (Row2 × Row2)) (A : List (Nat × List (Label × Sig2) × Option Nat)) :
