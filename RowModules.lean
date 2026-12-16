@@ -51,6 +51,7 @@ import RowModules.NormalForm2Wf
 import RowModules.Sub2Inj
 import RowModules.NormalForm2Subst
 import RowModules.NormalForm2Canon
+import RowModules.NormalForm2RowSubst
 import RowModules.NormalForm2TySubst
 import RowModules.Join2Glb
 import RowModules.Join2b

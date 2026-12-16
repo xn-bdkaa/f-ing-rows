@@ -1087,3 +1087,10 @@ The two differ in two places:
 `Solver.none` (the exact rule) satisfies `SolverOk` (`coe2_complete_exact`). Whether
 `d8Solver` does (well-formedness of its glb/lub construction) is open; it is unverified by
 design, and its proposals are checked by `subA`, not by `coe2`'s well-kindedness test.
+
+## `nf` under arbitrary substitutions (2026-12-16)
+
+`NormalForm2RowSubst.lean`: `Sig2.nf_subst`, `ASig2.nf_subst`: `nf (Σ[σ]) = nf ((nf Σ)[σ])` for
+any σ respecting kinds and lacks constraints (`Subst2.Ok`), arbitrary rows included. No new
+induction: Σ and `nf Σ` are equivalent (N2), S1 carries the equivalence through σ, W4 keeps both
+instances well-formed, and N1 extended (`nf_canonical`) equates their normal forms.
