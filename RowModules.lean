@@ -66,6 +66,7 @@ import RowModules.Join2bLacks
 import RowModules.Join2bSharing
 import RowModules.Join2bPrincipal
 import RowModules.Join2bFv
+import RowModules.Join2bBody
 import RowModules.Join2bTests
 import RowModules.Match2Tests
 import RowModules.ProtoRows

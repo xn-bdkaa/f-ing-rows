@@ -416,4 +416,61 @@ theorem pairEqs_deqnB {Δ : Ctx2} {P : List (Sig2 × Sig2)} (h : ∀ q ∈ P, q.
   exact getD_deqnB (fun i hi => tyFv_lt_of_wk (h q hq).1 i (Sig2.tyFv_flatSort _ i hi))
     (fun i hi => tyFv_lt_of_wk (h q hq).2 i (Sig2.tyFv_flatSort _ i hi)) e he
 
+/-- The solver's bindings stay well-kinded. -/
+theorem solveRowsB_wk_bind {Δ : Ctx2} {flex : Nat → Bool} :
+    ∀ (f : Nat) (φ : RBind) (c : Nat) (Q D : List (Row2 × Row2))
+      (A : List (Nat × List (Label × Sig2) × Option Nat)) (E : List (Sig2 × Sig2))
+      (φ' : RBind) (E' : List (Sig2 × Sig2)) (c' : Nat),
+      (∀ e ∈ Q, (∀ p ∈ e.1.fields, p.2.WK Δ) ∧ ∀ p ∈ e.2.fields, p.2.WK Δ) →
+      (∀ x ∈ A, ∀ p ∈ x.2.1, p.2.WK Δ) → (∀ x ∈ φ, ∀ p ∈ x.2.1, p.2.WK Δ) →
+      solveRowsB flex f φ c Q D A E = some (φ', E', c') → ∀ x ∈ φ', ∀ p ∈ x.2.1, p.2.WK Δ
+  | 0, _, _, _, _, _, _, _, _, _, _, _, _, h => by simp [solveRowsB] at h
+  | f + 1, φ, c, (r₁, r₂) :: Q, D, A, E, φ', E', c', hQ, hA, hφ, h => by
+      simp only [solveRowsB] at h
+      split at h
+      · cases h
+      · rename_i φ₁ ps c₁ hu
+        obtain ⟨q₁, q₂⟩ := hQ _ List.mem_cons_self
+        obtain ⟨hφ₁, hps⟩ := unifyRowsB_wk hφ q₁ q₂ hu
+        obtain ⟨pq, -⟩ := pairWork_wk hps
+        exact solveRowsB_wk_bind f _ c₁ _ _ A _ φ' E' c'
+          (fun e he => by
+            rcases pushNew_mem he with he | he
+            · exact pq e he
+            · exact hQ e (List.mem_cons_of_mem _ he))
+          hA hφ₁ h
+  | f + 1, φ, c, [], D, (v, k, t) :: A, E, φ', E', c', hQ, hA, hφ, h => by
+      simp only [solveRowsB] at h
+      split at h
+      · cases h
+      · rename_i φ₁ ps c₁ hu
+        obtain ⟨hφ₁, hps⟩ := unifyRowsB_wk hφ (fun _ h => by simp at h)
+          (hA _ List.mem_cons_self) hu
+        obtain ⟨pq, -⟩ := pairWork_wk hps
+        exact solveRowsB_wk_bind f _ c₁ _ _ A _ φ' E' c'
+          (fun e he => by
+            rcases pushNew_mem he with he | he
+            · exact pq e he
+            · simp at he)
+          (fun x hx => hA x (List.mem_cons_of_mem _ hx)) hφ₁ h
+  | f + 1, φ, c, [], D, [], E, φ', E', c', _, _, hφ, h => by
+      simp only [solveRowsB, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, -, -⟩ := h
+      exact hφ
+
+/-- The join's solver: its pairs and bindings are well-kinded when its input is. -/
+theorem solveRows_wk {Δ : Ctx2} {flex : Nat → Bool} {c : Nat} {Q : List (Row2 × Row2)}
+    {A : List (Nat × List (Label × Sig2) × Option Nat)} {φ : RBind} {P : List (Sig2 × Sig2)}
+    {c' : Nat} (hQ : ∀ e ∈ Q, (∀ p ∈ e.1.fields, p.2.WK Δ) ∧ ∀ p ∈ e.2.fields, p.2.WK Δ)
+    (hA : ∀ x ∈ A, ∀ p ∈ x.2.1, p.2.WK Δ) (h : solveRows flex c Q A = some (φ, P, c')) :
+    (∀ q ∈ P, q.1.WK Δ ∧ q.2.WK Δ) ∧ ∀ x ∈ φ, ∀ p ∈ x.2.1, p.2.WK Δ := by
+  have hQ' : ∀ e ∈ pushNew [] Q [], (∀ p ∈ e.1.fields, p.2.WK Δ) ∧ ∀ p ∈ e.2.fields, p.2.WK Δ :=
+    fun e he => by
+      rcases pushNew_mem he with he | he
+      · exact hQ e he
+      · simp at he
+  exact ⟨solveRowsB_wk _ [] c _ [] A [] φ P c' hQ' hA (fun _ h => by simp at h)
+      (fun _ h => by simp at h) h,
+    solveRowsB_wk_bind _ [] c _ [] A [] φ P c' hQ' hA (fun _ h => by simp at h) h⟩
+
 end RowModules
