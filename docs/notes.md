@@ -854,6 +854,21 @@ solver's type equations from component pairs are now `structEqs` of flat-sorted 
   records that the bound row's view has no repeated label (`NdI σ ([], some v)`), which
   resolving from `v` needs.
 
+## J4 2b definedness, step 1: meet and types (2026-12-16)
+
+`Join2bDefined.lean`, no `sorry`:
+* **Meet** (`Sig2.meetB_defined`, `joinB_meet_defined`): if `∃kZ.Z` (well-formed) is below
+  both well-kinded operands, `meetB` succeeds in `ks₂ ++ ks₁ ++ Γ`. The combined witness
+  (`joinB_witness`) is `inst |ks₂ ++ ks₁| |kZ| ts rs` from the two derivations; unlike stage 2a
+  it needs no "outer rows" argument, since both operands' row witnesses are used as they are.
+  Only rigid tails can make `meetTail` fail (`meetTail_defined`), and rigid row variables are
+  Γ's (`joinFlexOf_rigid`), which the witness renames injectively with their kinds
+  (`RigidCtx`, stated for row variables only: the row part of `W` at a type binder is junk).
+  `joinFlexOf` is `joinFlex`'s flexibility test (definitionally).
+* **Types, step c** (`types_complete`): if σ solves the meet's type equations `o.eqs`, then
+  `unifyD n (o.eqs ++ E')` succeeds (E' holds by `GenOk.holds`) and σ absorbs θ
+  (`UnifyDSpec.mgu`), the hypothesis of `Sig2.flatSort_solution`.
+
 **Next:** acyclicity moves to *definedness*: the join's checks (`o.checks` by `nf` under σ₀,
 `oblB`, `witFitsB`) must pass whenever a sharing σ exists, which needs σ₀ itself to unify,
 i.e. `resolveR` and `RBind.rows` to reach fixpoints within their bounds (invariant "each

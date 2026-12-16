@@ -86,7 +86,8 @@ formalized as one concrete instance (simple rows), with its generalisation point
    views of a shared component are unified, and views that disagree do not share. A test
    showed that the earlier, laxer rule made the join depend on the order of fields. The proof that
    the join is principal has started: the row solver is proved to finish within its step budget, to
-   succeed whenever the operands can share rows, and to return the most general solution. Abstract rows can be
+   succeed whenever the operands can share rows, and to return the most general solution; the meet
+   and the type unification are proved defined below any common lower bound. Abstract rows can be
    declared in source signatures and structures, and the server-library example of the design
    runs as a test. Removing components collects a hidden row that no longer occurs, while one
    that still occurs without a component to name it is an error. Type and row variables share one
