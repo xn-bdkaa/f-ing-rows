@@ -947,10 +947,24 @@ given the meet's output and a sharing σ, the solver and the type unification su
 by normal form and the lacks check (`joinLacksOk`) passes. The tail obligations need no
 condition (`joinFlex_sharing`).
 
-**Next (definedness):** (a) derive `Sharing` from the spec's sharing lower bound (the combined
-witness `joinB_witness`, extended on fresh rows; no repeated labels from the operands'
-well-formedness and the witnesses' lacks constraints); (b) lacks: `joinLacksOk` passes below a
-sharing σ (step d); the
+## J4 2b step d: lacks (2026-12-16)
+
+`Join2bLacks.lean`, no `sorry`. Below a sharing σ whose operand row witnesses fit their
+constraints in the lower bound's context Δ (`hfit`) and which sends Γ's rows to Δ's of the same
+kind (`hrigK`), every operand row witness fits in the result (`witness_fits`): unbound, it is a
+result row keeping its constraint; bound to a row ending in a flexible row, `joinKinds` gives that
+row the binder's constraint and the row's labels; ending in a rigid row, σ factors through the
+solution (`sol_vs_sharing`: labels among σ's, σ's tail is that row's image) and σ's fit covers
+it. So the lacks check passes (`joinLacksOk_of_fits`). The meet's fresh counter only grows
+(`Sig2.meetB_mono`).
+
+**`joinFlex_defined_full`** (J4 2b definedness, in the weakened form decided 2026-12-16): below
+such a sharing σ, the solver and the type unification succeed, and the join is defined exactly
+when the shared components (the meet's checks and the solver's pairs) agree by normal form.
+
+**Next:** derive `Sharing`, `hfit` and `hrigK` from the spec's sharing lower bound (the
+combined witness `joinB_witness`, extended on fresh rows; no repeated labels from the operands'
+well-formedness and the witnesses' fits), then the
 `[= r]` checks pass under the final σ (components compared by `nf`: likely needs `nf` of
 flat-sorted forms, or `nf` under row substitutions), then the output renaming `joinOut`, lacks (d),
 body (e).
