@@ -111,6 +111,28 @@ def openOps : ModE2 := .fct [("ρ", ["a", "b"])] "X" (.decls (decls [.val "a" .i
   some (.sig (.ex [] (.str (Row2.ofFlat [("f", .val (.arr .int .int)), ("t", .typ .int),
     ("x", .val .int)] none))))
 
+-- signature `where type`: `S₀ where type t = int` is transparent (no binders, `t = int`)
+#guard (elabS2 C₀ (.whereType S₀ ["t"] .int)).map Sig2.sig ==
+  some (.sig (.ex [] (.str (Row2.ofFlat [("f", .val (.arr .int .int)), ("t", .typ .int),
+    ("x", .val .int)] none))))
+#guard check (.seal M₀ (.whereType S₀ ["t"] .int))
+-- clients see `t = int` through it, but not through `S₀`
+#guard check (.struct (binds [.module "S" (.seal M₀ (.whereType S₀ ["t"] .int)),
+  .val "y" (.app (.path ["S", "f"]) (.lit 1))]))
+#guard fails (.struct (binds [.module "S" (.seal M₀ S₀),
+  .val "y" (.app (.path ["S", "f"]) (.lit 1))]))
+-- the refinement must hold of the module
+#guard fails (.seal M₀ (.whereType S₀ ["t"] (.base "b")))
+-- `where type` needs an abstract type component
+#guard (elabS2 C₀ (.whereType (.whereType S₀ ["t"] .int) ["t"] .int)).isNone
+#guard (elabS2 C₀ (.whereType S₀ ["x"] .int)).isNone
+-- with a row binder in front: `sig type t ; row r ; val x : t end where type t = int`
+-- keeps the abstract row and makes `x : int`
+#guard (elabS2 C₀ (.whereType (.decls (decls [.typ "t", .rowAbs "r" [], .val "x" (.path ["t"])])
+    none) ["t"] .int)).map Sig2.sig ==
+  some (.sig (.ex [.row []] (.str (Row2.ofFlat [("r", .rcomp (.tail (.var 0))), ("t", .typ .int),
+    ("x", .val .int)] none))))
+
 -- signature join: `sig type t ; val x : t end \\/ sig type u ; val x : u ; val y : int end`
 -- unifies t and u; M₀ (t = int, x : int) seals against it only with y
 def J₁ : SigE2 := .decls (decls [.typ "t", .val "x" (.path ["t"])]) none

@@ -28,7 +28,8 @@ builder (`Tm.buildR`). `with` is not normalised (no `nf` for Layer 2 yet).
 signatures and structures), `S where row p = S'` (§7.2, normalised), and signature `join` with
 row sharing (`Join2b.lean`).
 
-**Not yet:** signature `where`.
+Signature `where type p = T` instantiates an abstract type component (as Layer 1's
+`ASig.whereType`); the dropped binder is collected by `nf`.
 
 Layer 1's target-level helpers (`repack1`, `repack2`, `Tm.under`) are reused; they mention no
 signatures and move to a shared file when Layer 1 is retired.
@@ -55,6 +56,8 @@ mutual
     | join : SigE2 → SigE2 → SigE2
     /-- `S where row p = S'` [2b] -/
     | whereRow : SigE2 → SPath → SigE2 → SigE2
+    /-- `S where type p = T` -/
+    | whereType : SigE2 → SPath → TyE → SigE2
   inductive DeclE2 where
     | val : String → TyE → DeclE2
     | typ : String → DeclE2
@@ -218,6 +221,9 @@ def seqRow (Γc : Ctx2) (ovr : Bool) (curS rB : Row2) : Option Row2 :=
 /-- Substitute the row `r` for row variable `j` (`where row`). -/
 def rowAt (j : Nat) (r : Row2) : Subst2 := ⟨Ty.var, fun i => if i = j then .nest r else .var i⟩
 
+/-- Substitute the type `τ` for type variable `k` (`where type`). -/
+def tyAt (k : Nat) (τ : Ty) : Subst2 := ⟨fun i => if i = k then τ else .var i, Tail2.var⟩
+
 mutual
   def elabS2 (C : Cx) : SigE2 → Option ASig2
     | .path p => match C.env.resolve p with
@@ -269,6 +275,16 @@ mutual
                         else none
                     | _ => none
                 | _, _ => none
+            | _ => none
+        | _, _ => none
+    | .whereType S p T =>
+        match elabS2 C S, elabTy2 C.env T with
+        | some (.ex ks s), some τ =>
+            match s.lookupPath p with
+            | some (.typ (.var k)) =>
+                match ks[k]? with
+                | some .ty => some (ASig2.ex ks (s.subst (tyAt k (τ.rename (· + ks.length))))).nf
+                | _ => none
             | _ => none
         | _, _ => none
   def elabD2 (C : Cx) : DeclE2 → Option ASig2

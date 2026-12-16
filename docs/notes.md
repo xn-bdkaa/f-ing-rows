@@ -1062,3 +1062,12 @@ that an instantiation "maps the operands' rows to rows that fit their lacks cons
 witnesses are well-kinded, well-formed and fit (`Subst2.Ok`), as `joinFlex_J4_of_sub` assumes;
 the spec's J4 is restated. Adding the premise to `ASub2`'s (ex)/(fct) rules is future work (it
 would mean redoing S1, M2 soundness and what builds on them).
+
+## Signature `where type` in Layer 2 (2026-12-16)
+
+`Source2.lean`: `S where type p = T` (`SigE2.whereType`). As Layer 1's `ASig.whereType`, the
+component at `p` must be `[= α]` for a type binder α of S's prefix; α is instantiated with T
+(elaborated in the outer context, shifted past the prefix) and `nf` collects the binder, as for
+`where row`. Tests in `Source2Tests.lean` (transparency for clients, a failing refinement, a
+non-abstract component, a row binder in front). Signature elaboration carries no proof
+obligations (E2 is about module elaboration), so none are added.
