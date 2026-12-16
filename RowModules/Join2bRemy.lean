@@ -243,9 +243,9 @@ def LNd (s : Sig2) : Prop := ∀ r ∈ s.allRows, (r.fields.map Prod.fst).Nodup
 def NdI (σ : Subst2) (a : FRow) : Prop :=
   ((flatI σ a).map Prod.fst).Nodup ∧ ∀ p ∈ flatI σ a, LNd p.2
 
-/-- σ agrees with every binding. -/
+/-- σ agrees with every binding (and the bound row's view has no repeated label). -/
 def Resp (σ : Subst2) (φ : RBind) : Prop :=
-  ∀ x ∈ φ, ViewEq σ ([], some x.1) x.2 ∧ NdI σ x.2
+  ∀ x ∈ φ, ViewEq σ ([], some x.1) x.2 ∧ NdI σ x.2 ∧ NdI σ ([], some x.1)
 
 theorem ViewEq.refl (σ : Subst2) (a : FRow) : ViewEq σ a a := ⟨rfl, fun _ => Iff.rfl⟩
 
@@ -332,7 +332,7 @@ theorem resolveR_agree {σ : Subst2} {φ : RBind} (hφ : Resp σ φ) :
       simp only [resolveR]
       split
       · rename_i fs' t' hl
-        obtain ⟨ha, hn⟩ := hφ _ (mem_of_lookup_eq_some hl)
+        obtain ⟨ha, hn, -⟩ := hφ _ (mem_of_lookup_eq_some hl)
         -- (fs ; v) agrees with (fs ++ fs' ; t')
         have e₁ : ViewEq σ (fs, some v) (fs ++ fs', t') := by
           have := ViewEq.prefix fs ha
@@ -501,6 +501,11 @@ theorem mem_flatI_tail {σ : Subst2} {f : List (Label × Sig2)} {t : Option Nat}
     (h : p ∈ tailF σ t) : p ∈ flatI σ (f, t) := by
   rw [flatI_eq]; exact List.mem_append_right _ h
 
+theorem NdI.var {σ : Subst2} {f : List (Label × Sig2)} {v : Nat} (h : NdI σ (f, some v)) :
+    NdI σ ([], some v) := by
+  refine ⟨?_, fun p hp => h.2 p (mem_flatI_tail (by rw [flatI_var] at hp; exact hp))⟩
+  rw [flatI_var]; exact h.tail
+
 /-- Two flexible tails with extra fields on both sides: σ(v) and σ(w) split into the other side's
 extra fields and a common remainder `R`, the image of the fresh row. -/
 theorem ViewEq.split {σ : Subst2} {f g : List (Label × Sig2)} {v w : Nat}
@@ -659,7 +664,8 @@ theorem Resp.below {c : Nat} {σ σ' : Subst2} (h : Below c σ σ') {φ : RBind}
     (r : Resp σ φ) : Resp σ' φ := fun x hx =>
   ⟨(r x hx).1.below h ⟨fun _ hp => by simp at hp, fun j hj => by
       simp only [Option.mem_def, Option.some.injEq] at hj; subst hj; exact (hf x hx).1⟩ (hf x hx).2,
-    (r x hx).2.below h (hf x hx).2⟩
+    (r x hx).2.1.below h (hf x hx).2, (r x hx).2.2.below h ⟨fun _ hp => by simp at hp,
+      fun j hj => by simp only [Option.mem_def, Option.some.injEq] at hj; subst hj; exact (hf x hx).1⟩⟩
 
 theorem resolveR_fresh {c : Nat} {φ : RBind} (hφ : FreshB c φ) :
     ∀ (k : Nat) (fs : List (Label × Sig2)) (t : Option Nat), FreshR c (fs, t) →
@@ -801,7 +807,7 @@ theorem unifyRowsB_complete {flex : Nat → Bool} {σ : Subst2} {φ : RBind} {c 
           refine ⟨_, _, _, rfl, Nat.le_refl _, σ, Below.refl _ _, fun x hx => ?_,
             fun x hx => ?_, hp⟩
           · rcases List.mem_cons.mp hx with rfl | hx
-            · exact ⟨b₁, b₂⟩
+            · exact ⟨b₁, b₂, N₂.var⟩
             · exact hφ x hx
           · rcases List.mem_cons.mp hx with rfl | hx
             · exact ⟨F₂.2 w rfl, F₁.1.filter _, fun j hj => by simp at hj⟩
@@ -831,7 +837,7 @@ theorem unifyRowsB_complete {flex : Nat → Bool} {σ : Subst2} {φ : RBind} {c 
             refine ⟨_, _, _, rfl, Nat.le_refl _, σ, Below.refl _ _, fun x hx => ?_,
               fun x hx => ?_, hp⟩
             · rcases List.mem_cons.mp hx with rfl | hx
-              · exact ⟨b₁, b₂⟩
+              · exact ⟨b₁, b₂, N₂.var⟩
               · exact hφ x hx
             · rcases List.mem_cons.mp hx with rfl | hx
               · exact ⟨F₂.2 w rfl, F₁.1.filter _, F₁.2⟩
@@ -846,7 +852,7 @@ theorem unifyRowsB_complete {flex : Nat → Bool} {σ : Subst2} {φ : RBind} {c 
           refine ⟨_, _, _, rfl, Nat.le_refl _, σ, Below.refl _ _, fun x hx => ?_,
             fun x hx => ?_, hp⟩
           · rcases List.mem_cons.mp hx with rfl | hx
-            · exact ⟨b₁, b₂⟩
+            · exact ⟨b₁, b₂, N₁.var⟩
             · exact hφ x hx
           · rcases List.mem_cons.mp hx with rfl | hx
             · exact ⟨F₁.2 v rfl, F₂.1.filter _, F₂.2⟩
@@ -886,18 +892,20 @@ theorem unifyRowsB_complete {flex : Nat → Bool} {σ : Subst2} {φ : RBind} {c 
                   simp [Subst2.setRow, show v ≠ c by omega]
                 rcases List.mem_cons.mp hx with rfl | hx
                 · obtain ⟨e₁, e₂⟩ := flatI_setRow (σ := σ) (τ := (σ.row v).tailVar) fd₁
-                  refine ⟨⟨?_, fun p => ?_⟩, ⟨?_, ?_⟩⟩
+                  refine ⟨⟨?_, fun p => ?_⟩, ⟨?_, ?_⟩, ?_⟩
                   · rw [tailI_var, e₂, bw]; exact ag.1.symm
                   · simp only [viewI, flatI_var, bw, e₁]; exact s₂ p
                   · rw [e₁]; exact d₁n
                   · rw [e₁]; exact l₁
+                  · simp only [NdI, flatI_var, bw]; simpa only [NdI, flatI_var] using N₂.var
                 rcases List.mem_cons.mp hx with rfl | hx
                 · obtain ⟨e₁, e₂⟩ := flatI_setRow (σ := σ) (τ := (σ.row v).tailVar) fd₂
-                  refine ⟨⟨?_, fun p => ?_⟩, ⟨?_, ?_⟩⟩
+                  refine ⟨⟨?_, fun p => ?_⟩, ⟨?_, ?_⟩, ?_⟩
                   · rw [tailI_var, e₂, bv]
                   · simp only [viewI, flatI_var, bv, e₁]; exact s₁ p
                   · rw [e₁]; exact d₂n
                   · rw [e₁]; exact l₂
+                  · simp only [NdI, flatI_var, bv]; simpa only [NdI, flatI_var] using N₁.var
                 · exact Resp.below (Below.setRow _ _ _) fφ hφ x hx
               · rcases List.mem_cons.mp hx with rfl | hx
                 · exact ⟨by omega, fd₁.mono (Nat.le_succ _), fun j hj => by

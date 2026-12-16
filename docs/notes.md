@@ -811,7 +811,7 @@ The handoff's step 1a asked for a size-based fuel and a proof that the fresh cou
 * Join results and tests are unchanged: `nf` canonicalises the prefix.
 
 
-## J4 2b step b in progress: Rémy completeness, one step (2026-12-16)
+## J4 2b step b: Rémy completeness and generality (2026-12-16)
 
 **Decided (user, 2026-12-12 session):** sharing is *flat-view equality*: the two views are equal
 up to field order and tail nesting, recursively, also under binders (`Sig2.flatSort`). The
@@ -841,7 +841,23 @@ solver's type equations from component pairs are now `structEqs` of flat-sorted 
   flat-sorting, given no repeated labels), and S `Sig2.structEqs_flat` (`structEqs` holds under
   any σ giving equal flat-sorted forms). Step b's completeness half is done.
 
-**Next:** generality (b2): every σ respecting the bindings factors through the solution
-`rowsSubst … (φ.rows …)` (needs binding acyclicity so that `resolveR` and `RBind.rows` reach
-fixpoints within their bounds; invariant "each binding's target is unbound when added", which
-needs fresh rows unused, i.e. well-kinded operands). Then lacks (d), body (e).
+* **Generality, b2** (`Join2bGen.lean`, 2026-12-16): σ factors through the solution.
+  `Sig2.flatSort_solution`: if σ respects the bindings and absorbs the type solution θ
+  (`(θ i)[σ] = σ i`), then `(s[σ₀])[σ]` and `s[σ]` have the same flat-sorted form for every `s`
+  with no repeated labels under σ, where σ₀ = `rowsSubst flex θ (φ.rows …)` before the output
+  renaming. **No acyclicity needed** (the plan above assumed it): `resolve_agree` and each round
+  of `RBind.rows` keep "the row, instantiated by σ, has σ's flat-sorted form" (`RowAgree`,
+  `RBind.rows_agree`) whether or not a fixpoint is reached. Tools: the congruence
+  `Sig2.flatSort_congr` (substitutions agreeing on flat-sorted rows, `SortAgree`, give equal
+  flat-sorted forms), `Sig2.flatSort_rename`, `Sig2.lnd_of_flatSort` (converse of
+  `lnd_flatSort`), `Row2.flatSort_of_viewEq` (converse of `viewEq_of_flatSort`). `Resp` now also
+  records that the bound row's view has no repeated label (`NdI σ ([], some v)`), which
+  resolving from `v` needs.
+
+**Next:** acyclicity moves to *definedness*: the join's checks (`o.checks` by `nf` under σ₀,
+`oblB`, `witFitsB`) must pass whenever a sharing σ exists, which needs σ₀ itself to unify,
+i.e. `resolveR` and `RBind.rows` to reach fixpoints within their bounds (invariant "each
+binding's target is unbound when added"; fresh rows unused, i.e. well-kinded operands). Also:
+θ is most general for the type equations (step c, `UnifyDSpec.mgu`), the output renaming
+`joinOut`, then lacks (d), body (e). Step e will likely need subtyping to respect flat-sorted
+equality.
