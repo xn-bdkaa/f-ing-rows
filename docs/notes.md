@@ -898,7 +898,27 @@ normal form with the meet's checks. `GenOk` is now "every pair has equal flat vi
 **Also (2026-12-16): `RBind.rows` iterates `rs ↦ rows₀[rs]`** (substituting into the resolved
 bindings, not into the current rows), so a fixpoint satisfies the bindings outright.
 
-**Next:** acyclicity moves to *definedness*: the join's checks (`o.checks` by `nf` under σ₀,
+## J4 2b definedness, step 2: the solution satisfies the bindings (2026-12-16)
+
+`Join2bAcyclic.lean`, no `sorry`:
+* **Invariant** `BindInv` (keys distinct; a binding's tail is bound, if at all, by a later
+  binding), kept by each step (`unifyRowsB_shape`, `unifyRowsB_bindInv`) and by the solver on a
+  sharing σ (`solveRows_bindInv`, which also gives that only flexible rows are bound).
+* **Resolution** (`resolveR_full`, `resolve_unb`): from the invariant alone, resolving reaches
+  an unbound tail within the solver's fuel, and more fuel changes nothing (`resolve_unfold`).
+* **Components** (`rowsIt_stable`, `rows_fix`): any rank that drops along "occurs in a
+  component of the resolved binding" makes `RBind.rows` final after `|φ| + 1` rounds. A sharing
+  σ gives one (`szRank`, `sz_edge`: such a row is strictly smaller under σ).
+* **Result** (`sol_binding`): the solution `sol flex φ = rowsSubst flex Ty.var (φ.rows flex)`
+  satisfies every binding with equal flat views, exactly (not only up to order).
+
+**Next (definedness):** solver soundness (a substitution satisfying the bindings and the
+component pairs satisfies the row equations and requests), then the tail obligations and the
+`[= r]` checks pass under the final σ (components compared by `nf`: likely needs `nf` of
+flat-sorted forms, or `nf` under row substitutions), then the output renaming `joinOut`, lacks (d),
+body (e).
+
+**Superseded plan:** acyclicity moves to *definedness*: the join's checks (`o.checks` by `nf` under σ₀,
 `oblB`, `witFitsB`) must pass whenever a sharing σ exists, which needs σ₀ itself to unify,
 i.e. `resolveR` and `RBind.rows` to reach fixpoints within their bounds (invariant "each
 binding's target is unbound when added"; fresh rows unused, i.e. well-kinded operands). Also:

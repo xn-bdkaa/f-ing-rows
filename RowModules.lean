@@ -58,6 +58,7 @@ import RowModules.Join2bRemy
 import RowModules.Join2bTypes
 import RowModules.Join2bGen
 import RowModules.Join2bDefined
+import RowModules.Join2bAcyclic
 import RowModules.Join2bTests
 import RowModules.Match2Tests
 import RowModules.ProtoRows
