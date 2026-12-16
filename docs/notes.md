@@ -925,9 +925,21 @@ every row equation and request holds with views equal up to the normal form of c
   (`ItemOk`), closed under row pairs at the end (`Closed`); `Closed.sound` by induction on the
   size of the left view (a row pair inside a component is smaller under τ).
 
-**Next (definedness):** apply to the join's final σ: it satisfies the bindings (from
-`sol_binding`, through θ and the output renaming), has no repeated labels where needed (from the
-sharing σ by generality), so the requests hold and the tail obligations pass; then the
+## J4 2b definedness, step 4: the tail obligations pass (2026-12-16)
+
+`Join2bFinal.lean`, no `sorry`:
+* The join's final substitution `joinSol flex θ φ f` is the solution followed by a renaming of
+  rows (`joinSol_eqv`), so it satisfies the bindings (`joinSol_sat`), and it has no repeated
+  labels in a row's view whenever a sharing σ has none (`ndL_joinSol`, through
+  `Sig2.flatSort_congr`; nested rows by `Sig2.ndI_rowsIn`).
+* Every tail obligation of the meet is covered (`Sig2.meetB_obls`): its tail is rigid and kept
+  by the meet row, or a request binds it to fields of the meet row and the meet row's tail.
+* A covered obligation holds under any τ that keeps rigid rows as variables and satisfies the
+  requests up to normal forms (`OblCovered.ok`), so `oblB` passes (`oblB_complete`).
+
+**Next (definedness):** formalise "sharing lower bound" (the spec's J4 statement) and assemble:
+from it, the solver's hypotheses (`EqOk`, `ReqOk`, `RigidOk`), then meet, solver, unification,
+obligations; the
 `[= r]` checks pass under the final σ (components compared by `nf`: likely needs `nf` of
 flat-sorted forms, or `nf` under row substitutions), then the output renaming `joinOut`, lacks (d),
 body (e).
