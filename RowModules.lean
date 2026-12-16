@@ -68,6 +68,7 @@ import RowModules.Join2bPrincipal
 import RowModules.Join2bFv
 import RowModules.Join2bBody
 import RowModules.Join2bFits
+import RowModules.Join2bBridge
 import RowModules.Join2bTests
 import RowModules.Match2Tests
 import RowModules.ProtoRows

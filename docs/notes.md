@@ -1039,3 +1039,21 @@ needs.
 **Left open** (as before): relating `LowerUnder` to `ASub2` derivations of the lower bound; then
 the smaller items (signature `where`, coe2 completeness, `nf` under row substitutions) and the
 remaining Layer 1 results.
+
+## J4 2b: from derivations to sharing σ (2026-12-16)
+
+`Join2bBridge.lean`, no `sorry`. Two derivations `∃kZ. Z ≤ ∃ksᵢ. {rᵢ}` give witnesses
+`(tsᵢ, rsᵢ)`; `joinWit` combines them on the solver's context `ks₂ ++ ks₁ ++ Γ` (Γ moved past
+`kZ`, the row part of a type binder out of the way, any `ext` on the meet's fresh rows).
+**`LowerUnder.of_wit`**: if each witness substitution respects kinds and lacks constraints
+(`Subst2.Ok`), the combination satisfies `LowerUnder` (the operands under it are the
+instantiated operands, by `subst_ext_fv` on their free variables). **`joinFlex_J4_of_sub`**:
+J4 2b (definedness of the meet; principality) stated directly from the derivations.
+
+**Gap found.** `ASubH.ex` (and `fct`) only ask the row witnesses to *fit* (`WitFits`); they need
+not be well-kinded or well-formed. Witness components are supertypes of the lower bound's, and a
+supertype's functor domain is a *sub*type, which may carry extra, ill-formed fields: e.g.
+`{f : {a : int} → {}} ≤ ∃ρ.{..ρ}` with `ρ := {f : {a : int, a : int} → {}}` (a repeated label).
+The principality proof uses well-formed witnesses (the meet is well-formed under σ, no repeated
+labels for the solver), so the bridge keeps `Subst2.Ok` as a hypothesis. The spec's J4 says only
+that an instantiation "maps the operands' rows to rows that fit their lacks constraints".
