@@ -9,8 +9,8 @@ import RowModules.Join2Glb
 (and whose types are well-kinded), then `matchG2` succeeds. The relation is `SubXH`: subtyping
 with exact row witnesses and fields found by lookup.
 
-**Stage 1** covers records, row components, functors and `∃`; `[= Ξ]` components (through the
-structural equations of normal forms) are stage 2.
+**Stage 1** (`matchG2_complete`) covers records, row components, functors and `∃`; `[= Ξ]`
+components (through the structural equations of normal forms) are stage 2.
 -/
 
 namespace RowModules
@@ -1039,13 +1039,92 @@ end
 end Main
 
 
-/-! ## Next: the top level
+/-! ## M2 for unrooted types: completeness for exact rows -/
 
-`matchG2_complete` (left for the next step): from `ASubXH Γ n (∃ks. Σ) (∃ks'. Σ')` with
-`n ≤ f + 1`, `matchG2` succeeds. Plan: its body is `gASub2 (f+1) []` from the empty state on the
-global forms (`outG`), read back by `g ↦ g / 2` (`outG_read`); `gASub2_complete` gives the
-equations and an assignment solving them; `unifyP_complete` gives θ; the escape check passes
-since θ's non-flexible variables occur in the assignment (mgu), which respects scopes (`flexok`).
--/
+theorem Ty.mem_fvs_subst_var {ρ : Subst} {h : Nat} (hρ : ρ h = .var h) :
+    ∀ t : Ty, h ∈ t.fvs → h ∈ (t.subst ρ).fvs := fun t ht => by
+  rw [Ty.fvs_subst]; exact List.mem_flatMap.mpr ⟨h, ht, by simp [hρ, Ty.fvs]⟩
+
+theorem G2.isFlex_false {st : G2} {g : Nat} (h : ∀ x ∈ st.flex, x.1 ≠ g) : st.isFlex g = false := by
+  simp only [G2.isFlex, List.any_eq_false, beq_iff_eq]; exact fun x hx e => h x hx e
+
+/-- **M2 for unrooted type variables (completeness, stage 1).** If `∃ks. Σ ≤ ∃ks'. Σ'` holds
+with exact row witnesses at every level (`ASubXH`, no `[= Ξ]` components), `matchG2` succeeds
+with enough fuel. -/
+theorem matchG2_complete {f n : Nat} {Γ : Ctx2} {ks ks' : List Kind2} {s s' : Sig2}
+    (hd : ASubXH Γ n (.ex ks s) (.ex ks' s')) (hn : n ≤ f + 1) :
+    (matchG2 f Γ (.ex ks s) (.ex ks' s')).isSome := by
+  let st₀ : G2 := { next := 0, flex := [], eqs := [] }
+  have hs₀ : SPt st₀ Ty.var :=
+    ⟨fun _ h => by simp [st₀] at h, fun _ _ => rfl, fun _ h => by simp [st₀] at h,
+      fun _ h => by simp [st₀] at h, fun _ h => by simp [st₀] at h⟩
+  have h₀ : ScPt Γ [] st₀ Γ (· / 2) gOuter := by
+    refine ⟨fun _ h => by simp at h, fun g hg => ?_, fun g g' hg hg' e => ?_, fun v _ => ?_⟩
+    · rcases hg with hg | hg
+      · simp [kindOfG, hg]
+      · simp at hg
+    · rcases hg with hg | hg
+      · rcases hg' with hg' | hg'
+        · omega
+        · simp at hg'
+      · simp at hg
+    · exact ⟨.inl (by simp only [gOuter]; omega), by simp only [gOuter]; omega⟩
+  have hodd : ∀ i, (Ty.var : Subst) (gOuter i) = .var (gOuter i) := fun _ => rfl
+  have eS : (s.subst (outG.lift ks.length)).subst ((Jg (· / 2) Ty.var).lift ks.length) = s := by
+    rw [Sig2.subst_comp, Sig2.subst_ext (outG_read hodd _), Sig2.subst_id]
+  have eT : (s'.subst (outG.lift ks'.length)).subst ((Jg (· / 2) Ty.var).lift ks'.length) = s' := by
+    rw [Sig2.subst_comp, Sig2.subst_ext (outG_read hodd _), Sig2.subst_id]
+  have hd' : ASubXH Γ n ((ASig2.ex ks (s.subst (outG.lift ks.length))).subst (Jg (· / 2) Ty.var))
+      ((ASig2.ex ks' (s'.subst (outG.lift ks'.length))).subst (Jg (· / 2) Ty.var)) := by
+    simp only [ASig2.subst, eS, eT]; exact hd
+  -- outer ids are odd: in scope and existing
+  have tyOk : ∀ {k : List Kind2} {t : Sig2},
+      TyOkG Ty.var [] (ASig2.ex k (t.subst (outG.lift k.length))).tyFv := fun g hg h hh => by
+    simp only [ASig2.tyFv] at hg
+    simp only [Ty.fvs, List.mem_singleton] at hh; subst hh
+    exact .inl (outG_ty hg)
+  have rowOk : ∀ {k : List Kind2} {t : Sig2},
+      RowOkG [] (ASig2.ex k (t.subst (outG.lift k.length))).rowFv := fun g hg => by
+    simp only [ASig2.rowFv] at hg; exact .inl (outG_row hg)
+  have bnd : ∀ {k : List Kind2} {t : Sig2},
+      BndG st₀ (ASig2.ex k (t.subst (outG.lift k.length))).tyFv := fun g hg => by
+    simp only [ASig2.tyFv] at hg; exact .inl (outG_ty hg)
+  obtain ⟨st, ρ', hgen, hsp, -⟩ := gASub2_complete (f + 1) [] _ _ st₀ Γ (· / 2) gOuter Ty.var n
+    hd' hn hs₀ h₀ tyOk tyOk rowOk rowOk bnd bnd
+  simp only [gASub2, List.append_nil] at hgen
+  split at hgen
+  · cases hgen
+  · rename_i st₂ σw hw
+    -- the equations have a unifier
+    have hrig : RigidInjP (2 * st.next + 2 * Γ.length + 2) st.isFlex ρ' := by
+      have nf : ∀ i, ¬ Flex (2 * st.next + 2 * Γ.length + 2) st.isFlex i → ∀ x ∈ st.flex, x.1 ≠ i :=
+        fun i hi x hx e => hi ⟨by have := (hsp.bound x hx).2; omega, by
+          simp only [G2.isFlex, List.any_eq_true, beq_iff_eq]; exact ⟨x, hx, e⟩⟩
+      refine ⟨fun i hi => ⟨i, hsp.fixr i (nf i hi)⟩, fun i i' hi hi' e => ?_⟩
+      rw [hsp.fixr i (nf i hi), hsp.fixr i' (nf i' hi')] at e
+      exact Ty.var.inj e
+    obtain ⟨θ, hθ⟩ := unifyP_complete _ _ ρ' hrig st.eqs hsp.eqs
+    have spec := unifyP_spec _ _ _ _ hθ
+    -- the escape check passes
+    have hesc : (st.flex.all fun (x : Nat × List Nat) =>
+        (groundG st.isFlex θ x.1).fv.all fun h => h % 2 = 1 || h ∈ x.2) = true := by
+      refine List.all_eq_true.mpr fun x hx => List.all_eq_true.mpr fun h hh => ?_
+      rw [Ty.fv_eq_fvs] at hh
+      simp only [groundG] at hh
+      rw [Ty.fvs_subst] at hh
+      obtain ⟨h₀, hh₀, hh⟩ := List.mem_flatMap.mp hh
+      by_cases hf : st.isFlex h₀ = true
+      · simp [hf, Ty.fvs] at hh
+      · simp only [hf, Bool.false_eq_true, ite_false, Ty.fvs, List.mem_singleton] at hh
+        subst hh
+        have hfix : ρ' h = .var h := hsp.fixr h fun y hy e => hf (by
+          simp only [G2.isFlex, List.any_eq_true, beq_iff_eq]; exact ⟨y, hy, e⟩)
+        have := Ty.mem_fvs_subst_var hfix _ hh₀
+        rw [spec.mgu ρ' hsp.eqs] at this
+        rcases hsp.flexok x hx h this with h₁ | h₁
+        · simp [h₁]
+        · simp [h₁]
+    simp only [st₀] at hw hgen
+    simp only [matchG2, hw, hgen, hθ, hesc, ite_true, Option.isSome_some]
 
 end RowModules

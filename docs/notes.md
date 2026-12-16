@@ -1165,3 +1165,28 @@ exact witnesses. Soundness is unchanged (everything is re-checked); `coe2_comple
   (`∃α. {x : [α], f : [α → α]}` with α := `int → int`).
 Open: `matchG2` completeness; `SolverOk genSolver` (WK/WF of the generator's witnesses), which
 `coe2_complete` would need for `genSolver`.
+
+## Matching with unrooted type variables: completeness, stage 1 (2026-12-17)
+
+User decision (2026-12-16): option B, completeness for types given exact rows, staged.
+`Match2GenComplete.lean`, no `sorry`. **`matchG2_complete`**: if `ASubXH Γ n (∃ks. Σ) (∃ks'. Σ')`
+and `n ≤ f + 1`, then `matchG2 f` succeeds.
+* `SubXH`/`ASubXH`/`FSubXH`: subtyping with exact witnesses (`ExactWits`: each row witness is
+  `rowWit`'s exact remainder and fits; type witnesses well-kinded; `int`/`∅` at the other kind),
+  fields found by lookup. Stage 1 has no rule for `[= Ξ]` components. `SubXH.sub`: it is a
+  sub-relation of `Sub2`.
+* The exact remainder commutes with row renamings (`rowWit_subst_rowVar`, via
+  `pathsWhere_subst`, `lookupPath_subst_rowVar`, `rem_subst_rowVar`), so the generator's
+  remainders read back to the declarative ones.
+* Invariants: `SPt` (state and an assignment ρg of the flexible slots: equations solved, slots'
+  values within their scopes, equations mention existing ids) and `ScPt` (scope: R keeps kinds,
+  is injective on rigid ids in scope, U picks preimages). At a binder (`binder_complete`) the
+  declarative type witnesses, translated to global ids through U, are assigned to the new slots
+  (`updT`); the reading back of the instantiation is the declarative one. `SPt`/`ScPt` imply the
+  soundness invariants (`ScPt.ptF`, `SPt.fin`), so the soundness step lemmas are reused.
+* `gSub2_complete`/`gASub2_complete`/`gRec2_complete`: the generator succeeds and the final
+  assignment solves its equations. The top level then uses `unifyP_complete` (the assignment
+  fixes rigid ids injectively) and passes the escape check: a non-flexible variable of θ's image
+  stays in the assignment's image (mgu), which respects scopes.
+**Next:** stage 2 (`[= Ξ]` components, through the structural equations of normal forms, using
+`structEqs_complete`); `SolverOk genSolver`.
