@@ -96,7 +96,8 @@ def G2.wits (Γ : Ctx2) (st : G2) (sc : Scope) (ks : List Kind2) (src tgt : Sig2
   let tyIds := (List.range ks.length).filterMap fun i =>
     if ks[i]? = some .ty then some (gSlot (st.next + i)) else none
   pure ({ st with next := st.next + ks.length, flex := tyIds.map (·, sc.map Prod.fst) ++ st.flex },
-    instG ks.length (fun i => .var (gSlot (st.next + i))) (fun i => rsL.getD i (.nest .nil)))
+    instG ks.length (fun i => if ks[i]? = some .ty then .var (gSlot (st.next + i)) else .int)
+      (fun i => rsL.getD i (.nest .nil)))
 
 /-- Close an equation under `d` binders with fresh constants (the same on both sides). -/
 def closeD (base d : Nat) (t : Ty) : Ty :=
@@ -156,19 +157,21 @@ end
 def groundG (p : Nat → Bool) (θ : Subst) : Subst :=
   fun g => (θ g).subst fun h => if p h then .int else .var h
 
-/-- From global ids back to `ks ++ Γ` (the top-level constants are slots `0 … n-1`). -/
-def backG (n : Nat) (g : Nat) : Nat := if g % 2 = 1 then g / 2 + n else g / 2
+/-- From global ids back to `ks ++ Γ`: the top-level constants (slots `0 … n-1`) to the
+binders, outer variables past them. -/
+def backG (n : Nat) (g : Nat) : Nat := if g % 2 = 0 ∧ g < 2 * n then g / 2 else g / 2 + n
+
+/-- The outer context in global form. -/
+def outG : Subst2 := ⟨fun i => .var (gOuter i), fun i => .var (gOuter i)⟩
 
 /-- **Matching with unrooted type variables**: the witnesses for `ks'`, if `∃ks. Σ ≤ ∃ks'. Σ'`
 by the exact rule. -/
 def matchG2 (f : Nat) (Γ : Ctx2) : ASig2 → ASig2 → Option ((Nat → Ty) × (Nat → Tail2))
   | .ex ks s, .ex ks' s' =>
-    -- the outer context in global form
-    let out : Subst2 := ⟨fun i => .var (gOuter i), fun i => .var (gOuter i)⟩
     let st₀ : G2 := { next := 0, flex := [], eqs := [] }
     let (cs, st₁, σc) := st₀.consts ks
-    let src := (s.subst (out.lift ks.length)).subst σc
-    let tgt := s'.subst (out.lift ks'.length)
+    let src := (s.subst (outG.lift ks.length)).subst σc
+    let tgt := s'.subst (outG.lift ks'.length)
     match st₁.wits Γ cs ks' src tgt with
     | none => none
     | some (st₂, σw) =>

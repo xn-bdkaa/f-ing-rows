@@ -1115,3 +1115,33 @@ User decision: port Layer 1's `MatchGen` (unification under a mixed prefix) to L
 Tests: `Match2GenTests.lean` (Layer 1's cases in Layer 2 syntax; rows with lacks; an unrooted α
 next to a row in a functor domain solved from the codomain; outer rigid rows; a case `asubA`
 rejects). Next: soundness (`Match2GenSound.lean`), then wiring it into the checker.
+
+## Matching with unrooted type variables: soundness (2026-12-16)
+
+`Match2GenSound.lean`, no `sorry`, no hypotheses on the signatures. **`matchG2_sound`**: if
+`matchG2` returns witnesses, they fit and `Σ ≤ Σ'[τ̄, r̄]`; `matchG2_asub` gives `ASub2`.
+Proof structure:
+* **Reading back.** After solving, global ids are read in a local context Δ by
+  `Jg ρ θ = ofTy θ ; ρ` (θ the grounded solution, ρ a renaming of rigid ids into Δ). Under a
+  binder of arity n, ρ is extended by the new constants and shifted (`extR`). The escape check
+  (`Fin2.esc`) makes θ's images mention only rigid ids in scope (`Allowed`), so the reading of
+  everything met earlier is just shifted (`Ty.subst_extR`).
+* **Binders.** Instantiating with constants then reading is the lifted reading (`const_sig`);
+  instantiating with witnesses then reading is the lifted reading followed by `inst` with the
+  read witnesses (`wit_sig`). The invariant `Pt` (state extended by the final one, scope older
+  than the counter and never flexible, ρ respecting kinds) is kept by `Pt.step`, which also
+  gives the witnesses' fits (`step_fits`, from `fitsG`).
+* **Scope of free ids** (`TyOkG`, `RowOkG`) propagates through both instantiations
+  (`step_tyOk_const`, `step_tyOk_wit`, using that remainders' variables are the source's,
+  `rowWit_fv`).
+* **`[= Ξ]`** (`sig_sound`): the closed structural equations give `DHolds θ` (the closing
+  constants are fresh and fixed), then `structEqs_sound` and N2's equivalence; this needs that
+  `nf` adds no free type variables (`ASig2.tyFv_nf`, via `nf_ofTy`) and a membership version of
+  the equations' variables (`structEqs_mem`).
+Algorithm adjustments made for the proof (behaviour unchanged on the tests): constants' kinds
+live in the scope (`Scope`), placeholder witnesses at the other kind are `int` and `∅`,
+`backG` reads constants then shifts everything else, `outG` names the outer embedding.
+
+**Open:** `matchG2` completeness (Layer 1's `MatchGenComplete` analogue), and wiring it into
+the checker (`asubA` could fall back to it when a type witness is unrooted) and into
+elaboration (`coeA2` needs the witnesses, which `matchG2` returns).

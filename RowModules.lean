@@ -36,6 +36,7 @@ import RowModules.Solve2
 import RowModules.Match2Complete
 import RowModules.Match2Gen
 import RowModules.Match2GenTests
+import RowModules.Match2GenSound
 import RowModules.Ops2
 import RowModules.Ops2Tests
 import RowModules.Coerce2
