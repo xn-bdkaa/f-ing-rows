@@ -136,4 +136,13 @@ def Ws : ASig2 := .ex [.row []]
   (.ex [.row []] (rec [("G", rec [] (some 0)), ("K", rec [] (some 0)), ("F", fn (rec [] (some 0)))])) ==
   "∃[#[]]. {F : ∀[]. {..ρ0} → ∃[]. {}, G : {..ρ0}, H : {..ρ0}, K : {..ρ0}}"
 
+-- Tail obligations compare components by normal form (2026-12-16). Syntactic comparison made
+-- the join depend on field order inside components: ρ's two views {l : {a, b}} and
+-- {l : {b, a}} share, but `oblB` rejected the second.
+def Xl : ASig2 := .ex [.row []] (rec [("A", rec [] (some 0)), ("B", rec [] (some 0))])
+def Yl : ASig2 := .ex [] (rec [("A", rec [("l", rec [ia, ib])]), ("B", rec [("l", rec [ib, ia])])])
+def Yl' : ASig2 := .ex [] (rec [("A", rec [("l", rec [ia, ib])]), ("B", rec [("l", rec [ia, ib])])])
+#guard J [] Xl Yl == J [] Xl Yl' && J [] Xl Yl ==
+  "∃[]. {A : {l : {a : [int], b : [int]}}, B : {l : {a : [int], b : [int]}}}"
+
 end RowModules.Join2bTests

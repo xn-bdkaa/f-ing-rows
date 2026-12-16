@@ -880,6 +880,13 @@ succeed, and the join is defined exactly when the shared functor and `[= Ξ]` co
 under the solution; principality as before. Still to prove for definedness: the solution
 unifies the row equations, so the tail obligations and the `[= r]` checks pass, and lacks.
 
+**Fix (2026-12-16): tail obligations compare components by normal form.** `oblB` required
+each field of σ(k) to occur syntactically in the meet row, so `∃ρ.{A : {..ρ}, B : {..ρ}}` joined
+with `{A : {l : {a, b}}, B : {l : {b, a}}}` was undefined, but defined with `B`'s fields in the
+other order: again a dependence on field order, against the exact-sharing decision. Now a field
+with the same label and normal form suffices (`OblOk`); J1 uses `Sub2.of_nf_eq` there. Test in
+`Join2bTests.lean`.
+
 **Next:** acyclicity moves to *definedness*: the join's checks (`o.checks` by `nf` under σ₀,
 `oblB`, `witFitsB`) must pass whenever a sharing σ exists, which needs σ₀ itself to unify,
 i.e. `resolveR` and `RBind.rows` to reach fixpoints within their bounds (invariant "each

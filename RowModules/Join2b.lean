@@ -117,21 +117,24 @@ end
 
 /-! ## The meet is below both sides, under any solution that passes the checks -/
 
-/-- Tail obligation, decidably. -/
+/-- Tail obligation, decidably. Components are compared by normal form, so the check does not
+depend on field order inside them (2026-12-16: comparing them syntactically made the join
+depend on field order, see `Join2bTests.lean`). -/
 def oblB (σ : Subst2) (o : Row2 × Nat) : Bool :=
-  (σ.row o.2).fields.all (fun p => decide (p ∈ (o.1.subst σ).fields)) &&
+  (σ.row o.2).fields.all (fun p => (o.1.subst σ).fields.any fun q =>
+      decide (q.1 = p.1) && decide (q.2.nf = p.2.nf)) &&
     ((σ.row o.2).tailVar.isNone || (σ.row o.2).tailVar == (o.1.subst σ).tailVar)
 
-/-- Tail obligation `(R, k)` under σ: the fields σ puts behind tail `k` are fields of `R`, and
-the tails agree. -/
+/-- Tail obligation `(R, k)` under σ: each field σ puts behind tail `k` has a field of `R` with
+the same label and normal form, and the tails agree. -/
 def OblOk (σ : Subst2) (o : Row2 × Nat) : Prop :=
-  (∀ p ∈ (σ.row o.2).fields, p ∈ (o.1.subst σ).fields) ∧
+  (∀ p ∈ (σ.row o.2).fields, ∃ q ∈ (o.1.subst σ).fields, q.1 = p.1 ∧ q.2.nf = p.2.nf) ∧
     ((σ.row o.2).tailVar = none ∨ (σ.row o.2).tailVar = (o.1.subst σ).tailVar)
 
 theorem oblB_sound {σ : Subst2} {o : Row2 × Nat} (h : oblB σ o = true) : OblOk σ o := by
-  simp only [oblB, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.or_eq_true,
-    Option.isNone_iff_eq_none, beq_iff_eq] at h
-  exact h
+  simp only [oblB, Bool.and_eq_true, List.all_eq_true, List.any_eq_true, decide_eq_true_eq,
+    Bool.or_eq_true, Option.isNone_iff_eq_none, beq_iff_eq] at h
+  exact ⟨fun p hp => by obtain ⟨q, hq, e₁, e₂⟩ := h.1 p hp; exact ⟨q, hq, e₁, e₂⟩, h.2⟩
 
 mutual
   theorem Sig2.meetB_lower {Γ Γ' Δ : Ctx2} {flex : Nat → Bool} {σ : Subst2} :
@@ -191,7 +194,8 @@ mutual
                   | none => simp [htv] at hp
                   | some k =>
                       simp only [htv] at hp
-                      exact ⟨p.2, (hob k htv).1 p hp, Sub2.refl _ _⟩)
+                      obtain ⟨q, hq, e₁, e₂⟩ := (hob k htv).1 p hp
+                      exact ⟨q.2, e₁ ▸ hq, Sub2.of_nf_eq e₂⟩)
               refine ⟨n + 1, .str g ?_⟩
               simp only [Row2.TailLe]
               rw [Row2.subst_tailVar σ r]
