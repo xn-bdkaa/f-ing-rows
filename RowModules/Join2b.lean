@@ -448,13 +448,18 @@ def rowsSubst (flex : Nat → Bool) (θ : Subst) (rows : List (Nat × Row2)) : S
   row := fun v => if flex v then (match rows.lookup v with | some r => .nest r | none => .var v)
     else .var v
 
-/-- Resolve the bindings: tails by `resolve`, then components by repeated substitution. -/
-def RBind.rows (flex : Nat → Bool) (φ : RBind) : List (Nat × Row2) :=
-  let r₀ : List (Nat × Row2) := φ.map fun (v, _, _) =>
+/-- The bindings with resolved tails. -/
+def RBind.rows₀ (φ : RBind) : List (Nat × Row2) :=
+  φ.map fun (v, _, _) =>
     let (fs, t) := φ.resolve [] (some v)
     (v, Row2.ofFlat fs t)
+
+/-- Resolve the bindings: tails by `resolve`, then components by iterating
+`rs ↦ rows₀[rs]` (each round substitutes into the resolved bindings, so a fixpoint `rs`
+satisfies `rs = rows₀[rs]`, i.e. the solution satisfies the bindings). -/
+def RBind.rows (flex : Nat → Bool) (φ : RBind) : List (Nat × Row2) :=
   (List.range (φ.length + 1)).foldl
-    (fun rs _ => rs.map fun (v, r) => (v, r.subst (rowsSubst flex Ty.var rs))) r₀
+    (fun rs _ => φ.rows₀.map fun (v, r) => (v, r.subst (rowsSubst flex Ty.var rs))) φ.rows₀
 
 /-! ## Lacks constraints of the result -/
 

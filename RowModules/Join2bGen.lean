@@ -315,11 +315,10 @@ theorem foldl_inv {α β : Type} (P : β → Prop) (f : β → α → β) (hf : 
 flat-sorting, with each resolved row instantiated by σ. No acyclicity is needed. -/
 theorem RBind.rows_agree {flex : Nat → Bool} {σ : Subst2} {φ : RBind} (hφ : Resp σ φ) :
     ∀ x ∈ φ.rows flex, RowAgree σ x := by
-  simp only [RBind.rows]
-  refine foldl_inv (fun rs => ∀ x ∈ rs, RowAgree σ x) _ (fun rs _ h x hx => ?_) _ _ (fun x hx => ?_)
-  · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-    exact RowAgree.subst (rowsSubst_sortAgree (fun _ => rfl) h) (h y hy)
-  · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+  have base : ∀ x ∈ φ.rows₀, RowAgree σ x := by
+    intro x hx
+    simp only [RBind.rows₀] at hx
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
     obtain ⟨ag, nd⟩ := resolve_agree hφ (a := ([], some y.1)) (hφ y hy).2.2
     generalize φ.resolve [] (some y.1) = R at ag nd
     obtain ⟨fs, t⟩ := R
@@ -330,6 +329,10 @@ theorem RBind.rows_agree {flex : Nat → Bool} {σ : Subst2} {φ : RBind} (hφ :
     have n₀ : NdI σ ((Row2.tail (.var y.1)).fields, (Row2.tail (.var y.1)).tailVar) := (hφ y hy).2.2
     have n₁ : NdI σ ((Row2.ofFlat fs t).fields, (Row2.ofFlat fs t).tailVar) := by rw [f₁, t₁]; exact nd
     exact ⟨(Row2.flatSort_of_viewEq ag' n₀ n₁).symm, Row2.lnd_of_ndI n₁⟩
+  simp only [RBind.rows]
+  refine foldl_inv (fun rs => ∀ x ∈ rs, RowAgree σ x) _ (fun rs _ h x hx => ?_) _ _ base
+  obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+  exact RowAgree.subst (rowsSubst_sortAgree (fun _ => rfl) h) (base y hy)
 
 /-- **σ factors through the join's solution** (before the output renaming): substituting the
 solution `rowsSubst flex θ …` and then σ gives σ's flat-sorted forms, provided σ absorbs the
