@@ -102,7 +102,8 @@ theorem witness_fits (hI : BindInv φ) (hk : ∀ x ∈ φ, joinFlexOf ks Γ.leng
     (hφ : Resp σ φ) (fφ : FreshB c' φ) (hc : ks.length + Γ.length ≤ c')
     (hfit : ∀ v L, ks[v]? = some (.row L) → (σ.row v).Fits Δ L)
     (hrigV : ∀ u, joinFlexOf ks Γ.length u = false → ∃ u', σ.row u = .var u')
-    (hrigK : ∀ u u', joinFlexOf ks Γ.length u = false → σ.row u = .var u' → Δ[u']? = (ks ++ Γ)[u]?)
+    (hrigK : ∀ u u' L, joinFlexOf ks Γ.length u = false → σ.row u = .var u' →
+      Δ[u']? = some (.row L) → Δ[u']? = (ks ++ Γ)[u]?)
     {v : Nat} {L : List Label} (hv : ks[v]? = some (.row L)) :
     let B := c' - (ks.length + Γ.length)
     let τ := joinSol (joinFlexOf ks Γ.length) θ φ (joinOut ks.length Γ.length B)
@@ -207,7 +208,7 @@ theorem witness_fits (hI : BindInv φ) (hk : ∀ x ∈ φ, joinFlexOf ks Γ.leng
       obtain ⟨u', hu'⟩ := hrigV u hfu
       have tσ : (σ.row v).tailVar = some u' := by rw [htl u hu, hu']; rfl
       obtain ⟨⟨L₁, h₁, s₁⟩, ⟨L₂, h₂, s₂⟩⟩ := F.2.2.2 u' tσ
-      have hK := hrigK u u' hfu hu'
+      have hK := hrigK u u' L₁ hfu hu' h₁
       have hun : ks.length ≤ u := by
         refine Nat.le_of_not_lt fun hlt => ?_
         rw [hK, List.getElem?_append_left hlt] at h₁
@@ -350,8 +351,8 @@ theorem joinFlex_defined_full {Γ Δ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r�
       ((Sig2.str r₂).rename (joinRight ks₁.length ks₂.length)) = some (m, o, c))
     (hs : Sharing (joinFlexOf (ks₂ ++ ks₁) Γ.length) c (ks₂ ++ ks₁).length k o σ)
     (hfit : ∀ v L, (ks₂ ++ ks₁)[v]? = some (.row L) → (σ.row v).Fits Δ L)
-    (hrigK : ∀ u u', joinFlexOf (ks₂ ++ ks₁) Γ.length u = false → σ.row u = .var u' →
-      Δ[u']? = (ks₂ ++ ks₁ ++ Γ)[u]?) :
+    (hrigK : ∀ u u' L, joinFlexOf (ks₂ ++ ks₁) Γ.length u = false → σ.row u = .var u' →
+      Δ[u']? = some (.row L) → Δ[u']? = (ks₂ ++ ks₁ ++ Γ)[u]?) :
     ∃ φ P c' θ, solveRows (joinFlexOf (ks₂ ++ ks₁) Γ.length) c o.roweqs o.absorb = some (φ, P, c') ∧
       unifyD (ks₂ ++ ks₁).length (o.eqs ++ pairEqs P) = some θ ∧
       let B := c' - ((ks₂ ++ ks₁).length + Γ.length)
@@ -380,7 +381,7 @@ theorem joinFlex_defined_full {Γ Δ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r�
         have hvn := lt_of_getElem?_eq_some hv
         rw [hb.2 v (by omega)]; exact hfit v L hv)
       rig'.var
-      (fun u u' hu e => by rw [hb.2 u (rigLt u hu)] at e; exact hrigK u u' hu e) hv
+      (fun u u' L hu e hL => by rw [hb.2 u (rigLt u hu)] at e; exact hrigK u u' L hu e hL) hv
   exact hiff.trans ⟨fun h => h.1, fun h => ⟨h, joinLacksOk_of_fits fits⟩⟩
 
 end RowModules

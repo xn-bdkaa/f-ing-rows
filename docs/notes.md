@@ -962,9 +962,25 @@ it. So the lacks check passes (`joinLacksOk_of_fits`). The meet's fresh counter 
 such a sharing σ, the solver and the type unification succeed, and the join is defined exactly
 when the shared components (the meet's checks and the solver's pairs) agree by normal form.
 
-**Next:** derive `Sharing`, `hfit` and `hrigK` from the spec's sharing lower bound (the
-combined witness `joinB_witness`, extended on fresh rows; no repeated labels from the operands'
-well-formedness and the witnesses' fits), then the
+## J4 2b definedness in the spec's terms (2026-12-16)
+
+`Join2bSharing.lean`, no `sorry`. The spec's sharing σ is formalised in two parts:
+`LowerUnder` (σ instantiates the operands' binders into `kZ ++ Γ` with `Subst2.Ok`, keeps Γ in
+place, and by convention sends the row part of type binders and the type part of fresh rows out
+of the way; `Z` is below both instantiated operands) and `MeetSat` (σ satisfies the meet's
+type equations and checks, and its row equations and requests with equal flat-sorted forms).
+**`joinFlex_J4_defined`**: for well-kinded, well-formed operands and a well-formed `Z`,
+`LowerUnder` makes the meet defined, and with `MeetSat` the join is defined exactly when the
+shared components agree by normal form. The bridge (`sharing_of_lower`, `LowerUnder.fits`)
+gets "no repeated labels" from well-formedness (`Sig2.lnd_of_wf` after `Sig2.WF_subst`) and
+from flat-sorted equality (one side without repeats forces the other), and the rows' origin
+from a structural lemma on the meet (`Sig2.meetB_parts`).
+
+Left open in the statement: relating `LowerUnder` to `ASub2` derivations of the lower bound
+(their witnesses, extended on fresh rows and normalised by the convention, give a σ; needs
+`subst_ext_fv` on the operands' free variables).
+
+**Next:** principality (step e): every sharing lower bound is below the join; then the
 `[= r]` checks pass under the final σ (components compared by `nf`: likely needs `nf` of
 flat-sorted forms, or `nf` under row substitutions), then the output renaming `joinOut`, lacks (d),
 body (e).

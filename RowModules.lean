@@ -63,6 +63,7 @@ import RowModules.Join2bSound
 import RowModules.Join2bFinal
 import RowModules.Join2bAssemble
 import RowModules.Join2bLacks
+import RowModules.Join2bSharing
 import RowModules.Join2bTests
 import RowModules.Match2Tests
 import RowModules.ProtoRows
