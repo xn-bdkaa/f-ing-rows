@@ -912,8 +912,22 @@ bindings, not into the current rows), so a fixpoint satisfies the bindings outri
 * **Result** (`sol_binding`): the solution `sol flex φ = rowsSubst flex Ty.var (φ.rows flex)`
   satisfies every binding with equal flat views, exactly (not only up to order).
 
-**Next (definedness):** solver soundness (a substitution satisfying the bindings and the
-component pairs satisfies the row equations and requests), then the tail obligations and the
+## J4 2b definedness, step 3: the solver is sound up to normal forms (2026-12-16)
+
+`Join2bSound.lean`, no `sorry`. `solveRows_sound`: for any τ that satisfies the bindings exactly
+(`Sat`), makes the returned component pairs agree by normal form (`NfEq`), and has no repeated
+labels in the views of the processed items (`NdL`; the items are input rows or requests, `Src`),
+every row equation and request holds with views equal up to the normal form of components
+(`NViewEq`). Records with such views have equal normal forms (`Sig2.nf_str_of_nview`).
+* One step: `unifyRowsB_spec` (explicit: extra fields, pairs), `resolveR_sat`, `nview_core`,
+  `unifyRowsB_sound`.
+* The run: `solveRowsB_trace` records each processed equation or request with its pairs
+  (`ItemOk`), closed under row pairs at the end (`Closed`); `Closed.sound` by induction on the
+  size of the left view (a row pair inside a component is smaller under τ).
+
+**Next (definedness):** apply to the join's final σ: it satisfies the bindings (from
+`sol_binding`, through θ and the output renaming), has no repeated labels where needed (from the
+sharing σ by generality), so the requests hold and the tail obligations pass; then the
 `[= r]` checks pass under the final σ (components compared by `nf`: likely needs `nf` of
 flat-sorted forms, or `nf` under row substitutions), then the output renaming `joinOut`, lacks (d),
 body (e).

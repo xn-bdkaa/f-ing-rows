@@ -273,4 +273,299 @@ theorem Sig2.nf_rcomp_of_nview {τ : Subst2} {r₁ r₂ : Row2} (h : NViewEq τ 
   obtain ⟨a, b⟩ := Row2.nf_parts_of_nview h n₁ n₂
   simp only [Sig2.subst, Sig2.nf, a, b]
 
+/-! ## The solver's trace -/
+
+theorem pushNew_keep {D Q : List (Row2 × Row2)} :
+    ∀ {es : List (Row2 × Row2)} {x}, x ∈ Q → x ∈ pushNew D es Q
+  | [], _, h => h
+  | e :: es, x, h => by
+      simp only [pushNew]
+      have := pushNew_keep (D := D) (es := es) h
+      split
+      · exact this
+      · exact List.mem_cons_of_mem _ this
+
+theorem pushNew_new {D Q : List (Row2 × Row2)} :
+    ∀ {es : List (Row2 × Row2)} {x}, x ∈ es → x ∈ pushNew D es Q ∨ x ∈ D
+  | [], _, h => by simp at h
+  | e :: es, x, h => by
+      simp only [pushNew]
+      rcases List.mem_cons.mp h with rfl | h
+      · split
+        · rename_i hc
+          rcases hc with hc | hc
+          · exact .inl hc
+          · exact .inr hc
+        · exact .inl List.mem_cons_self
+      · rcases pushNew_new (D := D) (Q := Q) h with h' | h'
+        · split
+          · exact .inl h'
+          · exact .inl (List.mem_cons_of_mem _ h')
+        · exact .inr h'
+
+/-- How `pairWork` sorts a pair. -/
+theorem pairWork_cases : ∀ {ps : List (Sig2 × Sig2)} {q : Sig2 × Sig2}, q ∈ ps →
+    (∃ r₁ r₂, (q = (.str r₁, .str r₂) ∨ q = (.rcomp r₁, .rcomp r₂)) ∧ (r₁, r₂) ∈ (pairWork ps).1) ∨
+      q ∈ (pairWork ps).2
+  | [], _, h => by simp at h
+  | (a, b) :: ps, q, h => by
+      have ih := fun (h' : q ∈ ps) => pairWork_cases (ps := ps) h'
+      simp only [pairWork]
+      rcases List.mem_cons.mp h with rfl | h
+      · split
+        · rename_i r₁ r₂
+          exact .inl ⟨r₁, r₂, .inl rfl, List.mem_cons_self⟩
+        · rename_i r₁ r₂
+          exact .inl ⟨r₁, r₂, .inr rfl, List.mem_cons_self⟩
+        · exact .inr List.mem_cons_self
+      · rcases ih h with ⟨r₁, r₂, e, hm⟩ | hm
+        · split
+          · exact .inl ⟨r₁, r₂, e, List.mem_cons_of_mem _ hm⟩
+          · exact .inl ⟨r₁, r₂, e, List.mem_cons_of_mem _ hm⟩
+          · exact .inl ⟨r₁, r₂, e, hm⟩
+        · split
+          · exact .inr hm
+          · exact .inr hm
+          · exact .inr (List.mem_cons_of_mem _ hm)
+
+/-- A processed equation or request, with its component pairs. -/
+abbrev Item := FRow × FRow × List (Sig2 × Sig2)
+
+/-- What the trace records about an item, for any τ satisfying the bindings. -/
+def ItemOk (φ : RBind) (j : Item) : Prop :=
+  ∀ τ, Sat τ φ →
+    ((∀ q ∈ j.2.2, NfEq τ q) → NdL τ j.2.1 → NViewEq τ j.1 j.2.1) ∧
+    ∀ q ∈ j.2.2, ∃ l, (l, q.1.subst τ) ∈ flatI τ j.1
+
+theorem ItemOk.mono {φ : RBind} {j : Item} (xs : RBind) (h : ItemOk φ j) : ItemOk (xs ++ φ) j :=
+  fun τ hs => h τ (hs.mono xs)
+
+/-- A step extends the bindings. -/
+theorem unifyRowsB_ext {flex : Nat → Bool} {φ φ' : RBind} {c c' : Nat} {a b : FRow}
+    {ps : List (Sig2 × Sig2)} (h : unifyRowsB flex φ c a b = some (φ', ps, c')) :
+    ∃ xs, φ' = xs ++ φ := by
+  rcases (unifyRowsB_spec h).2 with ⟨rfl, -⟩ | ⟨v, -, rfl, -⟩ | ⟨w, -, rfl, -⟩ | ⟨v, w, -, -, rfl⟩
+  · exact ⟨[], rfl⟩
+  · exact ⟨[_], rfl⟩
+  · exact ⟨[_], rfl⟩
+  · exact ⟨[_, _], rfl⟩
+
+/-- The item a step records. -/
+theorem unifyRowsB_item {flex : Nat → Bool} {φ φ' : RBind} {c c' : Nat} {a b : FRow}
+    {ps : List (Sig2 × Sig2)} (h : unifyRowsB flex φ c a b = some (φ', ps, c')) :
+    ItemOk φ' (a, b, ps) := by
+  intro τ hs
+  refine ⟨fun hp nb => unifyRowsB_sound h hs hp nb, fun q hq => ?_⟩
+  obtain ⟨xs, rfl⟩ := unifyRowsB_ext h
+  have hsφ := hs.mono xs
+  rw [(unifyRowsB_spec h).1] at hq
+  obtain ⟨⟨l, c₁⟩, hc, e⟩ := List.mem_filterMap.mp hq
+  cases hl : (φ.resolve b.1 b.2).1.lookup l with
+  | none => simp [hl] at e
+  | some c₂ =>
+    simp only [hl, Option.map_some, Option.some.injEq] at e
+    subst e
+    refine ⟨l, ?_⟩
+    rw [← (resolveR_sat hsφ (φ.length + 1) a.1 a.2).1]
+    change (l, c₁.subst τ) ∈ flatI τ (φ.resolve a.1 a.2)
+    rw [flatI_eq]
+    exact List.mem_append_left _ (mem_substF.mpr ⟨c₁, hc, rfl⟩)
+
+/-- The trace invariant: items are justified, their row pairs are queued or solved, their other
+pairs collected, and every solved equation has an item. -/
+structure TraceInv (A₀ : List (Nat × List (Label × Sig2) × Option Nat)) (φ : RBind)
+    (Q D : List (Row2 × Row2)) (E : List (Sig2 × Sig2)) (J : List Item) : Prop where
+  ok : ∀ j ∈ J, ItemOk φ j
+  rows : ∀ j ∈ J, ∀ e ∈ (pairWork j.2.2).1, e ∈ Q ∨ e ∈ D
+  rest : ∀ j ∈ J, ∀ q ∈ (pairWork j.2.2).2, q ∈ E
+  done : ∀ e ∈ D, ∃ j ∈ J, j.1 = fr e.1 ∧ j.2.1 = fr e.2
+  src : ∀ j ∈ J, (∃ e ∈ D, j.1 = fr e.1 ∧ j.2.1 = fr e.2) ∨
+    ∃ x ∈ A₀, j.1 = ([], some x.1) ∧ j.2.1 = x.2
+
+/-- The trace at the end: closed under row pairs. -/
+structure Closed (φ : RBind) (E : List (Sig2 × Sig2)) (J : List Item) : Prop where
+  ok : ∀ j ∈ J, ItemOk φ j
+  rows : ∀ j ∈ J, ∀ e ∈ (pairWork j.2.2).1, ∃ j' ∈ J, j'.1 = fr e.1 ∧ j'.2.1 = fr e.2
+  rest : ∀ j ∈ J, ∀ q ∈ (pairWork j.2.2).2, q ∈ E
+
+/-- Where the items come from: input rows, or requests. -/
+def Src (Rows : List Row2) (A₀ : List (Nat × List (Label × Sig2) × Option Nat)) (J : List Item) :
+    Prop :=
+  ∀ j ∈ J, (∃ r₁ r₂, r₁ ∈ Rows ∧ r₂ ∈ Rows ∧ j.1 = fr r₁ ∧ j.2.1 = fr r₂) ∨
+    ∃ x ∈ A₀, j.1 = ([], some x.1) ∧ j.2.1 = x.2
+
+theorem solveRowsB_trace {flex : Nat → Bool} {Rows : List Row2} {Q₀ : List (Row2 × Row2)}
+    {A₀ : List (Nat × List (Label × Sig2) × Option Nat)} :
+    ∀ (f : Nat) (φ : RBind) (c : Nat) (Q D : List (Row2 × Row2))
+      (A : List (Nat × List (Label × Sig2) × Option Nat)) (E : List (Sig2 × Sig2)) (J : List Item)
+      (φ' : RBind) (E' : List (Sig2 × Sig2)) (c' : Nat),
+      SolveInv Rows φ Q D A → TraceInv A₀ φ Q D E J → (∀ x ∈ A, x ∈ A₀) →
+      (∀ e ∈ Q₀, e ∈ Q ∨ e ∈ D) →
+      (∀ x ∈ A₀, x ∈ A ∨ ∃ j ∈ J, j.1 = ([], some x.1) ∧ j.2.1 = x.2) →
+      solveRowsB flex f φ c Q D A E = some (φ', E', c') →
+      ∃ J', Closed φ' E' J' ∧ Src Rows A₀ J' ∧ (∀ e ∈ Q₀, ∃ j ∈ J', j.1 = fr e.1 ∧ j.2.1 = fr e.2) ∧
+        ∀ x ∈ A₀, ∃ j ∈ J', j.1 = ([], some x.1) ∧ j.2.1 = x.2
+  | 0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, h => by simp [solveRowsB] at h
+  | f + 1, φ, c, (r₁, r₂) :: Q, D, A, E, J, φ', E', c', hi, hI, hsub, hQ, hA, h => by
+      simp only [solveRowsB] at h
+      split at h
+      · cases h
+      · rename_i φ₁ ps c₁ hu
+        have hi' := (hi.stepQ hu).1
+        obtain ⟨xs, rfl⟩ := unifyRowsB_ext hu
+        refine solveRowsB_trace f _ c₁ _ _ A _ ((fr r₁, fr r₂, ps) :: J) φ' E' c' hi'
+          ⟨?_, ?_, ?_, ?_, ?_⟩ hsub ?_ ?_ h
+        · intro j hj
+          rcases List.mem_cons.mp hj with rfl | hj
+          · exact unifyRowsB_item hu
+          · exact (hI.ok j hj).mono xs
+        · intro j hj e he
+          rcases List.mem_cons.mp hj with rfl | hj
+          · exact (pushNew_new he).imp id id
+          · rcases hI.rows j hj e he with he | he
+            · rcases List.mem_cons.mp he with rfl | he
+              · exact .inr List.mem_cons_self
+              · exact .inl (pushNew_keep he)
+            · exact .inr (List.mem_cons_of_mem _ he)
+        · intro j hj q hq
+          rcases List.mem_cons.mp hj with rfl | hj
+          · exact List.mem_append_right _ hq
+          · exact List.mem_append_left _ (hI.rest j hj q hq)
+        · intro e he
+          rcases List.mem_cons.mp he with rfl | he
+          · exact ⟨_, List.mem_cons_self, rfl, rfl⟩
+          · obtain ⟨j, hj, e₁, e₂⟩ := hI.done e he
+            exact ⟨j, List.mem_cons_of_mem _ hj, e₁, e₂⟩
+        · intro j hj
+          rcases List.mem_cons.mp hj with rfl | hj
+          · exact .inl ⟨_, List.mem_cons_self, rfl, rfl⟩
+          · rcases hI.src j hj with ⟨e, he, h₁, h₂⟩ | h
+            · exact .inl ⟨e, List.mem_cons_of_mem _ he, h₁, h₂⟩
+            · exact .inr h
+        · intro e he
+          rcases hQ e he with he | he
+          · rcases List.mem_cons.mp he with rfl | he
+            · exact .inr List.mem_cons_self
+            · exact .inl (pushNew_keep he)
+          · exact .inr (List.mem_cons_of_mem _ he)
+        · intro x hx
+          rcases hA x hx with hx | ⟨j, hj, e⟩
+          · exact .inl hx
+          · exact .inr ⟨j, List.mem_cons_of_mem _ hj, e⟩
+  | f + 1, φ, c, [], D, (v, k, t) :: A, E, J, φ', E', c', hi, hI, hsub, hQ, hA, h => by
+      simp only [solveRowsB] at h
+      split at h
+      · cases h
+      · rename_i φ₁ ps c₁ hu
+        have hi' := (hi.stepA hu).1
+        obtain ⟨xs, rfl⟩ := unifyRowsB_ext hu
+        refine solveRowsB_trace f _ c₁ _ _ A _ ((([], some v), (k, t), ps) :: J) φ' E' c' hi'
+          ⟨?_, ?_, ?_, ?_, ?_⟩ (fun x hx => hsub x (List.mem_cons_of_mem _ hx)) ?_ ?_ h
+        · intro j hj
+          rcases List.mem_cons.mp hj with rfl | hj
+          · exact unifyRowsB_item hu
+          · exact (hI.ok j hj).mono xs
+        · intro j hj e he
+          rcases List.mem_cons.mp hj with rfl | hj
+          · exact (pushNew_new he).imp id id
+          · rcases hI.rows j hj e he with he | he
+            · simp at he
+            · exact .inr he
+        · intro j hj q hq
+          rcases List.mem_cons.mp hj with rfl | hj
+          · exact List.mem_append_right _ hq
+          · exact List.mem_append_left _ (hI.rest j hj q hq)
+        · intro e he
+          obtain ⟨j, hj, e₁, e₂⟩ := hI.done e he
+          exact ⟨j, List.mem_cons_of_mem _ hj, e₁, e₂⟩
+        · intro j hj
+          rcases List.mem_cons.mp hj with rfl | hj
+          · exact .inr ⟨(v, k, t), hsub _ List.mem_cons_self, rfl, rfl⟩
+          · exact hI.src j hj
+        · intro e he
+          rcases hQ e he with he | he
+          · simp at he
+          · exact .inr he
+        · intro x hx
+          rcases hA x hx with hx | ⟨j, hj, e⟩
+          · rcases List.mem_cons.mp hx with rfl | hx
+            · exact .inr ⟨_, List.mem_cons_self, rfl, rfl⟩
+            · exact .inl hx
+          · exact .inr ⟨j, List.mem_cons_of_mem _ hj, e⟩
+  | f + 1, φ, c, [], D, [], E, J, φ', E', c', hi, hI, _, hQ, hA, h => by
+      simp only [solveRowsB, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, -⟩ := h
+      refine ⟨J, ⟨hI.ok, fun j hj e he => ?_, hI.rest⟩, fun j hj => ?_, fun e he => ?_,
+        fun x hx => ?_⟩
+      · rcases hI.rows j hj e he with he | he
+        · simp at he
+        · exact hI.done e he
+      · rcases hI.src j hj with ⟨e, he, h₁, h₂⟩ | h
+        · have := hi.rows e (by simpa using he)
+          exact .inl ⟨e.1, e.2, this.1.mem, this.2.mem, h₁, h₂⟩
+        · exact .inr h
+      · rcases hQ e he with he | he
+        · simp at he
+        · exact hI.done e he
+      · rcases hA x hx with hx | h
+        · simp at hx
+        · exact h
+
+theorem fieldsSz_viewL (fs : List (Label × Sig2)) : fieldsSz (viewL fs) = fieldsSz fs := by
+  simp only [fieldsSz, viewL, List.map_map, Function.comp_def, Sig2.sz_flatSort]
+
+theorem Row2.fieldsSz_fields (R : Row2) : fieldsSz R.fields = R.sz := by
+  rw [← Row2.fsFields_sz, Row2.fsFields_eq, fieldsSz_viewL]
+
+/-- **The trace is sound.** Under a τ that satisfies the bindings, makes the collected pairs agree
+by normal form and has no repeated labels in the items' views, every item's two rows agree up
+to normal forms. By induction on the size of the left view: a row pair inside a component is
+smaller. -/
+theorem Closed.sound {φ : RBind} {E : List (Sig2 × Sig2)} {J : List Item} {τ : Subst2}
+    (hC : Closed φ E J) (hs : Sat τ φ) (hE : ∀ q ∈ E, NfEq τ q)
+    (hn : ∀ j ∈ J, NdL τ j.1 ∧ NdL τ j.2.1) : ∀ j ∈ J, NViewEq τ j.1 j.2.1 := by
+  suffices h : ∀ n, ∀ j ∈ J, fieldsSz (flatI τ j.1) < n → NViewEq τ j.1 j.2.1 from
+    fun j hj => h _ j hj (Nat.lt_succ_self _)
+  intro n
+  induction n with
+  | zero => intro j _ h; omega
+  | succ n ih =>
+    intro j hj hlt
+    refine (hC.ok j hj τ hs).1 (fun q hq => ?_) (hn j hj).2
+    rcases pairWork_cases hq with ⟨r₁, r₂, e, hm⟩ | hm
+    · obtain ⟨j', hj', a', b'⟩ := hC.rows j hj _ hm
+      obtain ⟨l, hl⟩ := (hC.ok j hj τ hs).2 q hq
+      have hsz := le_fieldsSz hl
+      have hq₁ : (q.1.subst τ).sz = (r₁.subst τ).sz + 1 := by
+        rcases e with rfl | rfl <;> rfl
+      have h' : fieldsSz (flatI τ j'.1) < n := by
+        rw [a', ← (Row2.subst_flatI τ r₁).1, Row2.fieldsSz_fields]
+        simp only at hsz; omega
+      have hv := ih j' hj' h'
+      rw [a', b'] at hv
+      have n' := hn j' hj'
+      rw [a', b'] at n'
+      rcases e with rfl | rfl
+      · exact Sig2.nf_str_of_nview hv n'.1 n'.2
+      · exact Sig2.nf_rcomp_of_nview hv n'.1 n'.2
+    · exact hE q (hC.rest j hj q hm)
+
+/-- **The join's solver is sound up to normal forms**: its row equations and requests hold, up
+to normal forms of components, under any τ that satisfies its bindings, makes the component
+pairs it returns agree by normal form, and has no repeated labels in the relevant views. -/
+theorem solveRows_sound {flex : Nat → Bool} {c : Nat} {Q : List (Row2 × Row2)}
+    {A : List (Nat × List (Label × Sig2) × Option Nat)} {φ : RBind} {P : List (Sig2 × Sig2)}
+    {c' : Nat} (h : solveRows flex c Q A = some (φ, P, c')) :
+    ∃ J : List Item, (∀ τ, Sat τ φ → (∀ q ∈ P, NfEq τ q) → (∀ j ∈ J, NdL τ j.1 ∧ NdL τ j.2.1) →
+        ∀ j ∈ J, NViewEq τ j.1 j.2.1) ∧ Src (solverRows Q A) A J ∧
+      (∀ e ∈ Q, ∃ j ∈ J, j.1 = fr e.1 ∧ j.2.1 = fr e.2) ∧
+      ∀ x ∈ A, ∃ j ∈ J, j.1 = ([], some x.1) ∧ j.2.1 = x.2 := by
+  obtain ⟨J, hC, hS, hQ, hA⟩ := solveRowsB_trace (Q₀ := Q) (A₀ := A) _ [] c _ [] A [] [] φ P c'
+    (solverRows_inv Q A)
+    ⟨fun _ h => by simp at h, fun _ h => by simp at h, fun _ h => by simp at h,
+      fun _ h => by simp at h, fun _ h => by simp at h⟩ (fun _ h => h)
+    (fun e he => .inl ((pushNew_new (D := []) (Q := []) he).resolve_right (by simp)))
+    (fun x hx => .inl hx) h
+  exact ⟨J, fun τ hs hP hn => hC.sound hs hP hn, hS, hQ, hA⟩
+
 end RowModules
