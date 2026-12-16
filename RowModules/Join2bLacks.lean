@@ -361,7 +361,7 @@ theorem joinFlex_defined_full {Γ Δ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r�
   obtain ⟨φ, P, c', θ, hsol, hθ, hiff⟩ := joinFlex_defined hm hs
   refine ⟨φ, P, c', θ, hsol, hθ, ?_⟩
   intro B τ
-  obtain ⟨φ₂, P₂, c₂, hsol₂, hc₂, σ', hb, hφ', fφ', -⟩ :=
+  obtain ⟨φ₂, P₂, c₂, hsol₂, hc₂, σ', hb, hφ', fφ', -, -⟩ :=
     solveRows_complete hs.rig hs.fresh hs.roweqs hs.reqs
   rw [hsol] at hsol₂
   simp only [Option.some.injEq, Prod.mk.injEq] at hsol₂

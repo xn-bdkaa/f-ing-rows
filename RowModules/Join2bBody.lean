@@ -90,7 +90,7 @@ theorem body_below {Γ' Δ' Θ : Ctx2} {flex : Nat → Bool} {n g kz c : Nat} {s
       Sub2 Θ Z ((m.subst (joinSol flex θ φ (joinOut n g (c' - (n + g))))).subst
         (Subst2.inst (c' - (n + g) + n) kz (fun p => σ'.ty (joinIn n g (c' - (n + g)) p))
           (fun p => σ'.row (joinIn n g (c' - (n + g)) p)))) := by
-  obtain ⟨φ₂, P₂, c₂, hsol₂, hcc, σ', hb, hφ', fφ', hP'⟩ :=
+  obtain ⟨φ₂, P₂, c₂, hsol₂, hcc, σ', hb, hφ', fφ', hP', -⟩ :=
     solveRows_complete hs.rig hs.fresh hs.roweqs hs.reqs
   rw [hsol] at hsol₂
   simp only [Option.some.injEq, Prod.mk.injEq] at hsol₂

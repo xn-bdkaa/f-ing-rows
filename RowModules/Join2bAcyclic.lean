@@ -204,7 +204,7 @@ theorem solveRowsB_bindInv {Rows : List Row2} {flex : Nat → Bool} :
   | f + 1, σ, φ, c, (r₁, r₂) :: Q, D, A, E, φ', E', c', hr, hfl, hi, hf, hφ, fφ, hQ, hA, hI, hk,
       hres => by
       obtain ⟨ag, n₁, n₂, fr₁, fr₂⟩ := hQ (r₁, r₂) List.mem_cons_self
-      obtain ⟨φ₁, ps, c₁, hu, hc, σ', hb, hφ', fφ', hps⟩ :=
+      obtain ⟨φ₁, ps, c₁, hu, hc, σ', hb, hφ', fφ', hps, -⟩ :=
         unifyRowsB_complete hr.var hr.inj hφ fφ fr₁ fr₂ n₁ n₂ ag
       simp only [solveRowsB, hu] at hres
       obtain ⟨hI', hk'⟩ := unifyRowsB_bindInv hI hk fφ fr₁ fr₂ hu
@@ -220,7 +220,7 @@ theorem solveRowsB_bindInv {Rows : List Row2} {flex : Nat → Bool} :
   | f + 1, σ, φ, c, [], D, (v, k, t) :: A, E, φ', E', c', hr, hfl, hi, hf, hφ, fφ, hQ, hA, hI, hk,
       hres => by
       obtain ⟨ag, n₁, n₂, fr₁, fr₂⟩ := hA (v, k, t) List.mem_cons_self
-      obtain ⟨φ₁, ps, c₁, hu, hc, σ', hb, hφ', fφ', hps⟩ :=
+      obtain ⟨φ₁, ps, c₁, hu, hc, σ', hb, hφ', fφ', hps, -⟩ :=
         unifyRowsB_complete hr.var hr.inj hφ fφ fr₁ fr₂ n₁ n₂ ag
       simp only [solveRowsB, hu] at hres
       obtain ⟨hI', hk'⟩ := unifyRowsB_bindInv hI hk fφ fr₁ fr₂ hu

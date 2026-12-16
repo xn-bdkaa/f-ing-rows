@@ -45,7 +45,7 @@ theorem joinFlex_sharing {flex : Nat → Bool} {c n k : Nat} {o : MeetOut} {σ :
       unifyD n (o.eqs ++ pairEqs P) = some θ ∧ c ≤ c' ∧
       ∀ f : Nat → Nat, (∀ p ∈ o.checks ++ P, NfEq (joinSol flex θ φ f) p) →
         o.obls.all (oblB (joinSol flex θ φ f)) = true := by
-  obtain ⟨φ, P, c', hsol, hc, σ', hb, hφ, fφ, hP⟩ :=
+  obtain ⟨φ, P, c', hsol, hc, σ', hb, hφ, fφ, hP, -⟩ :=
     solveRows_complete hs.rig hs.fresh hs.roweqs hs.reqs
   have hty : σ'.ty = σ.ty := hb.1
   obtain ⟨θ, hθ, -⟩ := types_complete (N := n) (k := k) (σ := σ') (hty ▸ hs.eqs) hP

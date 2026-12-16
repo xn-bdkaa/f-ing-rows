@@ -620,6 +620,41 @@ theorem Below.trans {c c' : Nat} {σ σ' σ'' : Subst2} (h : Below c σ σ') (h'
     (hc : c ≤ c') : Below c σ σ'' :=
   ⟨h'.1.trans h.1, fun j hj => (h'.2 j (by omega)).trans (h.2 j hj)⟩
 
+/-- `X`'s flat view is part of `Y`'s, without repeated labels, with the same tail. -/
+def SubRowT (X Y : Tail2) : Prop :=
+  (∀ l ∈ X.labels, l ∈ Y.labels) ∧ X.labels.Nodup ∧ X.tailVar = Y.tailVar
+
+theorem SubRowT.trans {X Y Z : Tail2} (h : SubRowT X Y) (h' : SubRowT Y Z) : SubRowT X Z :=
+  ⟨fun l hl => h'.1 l (h.1 l hl), h.2.1, h.2.2.trans h'.2.2⟩
+
+/-- The fresh rows `[c, c')` are, under σ, parts of flexible rows below `c`. -/
+def FreshSub (flex : Nat → Bool) (c c' : Nat) (σ : Subst2) : Prop :=
+  ∀ j, c ≤ j → j < c' → ∃ v < c, flex v = true ∧ SubRowT (σ.row j) (σ.row v)
+
+theorem FreshSub.refl {flex : Nat → Bool} {c : Nat} {σ : Subst2} : FreshSub flex c c σ :=
+  fun _ h h' => absurd h' (by omega)
+
+theorem FreshSub.trans {flex : Nat → Bool} {c c' c'' : Nat} {σ' σ'' : Subst2}
+    (h : FreshSub flex c c' σ') (hb : Below c' σ' σ'') (h' : FreshSub flex c' c'' σ'')
+    (hc : c ≤ c') : FreshSub flex c c'' σ'' := by
+  intro j hj hj'
+  by_cases hjc : j < c'
+  · obtain ⟨v, hv, fv, sv⟩ := h j hj hjc
+    exact ⟨v, hv, fv, by rw [hb.2 j hjc, hb.2 v (by omega)]; exact sv⟩
+  · obtain ⟨v, hv, fv, sv⟩ := h' j (by omega) hj'
+    by_cases hvc : v < c
+    · exact ⟨v, hvc, fv, sv⟩
+    · obtain ⟨u, hu, fu, su⟩ := h v (by omega) hv
+      exact ⟨u, hu, fu, sv.trans (by rw [hb.2 v hv, hb.2 u (by omega)]; exact su)⟩
+
+theorem SubRowT.filter (Y : Tail2) (P : Label × Sig2 → Bool) (hnd : Y.labels.Nodup) :
+    SubRowT (.nest (Row2.ofFlat (Y.fields.filter P) Y.tailVar)) Y := by
+  simp only [SubRowT, Tail2.labels, Tail2.fields, Row2.ofFlat_fields, Tail2.tailVar,
+    Row2.ofFlat_tailVar]
+  refine ⟨fun l hl => ?_, ((List.filter_sublist).map Prod.fst).nodup hnd, trivial⟩
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hl
+  exact List.mem_map.mpr ⟨q, (List.mem_filter.mp hq).1, rfl⟩
+
 theorem FreshF.mono {c c' : Nat} {fs : List (Label × Sig2)} (h : FreshF c fs) (hc : c ≤ c') :
     FreshF c' fs := fun p hp j hj => Nat.lt_of_lt_of_le (h p hp j hj) hc
 
@@ -757,7 +792,8 @@ theorem unifyRowsB_complete {flex : Nat → Bool} {σ : Subst2} {φ : RBind} {c 
     (hφ : Resp σ φ) (fφ : FreshB c φ) (fa : FreshR c a) (fb : FreshR c b)
     (na : NdI σ a) (nb : NdI σ b) (hab : ViewEq σ a b) :
     ∃ φ' ps c', unifyRowsB flex φ c a b = some (φ', ps, c') ∧ c ≤ c' ∧
-      ∃ σ', Below c σ σ' ∧ Resp σ' φ' ∧ FreshB c' φ' ∧ ∀ q ∈ ps, PairOk σ c q := by
+      ∃ σ', Below c σ σ' ∧ Resp σ' φ' ∧ FreshB c' φ' ∧ (∀ q ∈ ps, PairOk σ c q) ∧
+        FreshSub flex c c' σ' := by
   obtain ⟨A₁, N₁⟩ := resolve_agree hφ na
   obtain ⟨A₂, N₂⟩ := resolve_agree hφ nb
   have F₁ : FreshR c (φ.resolve a.1 a.2) := resolveR_fresh fφ _ a.1 a.2 fa
@@ -786,7 +822,7 @@ theorem unifyRowsB_complete {flex : Nat → Bool} {σ : Subst2} {φ : RBind} {c 
       · exact h
       · exact absurd h (fun h' => N₂.not_tail (lab hp) h')
     simp only [beq_self_eq_true, ite_true, hd₁, hd₂, List.isEmpty_nil, Bool.and_self]
-    exact ⟨_, _, _, rfl, Nat.le_refl _, σ, Below.refl _ _, hφ, fφ, hp⟩
+    exact ⟨_, _, _, rfl, Nat.le_refl _, σ, Below.refl _ _, hφ, fφ, hp, FreshSub.refl⟩
   · have be : (t₁ == t₂) = false := by simpa using e
     simp only [be, Bool.false_eq_true, ite_false]
     cases t₁ with
@@ -805,7 +841,7 @@ theorem unifyRowsB_complete {flex : Nat → Bool} {σ : Subst2} {φ : RBind} {c 
             reduceCtorEq, beq_iff_eq, Bool.false_eq_true, ite_false]
           obtain ⟨b₁, b₂⟩ := ag.symm.bind N₂ N₁ (mem_of_filter_nil hd₂)
           refine ⟨_, _, _, rfl, Nat.le_refl _, σ, Below.refl _ _, fun x hx => ?_,
-            fun x hx => ?_, hp⟩
+            fun x hx => ?_, hp, FreshSub.refl⟩
           · rcases List.mem_cons.mp hx with rfl | hx
             · exact ⟨b₁, b₂, N₂.var⟩
             · exact hφ x hx
@@ -835,7 +871,7 @@ theorem unifyRowsB_complete {flex : Nat → Bool} {σ : Subst2} {φ : RBind} {c 
               Bool.false_or, hne, Bool.false_eq_true, ite_false]
             obtain ⟨b₁, b₂⟩ := ag.symm.bind N₂ N₁ (mem_of_filter_nil hd₂)
             refine ⟨_, _, _, rfl, Nat.le_refl _, σ, Below.refl _ _, fun x hx => ?_,
-              fun x hx => ?_, hp⟩
+              fun x hx => ?_, hp, FreshSub.refl⟩
             · rcases List.mem_cons.mp hx with rfl | hx
               · exact ⟨b₁, b₂, N₂.var⟩
               · exact hφ x hx
@@ -850,7 +886,7 @@ theorem unifyRowsB_complete {flex : Nat → Bool} {σ : Subst2} {φ : RBind} {c 
             Bool.false_or, hne, Bool.false_eq_true, ite_false]
           obtain ⟨b₁, b₂⟩ := ag.bind N₁ N₂ (mem_of_filter_nil hd₁)
           refine ⟨_, _, _, rfl, Nat.le_refl _, σ, Below.refl _ _, fun x hx => ?_,
-            fun x hx => ?_, hp⟩
+            fun x hx => ?_, hp, FreshSub.refl⟩
           · rcases List.mem_cons.mp hx with rfl | hx
             · exact ⟨b₁, b₂, N₁.var⟩
             · exact hφ x hx
@@ -883,7 +919,7 @@ theorem unifyRowsB_complete {flex : Nat → Bool} {σ : Subst2} {φ : RBind} {c 
               refine ⟨_, _, _, rfl, Nat.le_succ _,
                 σ.setRow c (.nest (Row2.ofFlat ((σ.row v).fields.filter
                   (fun p => p.1 ∉ f₂.map Prod.fst)) (σ.row v).tailVar)),
-                Below.setRow _ _ _, fun x hx => ?_, fun x hx => ?_, hp⟩
+                Below.setRow _ _ _, fun x hx => ?_, fun x hx => ?_, hp, ?_⟩
               · have bw : (σ.setRow c (.nest (Row2.ofFlat ((σ.row v).fields.filter
                     (fun p => p.1 ∉ f₂.map Prod.fst)) (σ.row v).tailVar))).row w = σ.row w := by
                   simp [Subst2.setRow, show w ≠ c by omega]
@@ -914,6 +950,11 @@ theorem unifyRowsB_complete {flex : Nat → Bool} {σ : Subst2} {φ : RBind} {c 
                 · exact ⟨by omega, fd₂.mono (Nat.le_succ _), fun j hj => by
                     simp only [Option.mem_def, Option.some.injEq] at hj; omega⟩
                 · exact ⟨Nat.lt_of_lt_of_le (fφ x hx).1 (Nat.le_succ _), (fφ x hx).2.mono (Nat.le_succ _)⟩
+              · intro j hj hj'
+                obtain rfl : j = c := by omega
+                refine ⟨v, vc, hv, ?_⟩
+                simp only [Subst2.setRow, ite_true, show v ≠ j by omega, ite_false]
+                exact SubRowT.filter _ _ (by have := N₁.tail; simpa [tailF, Tail2.labels] using this)
 
 /-! ## From component pairs to row equations -/
 
@@ -1109,18 +1150,18 @@ theorem solveRowsB_complete {Rows : List Row2} {flex : Nat → Bool} :
       SolveInv Rows φ Q D A → solveMeasure Rows D A < f →
       Resp σ φ → FreshB c φ → (∀ e ∈ Q, EqOk σ c e) → (∀ x ∈ A, ReqOk σ c x) → GenOk σ c E →
       ∃ φ' E' c', solveRowsB flex f φ c Q D A E = some (φ', E', c') ∧ c ≤ c' ∧
-        ∃ σ', Below c σ σ' ∧ Resp σ' φ' ∧ FreshB c' φ' ∧ GenOk σ' c' E'
+        ∃ σ', Below c σ σ' ∧ Resp σ' φ' ∧ FreshB c' φ' ∧ GenOk σ' c' E' ∧ FreshSub flex c c' σ'
   | 0, _, _, _, _, _, _, _, _, _, _, h, _, _, _, _, _ => absurd h (Nat.not_lt_zero _)
   | f + 1, σ, φ, c, (r₁, r₂) :: Q, D, A, E, hr, hfl, hi, hf, hφ, fφ, hQ, hA, hE => by
       simp only [solveRowsB]
       obtain ⟨ag, n₁, n₂, fr₁, fr₂⟩ := hQ (r₁, r₂) List.mem_cons_self
-      obtain ⟨φ', ps, c', hu, hc, σ', hb, hφ', fφ', hps⟩ :=
+      obtain ⟨φ', ps, c', hu, hc, σ', hb, hφ', fφ', hps, hfs⟩ :=
         unifyRowsB_complete hr.var hr.inj hφ fφ fr₁ fr₂ n₁ n₂ ag
       rw [hu]
       simp only
       obtain ⟨hi', hm⟩ := hi.stepQ hu
       obtain ⟨pQ, pE⟩ := pairWork_ok hps
-      obtain ⟨φ'', E'', c'', h, hc', σ'', hb', r'', f'', g''⟩ :=
+      obtain ⟨φ'', E'', c'', h, hc', σ'', hb', r'', f'', g'', hfs'⟩ :=
         solveRowsB_complete f σ' φ' c' _ _ A _ (hr.below hb hfl)
           (fun k hk => hfl k (by omega)) hi' (by omega) hφ' fφ'
           (fun e he => by
@@ -1129,17 +1170,17 @@ theorem solveRowsB_complete {Rows : List Row2} {flex : Nat → Bool} :
             · exact (hQ e (List.mem_cons_of_mem _ he)).below hb hc)
           (fun x hx => (hA x hx).below hb hc)
           ((hE.below hb hc).append (pE.below hb hc))
-      exact ⟨φ'', E'', c'', h, by omega, σ'', hb.trans hb' hc, r'', f'', g''⟩
+      exact ⟨φ'', E'', c'', h, by omega, σ'', hb.trans hb' hc, r'', f'', g'', hfs.trans hb' hfs' hc⟩
   | f + 1, σ, φ, c, [], D, (v, k, t) :: A, E, hr, hfl, hi, hf, hφ, fφ, hQ, hA, hE => by
       simp only [solveRowsB]
       obtain ⟨ag, n₁, n₂, fr₁, fr₂⟩ := hA (v, k, t) List.mem_cons_self
-      obtain ⟨φ', ps, c', hu, hc, σ', hb, hφ', fφ', hps⟩ :=
+      obtain ⟨φ', ps, c', hu, hc, σ', hb, hφ', fφ', hps, hfs⟩ :=
         unifyRowsB_complete hr.var hr.inj hφ fφ fr₁ fr₂ n₁ n₂ ag
       rw [hu]
       simp only
       obtain ⟨hi', hm⟩ := hi.stepA hu
       obtain ⟨pQ, pE⟩ := pairWork_ok hps
-      obtain ⟨φ'', E'', c'', h, hc', σ'', hb', r'', f'', g''⟩ :=
+      obtain ⟨φ'', E'', c'', h, hc', σ'', hb', r'', f'', g'', hfs'⟩ :=
         solveRowsB_complete f σ' φ' c' _ _ A _ (hr.below hb hfl)
           (fun k hk => hfl k (by omega)) hi' (by omega) hφ' fφ'
           (fun e he => by
@@ -1148,10 +1189,10 @@ theorem solveRowsB_complete {Rows : List Row2} {flex : Nat → Bool} :
             · simp at he)
           (fun x hx => (hA x (List.mem_cons_of_mem _ hx)).below hb hc)
           ((hE.below hb hc).append (pE.below hb hc))
-      exact ⟨φ'', E'', c'', h, by omega, σ'', hb.trans hb' hc, r'', f'', g''⟩
+      exact ⟨φ'', E'', c'', h, by omega, σ'', hb.trans hb' hc, r'', f'', g'', hfs.trans hb' hfs' hc⟩
   | f + 1, σ, φ, c, [], D, [], E, _, _, _, _, hφ, fφ, _, _, hE => by
       simp only [solveRowsB]
-      exact ⟨φ, E, c, rfl, Nat.le_refl _, σ, Below.refl _ _, hφ, fφ, hE⟩
+      exact ⟨φ, E, c, rfl, Nat.le_refl _, σ, Below.refl _ _, hφ, fφ, hE, FreshSub.refl⟩
 
 /-- **The solver as called by the join succeeds on a sharing σ.** -/
 theorem solveRows_complete {flex : Nat → Bool} {σ : Subst2} {c : Nat} {Q : List (Row2 × Row2)}
@@ -1159,7 +1200,7 @@ theorem solveRows_complete {flex : Nat → Bool} {σ : Subst2} {c : Nat} {Q : Li
     (hr : RigidOk flex σ) (hfl : ∀ k, c ≤ k → flex k = true)
     (hQ : ∀ e ∈ Q, EqOk σ c e) (hA : ∀ x ∈ A, ReqOk σ c x) :
     ∃ φ E c', solveRows flex c Q A = some (φ, E, c') ∧ c ≤ c' ∧
-      ∃ σ', Below c σ σ' ∧ Resp σ' φ ∧ FreshB c' φ ∧ GenOk σ' c' E :=
+      ∃ σ', Below c σ σ' ∧ Resp σ' φ ∧ FreshB c' φ ∧ GenOk σ' c' E ∧ FreshSub flex c c' σ' :=
   solveRowsB_complete _ σ [] c _ [] A [] hr hfl (solverRows_inv Q A)
     (by simp [solveMeasure]) (fun _ h => by simp at h) (fun _ h => by simp at h)
     (fun e he => by
