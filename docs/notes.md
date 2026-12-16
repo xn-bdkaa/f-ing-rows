@@ -1071,3 +1071,19 @@ component at `p` must be `[= α]` for a type binder α of S's prefix; α is inst
 `where row`. Tests in `Source2Tests.lean` (transparency for clients, a failing refinement, a
 non-abstract component, a row binder in front). Signature elaboration carries no proof
 obligations (E2 is about module elaboration), so none are added.
+
+## C2 completeness: `coe2` succeeds when `subA` accepts (2026-12-16)
+
+`Coerce2Complete.lean`, no `sorry`. `coe2` follows `subA` step by step, so the proof is an
+induction on fuel (`coe2_complete`, with `coeA2` for `asubA` and `coeR_complete` for records).
+The two differ in two places:
+* `coe2` checks that its witnesses are well-kinded (`witWKB`). The exact witnesses are parts of
+  the well-formed source (`wits_ok`, via `Sig2.lookupPath_ok` and `rem_ok`); the solver's are
+  assumed well-kinded and well-formed (`SolverOk`). The instantiated sides then stay
+  well-kinded and well-formed (`Subst2.inst_ok'`, W4), which the induction needs.
+* `coe2` finds a field by its access path in `⟦r⟧` (`Row2.access`), which stops at a `•` label;
+  well-formed rows have none, so the path exists whenever the flat view has the field
+  (`Row2.access_of_lookup`, `Row2.tailAccess_of_tailVar`).
+`Solver.none` (the exact rule) satisfies `SolverOk` (`coe2_complete_exact`). Whether
+`d8Solver` does (well-formedness of its glb/lub construction) is open; it is unverified by
+design, and its proposals are checked by `subA`, not by `coe2`'s well-kindedness test.
