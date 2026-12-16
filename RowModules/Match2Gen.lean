@@ -18,7 +18,7 @@ context's variable `i` is `2i+1`; every binder met on the way is instantiated wi
 `2k`. Inside a signature, de Bruijn indices still bind locally; a global id `g` appears as
 `g + d` under `d` binders, so substitution and lifting work unchanged.
 * Binders that stay abstract (the target functor's `∀`, the source's `∃`) become **constants**;
-  row constants keep their lacks constraints (`G2.kinds`).
+  the scope lists the constants with their kinds, so row constants keep their lacks constraints.
 * Type binders being instantiated (the target's `∃`, the source functor's `∀`) become **flexible**
   slots, each recording the constants in scope.
 * Row binders being instantiated get their **exact remainder** (spec §4, step 1) from the source
@@ -45,59 +45,58 @@ def gOuter (i : Nat) : Nat := 2 * i + 1
 /-- The global id of slot `k`. -/
 def gSlot (k : Nat) : Nat := 2 * k
 
-/-- Generator state: next slot, flexible slots with the constants in their scope, kinds of the
-constants, equations. -/
+/-- Generator state: next slot, flexible slots with the constants in their scope, equations. -/
 structure G2 where
   next : Nat
   flex : List (Nat × List Nat)
-  kinds : List (Nat × Kind2)
   eqs : List Eqn
+
+/-- Constants in scope, with their kinds. -/
+abbrev Scope := List (Nat × Kind2)
 
 def G2.addEq (st : G2) (e : Eqn) : G2 := { st with eqs := e :: st.eqs }
 
 def G2.isFlex (st : G2) (g : Nat) : Bool := st.flex.any (·.1 == g)
 
-/-- The kind of a global id: an outer variable's from Γ, a constant's as recorded. -/
-def G2.kindOf (Γ : Ctx2) (st : G2) (g : Nat) : Option Kind2 :=
-  if g % 2 = 1 then Γ[g / 2]? else st.kinds.lookup g
+/-- The kind of a global id: an outer variable's from Γ, a constant's from the scope. -/
+def kindOfG (Γ : Ctx2) (sc : Scope) (g : Nat) : Option Kind2 :=
+  if g % 2 = 1 then Γ[g / 2]? else sc.lookup g
 
-def lacksG (Γ : Ctx2) (st : G2) (g : Nat) (L : List Label) : Bool :=
-  match st.kindOf Γ g with
+def lacksG (Γ : Ctx2) (sc : Scope) (g : Nat) (L : List Label) : Bool :=
+  match kindOfG Γ sc g with
   | some (.row L') => L.all (· ∈ L')
   | _ => false
 
 /-- `Tail2.fitsB` over global ids. -/
-def fitsG (Γ : Ctx2) (st : G2) (t : Tail2) (L : List Label) : Bool :=
+def fitsG (Γ : Ctx2) (sc : Scope) (t : Tail2) (L : List Label) : Bool :=
   decide t.labels.Nodup && decide (tailLabel ∉ t.labels) && t.labels.all (· ∉ L) &&
     match t.tailVar with
-    | some k => lacksG Γ st k L && lacksG Γ st k t.labels
+    | some k => lacksG Γ sc k L && lacksG Γ sc k t.labels
     | none => true
 
 /-- Instantiate the `n` innermost binders with the given global terms (removing them). -/
 def instG (n : Nat) (tys : Nat → Ty) (rows : Nat → Tail2) : Subst2 := Subst2.inst n 0 tys rows
 
-/-- Fresh constants for the binders `ks`: their ids, the state, and the instantiation. -/
-def G2.consts (st : G2) (ks : List Kind2) : List Nat × G2 × Subst2 :=
-  let ids := (List.range ks.length).map fun i => gSlot (st.next + i)
-  (ids, { st with next := st.next + ks.length,
-                  kinds := ((List.range ks.length).filterMap fun i =>
-                    ks[i]?.map fun k => (gSlot (st.next + i), k)) ++ st.kinds },
+/-- Fresh constants for the binders `ks`: their scope entries, the state, and the
+instantiation. -/
+def G2.consts (st : G2) (ks : List Kind2) : Scope × G2 × Subst2 :=
+  (ks.mapIdx fun i k => (gSlot (st.next + i), k), { st with next := st.next + ks.length },
    instG ks.length (fun i => .var (gSlot (st.next + i))) (fun i => .var (gSlot (st.next + i))))
 
 /-- Witnesses for the binders `ks` of `tgt` (local, `ks` innermost) against the global `src`:
 flexible slots for types, exact remainders for rows (with the lacks check). -/
-def G2.wits (Γ : Ctx2) (st : G2) (sc : List Nat) (ks : List Kind2) (src tgt : Sig2) :
+def G2.wits (Γ : Ctx2) (st : G2) (sc : Scope) (ks : List Kind2) (src tgt : Sig2) :
     Option (G2 × Subst2) := do
   let rsL ← (List.range ks.length).mapM fun i =>
     match (ks[i]? : Option Kind2) with
     | some (.row L) => do
         let w ← rowWit src tgt i
-        if fitsG Γ st w L then some w else none
-    | _ => some (.var 0)
+        if fitsG Γ sc w L then some w else none
+    | _ => some (.nest .nil)
   let tyIds := (List.range ks.length).filterMap fun i =>
     if ks[i]? = some .ty then some (gSlot (st.next + i)) else none
-  pure ({ st with next := st.next + ks.length, flex := tyIds.map (·, sc) ++ st.flex },
-    instG ks.length (fun i => .var (gSlot (st.next + i))) (fun i => rsL.getD i (.var 0)))
+  pure ({ st with next := st.next + ks.length, flex := tyIds.map (·, sc.map Prod.fst) ++ st.flex },
+    instG ks.length (fun i => .var (gSlot (st.next + i))) (fun i => rsL.getD i (.nest .nil)))
 
 /-- Close an equation under `d` binders with fresh constants (the same on both sides). -/
 def closeD (base d : Nat) (t : Ty) : Ty :=
@@ -112,7 +111,7 @@ def G2.addDEqs (st : G2) (E : List DEqn) : G2 :=
 
 mutual
   /-- Equations for `s ≤ t` (both global), constants `sc` in scope. -/
-  def gSub2 (Γ : Ctx2) : Nat → List Nat → Sig2 → Sig2 → G2 → Option G2
+  def gSub2 (Γ : Ctx2) : Nat → Scope → Sig2 → Sig2 → G2 → Option G2
     | 0, _, _, _, _ => none
     | f + 1, sc, s, t, st =>
       match s, t with
@@ -132,7 +131,7 @@ mutual
             (gASub2 Γ f sc' (x.subst σw) (x'.subst σc))
       | _, _ => none
   /-- `x ≤ y`: the source's `∃` stays abstract, the target's is instantiated. -/
-  def gASub2 (Γ : Ctx2) : Nat → List Nat → ASig2 → ASig2 → G2 → Option G2
+  def gASub2 (Γ : Ctx2) : Nat → Scope → ASig2 → ASig2 → G2 → Option G2
     | 0, _, _, _, _ => none
     | f + 1, sc, .ex ks s, .ex ks' s', st =>
       let (cs, st₁, σc) := st.consts ks
@@ -141,7 +140,7 @@ mutual
       | none => none
       | some (st₂, σw) => gSub2 Γ f sc' (s.subst σc) (s'.subst σw) st₂
   /-- Records: tails as in `recA`; every field of the target, looked up in the source. -/
-  def gRec2 (Γ : Ctx2) : Nat → List Nat → Row2 → Row2 → G2 → Option G2
+  def gRec2 (Γ : Ctx2) : Nat → Scope → Row2 → Row2 → G2 → Option G2
     | f, sc, r, r', st =>
       if r.tailLeB r' then
         r'.fields.attach.foldl (init := some st) fun acc ⟨(l, t), _⟩ =>
@@ -166,7 +165,7 @@ def matchG2 (f : Nat) (Γ : Ctx2) : ASig2 → ASig2 → Option ((Nat → Ty) × 
   | .ex ks s, .ex ks' s' =>
     -- the outer context in global form
     let out : Subst2 := ⟨fun i => .var (gOuter i), fun i => .var (gOuter i)⟩
-    let st₀ : G2 := { next := 0, flex := [], kinds := [], eqs := [] }
+    let st₀ : G2 := { next := 0, flex := [], eqs := [] }
     let (cs, st₁, σc) := st₀.consts ks
     let src := (s.subst (out.lift ks.length)).subst σc
     let tgt := s'.subst (out.lift ks'.length)
