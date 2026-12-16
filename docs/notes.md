@@ -980,7 +980,26 @@ Left open in the statement: relating `LowerUnder` to `ASub2` derivations of the 
 (their witnesses, extended on fresh rows and normalised by the convention, give a σ; needs
 `subst_ext_fv` on the operands' free variables).
 
-**Next:** principality (step e): every sharing lower bound is below the join; then the
+## J4 2b step e (principality) in progress (2026-12-16)
+
+`Join2bPrincipal.lean`, no `sorry` so far:
+* `Sig2.nf_flatSort`: flat-sorting keeps normal forms (no label condition needed: `sortF`
+  commutes with label-preserving maps and is idempotent), so `Sub2.of_flatSort_eq`.
+* `Sig2.meetB_glb`: under σ satisfying the requests with equal flat-sorted forms (`ReqEq`) and
+  sending rigid rows to row variables, a well-formed `Z` below both instantiated sides is below
+  the instantiated meet. Fields behind a fresh tail are covered through the request and
+  `Sub2.of_flatSort_eq`; a rigid kept tail contributes no fields.
+
+**Remaining plan.** Witnesses for the result prefix `fresh(B) ++ ks₂ ++ ks₁`: σ' (the sharing σ
+extended on the fresh rows by completeness) read through the inverse of `joinOut` on
+`[0, c')`. Then `(m[τ])[W]` should agree, up to flat-sorting, with `m[σ']` (generality), which
+`Z` is below (glb). **Obstacle:** `joinOut` is not injective beyond `c'`, so unlike stage 2a no
+global equation `W ∘ joinOut = σ'` exists; the argument must be restricted to the variables that
+occur. That needs free-variable bounds: the meet's and the solver's type equations mention only
+type variables below `n + g` (structEqs, nf and flatSort keep bounds; a solver invariant that
+fields' components come from the inputs), hence θ's free variables are bounded (mgu argument),
+and a free-variable version of `Sig2.flatSort_congr`. Then the witnesses' fits (result kinds:
+inherited and adjacent labels, from σ's fits and the meet's well-formedness under σ). Then the
 `[= r]` checks pass under the final σ (components compared by `nf`: likely needs `nf` of
 flat-sorted forms, or `nf` under row substitutions), then the output renaming `joinOut`, lacks (d),
 body (e).
