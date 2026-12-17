@@ -1392,3 +1392,13 @@ Plan for step 4 (refined): completeness against the rules with exact subtyping, 
 named hypotheses what step 3b will prove: (H1) the checker accepts `SubXH` for all large fuel,
 (H2) application with an unrooted type parameter (the matcher path) succeeds; plus `JoinFlexWF`.
 This replaces the separate `checkRel` relation: same order of work, simpler statement.
+
+**Step 4 done given 3b (2026-12-17): `Decl2Complete.lean`, `elab_complete_of`.** If the rules
+with exact subtyping give a closed `M : Ξ`, the elaborator returns `Ξ` for all large enough fuel.
+Assumed as named hypotheses (no `sorry`): `CheckerComplete` (the checker accepts `ASubXH`
+between WK/WF signatures for all large fuel) and `MatchAppComplete` (matching for application
+finds witnesses passing its checks with the same codomain), both step 3b, and `JoinFlexWF`
+(step 3). Pieces: fuel independence of signature elaboration (`elabS2_fuel`), record builder
+completeness (`Tm.buildR_ofFlat`, `Tm.buildR_two`, shapes of `+`/`//`/`seqRow` results),
+`removePath2_complete`, `finishM_complete` (with `finishM` repacking directly), rooting
+check completeness (`rootsAllB_complete`). Next: 3b, then `JoinFlexWF`.

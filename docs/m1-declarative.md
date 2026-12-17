@@ -126,8 +126,8 @@ to be up to βη. The Lean statement covers signatures, the spec check covers th
 | 1b | elaborator rejects undetermined applications (decisions 4, 6) — **done** | 150 lines |
 | 2 | soundness w.r.t. the rules (`Decl2Sound.lean`, `elabM2_decl`, for the rules with `Sub2`) — **done** | 250 lines |
 | 3 | WF preservation (gap 2) — **done except the 2b join** (`ElabWF.lean`, `elab_wf_of`; the 2b join's WF is the named hypothesis `JoinFlexWF`, proved last, decision 8) | 900 lines so far |
-| 3b | the checker (`subA`/`asubA` with `genSolver`) is complete for `SubXH` (decision 5) | 600–1,000 |
-| 4 | completeness, incl. the record builders (`Tm.buildR`, `Tm.removePath2`) and `finishM`'s coercion; corollary "the elaborator decides the rules" | 800–1,200 |
+| 3b | the checker is complete for `SubXH` (`CheckerComplete`) and matching for application finds witnesses with the same codomain (`MatchAppComplete`) (decisions 5, 9) | 1,500–2,500 |
+| 4 | completeness — **done** given 3b's two statements and `JoinFlexWF` (`Decl2Complete.lean`, `elab_complete_of`; record builders, `removePath2`, fuel independence, `finishM` now repacks directly) | 700 lines |
 | 5 | `Fing.lean`: fragment, `FSub`, `FingM`; `FSub ↔ Sub2` | 400–600 |
 | 6 | conservativity theorem; spec rule-by-rule term check | 300–500 |
 

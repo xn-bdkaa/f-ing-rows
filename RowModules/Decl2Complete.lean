@@ -305,4 +305,364 @@ theorem Tm.removePath2_complete {Γ : Ctx2} : ∀ (p : SPath) (s s' : Sig2) (y :
   | _ :: _, .rcomp _, _, _, _, h | _ :: _, .fct _ _ _, _, _, _, h => by
       simp [Sig2.removePath] at h
 
+/-! ## Rooting, decidably -/
+
+mutual
+  theorem Sig2.rootedB_complete (j : Nat) : ∀ s : Sig2, s.Rooted j → s.rootedB j = true
+    | .str r, h => by
+        simp only [Sig2.rootedB, Bool.or_eq_true, beq_iff_eq]
+        exact h.imp id (Row2.rootedInB_complete j r)
+    | .rcomp r, h => by simp only [Sig2.Rooted] at h; simp [Sig2.rootedB, h]
+    | .val _, h | .typ _, h | .sig _, h | .fct _ _ _, h => h.elim
+  theorem Row2.rootedInB_complete (j : Nat) : ∀ r : Row2, r.RootedIn j → r.rootedInB j = true
+    | .nil, h => h.elim
+    | .cons _ s r, h => by
+        simp only [Row2.rootedInB, Bool.or_eq_true]
+        exact h.imp (Sig2.rootedB_complete j s) (Row2.rootedInB_complete j r)
+    | .tail t, h => Tail2.rootedInB_complete j t h
+  theorem Tail2.rootedInB_complete (j : Nat) : ∀ t : Tail2, t.RootedIn j → t.rootedInB j = true
+    | .var _, h => h.elim
+    | .nest r, h => Row2.rootedInB_complete j r h
+end
+
+theorem Sig2.rootsAllB_complete {ks : List Kind2} {s : Sig2} (h : s.RootsAll ks) :
+    s.rootsAllB ks = true := by
+  refine List.all_eq_true.mpr (fun i hi => ?_)
+  have hi' := List.mem_range.mp hi
+  simp only [List.getElem?_eq_getElem hi', Option.map_some, Bool.or_eq_true, Bool.not_eq_true']
+  by_cases hr : ks[i].isRow = true
+  · exact .inr (Sig2.rootedB_complete i s (h i hi' hr))
+  · left; simp [hr]
+
+/-! ## What step 3b will prove -/
+
+/-- (Step 3b) The checker accepts exact subtyping, for all large enough fuel. -/
+def CheckerComplete : Prop :=
+  ∀ (Γ : Ctx2) (x y : ASig2) (n : Nat), x.WK Γ → x.WF Γ → y.WK Γ → y.WF Γ →
+    ASubXH Γ n x y → ∃ f₀, ∀ f ≥ f₀, asubA genSolver f Γ x y = true
+
+/-- (Step 3b) Matching for application finds witnesses with the same codomain. -/
+def MatchAppComplete : Prop :=
+  ∀ (Γ : Ctx2) (s₂ : Sig2) (ks : List Kind2) (s : Sig2) (x : ASig2) (ts : Nat → Ty)
+    (rs : Nat → Tail2), s₂.WK Γ → s₂.WF Γ → (Sig2.fct ks s x).WK Γ → (Sig2.fct ks s x).WF Γ →
+    AppWits exactRel Γ s₂ ks s ts rs → AppDet ks s x →
+    ∃ f₀, ∀ f ≥ f₀, ∃ ts' rs', matchApp genSolver f Γ s₂ ks s = some (ts', rs') ∧
+      witWKB Γ ks ts' rs' = true ∧ exactRowsB s₂ s ks rs' = true ∧
+      x.subst (Subst2.inst ks.length 0 ts' rs') = x.subst (Subst2.inst ks.length 0 ts rs)
+
+/-! ## Contexts with another fuel -/
+
+def Cx.withFuel (C : Cx) (f : Nat) : Cx := { C with fuel := f }
+
+theorem elabS2_withFuel (C : Cx) (f : Nat) (S : SigE2) :
+    elabS2 (C.withFuel f) S = elabS2 C S := by
+  obtain ⟨k, n, e, f₀⟩ := C
+  show elabS2 ⟨k, n, e, f⟩ S = elabS2 ⟨k, n, e, f₀⟩ S
+  rw [elabS2_fuel, elabS2_fuel S k n e f₀]
+
+/-- `matchApp`'s witnesses passed the checker. -/
+theorem matchApp_check {sv : Solver} {f : Nat} {Γ : Ctx2} {s t : Sig2} {ks : List Kind2}
+    {ts : Nat → Ty} {rs : Nat → Tail2} (h : matchApp sv f Γ s ks t = some (ts, rs)) :
+    subA sv f Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) = true := by
+  unfold matchApp at h
+  have key : ∀ ts₀ rs₀, (if witFitsB Γ ks rs₀ &&
+      subA sv f Γ s (t.subst (Subst2.inst ks.length 0 ts₀ rs₀)) then some (ts₀, rs₀) else none) =
+      some (ts, rs) → subA sv f Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) = true := by
+    intro ts₀ rs₀ h
+    split at h
+    · rename_i hc
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      simp only [Bool.and_eq_true] at hc
+      exact hc.2
+    · cases h
+  split at h
+  · exact key _ _ h
+  · split at h
+    · exact key _ _ h
+    · cases h
+
+theorem Cx.bind_withFuel (C : Cx) (f : Nat) (ks : List Kind2) (ns : List (Option String)) :
+    (C.withFuel f).bind ks ns = (C.bind ks ns).withFuel f := rfl
+
+theorem Cx.push_withFuel (C : Cx) (f : Nat) (e : Entry2) :
+    (C.withFuel f).push e = (C.push e).withFuel f := rfl
+
+theorem CxOk.withFuel {C : Cx} (h : CxOk C) (f : Nat) : CxOk (C.withFuel f) := h
+
+theorem ASig2.ext_str {Γ : Ctx2} {x₁ x₂ y : ASig2} (h : ASig2.ext Γ x₁ x₂ = some y) :
+    ∃ ks₁ r₁ ks₂ r₂ ks R, x₁ = .ex ks₁ (.str r₁) ∧ x₂ = .ex ks₂ (.str r₂) ∧ y = .ex ks (.str R) := by
+  obtain ⟨ks₁, s₁⟩ := x₁; obtain ⟨ks₂, s₂⟩ := x₂
+  cases s₁ <;> cases s₂ <;> simp only [ASig2.ext, reduceCtorEq] at h
+  rename_i r₁ r₂
+  split at h
+  · split at h
+    · cases h; exact ⟨_, _, _, _, _, _, rfl, rfl, rfl⟩
+    · split at h
+      · cases h; exact ⟨_, _, _, _, _, _, rfl, rfl, rfl⟩
+      · cases h
+    · split at h
+      · cases h; exact ⟨_, _, _, _, _, _, rfl, rfl, rfl⟩
+      · cases h
+    · cases h
+  · cases h
+
+theorem ASig2.overrideWith_str {Γ : Ctx2} {x₁ x₂ y : ASig2}
+    (h : ASig2.overrideWith (fun ks s => some (.ex ks s)) Γ x₁ x₂ = some y) :
+    ∃ ks₁ r₁ ks₂ r₂ ks R, x₁ = .ex ks₁ (.str r₁) ∧ x₂ = .ex ks₂ (.str r₂) ∧ y = .ex ks (.str R) := by
+  obtain ⟨ks₁, s₁⟩ := x₁; obtain ⟨ks₂, s₂⟩ := x₂
+  cases s₁ <;> cases s₂ <;> simp only [ASig2.overrideWith, reduceCtorEq] at h
+  split at h
+  · cases h; exact ⟨_, _, _, _, _, _, rfl, rfl, rfl⟩
+  · split at h
+    · cases h; exact ⟨_, _, _, _, _, _, rfl, rfl, rfl⟩
+    · cases h
+  · split at h
+    · cases h; exact ⟨_, _, _, _, _, _, rfl, rfl, rfl⟩
+    · cases h
+  · cases h
+
+/-! ## The theorem -/
+
+section Complete
+
+variable (hj : JoinFlexWF) (H1 : CheckerComplete) (H2 : MatchAppComplete)
+include hj H1 H2
+
+mutual
+  theorem elabM2_complete : ∀ {C : Cx} {M : ModE2} {x : ASig2}, DeclM exactRel C M x → CxOk C →
+      ∃ f₀, ∀ f ≥ f₀, ∃ e, elabM2 (C.withFuel f) M = some (x, e)
+    | C, _, _, .path (p := p) (t := t) (s := s) hr, _ =>
+        ⟨0, fun f _ => ⟨_, by simp only [elabM2]; show (C.env.resolve p).map _ = _; rw [hr]; rfl⟩⟩
+    | C, _, _, .struct (Bs := Bs) (ks := ks) (s := s) (y := y) d hc, hC => by
+        obtain ⟨f₀, hf⟩ := elabBs2_complete d hC trivial
+          (Sig2.WF_str_ofFlat (fs := []) (t := none) (by simp) (by simp) (fun _ h => by cases h)
+            (fun _ h => by cases h))
+        refine ⟨f₀, fun f hf₀ => ?_⟩
+        obtain ⟨e₀, he₀⟩ := hf f hf₀ (.pack [] .rnil .rnil)
+        have hk := (elabBs2_ws (C.withFuel f) [] .nil _ Bs _ e₀ hC.1 trivial
+          (pack0_ws (t := .rnil) (T := .rnil) trivial trivial) he₀).1
+        obtain ⟨e', he'⟩ := finishM_complete (C := C.withFuel f) e₀ hk hc
+        exact ⟨e', by simp only [elabM2, he₀, Option.bind_some]; exact he'⟩
+    | C, _, _, .fct (rows := rows) (X := X) (S := S) (M := M) (ks := ks) (s := s) (x := x)
+        hS d hr, hC => by
+        have hC₁ := hC.bind (rowKinds rows) (rows.map fun r => some r.1)
+        have hsk := elabS2_wk _ S _ hC₁.1 hS
+        have hsw := elabS2_wf hj _ S _ hC₁ hS
+        have hC₂ : CxOk (C.fctBody rows ks X s) :=
+          (hC₁.bind ks (anon ks.length)).push (e := { name := some X, sig := s }) hsk hsw.2
+        obtain ⟨f₀, hf⟩ := elabM2_complete d hC₂
+        refine ⟨f₀, fun f hf₀ => ?_⟩
+        obtain ⟨e, he⟩ := hf f hf₀
+        have hS' : elabS2 ((C.withFuel f).bind (rowKinds rows) (rows.map fun r => some r.1)) S =
+            some (.ex ks s) := by rw [Cx.bind_withFuel, elabS2_withFuel, hS]
+        have he' : elabM2 ((((C.withFuel f).bind (rowKinds rows) (rows.map fun r => some r.1)).bind
+            ks (anon ks.length)).push { name := some X, sig := s }) M = some (x, e) := he
+        simp only [elabM2, hS', he', Option.bind_some, Sig2.rootsAllB_complete hr, ite_true]
+        exact ⟨_, rfl⟩
+    | C, _, _, .app (P₁ := P₁) (P₂ := P₂) (t₁ := t₁) (t₂ := t₂) (ks := ks) (s := s) (x := x)
+        (s₂ := s₂) ts rs h₁ h₂ hs₂k hsk hxk hw hd, hC => by
+        have hf := Env2.resolve_wf hC.2 h₁
+        have hs₂w := Env2.resolve_wf hC.2 h₂
+        obtain ⟨f₀, hm⟩ := H2 C.kinds s₂ ks s x ts rs hs₂k hs₂w ⟨hsk, hxk⟩ hf hw hd
+        refine ⟨f₀, fun f hf₀ => ?_⟩
+        obtain ⟨ts', rs', hma, hwk, hex, hcod⟩ := hm f hf₀
+        obtain ⟨hfit, -⟩ := matchApp_sound hma
+        have hok : Subst2.WitOk C.kinds ks ts' rs' := by
+          intro i hi
+          split
+          · rename_i hk; exact witWKB_ty hwk hi hk
+          · rename_i L hk
+            exact ⟨witWKB_row hwk hi hk,
+              (rowWit_ok (exactRowsB_sound hex hi hk) hs₂k hs₂w).2, hfit i hi L hk⟩
+        obtain ⟨hσw, hσk⟩ := Sig2.WF_inst hok hsk hf.2.1
+        have hc := (coe2_complete_gen f).1 C.kinds s₂ _ hs₂k hs₂w hσk hσw (matchApp_check hma)
+        obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hc
+        have h₁' : (C.withFuel f).env.resolve P₁ = some (t₁, .fct ks s x) := h₁
+        have h₂' : (C.withFuel f).env.resolve P₂ = some (t₂, s₂) := h₂
+        have hma' : matchApp genSolver (C.withFuel f).fuel C.kinds s₂ ks s = some (ts', rs') := hma
+        have hc' : coe2 genSolver (C.withFuel f).fuel C.kinds s₂
+            (s.subst (Subst2.inst ks.length 0 ts' rs')) = some c := hc
+        have hk : (C.withFuel f).kinds = C.kinds := rfl
+        simp only [elabM2, h₁', h₂', hma', hk, Sig2.wkB_complete _ hs₂k, Sig2.wkB_complete _ hsk,
+          ASig2.wkB_complete _ hxk, hwk, appDetB_iff.mpr hd, hex, Bool.and_self, ite_true, hc',
+          Option.map_some, hcod]
+        exact ⟨_, rfl⟩
+    | C, _, _, .seal (M := M) (S := S) (x := x) (y := y) d hS ⟨n, hsub⟩, hC => by
+        obtain ⟨f₁, hf₁⟩ := elabM2_complete d hC
+        have hyk := elabS2_wk C S y hC.1 hS
+        have hyw := elabS2_wf hj C S y hC hS
+        obtain ⟨e₁, he₁⟩ := hf₁ f₁ (Nat.le_refl _)
+        have hxk : x.WK C.kinds := (elabM2_ws (C.withFuel f₁) M x e₁ hC.1 he₁).1
+        have hxw : x.WF C.kinds := elabM2_wf hj (C.withFuel f₁) M x e₁ hC he₁
+        obtain ⟨f₂, hf₂⟩ := H1 C.kinds x y n hxk hxw hyk hyw hsub
+        refine ⟨max f₁ f₂, fun f hf => ?_⟩
+        obtain ⟨e, he⟩ := hf₁ f (Nat.le_trans (Nat.le_max_left _ _) hf)
+        have hc := (coe2_complete_gen f).2 C.kinds x y hxk hxw hyk hyw
+          (hf₂ f (Nat.le_trans (Nat.le_max_right _ _) hf))
+        obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hc
+        have hc' : coeA2 genSolver (C.withFuel f).fuel C.kinds x y = some c := hc
+        have hk : (C.withFuel f).kinds = C.kinds := rfl
+        simp only [elabM2, he, elabS2_withFuel, hS, hk, ASig2.wkB_complete _ hxk,
+          ASig2.wkB_complete _ hyk, Bool.and_self, ite_true, hc', Option.map_some]
+        exact ⟨_, rfl⟩
+    | C, _, _, .ext (M₁ := M₁) (M₂ := M₂) (x₁ := x₁) (x₂ := x₂) (y := y) d₁ d₂ h, hC => by
+        obtain ⟨f₁, hf₁⟩ := elabM2_complete d₁ hC
+        obtain ⟨f₂, hf₂⟩ := elabM2_complete d₂ hC
+        obtain ⟨ks₁, r₁, ks₂, r₂, ks, R, rfl, rfl, rfl⟩ := ASig2.ext_str h
+        obtain ⟨rfl, t, rfl, ht⟩ := ASig2.ext_shape h
+        refine ⟨max f₁ f₂, fun f hf => ?_⟩
+        obtain ⟨e₁, he₁⟩ := hf₁ f (Nat.le_trans (Nat.le_max_left _ _) hf)
+        obtain ⟨e₂, he₂⟩ := hf₂ f (Nat.le_trans (Nat.le_max_right _ _) hf)
+        have hw₁ := elabM2_wf hj (C.withFuel f) _ _ e₁ hC he₁
+        have hw₂ := elabM2_wf hj (C.withFuel f) _ _ e₂ hC he₂
+        have la := (ASig2.left_wf (ks₂ := ks₂) hw₁.2).1
+        have lb := (ASig2.right_wf (ks₁ := ks₁) hw₂.2).1
+        obtain ⟨body, hbody⟩ := Option.isSome_iff_exists.mp
+          (Tm.buildR_two (y₁ := .var 1) (y₂ := .var 0) la lb (fun p hp => List.mem_append.mp hp) ht)
+        have hk : (C.withFuel f).kinds = C.kinds := rfl
+        have hlen : (ks₂ ++ ks₁).length = ks₁.length + ks₂.length := by
+          rw [List.length_append, Nat.add_comm]
+        simp only [elabM2, he₁, he₂, hk, h, hlen, ite_true, hbody, Option.map_some]
+        exact ⟨_, rfl⟩
+    | C, _, _, .over (M₁ := M₁) (M₂ := M₂) (x₁ := x₁) (x₂ := x₂) (y := y) d₁ d₂ h, hC => by
+        obtain ⟨f₁, hf₁⟩ := elabM2_complete d₁ hC
+        obtain ⟨f₂, hf₂⟩ := elabM2_complete d₂ hC
+        rw [ASig2.override, ASig2.overrideWith_eq] at h
+        obtain ⟨raw, hraw, hcl⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨ks₁, r₁, ks₂, r₂, ks, R, rfl, rfl, rfl⟩ := ASig2.overrideWith_str hraw
+        obtain ⟨rfl, t, rfl, ht⟩ := ASig2.overrideWith_shape hraw
+        refine ⟨max f₁ f₂, fun f hf => ?_⟩
+        obtain ⟨e₁, he₁⟩ := hf₁ f (Nat.le_trans (Nat.le_max_left _ _) hf)
+        obtain ⟨e₂, he₂⟩ := hf₂ f (Nat.le_trans (Nat.le_max_right _ _) hf)
+        have hw₁ := elabM2_wf hj (C.withFuel f) _ _ e₁ hC he₁
+        have hw₂ := elabM2_wf hj (C.withFuel f) _ _ e₂ hC he₂
+        have hk₁ := (elabM2_ws (C.withFuel f) _ _ e₁ hC.1 he₁).1
+        have hk₂ := (elabM2_ws (C.withFuel f) _ _ e₂ hC.1 he₂).1
+        have la := (ASig2.left_wf (ks₂ := ks₂) hw₁.2).1
+        have lb := (ASig2.right_wf (ks₁ := ks₁) hw₂.2).1
+        obtain ⟨body, hbody⟩ := Option.isSome_iff_exists.mp
+          (Tm.buildR_two (y₁ := .var 1) (y₂ := .var 0) la lb
+            (fun p hp => (List.mem_append.mp hp).imp id (fun h => (List.mem_filter.mp h).1)) ht)
+        have hrawk := ASig2.overrideWith_wk (k := fun ks s => some (.ex ks s))
+          (fun _ _ _ hs hy => by cases hy; exact hs) hk₁ hk₂ hraw
+        have hk : (C.withFuel f).kinds = C.kinds := rfl
+        have hlen : (ks₂ ++ ks₁).length = ks₁.length + ks₂.length := by
+          rw [List.length_append, Nat.add_comm]
+        obtain ⟨e', he'⟩ := finishM_complete (C := C.withFuel f)
+          (repack2 ks₁.length ks₂.length e₁ (e₂.under ks₁.length) body _) hrawk hcl
+        simp only [elabM2, he₁, he₂, hk, hraw, hlen, ite_true]
+        exact ⟨e', Option.bind_eq_some_iff.mpr ⟨body, hbody, he'⟩⟩
+    | C, _, _, .remove (M := M) (p := p) (x := x) (y := y) d h, hC => by
+        obtain ⟨f₀, hf⟩ := elabM2_complete d hC
+        obtain ⟨ks, s⟩ := x
+        simp only [ASig2.remove, Option.bind_eq_some_iff] at h
+        obtain ⟨s', hs', hcl⟩ := h
+        refine ⟨f₀, fun f hf₀ => ?_⟩
+        obtain ⟨e₀, he₀⟩ := hf f hf₀
+        have hw := elabM2_wf hj (C.withFuel f) _ _ e₀ hC he₀
+        have hsk := (elabM2_ws (C.withFuel f) _ _ e₀ hC.1 he₀).1
+        obtain ⟨t, ht⟩ := Tm.removePath2_complete p s s' (.var 0) hw.2 hs'
+        have hs'k := Sig2.removePath_wk p s s' hsk hs'
+        obtain ⟨e', he'⟩ := finishM_complete (C := C.withFuel f)
+          (repack1 ks.length e₀ t s'.tr) hs'k hcl
+        simp only [elabM2, he₀, hs', ht, ite_true]
+        exact ⟨e', he'⟩
+    | C, _, _, .with_ (M := M) (Bs := Bs) (ks := ks) (r := r) (ks' := ks') (s' := s') (y := y)
+        d b h, hC => by
+        obtain ⟨f₁, hf₁⟩ := elabM2_complete d hC
+        obtain ⟨e₁, he₁⟩ := hf₁ f₁ (Nat.le_refl _)
+        have hw := elabM2_wf hj (C.withFuel f₁) _ _ e₁ hC he₁
+        have hk := (elabM2_ws (C.withFuel f₁) _ _ e₁ hC.1 he₁).1
+        obtain ⟨f₂, hf₂⟩ := elabBs2_complete b hC hk hw.2
+        refine ⟨max f₁ f₂, fun f hf => ?_⟩
+        obtain ⟨e₀, he₀⟩ := hf₁ f (Nat.le_trans (Nat.le_max_left _ _) hf)
+        obtain ⟨e₂, he₂⟩ := hf₂ f (Nat.le_trans (Nat.le_max_right _ _) hf) e₀
+        have hk₂ := (elabBs2_ws (C.withFuel f) ks r e₀ Bs _ e₂ hC.1 hk
+          (elabM2_ws (C.withFuel f) _ _ e₀ hC.1 he₀).2 he₂).1
+        obtain ⟨e', he'⟩ := finishM_complete (C := C.withFuel f) e₂ hk₂ h
+        simp only [elabM2, he₀, he₂, Option.bind_some]
+        exact ⟨e', he'⟩
+  theorem elabB2_complete : ∀ {C : Cx} {B : BindE2} {x : ASig2}, DeclB exactRel C B x → CxOk C →
+      ∃ f₀, ∀ f ≥ f₀, ∃ e, elabB2 (C.withFuel f) B = some (x, e)
+    | C, _, _, .val (E := E) (τ := τ) (t := t) h, _ => ⟨0, fun f _ => by
+        have h' : elabE2 (C.withFuel f).env E = some (τ, t) := h
+        simp only [elabB2, h', Option.map_some]; exact ⟨_, rfl⟩⟩
+    | C, _, _, .typ (T := T) (τ := τ) h, _ => ⟨0, fun f _ => by
+        have h' : elabTy2 (C.withFuel f).env T = some τ := h
+        simp only [elabB2, h', Option.map_some]; exact ⟨_, rfl⟩⟩
+    | C, _, _, .module (M := M) (ks := ks) (s := s) d, hC => by
+        obtain ⟨f₀, hf⟩ := elabM2_complete d hC
+        exact ⟨f₀, fun f hf₀ => by
+          obtain ⟨e, he⟩ := hf f hf₀
+          simp only [elabB2, he]; exact ⟨_, rfl⟩⟩
+    | C, _, _, .sig (S := S) (x := x) h, _ => ⟨0, fun f _ => by
+        simp only [elabB2, elabS2_withFuel, h, Option.map_some]; exact ⟨_, rfl⟩⟩
+    | C, _, _, .include d, hC => by
+        obtain ⟨f₀, hf⟩ := elabM2_complete d hC
+        exact ⟨f₀, fun f hf₀ => by simpa only [elabB2] using hf f hf₀⟩
+    | C, _, _, .row (S := S) (r := r) h, _ => ⟨0, fun f _ => by
+        simp only [elabB2, elabS2_withFuel, h]; exact ⟨_, rfl⟩⟩
+  theorem elabBs2_complete : ∀ {C : Cx} {ks : List Kind2} {cur : Row2} {Bs : Binds2} {x : ASig2},
+      DeclBs exactRel C ks cur Bs x → CxOk C → (Sig2.str cur).WK (ks ++ C.kinds) →
+      (Sig2.str cur).WF (ks ++ C.kinds) →
+      ∃ f₀, ∀ f ≥ f₀, ∀ e₀, ∃ e, elabBs2 (C.withFuel f) ks cur e₀ Bs = some (x, e)
+    | C, ks, cur, _, _, .nil, _, _, _ => ⟨0, fun f _ e₀ => ⟨e₀, by simp only [elabBs2]⟩⟩
+    | C, ks, cur, _, _, .cons (B := B) (Bs := Bs) (kb := kb) (rB := rB) (cur' := R) (y := y)
+        d hR b, hC, hk, hw => by
+        have hC' : CxOk (C.seqCx ks cur) :=
+          (hC.bind ks (anon ks.length)).push (e := { name := none, sig := .str cur }) hk hw
+        obtain ⟨f₁, hf₁⟩ := elabB2_complete d hC'
+        obtain ⟨eB₁, heB₁⟩ := hf₁ f₁ (Nat.le_refl _)
+        have hbk := (elabB2_ws ((C.seqCx ks cur).withFuel f₁) B _ _ hC'.1 heB₁).1
+        have hbw := elabB2_wf hj ((C.seqCx ks cur).withFuel f₁) B _ _ hC' heB₁ kb rB rfl
+          (seqRow_noTail hR)
+        simp only [Cx.withFuel, Cx.seqCx, Cx.push, Cx.bind] at hbk hbw
+        have hren := Ctx2.RenOk.shift (ks ++ C.kinds) kb
+        have hcurk := Row2.WK_rename hren cur hk
+        have hcurw := Sig2.WF_rename hren (.str cur) hw
+        have h₁ := seqRow_wk (Γc := kb ++ ks ++ C.kinds)
+          (by simpa [List.append_assoc] using hcurk)
+          (by simpa [ASig2.WK, Sig2.WK, List.append_assoc] using hbk) hR
+        have h₂ := seqRow_wf (Γc := kb ++ ks ++ C.kinds)
+          (by simpa [Sig2.rename, List.append_assoc] using hcurw)
+          (by simpa [ASig2.WF, List.append_assoc] using hbw.2) hR
+        obtain ⟨f₂, hf₂⟩ := elabBs2_complete b hC h₁ (by simpa [List.append_assoc] using h₂)
+        refine ⟨max f₁ f₂, fun f hf e₀ => ?_⟩
+        obtain ⟨eB, heB⟩ := hf₁ f (Nat.le_trans (Nat.le_max_left _ _) hf)
+        have heB' : elabB2 (((C.withFuel f).bind ks (anon ks.length)).push
+            { name := none, sig := .str cur }) B = some (.ex kb (.str rB), eB) := heB
+        have lb : rB.LabelsOk := by simpa [ASig2.WF] using hbw.2.1
+        have lc : (cur.rename (· + kb.length)).LabelsOk := by
+          simpa [Sig2.rename] using hcurw.1
+        obtain ⟨t, rfl, ht⟩ := seqRow_shape hR
+        obtain ⟨body, hbody⟩ := Option.isSome_iff_exists.mp
+          (Tm.buildR_two (y₁ := .var 0) (y₂ := .var 1) lb lc
+            (fs := (cur.rename (· + kb.length)).fields.filter (·.1 ∉ rB.labels) ++ rB.fields) (t := t)
+            (fun p hp => (List.mem_append.mp hp).symm.imp id (fun h => (List.mem_filter.mp h).1))
+            (by rcases ht with h | h | h
+                · exact .inl h
+                · exact .inr (.inr h)
+                · exact .inr (.inl h)))
+        obtain ⟨e, he⟩ := hf₂ f (Nat.le_trans (Nat.le_max_right _ _) hf)
+          (repack2 ks.length kb.length e₀ eB body
+            (Row2.ofFlat ((cur.rename (· + kb.length)).fields.filter (·.1 ∉ rB.labels) ++ rB.fields) t).tr)
+        have hk' : (C.withFuel f).kinds = C.kinds := rfl
+        refine ⟨e, ?_⟩
+        simp only [elabBs2, heB', hk', hR]
+        rw [hbody]
+        exact he
+end
+
+end Complete
+
+/-- **Completeness of elaboration (M1.3)**, for closed programs: if the rules with exact
+subtyping give `M : Ξ`, the elaborator returns `Ξ` for all large enough fuel. Assumes what step
+3b and the 2b join's WF will prove (`CheckerComplete`, `MatchAppComplete`, `JoinFlexWF`). With
+`elabM2_decl`, the elaborator's result is then also the rules' with the spec's subtyping. -/
+theorem elab_complete_of (hj : JoinFlexWF) (H1 : CheckerComplete) (H2 : MatchAppComplete)
+    {f : Nat} {M : ModE2} {x : ASig2} (d : DeclM exactRel ⟨[], [], [], f⟩ M x) :
+    ∃ f₀, ∀ f' ≥ f₀, ∃ e, elabM2 ⟨[], [], [], f'⟩ M = some (x, e) :=
+  elabM2_complete hj H1 H2 d (by constructor <;> intro _ h <;> cases h)
+
 end RowModules
