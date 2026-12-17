@@ -311,7 +311,8 @@ mutual
         simpa [ASig2.tr] using infer_pack0 (Env2.resolve_typed hr)
     | C, .struct Bs, x, e, h => by
         simp only [elabM2] at h
-        exact elabBs2_sound C [] .nil _ Bs x e (infer_pack0 rfl) h
+        obtain ⟨⟨x₀, e₀⟩, hb, h⟩ := Option.bind_eq_some_iff.mp h
+        exact finishM_sound h (elabBs2_sound C [] .nil _ Bs x₀ e₀ (infer_pack0 rfl) hb)
     | C, .fct rows X S M, x, e, h => by
         simp only [elabM2] at h
         split at h
@@ -426,7 +427,8 @@ mutual
         simp only [elabM2] at h
         split at h
         · rename_i ks r e₀ hm
-          exact elabBs2_sound C ks r e₀ Bs x e (elabM2_sound C M _ e₀ hm) h
+          obtain ⟨⟨x₁, e₁⟩, hb, h⟩ := Option.bind_eq_some_iff.mp h
+          exact finishM_sound h (elabBs2_sound C ks r e₀ Bs x₁ e₁ (elabM2_sound C M _ e₀ hm) hb)
         · cases h
   theorem elabB2_sound : ∀ (C : Cx) (B : BindE2) (x : ASig2) (e : Tm),
       elabB2 C B = some (x, e) → Tm.infer C.env.tr e = some x.tr

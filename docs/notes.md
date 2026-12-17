@@ -1347,3 +1347,13 @@ DeclM specRel` (same Ξ); the gap is D8's. The application rule keeps the WK sid
 (needed for uniqueness: placeholder witnesses are unconstrained), and the elaborator checks the
 exact remainder explicitly (`exactRowsB`). Helper facts: `coeA2_asub`, `finishM_close`,
 `ASig2.overrideWith_eq`. Proof went through first time (about 250 lines).
+
+**Step 3, part 1: shadowing fix (2026-12-17).** While starting WF preservation: a structure whose
+binding shadows a sealed module with an abstract row kept the row binder, now unused and unrooted,
+so the elaborated signature was not WF (found with `wfB`). Signature `with` had the same issue
+(`nf` collects unused binders but does not check rooting). Fixed like module operations:
+structures and module `with` end with `finishM` (collect, check rooting, coerce), signature `with`
+with `close` before `nf`. The rules' `struct`/`with_` take a `close` premise. Programs where a
+shadowed abstract row is still referenced (unrooted) are now rejected, as module operations
+already did. User chose (2026-12-17) to prove WF preservation including both joins (the join's
+WF was never proved; J1 gives only "below both operands").

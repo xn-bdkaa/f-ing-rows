@@ -415,8 +415,10 @@ mutual
         simp only [elabS2] at h
         split at h
         · rename_i ks r hS
-          obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp h
-          exact ASig2.nf_wk _ _ (elabDs2_wk C true ks r Ds y hC (elabS2_wk C S _ hC hS) hy)
+          obtain ⟨⟨ks', s'⟩, hy, h⟩ := Option.bind_eq_some_iff.mp h
+          obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp h
+          exact ASig2.nf_wk _ _ (ASig2.close_wk
+            (elabDs2_wk C true ks r Ds _ hC (elabS2_wk C S _ hC hS) hy) hz)
         · cases h
     | C, .whereRow S p S', x, hC, h => by
         simp only [elabS2] at h
@@ -556,7 +558,10 @@ mutual
         exact ⟨hs, pack0_ws ht (Sig2.WS_tr s hs)⟩
     | C, .struct Bs, x, e, hC, h => by
         simp only [elabM2] at h
-        exact elabBs2_ws C [] .nil _ Bs x e hC trivial (pack0_ws (t := .rnil) (T := .rnil) trivial trivial) h
+        obtain ⟨⟨⟨ks, s⟩, e₀⟩, hb, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨hw, hew⟩ := elabBs2_ws C [] .nil _ Bs _ e₀ hC trivial
+          (pack0_ws (t := .rnil) (T := .rnil) trivial trivial) hb
+        exact finishM_ws hw hew h
     | C, .fct rows X S M, x, e, hC, h => by
         simp only [elabM2] at h
         split at h
@@ -674,7 +679,9 @@ mutual
         split at h
         · rename_i ks r e₀ hm
           obtain ⟨hw, hew⟩ := elabM2_ws C M _ e₀ hC hm
-          exact elabBs2_ws C ks r e₀ Bs x e hC hw hew h
+          obtain ⟨⟨⟨ks', s'⟩, e₁⟩, hb, h⟩ := Option.bind_eq_some_iff.mp h
+          obtain ⟨hw', hew'⟩ := elabBs2_ws C ks r e₀ Bs _ e₁ hC hw hew hb
+          exact finishM_ws hw' hew' h
         · cases h
   theorem elabB2_ws : ∀ (C : Cx) (B : BindE2) (x : ASig2) (e : Tm), CxWK C →
       elabB2 C B = some (x, e) → x.WK C.kinds ∧ e.WS C.kinds.length

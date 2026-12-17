@@ -296,7 +296,9 @@ mutual
     | .over S₁ S₂ => do ASig2.override C.kinds (← elabS2 C S₁) (← elabS2 C S₂)
     | .with_ S Ds =>
         match elabS2 C S with
-        | some (.ex ks (.str r)) => (elabDs2 C true ks r Ds).map ASig2.nf
+        | some (.ex ks (.str r)) =>
+            -- shadowing may leave binders unused or unrooted: collect and check (`close`)
+            (elabDs2 C true ks r Ds).bind fun | .ex ks' s' => (ASig2.close ks' s').map ASig2.nf
         | _ => none
     | .join S₁ S₂ => do ASig2.joinB C.kinds (← elabS2 C S₁) (← elabS2 C S₂)
     | .whereRow S p S' =>
@@ -405,7 +407,9 @@ def finishM (C : Cx) : ASig2 → Tm → Option (ASig2 × Tm)
 mutual
   def elabM2 (C : Cx) : ModE2 → Option (ASig2 × Tm)
     | .path p => (C.env.resolve p).map fun (t, s) => (.ex [] s, .pack [] t s.tr)
-    | .struct Bs => elabBs2 C [] .nil (.pack [] .rnil .rnil) Bs
+    | .struct Bs =>
+        -- shadowing may leave binders unused or unrooted: finish as module operations do
+        (elabBs2 C [] .nil (.pack [] .rnil .rnil) Bs).bind fun (x, e) => finishM C x e
     | .fct rows X S M =>
         let C₁ := C.bind (rowKinds rows) (rows.map fun r => some r.1)
         match elabS2 C₁ S with
@@ -476,7 +480,7 @@ mutual
         | none => none
     | .with_ M Bs =>
         match elabM2 C M with
-        | some (.ex ks (.str r), e) => elabBs2 C ks r e Bs
+        | some (.ex ks (.str r), e) => (elabBs2 C ks r e Bs).bind fun (x, e') => finishM C x e'
         | _ => none
   def elabB2 (C : Cx) : BindE2 → Option (ASig2 × Tm)
     | .val l E => (elabE2 C.env E).map fun (τ, t) =>

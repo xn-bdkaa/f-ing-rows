@@ -98,7 +98,8 @@ mutual
         exact .path hr
     | C, .struct Bs, x, e, h => by
         simp only [elabM2] at h
-        exact .struct (elabBs2_decl _ _ _ _ _ _ _ h)
+        obtain ⟨⟨⟨ks, s⟩, e₀⟩, hb, h⟩ := Option.bind_eq_some_iff.mp h
+        exact .struct (elabBs2_decl _ _ _ _ _ _ _ hb) (finishM_close h)
     | C, .fct rows X S M, x, e, h => by
         simp only [elabM2] at h
         split at h
@@ -189,7 +190,8 @@ mutual
         simp only [elabM2] at h
         split at h
         · rename_i ks r e₀ hM
-          exact .with_ (elabM2_decl _ _ _ _ hM) (elabBs2_decl _ _ _ _ _ _ _ h)
+          obtain ⟨⟨⟨ks', s'⟩, e₁⟩, hb, h⟩ := Option.bind_eq_some_iff.mp h
+          exact .with_ (elabM2_decl _ _ _ _ hM) (elabBs2_decl _ _ _ _ _ _ _ hb) (finishM_close h)
         · cases h
   theorem elabB2_decl : ∀ (C : Cx) (B : BindE2) (x : ASig2) (e : Tm),
       elabB2 C B = some (x, e) → DeclB specRel C B x

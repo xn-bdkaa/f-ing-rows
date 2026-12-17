@@ -21,6 +21,8 @@ where the elaborator chooses or checks something:
   with `specRel` (the spec's `Sub2`) they are what it is sound for (`Decl2Sound.lean`, step 2).
   The difference is the D8 gap: nested functor subtyping that needs non-exact row witnesses,
   which the elaborator finds by the unverified bounds search.
+* **Structures and `with`** collect the binders that shadowing left unused and check that the
+  remaining row binders are rooted (`ASig2.close`), as module operations do.
 * **Module operations** use the spec's signature operations directly (`ASig2.ext`,
   `ASig2.override`, `ASig2.remove`), which collect unused binders; the elaborator's coercion to
   the collected signature (`finishM`) and its record terms (`Tm.buildR`) are not premises.
@@ -157,7 +159,8 @@ mutual
   /-- `C ⊢ M : Ξ`. -/
   inductive DeclM (R : SubRel) : Cx → ModE2 → ASig2 → Prop
     | path {C p t s} : C.env.resolve p = some (t, s) → DeclM R C (.path p) (.ex [] s)
-    | struct {C Bs x} : DeclBs R C [] .nil Bs x → DeclM R C (.struct Bs) x
+    | struct {C Bs ks s y} : DeclBs R C [] .nil Bs (.ex ks s) → ASig2.close ks s = some y →
+        DeclM R C (.struct Bs) y
     | fct {C rows X S M ks s x} :
         elabS2 (C.bind (rowKinds rows) (rows.map fun r => some r.1)) S = some (.ex ks s) →
         DeclM R (C.fctBody rows ks X s) M x →
@@ -176,8 +179,8 @@ mutual
     | over {C M₁ M₂ x₁ x₂ y} : DeclM R C M₁ x₁ → DeclM R C M₂ x₂ →
         ASig2.override C.kinds x₁ x₂ = some y → DeclM R C (.over M₁ M₂) y
     | remove {C M p x y} : DeclM R C M x → ASig2.remove p x = some y → DeclM R C (.remove M p) y
-    | with_ {C M Bs ks r y} : DeclM R C M (.ex ks (.str r)) → DeclBs R C ks r Bs y →
-        DeclM R C (.with_ M Bs) y
+    | with_ {C M Bs ks r ks' s' y} : DeclM R C M (.ex ks (.str r)) →
+        DeclBs R C ks r Bs (.ex ks' s') → ASig2.close ks' s' = some y → DeclM R C (.with_ M Bs) y
   /-- One binding. -/
   inductive DeclB (R : SubRel) : Cx → BindE2 → ASig2 → Prop
     | val {C l E τ t} : elabE2 C.env E = some (τ, t) →
@@ -206,7 +209,8 @@ end
 mutual
   theorem DeclM.det : ∀ {C : Cx} {M : ModE2} {x y : ASig2}, DeclM exactRel C M x → DeclM exactRel C M y → x = y
     | _, _, _, _, .path h, .path h' => by rw [h] at h'; cases h'; rfl
-    | _, _, _, _, .struct d, .struct d' => DeclBs.det d d'
+    | _, _, _, _, .struct d h, .struct d' h' => by
+        cases DeclBs.det d d'; rw [h] at h'; cases h'; rfl
     | _, _, _, _, .fct hS d hr, .fct hS' d' _ => by
         rw [hS] at hS'; cases hS'
         rw [DeclM.det d d']
@@ -221,9 +225,10 @@ mutual
         rw [DeclM.det d₁ d₁', DeclM.det d₂ d₂', h'] at h; cases h; rfl
     | _, _, _, _, .remove d h, .remove d' h' => by
         rw [DeclM.det d d', h'] at h; cases h; rfl
-    | _, _, _, _, .with_ d b, .with_ d' b' => by
+    | _, _, _, _, .with_ d b h, .with_ d' b' h' => by
         cases DeclM.det d d'
-        exact DeclBs.det b b'
+        cases DeclBs.det b b'
+        rw [h] at h'; cases h'; rfl
   theorem DeclB.det : ∀ {C : Cx} {B : BindE2} {x y : ASig2}, DeclB exactRel C B x → DeclB exactRel C B y → x = y
     | _, _, _, _, .val h, .val h' => by rw [h] at h'; cases h'; rfl
     | _, _, _, _, .typ h, .typ h' => by rw [h] at h'; cases h'; rfl
@@ -245,14 +250,14 @@ end
 mutual
   theorem DeclM.toSpec : ∀ {C : Cx} {M : ModE2} {x : ASig2}, DeclM exactRel C M x → DeclM specRel C M x
     | _, _, _, .path h => .path h
-    | _, _, _, .struct d => .struct (DeclBs.toSpec d)
+    | _, _, _, .struct d h => .struct (DeclBs.toSpec d) h
     | _, _, _, .fct hS d hr => .fct hS (DeclM.toSpec d) hr
     | _, _, _, .app ts rs h₁ h₂ a b c ⟨hw, n, hs⟩ hd => .app ts rs h₁ h₂ a b c ⟨hw, n, SubXH.sub hs⟩ hd
     | _, _, _, .seal d hS ⟨n, h⟩ => .seal (DeclM.toSpec d) hS ⟨n, ASubXH.sub h⟩
     | _, _, _, .ext d₁ d₂ h => .ext (DeclM.toSpec d₁) (DeclM.toSpec d₂) h
     | _, _, _, .over d₁ d₂ h => .over (DeclM.toSpec d₁) (DeclM.toSpec d₂) h
     | _, _, _, .remove d h => .remove (DeclM.toSpec d) h
-    | _, _, _, .with_ d b => .with_ (DeclM.toSpec d) (DeclBs.toSpec b)
+    | _, _, _, .with_ d b h => .with_ (DeclM.toSpec d) (DeclBs.toSpec b) h
   theorem DeclB.toSpec : ∀ {C : Cx} {B : BindE2} {x : ASig2}, DeclB exactRel C B x → DeclB specRel C B x
     | _, _, _, .val h => .val h
     | _, _, _, .typ h => .typ h

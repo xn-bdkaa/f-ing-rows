@@ -300,4 +300,14 @@ def detDom : SigE2 := .remove (.decls (decls [.typ "a", .val "v" (.path ["a"]),
 #guard check (.struct (binds [.module "F" (.fct [] "X" undetDom (.struct .nil)),
   .module "A" polyG, .module "B" (.app ["F"] ["A"])]))
 
+-- Shadowing collects unused binders (M1.3 step 3): the first `A`'s abstract row is dropped,
+-- so the structure's signature is well-formed.
+def rowSigA : SigE2 := .decls (decls [.rowAbs "r" ["a"]]) none
+def rowModA : ModE2 := .struct (binds [.row "r" (.decls (decls [.val "b" .int]) none)])
+def shadowA : ModE2 := .struct (binds [.module "A" (.seal rowModA rowSigA), .module "A" (.struct .nil)])
+#guard check shadowA
+#guard ((elabM2 C₀ shadowA).map fun (x, _) => x.wfB []) == some true
+#guard ((elabM2 C₀ (.with_ (.seal rowModA (.decls (decls [.rowAbs "r" ["a"]]) none))
+  (binds [.row "r" (.decls .nil none)]))).map fun (x, _) => x.wfB []) == some true
+
 end RowModules.Source2Tests
