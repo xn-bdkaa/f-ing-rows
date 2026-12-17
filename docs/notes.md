@@ -1307,3 +1307,13 @@ type shifting, repacking, record building; `CxWK`; **`elabS2_wk`**, **`elabM2_ws
 **`elab_ws`**). M1.3 can use `elabS2_wk`/`elabM2_ws` to show the elaborator's `wkB` checks
 pass. **Next:** M1.3 (declarative module judgement and elaboration completeness) and M1.4
 (conservativity over F-ing), which share F-ing's declarative rules.
+
+## M1.3/M1.4 design proposal (2026-12-17)
+
+Drafted in `m1-declarative.md`. Relational rules `C ⊢ M : Ξ` mirroring the elaborator, with
+existential witnesses only at application (type witnesses; rows by the exact remainder, D1)
+and `ASub2` premises at sealing and binder-dropping operations; no terms. Targets: determinacy,
+soundness w.r.t. the rules, completeness, so the elaborator decides the rules. Two gaps found:
+fixed fuel (`elabFuel = 256`) and `WF` preservation (M1.2 proved only `WK`). M1.4: a separate
+F-ing reference (`Fing.lean`, from JFP 2014), `FSub ↔ Sub2` and `FingM ↔ ⊢` on row-free
+sources; terms checked rule by rule in the spec. Decisions open: judgement style, fuel, M1.4 form.

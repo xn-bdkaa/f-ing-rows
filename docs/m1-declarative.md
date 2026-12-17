@@ -1,0 +1,142 @@
+# M1.3 and M1.4: declarative rules, completeness, conservativity (design proposal)
+
+Status: **proposal, 2026-12-17.** Decisions marked **(open)** are for the user.
+
+## 1. What the two items have to say
+
+* **M1.3, completeness.** If the declarative rules give `Γ ⊢ M : Ξ`, the elaborator succeeds
+  on `M`. With soundness (`elabM2_sound`, M1.1, M1.2) this makes the elaborator a decision
+  procedure for the rules, not just a checker that may reject well-typed programs.
+* **M1.4, conservativity.** On sources without row constructs, the declarative rules are
+  F-ing's rules (Rossberg, Russo, Dreyer, JFP 2014) for the shared fragment, and the
+  signatures agree. So "an extension of F-ing" becomes a theorem.
+
+Both need a declarative judgement that is not the elaborator. Today the only reference is the
+elaborator itself (`Source2.lean`) and the declarative subtyping `ASub2` (`Sub2.lean`).
+
+## 2. Where the elaborator makes choices
+
+Elaboration is syntax-directed, as in F-ing. It only makes real choices in three places:
+
+1. **Witnesses at application.** `matchApp` picks type witnesses (by lookup or unification) and
+   row witnesses (the exact remainder). The declarative rule says "for some witnesses `τ̄`, with
+   `r̄ = rem(Σ, Σ_dom)`" (D1, decided 2026-12-11: the exact remainder is part of the rule).
+2. **Witnesses at sealing and in nested subtyping.** These are `ASub2`'s explicit witnesses.
+   They don't affect the result signature, which is the sealing signature.
+3. **Coercion terms.** These are generated from a subtyping check. The declarative judgement
+   needs only the fact that the coercion exists.
+
+Everything else is a function in the spec too: `ext`, `remove`, `diff`, `override`, `with`,
+`joinB`, `nf`, `where row` and `where type`. That matches F-ing, whose signature-level operations
+(`where`, `include`) are also functions inside the rules.
+
+**Determinacy.** Type witnesses are fixed wherever the binder occurs:
+* `Sub2` compares `type` and `val` components by equality;
+* mutual subtyping on `[= Ξ]` forces the same labels;
+* `gc` drops binders that do not occur.
+
+So the declarative result signature should be unique. This is a lemma to prove first (step 1),
+not an assumption.
+
+## 3. Proposal
+
+### 3.1 The judgement (M1.3)
+
+Relational rules `C ⊢ M : Ξ`, `C ⊢ S ⇒ Ξ`, `C ⊢ D ⇒ Ξ` (an inductive family mirroring
+`elabM2`/`elabS2`/`elabD2`). Differences from the elaborator:
+
+* **Application** has existential type witnesses and a `Sub2` premise:
+
+      C ⊢ P₁ : ∀ks. Σ → Ξ    C ⊢ P₂ : Σ₂    r̄ = rem(Σ₂, Σ)    WitFits r̄
+      Sub2 Γ Σ₂ Σ[τ̄, r̄]
+      ─────────────────────────────────────────────────────────────────
+      C ⊢ P₁ P₂ : Ξ[τ̄, r̄]
+
+* **Sealing** has an `ASub2` premise instead of `coeA2`.
+* **Operations that may drop binders** (`override`, `remove`) have an `ASub2` premise in place
+  of `finishM`'s coercion.
+* **Side conditions** in Prop: `WK` and `WF` instead of `wkB`, `RootsAll` instead of
+  `rootsAllB`, `Fits` instead of `fitsB`, `Lacks` instead of `lacksB`.
+* **No terms.** The judgement types modules; it doesn't translate them. Soundness already gives
+  well-typed terms (`elabM2_sound`), and the terms differ from any declarative translation only
+  in coercions.
+
+**Theorems:**
+* **Determinacy:** `C ⊢ M : Ξ₁ → C ⊢ M : Ξ₂ → Ξ₁ = Ξ₂`.
+* **Soundness w.r.t. the rules:** `elabM2 C M = some (Ξ, e) → C ⊢ M : Ξ`. This should follow
+  from `matchApp_sound`, `coe2_typed`, and the `*B_sound` lemmas.
+* **Completeness:** `C ⊢ M : Ξ → ∃ e, elabM2 C M = some (Ξ, e)`, for a well-kinded,
+  well-formed context. Ingredients:
+  * `matchG2_complete` and `matchApp_complete` (witnesses);
+  * `coe2_complete_gen` (coercions);
+  * M1.2's `elabS2_wk`/`elabM2_ws` (the run-time `wkB` checks);
+  * the `*B` ↔ Prop lemmas.
+* **Corollary:** the elaborator decides `C ⊢ M : Ξ`.
+
+### 3.2 Two gaps found while drafting
+
+1. **Fuel.** The elaborator runs the matcher and coercions with a fixed `elabFuel = 256`, so
+   completeness fails for signatures deeper than that. Options:
+   * **(a)** parametrise elaboration by fuel and state completeness as "for some fuel";
+   * **(b)** keep 256 and add a depth hypothesis.
+
+   **(a) is recommended.** It is a small refactor (`elabFuel` becomes an argument, and the
+   current entry point passes 256), and the theorem is then unconditional.
+2. **Well-formedness (distinct labels).** `coe2_complete_gen` needs `WF` signatures. M1.2
+   proved `WK` preservation, not `WF`. Completeness needs a `WF` analogue of M1.2. It should be
+   much shorter: the operations already check disjointness, and the meet's WF lemmas exist
+   (`Join2bFits.lean`: `meetB_wf`). Estimate: 400–700 lines.
+
+### 3.3 F-ing reference and conservativity (M1.4)
+
+A new file `Fing.lean`:
+* **Fragment.** `RowFree` predicates on `ModE2`/`SigE2`/`DeclE2`. The predicates exclude:
+  * row binders on functors;
+  * tails;
+  * `row` declarations and bindings;
+  * `where row`;
+  * `+`, `−`, `//`, `\`, `with`, and the join (not in F-ing).
+
+  They keep paths, structures, functors, application to paths, sealing, `include`, signature
+  declarations, `where type`.
+* **F-ing's signatures** are the row-free part of `Sig2`: no `.row` kinds, no tails, no
+  `.rcomp`. F-ing's subtyping (JFP 2014, Fig. 10) is stated directly on these as its own
+  inductive, `FSub`.
+* **F-ing's rules** (JFP 2014, Figs. 7–9, restricted to the fragment) form their own inductive,
+  `FingM`. It is written from the paper and not by copying our rules, so the theorem has content.
+
+**Theorems:**
+* `FSub ↔ Sub2` on row-free signatures.
+* For row-free `M`: `FingM Γ M Ξ ↔ C ⊢ M : Ξ`, and `Ξ` is row-free.
+* Corollary with M1.3: on row-free sources, the elaborator succeeds exactly on F-ing-typeable
+  modules and gives F-ing's signatures.
+
+**Terms are compared by a rule-by-rule check in the spec, not in Lean.** F-ing's coercion terms
+and ours differ syntactically (ours go through `coe2`'s record builder), so equality would have
+to be up to βη. The Lean statement covers signatures, the spec check covers the translation, and
+`elabM2_sound` covers the term's type.
+
+## 4. Plan
+
+| step | content | estimate |
+|------|---------|----------|
+| 0 | fuel as a parameter (gap 1) | small |
+| 1 | the judgement (`Decl2.lean`), determinacy | 400–600 lines |
+| 2 | soundness w.r.t. the rules | 400–600 |
+| 3 | WF preservation (gap 2) | 400–700 |
+| 4 | completeness, corollary "the elaborator decides the rules" | 800–1,200 |
+| 5 | `Fing.lean`: fragment, `FSub`, `FingM`; `FSub ↔ Sub2` | 400–600 |
+| 6 | conservativity theorem; spec rule-by-rule term check | 300–500 |
+
+M1.3 is steps 0–4, M1.4 is steps 5–6. Step 5 can start after step 1.
+
+## 5. Decisions (open)
+
+1. **Judgement style:** relational rules mirroring the elaborator, with existential witnesses
+   only where the elaborator chooses (recommended). The alternative is a looser,
+   F-ing-like presentation, for example joins as least upper bounds. That would make
+   completeness hold only up to equivalence, and the non-monotone operations (`+`, `\`) do not
+   respect equivalence the way they respect equality.
+2. **Fuel:** (a) parameter (recommended) or (b) depth hypothesis.
+3. **M1.4 form:** a Lean theorem for signatures plus a spec check for terms (recommended); only
+   a spec check; or Lean for terms too (up to βη, much larger).

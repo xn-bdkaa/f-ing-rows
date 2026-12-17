@@ -123,7 +123,7 @@ Each is self-contained and can be done before or alongside M2.
    operation and both joins keep signatures well-kinded), `ElabWK.lean` (`elab_ws`: a closed
    program's elaborated term has no free type variable). About 2,200 lines.)*
 3. **Declarative module judgement and elaboration completeness.** If the declarative rules give
-   `M : Ξ`, then `elabM` succeeds. `coe_complete` is the main ingredient.
+   `M : Ξ`, then `elabM` succeeds. `coe_complete` is the main ingredient. *(Design proposal: `m1-declarative.md`.)*
 4. **Conservativity over F-ing.** On sources without row operations, Layer 1's rules are F-ing's
    rules, and elaboration gives F-ing's signatures and terms. This is what makes "an extension of
    F-ing" a result rather than a claim. On paper, it is a rule-by-rule check in the spec; in
