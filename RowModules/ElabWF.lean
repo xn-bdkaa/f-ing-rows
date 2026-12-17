@@ -1,5 +1,6 @@
 import RowModules.Decl2Sound
 import RowModules.ElabWK
+import RowModules.Match2GenSolverOk
 
 /-!
 # Elaboration builds well-formed signatures (M1.3, step 3)
@@ -852,5 +853,255 @@ mutual
           · cases h
         · cases h
 end
+
+/-! ## Modules -/
+
+theorem witWKB_row {Γ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2}
+    (h : witWKB Γ ks ts rs = true) {i : Nat} (hi : i < ks.length) {L : List Label}
+    (hk : ks[i] = .row L) : (rs i).WK Γ := by
+  have := List.all_eq_true.mp h i (List.mem_range.mpr hi)
+  simp only [List.getElem?_eq_getElem hi, hk] at this
+  exact Tail2.wkB_sound _ this
+
+/-- `finishM` returns a well-formed signature when the body is well-kinded and well-formed. -/
+theorem finishM_wf {C : Cx} {ks : List Kind2} {s : Sig2} {e e' : Tm} {y : ASig2}
+    (hk : s.WK (ks ++ C.kinds)) (hw : s.WF (ks ++ C.kinds))
+    (h : finishM C (.ex ks s) e = some (y, e')) : y.WF C.kinds :=
+  (ASig2.close_spec hk hw (finishM_close h)).2.1
+
+mutual
+  theorem elabM2_wf (hj : JoinFlexWF) : ∀ (C : Cx) (M : ModE2) (x : ASig2) (e : Tm), CxOk C →
+      elabM2 C M = some (x, e) → x.WF C.kinds
+    | C, .path p, x, e, hC, h => by
+        simp only [elabM2] at h
+        obtain ⟨⟨t, s⟩, hr, h⟩ := Option.map_eq_some_iff.mp h
+        simp only [Prod.mk.injEq] at h
+        obtain ⟨rfl, -⟩ := h
+        exact ⟨fun _ hi => by simp at hi, by simpa using Env2.resolve_wf hC.2 hr⟩
+    | C, .struct Bs, x, e, hC, h => by
+        simp only [elabM2] at h
+        obtain ⟨⟨⟨ks, s⟩, e₀⟩, hb, h⟩ := Option.bind_eq_some_iff.mp h
+        have hk := (elabBs2_ws C [] .nil _ Bs _ e₀ hC.1 trivial
+          (pack0_ws (t := .rnil) (T := .rnil) trivial trivial) hb).1
+        have hw := elabBs2_wf hj C [] .nil _ Bs _ e₀ hC trivial
+          (Sig2.WF_str_ofFlat (fs := []) (t := none) (by simp) (by simp) (fun _ h => by cases h)
+            (fun _ h => by cases h)) hb
+        exact finishM_wf hk hw h
+    | C, .fct rows X S M, x, e, hC, h => by
+        simp only [elabM2] at h
+        split at h
+        · rename_i ks s hs
+          have hC₁ := hC.bind (rowKinds rows) (rows.map fun r => some r.1)
+          have hsk := elabS2_wk _ S _ hC₁.1 hs
+          have hsw := elabS2_wf hj _ S _ hC₁ hs
+          have hC₂ := (hC₁.bind ks (anon ks.length)).push (e := { name := some X, sig := s })
+            hsk hsw.2
+          obtain ⟨⟨x₀, e₀⟩, hx₀, h⟩ := Option.bind_eq_some_iff.mp h
+          have hxw := elabM2_wf hj _ M _ _ hC₂ hx₀
+          split at h
+          · rename_i hr
+            simp only [Option.some.injEq, Prod.mk.injEq] at h
+            obtain ⟨rfl, -⟩ := h
+            simp only [Cx.push, Cx.bind] at hsw hxw
+            refine ⟨fun i hi => by simp at hi, ?_⟩
+            show Sig2.WF _ (.fct _ _ _)
+            simp only [List.nil_append]
+            refine ⟨Sig2.rootsAllB_sound hr, ?_, ?_⟩
+            · rw [List.append_assoc]; exact hsw.2
+            · rw [List.append_assoc]; exact hxw
+          · cases h
+        · cases h
+    | C, .app P₁ P₂, x, e, hC, h => by
+        simp only [elabM2] at h
+        split at h
+        · rename_i t₁ ks s x₀ t₂ s₂ hr₁ hr₂
+          split at h
+          · rename_i ts rs hm
+            split at h
+            · rename_i hchk
+              simp only [Bool.and_eq_true] at hchk
+              obtain ⟨⟨⟨⟨⟨hs₂, hs⟩, hx⟩, hw⟩, -⟩, hex⟩ := hchk
+              obtain ⟨c, _, h⟩ := Option.map_eq_some_iff.mp h
+              simp only [Prod.mk.injEq] at h
+              obtain ⟨rfl, -⟩ := h
+              have hf := Env2.resolve_wf hC.2 hr₁
+              have hs₂w := Env2.resolve_wf hC.2 hr₂
+              have hs₂k := Sig2.wkB_sound _ hs₂
+              obtain ⟨hfit, -⟩ := matchApp_sound hm
+              have hok : Subst2.WitOk C.kinds ks ts rs := by
+                intro i hi
+                split
+                · rename_i hk; exact witWKB_ty hw hi hk
+                · rename_i L hk
+                  exact ⟨witWKB_row hw hi hk,
+                    (rowWit_ok (exactRowsB_sound hex hi hk) hs₂k hs₂w).2, hfit i hi L hk⟩
+              exact (ASig2.WF_inst hok (ASig2.wkB_sound _ hx) hf.2.2).1
+            · cases h
+          · cases h
+        · cases h
+    | C, .seal M S, x, e, hC, h => by
+        simp only [elabM2] at h
+        split at h
+        · rename_i x₀ e₀ y hM hS
+          split at h
+          · obtain ⟨c, _, h⟩ := Option.map_eq_some_iff.mp h
+            simp only [Prod.mk.injEq] at h
+            obtain ⟨rfl, -⟩ := h
+            exact elabS2_wf hj C S _ hC hS
+          · cases h
+        · cases h
+    | C, .ext M₁ M₂, x, e, hC, h => by
+        simp only [elabM2] at h
+        split at h
+        · rename_i ks₁ r₁ e₁ ks₂ r₂ e₂ h₁ h₂
+          split at h
+          · rename_i ks R hext
+            split at h
+            · obtain ⟨body, _, h⟩ := Option.map_eq_some_iff.mp h
+              simp only [Prod.mk.injEq] at h
+              obtain ⟨rfl, -⟩ := h
+              exact (ASig2.ext_sub (elabM2_wf hj _ _ _ _ hC h₁) (elabM2_wf hj _ _ _ _ hC h₂) hext).1
+            · cases h
+          · cases h
+        · cases h
+    | C, .over M₁ M₂, x, e, hC, h => by
+        simp only [elabM2] at h
+        split at h
+        · rename_i ks₁ r₁ e₁ ks₂ r₂ e₂ h₁ h₂
+          split at h
+          · rename_i ks R hov
+            split at h
+            · obtain ⟨body, _, h⟩ := Option.bind_eq_some_iff.mp h
+              have ho : ASig2.override C.kinds (.ex ks₁ (.str r₁)) (.ex ks₂ (.str r₂)) = some x := by
+                rw [ASig2.override, ASig2.overrideWith_eq, hov]
+                exact finishM_close h
+              exact (ASig2.override_sub (elabM2_ws _ _ _ _ hC.1 h₁).1 (elabM2_ws _ _ _ _ hC.1 h₂).1
+                (elabM2_wf hj _ _ _ _ hC h₁) (elabM2_wf hj _ _ _ _ hC h₂) ho).1
+            · cases h
+          · cases h
+        · cases h
+    | C, .remove M p, x, e, hC, h => by
+        simp only [elabM2] at h
+        split at h
+        · rename_i ks s e₀ hM
+          split at h
+          · rename_i s' t s'' hs' _
+            split at h
+            · have hr : ASig2.remove p (.ex ks s) = some x := by
+                simp only [ASig2.remove, hs', Option.bind_some]
+                exact finishM_close h
+              exact (ASig2.remove_sub p (elabM2_ws _ _ _ _ hC.1 hM).1
+                (elabM2_wf hj _ _ _ _ hC hM) hr).1
+            · cases h
+          · cases h
+        · cases h
+    | C, .with_ M Bs, x, e, hC, h => by
+        simp only [elabM2] at h
+        split at h
+        · rename_i ks r e₀ hM
+          obtain ⟨hk₀, he₀⟩ := elabM2_ws _ _ _ _ hC.1 hM
+          have hw₀ := elabM2_wf hj _ _ _ _ hC hM
+          obtain ⟨⟨⟨ks', s'⟩, e₁⟩, hb, h⟩ := Option.bind_eq_some_iff.mp h
+          have hk := (elabBs2_ws C ks r e₀ Bs _ e₁ hC.1 hk₀ he₀ hb).1
+          have hw := elabBs2_wf hj C ks r e₀ Bs _ e₁ hC hk₀ hw₀.2 hb
+          exact finishM_wf hk hw h
+        · cases h
+  theorem elabB2_wf (hj : JoinFlexWF) : ∀ (C : Cx) (B : BindE2) (x : ASig2) (e : Tm), CxOk C →
+      elabB2 C B = some (x, e) → ∀ ks r, x = .ex ks (.str r) → tailLabel ∉ r.labels →
+      x.WF C.kinds
+    | C, .val l E, x, e, hC, h, ks, r, hx, hl => by
+        simp only [elabB2] at h
+        obtain ⟨⟨τ, t⟩, _, h⟩ := Option.map_eq_some_iff.mp h
+        simp only [Prod.mk.injEq] at h
+        obtain ⟨rfl, -⟩ := h
+        simp only [closedRec, ASig2.ex.injEq, Sig2.str.injEq] at hx
+        obtain ⟨rfl, rfl⟩ := hx
+        exact ⟨fun _ hi => by simp at hi, closedRec_one_wf (by simpa [Row2.labels_ofFlat, eq_comm] using hl) trivial⟩
+    | C, .typ l T, x, e, hC, h, ks, r, hx, hl => by
+        simp only [elabB2] at h
+        obtain ⟨τ, _, h⟩ := Option.map_eq_some_iff.mp h
+        simp only [Prod.mk.injEq] at h
+        obtain ⟨rfl, -⟩ := h
+        simp only [closedRec, ASig2.ex.injEq, Sig2.str.injEq] at hx
+        obtain ⟨rfl, rfl⟩ := hx
+        exact ⟨fun _ hi => by simp at hi, closedRec_one_wf (by simpa [Row2.labels_ofFlat, eq_comm] using hl) trivial⟩
+    | C, .module l M, x, e, hC, h, ks, r, hx, hl => by
+        simp only [elabB2] at h
+        split at h
+        · rename_i ks₀ s e₀ hM
+          simp only [Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, -⟩ := h
+          simp only [closedRec, ASig2.ex.injEq, Sig2.str.injEq] at hx
+          obtain ⟨rfl, rfl⟩ := hx
+          have hw := elabM2_wf hj C M _ _ hC hM
+          exact ⟨fun i hi hrow => closedRec_one_rooted (hw.1 i hi hrow),
+            closedRec_one_wf (by simpa [Row2.labels_ofFlat, eq_comm] using hl) hw.2⟩
+        · cases h
+    | C, .sig l S, x, e, hC, h, ks, r, hx, hl => by
+        simp only [elabB2] at h
+        obtain ⟨y, hy, h⟩ := Option.map_eq_some_iff.mp h
+        simp only [Prod.mk.injEq] at h
+        obtain ⟨rfl, -⟩ := h
+        simp only [closedRec, ASig2.ex.injEq, Sig2.str.injEq] at hx
+        obtain ⟨rfl, rfl⟩ := hx
+        exact ⟨fun _ hi => by simp at hi,
+          closedRec_one_wf (s := .sig y) (by simpa [Row2.labels_ofFlat, eq_comm] using hl)
+            (elabS2_wf hj C S y hC hy)⟩
+    | C, .include M, x, e, hC, h, _, _, _, _ => by
+        simp only [elabB2] at h
+        exact elabM2_wf hj C M x e hC h
+    | C, .row l S, x, e, hC, h, ks, r, hx, hl => by
+        simp only [elabB2] at h
+        split at h
+        · rename_i r₀ hS
+          simp only [Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, -⟩ := h
+          simp only [closedRec, ASig2.ex.injEq, Sig2.str.injEq] at hx
+          obtain ⟨rfl, rfl⟩ := hx
+          have hw := elabS2_wf hj C S _ hC hS
+          exact ⟨fun _ hi => by simp at hi,
+            closedRec_one_wf (s := .rcomp r₀) (by simpa [Row2.labels_ofFlat, eq_comm] using hl)
+              (by simpa [ASig2.WF, Sig2.WF] using hw.2)⟩
+        · cases h
+  theorem elabBs2_wf (hj : JoinFlexWF) : ∀ (C : Cx) (ks : List Kind2) (cur : Row2) (e₀ : Tm)
+      (Bs : Binds2) (x : ASig2) (e : Tm), CxOk C → (Sig2.str cur).WK (ks ++ C.kinds) →
+      (Sig2.str cur).WF (ks ++ C.kinds) → elabBs2 C ks cur e₀ Bs = some (x, e) →
+      x.BodyWF C.kinds
+    | C, ks, cur, e₀, .nil, x, e, hC, hk, hw, h => by
+        simp only [elabBs2, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, -⟩ := h
+        exact hw
+    | C, ks, cur, e₀, .cons B Bs, x, e, hC, hk, hw, h => by
+        simp only [elabBs2] at h
+        split at h
+        · rename_i kb rB eB hB
+          have hC' := (hC.bind ks (anon ks.length)).push (e := { name := none, sig := .str cur }) hk hw
+          have hbk := (elabB2_ws _ B _ _ hC'.1 hB).1
+          simp only [Cx.push, Cx.bind] at hbk
+          split at h
+          · rename_i R hR
+            have hbw := elabB2_wf hj _ B _ _ hC' hB kb rB rfl (seqRow_noTail hR)
+            simp only [Cx.push, Cx.bind] at hbw
+            have hren := Ctx2.RenOk.shift (ks ++ C.kinds) kb
+            have hcurk := Row2.WK_rename hren cur hk
+            have hcurw := Sig2.WF_rename hren (.str cur) hw
+            have h₁ := seqRow_wk (Γc := kb ++ ks ++ C.kinds)
+              (by simpa [List.append_assoc] using hcurk)
+              (by simpa [ASig2.WK, Sig2.WK, List.append_assoc] using hbk) hR
+            have h₂ := seqRow_wf (Γc := kb ++ ks ++ C.kinds)
+              (by simpa [Sig2.rename, List.append_assoc] using hcurw)
+              (by simpa [ASig2.WF, List.append_assoc] using hbw.2) hR
+            split at h
+            · exact elabBs2_wf hj C (kb ++ ks) R _ Bs x e hC h₁
+                (by simpa [List.append_assoc] using h₂) h
+            · cases h
+          · cases h
+        · cases h
+end
+
+/-- **Elaboration builds well-formed signatures** (given the 2b join's). -/
+theorem elab_wf_of (hj : JoinFlexWF) {f : Nat} {M : ModE2} {x : ASig2} {e : Tm}
+    (h : elabM2 ⟨[], [], [], f⟩ M = some (x, e)) : x.WF [] :=
+  elabM2_wf hj _ M x e (by constructor <;> intro _ h <;> cases h) h
 
 end RowModules
