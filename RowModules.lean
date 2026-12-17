@@ -41,6 +41,7 @@ import RowModules.Decl2Complete
 import RowModules.CheckerRooted
 import RowModules.FingChecker
 import RowModules.Fing
+import RowModules.FingRules
 import RowModules.Source2Tests
 import RowModules.ElabSound2
 import RowModules.TargetSafety
