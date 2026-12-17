@@ -135,6 +135,16 @@ def b : Ty := .base "b"
   (·.1 0) == some b
 #guard (matchApp d8Solver 50 [] (rec [("x", .val b)]) [.ty] (rec [("x", .val (v 0))])).isNone
 
+-- Fixed 2026-12-17: the solver's problem must share one context. With source binders and a
+-- target that mentions an outer variable (Γ = [α]), `∃β. {a : [β], b : [α]} ≤ ∃γ. {a : [γ], b : [α]}`
+-- (γ unrooted) was rejected because the target's outer variables were not moved under the
+-- source's binders.
+#guard asubA genSolver 50 [.ty] (.ex [.ty] (rec [("a", .val (v 0)), ("b", .val (v 1))]))
+  (.ex [.ty] (rec [("a", .val (v 0)), ("b", .val (v 1))]))
+#guard asubA genSolver 50 [.ty]
+  (.ex [.ty, .ty] (rec [("a", .val (v 0)), ("b", .val (v 2)), ("c", .val (v 1))]))
+  (.ex [.ty] (rec [("a", .val (v 0)), ("b", .val (v 1))]))
+
 end GenSolverTests
 
 end RowModules

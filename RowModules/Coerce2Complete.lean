@@ -265,14 +265,14 @@ theorem pickFct_complete {sv : Solver} (hsv : SolverOk sv) {f : Nat} {Γ : Ctx2}
         witFitsB (ks' ++ Γ) ks rs &&
             subA sv f (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts rs)) &&
           asubA sv f (ks' ++ Γ) (x.subst (Subst2.inst ks.length ks'.length ts rs)) x' ||
-        match sv f (ks' ++ Γ) ks [(x, x', true), (ASig2.ex [] s, ASig2.ex [] s', false)] with
+        match sv f (ks' ++ Γ) ks (fctProbs ks ks' s x s' x') with
         | some (ts', rs') =>
           witFitsB (ks' ++ Γ) ks rs' &&
               subA sv f (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts' rs')) &&
             asubA sv f (ks' ++ Γ) (x.subst (Subst2.inst ks.length ks'.length ts' rs')) x'
         | none => false
       | none =>
-        match sv f (ks' ++ Γ) ks [(x, x', true), (ASig2.ex [] s, ASig2.ex [] s', false)] with
+        match sv f (ks' ++ Γ) ks (fctProbs ks ks' s x s' x') with
         | some (ts', rs') =>
           witFitsB (ks' ++ Γ) ks rs' &&
               subA sv f (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts' rs')) &&
@@ -321,13 +321,13 @@ theorem pickEx_complete {sv : Solver} (hsv : SolverOk sv) {f : Nat} {Γ : Ctx2}
       | some (ts, rs) =>
         witFitsB (ks ++ Γ) ks' rs &&
             subA sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts rs)) ||
-        match sv f (ks ++ Γ) ks' [(ASig2.ex [] s', ASig2.ex [] s, false)] with
+        match sv f (ks ++ Γ) ks' (exProbs ks ks' s s') with
         | some (ts', rs') =>
           witFitsB (ks ++ Γ) ks' rs' &&
             subA sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts' rs'))
         | none => false
       | none =>
-        match sv f (ks ++ Γ) ks' [(ASig2.ex [] s', ASig2.ex [] s, false)] with
+        match sv f (ks ++ Γ) ks' (exProbs ks ks' s s') with
         | some (ts', rs') =>
           witFitsB (ks ++ Γ) ks' rs' &&
             subA sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts' rs'))

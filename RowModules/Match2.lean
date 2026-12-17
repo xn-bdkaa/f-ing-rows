@@ -193,6 +193,18 @@ abbrev Solver := Nat → Ctx2 → List Kind2 → List Prob → Option ((Nat → 
 /-- The solver that proposes nothing: the exact rule. -/
 def Solver.none : Solver := fun _ _ _ _ => Option.none
 
+/-- The problems for (fct) when the exact witnesses fail: the left functor's codomain and domain
+(under its binders `ks` over Γ) moved under the right one's binders `ks'`, so that both sides of
+each problem share the context `ks' ++ Γ`. -/
+def fctProbs (ks ks' : List Kind2) (s : Sig2) (x : ASig2) (s' : Sig2) (x' : ASig2) : List Prob :=
+  [(x.rename (Ren.lift (· + ks'.length) ks.length), x', true),
+   (.ex [] (s.rename (Ren.lift (· + ks'.length) ks.length)), .ex [] s', false)]
+
+/-- The problem for (ex): the target's body (under its binders `ks'` over Γ) moved under the
+source's binders `ks`, so that both sides share the context `ks ++ Γ`. -/
+def exProbs (ks ks' : List Kind2) (s s' : Sig2) : List Prob :=
+  [(.ex [] (s'.rename (Ren.lift (· + ks.length) ks'.length)), .ex [] s, false)]
+
 mutual
   /-- `Γ ⊢ s ≤ t`, with fuel. -/
   def subA (sv : Solver) : Nat → Ctx2 → Sig2 → Sig2 → Bool
@@ -211,11 +223,11 @@ mutual
             asubA sv f (ks' ++ Γ) (x.subst σ) x'
         match wits ks s' s with
         | some (ts, rs) =>
-          try_ ts rs || match sv f (ks' ++ Γ) ks [(x, x', true), (.ex [] s, .ex [] s', false)] with
+          try_ ts rs || match sv f (ks' ++ Γ) ks (fctProbs ks ks' s x s' x') with
             | some (ts', rs') => try_ ts' rs'
             | none => false
         | none =>
-          match sv f (ks' ++ Γ) ks [(x, x', true), (.ex [] s, .ex [] s', false)] with
+          match sv f (ks' ++ Γ) ks (fctProbs ks ks' s x s' x') with
             | some (ts', rs') => try_ ts' rs'
             | none => false
       | _, _ => false
@@ -234,11 +246,11 @@ mutual
           subA sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts rs))
       match wits ks' s s' with
       | some (ts, rs) =>
-        try_ ts rs || match sv f (ks ++ Γ) ks' [(.ex [] s', .ex [] s, false)] with
+        try_ ts rs || match sv f (ks ++ Γ) ks' (exProbs ks ks' s s') with
           | some (ts', rs') => try_ ts' rs'
           | none => false
       | none =>
-        match sv f (ks ++ Γ) ks' [(.ex [] s', .ex [] s, false)] with
+        match sv f (ks ++ Γ) ks' (exProbs ks ks' s s') with
           | some (ts', rs') => try_ ts' rs'
           | none => false
 end

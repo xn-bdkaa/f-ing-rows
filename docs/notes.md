@@ -1402,3 +1402,11 @@ finds witnesses passing its checks with the same codomain), both step 3b, and `J
 completeness (`Tm.buildR_ofFlat`, `Tm.buildR_two`, shapes of `+`/`//`/`seqRow` results),
 `removePath2_complete`, `finishM_complete` (with `finishM` repacking directly), rooting
 check completeness (`rootsAllB_complete`). Next: 3b, then `JoinFlexWF`.
+
+**Bug fixed (2026-12-17): the solver's problems were mis-scoped.** Starting step 3b: when exact
+witnesses fail, `subA`/`asubA` (and `pickFct`/`pickEx`) call the solver with problems whose two
+sides must share one context. The flexible side was passed under its own binders over Γ, not
+moved under the other side's binders, so outer variables pointed at the wrong binders: e.g. with
+Γ = [α], `∃β. {a : [β], b : [α]} ≤ ∃γ. {a : [γ], b : [α]}` (γ unrooted) was rejected. Soundness
+was unaffected (the checker re-checks the solver's witnesses); completeness was not. The
+problems are now built by `fctProbs`/`exProbs` with the shift; tests in `Match2GenSolver.lean`.

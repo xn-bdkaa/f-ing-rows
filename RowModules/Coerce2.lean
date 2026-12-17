@@ -352,11 +352,11 @@ def pickFct (sv : Solver) (f : Nat) (Γ : Ctx2) (ks : List Kind2) (s : Sig2) (x 
   match wits ks s' s with
   | some (ts, rs) =>
     if fctOk sv f Γ ks s x ks' s' x' ts rs then some (ts, rs) else
-      match sv f (ks' ++ Γ) ks [(x, x', true), (.ex [] s, .ex [] s', false)] with
+      match sv f (ks' ++ Γ) ks (fctProbs ks ks' s x s' x') with
       | some (ts', rs') => if fctOk sv f Γ ks s x ks' s' x' ts' rs' then some (ts', rs') else none
       | none => none
   | none =>
-      match sv f (ks' ++ Γ) ks [(x, x', true), (.ex [] s, .ex [] s', false)] with
+      match sv f (ks' ++ Γ) ks (fctProbs ks ks' s x s' x') with
       | some (ts', rs') => if fctOk sv f Γ ks s x ks' s' x' ts' rs' then some (ts', rs') else none
       | none => none
 
@@ -372,11 +372,11 @@ def pickEx (sv : Solver) (f : Nat) (Γ : Ctx2) (ks : List Kind2) (s : Sig2)
   match wits ks' s s' with
   | some (ts, rs) =>
     if exOk sv f Γ ks s ks' s' ts rs then some (ts, rs) else
-      match sv f (ks ++ Γ) ks' [(.ex [] s', .ex [] s, false)] with
+      match sv f (ks ++ Γ) ks' (exProbs ks ks' s s') with
       | some (ts', rs') => if exOk sv f Γ ks s ks' s' ts' rs' then some (ts', rs') else none
       | none => none
   | none =>
-      match sv f (ks ++ Γ) ks' [(.ex [] s', .ex [] s, false)] with
+      match sv f (ks ++ Γ) ks' (exProbs ks ks' s s') with
       | some (ts', rs') => if exOk sv f Γ ks s ks' s' ts' rs' then some (ts', rs') else none
       | none => none
 
