@@ -232,9 +232,9 @@ theorem seqRow_shape {Γc : Ctx2} {ovr : Bool} {curS rB R : Row2}
 /-! ## Finishing and removal -/
 
 /-- `finishM` succeeds whenever `close` does (on a well-kinded signature). -/
-theorem finishM_complete {C : Cx} {ks : List Kind2} {s : Sig2} {y : ASig2} (e : Tm)
-    (hk : s.WK (ks ++ C.kinds)) (hc : ASig2.close ks s = some y) :
-    ∃ e', finishM C (.ex ks s) e = some (y, e') := by
+theorem finishM_complete {kt : Bool} {C : Cx} {ks : List Kind2} {s : Sig2} {y : ASig2} (e : Tm)
+    (hk : s.WK (ks ++ C.kinds)) (hc : ASig2.close ks s kt = some y) :
+    ∃ e', finishM kt C (.ex ks s) e = some (y, e') := by
   obtain ⟨ks', s'⟩ := y
   simp only [finishM, hc]
   split

@@ -134,37 +134,41 @@ mentions it). `ASig2.gc` drops such binders, keeping the others in order and ren
 with `canon2` (as `nf` does, but without collapsing or reordering). `ASig2.close` then checks
 rooting: a row binder that still occurs but has lost its root is an error (C6). -/
 
-/-- The binders of `∃ks` that occur in Σ, in order. -/
-def gcOrder (ks : List Kind2) (s : Sig2) : List Nat :=
-  (List.range ks.length).filter fun i => s.tyFv.contains i || s.rowFv.contains i
+/-- The binders of `∃ks` that occur in Σ, in order; with `kt`, also every type binder (structures
+keep unused type binders, as F-ing does, and drop only unused row binders, M1.4). -/
+def gcOrder (ks : List Kind2) (s : Sig2) (kt : Bool := false) : List Nat :=
+  (List.range ks.length).filter fun i =>
+    (kt && ks[i]? == some .ty) || s.tyFv.contains i || s.rowFv.contains i
 
-/-- Drop the binders that do not occur. -/
-def ASig2.gc (ks : List Kind2) (s : Sig2) : ASig2 :=
-  if (gcOrder ks s).length = ks.length then .ex ks s
-  else .ex (nfKinds ks (gcOrder ks s)) (s.subst (canon2 ks.length (gcOrder ks s)))
+/-- Drop the binders that do not occur (with `kt`, only row binders). -/
+def ASig2.gc (ks : List Kind2) (s : Sig2) (kt : Bool := false) : ASig2 :=
+  if (gcOrder ks s kt).length = ks.length then .ex ks s
+  else .ex (nfKinds ks (gcOrder ks s kt)) (s.subst (canon2 ks.length (gcOrder ks s kt)))
 
 /-- Collect, then check rooting. -/
-def ASig2.close (ks : List Kind2) (s : Sig2) : Option ASig2 :=
-  match ASig2.gc ks s with
+def ASig2.close (ks : List Kind2) (s : Sig2) (kt : Bool := false) : Option ASig2 :=
+  match ASig2.gc ks s kt with
   | .ex ks' s' => if s'.rootsAllB ks' then some (.ex ks' s') else none
 
-theorem mem_gcOrder {ks : List Kind2} {s : Sig2} {i : Nat} :
-    i ∈ gcOrder ks s ↔ i < ks.length ∧ (i ∈ s.tyFv ∨ i ∈ s.rowFv) := by
-  simp [gcOrder]
+theorem mem_gcOrder {ks : List Kind2} {s : Sig2} {kt : Bool} {i : Nat} :
+    i ∈ gcOrder ks s kt ↔ i < ks.length ∧
+      ((kt = true ∧ ks[i]? = some .ty) ∨ i ∈ s.tyFv ∨ i ∈ s.rowFv) := by
+  simp only [gcOrder, List.mem_filter, List.mem_range, Bool.or_eq_true, Bool.and_eq_true,
+    beq_iff_eq, List.contains_iff_mem, or_assoc]
 
-theorem ASig2.gc_canon_eqv (Γ : Ctx2) (ks : List Kind2) (s : Sig2) :
+theorem ASig2.gc_canon_eqv (Γ : Ctx2) (ks : List Kind2) (s : Sig2) (kt : Bool := false) :
     AEqv2 Γ (.ex ks s)
-      (.ex (nfKinds ks (gcOrder ks s)) (s.subst (canon2 ks.length (gcOrder ks s)))) := by
-  generalize hord : gcOrder ks s = order
+      (.ex (nfKinds ks (gcOrder ks s kt)) (s.subst (canon2 ks.length (gcOrder ks s kt)))) := by
+  generalize hord : gcOrder ks s kt = order
   have hn : ∀ i ∈ order, i < ks.length := fun i h => (mem_gcOrder.mp (hord ▸ h)).1
   have hcomp : (s.subst (canon2 ks.length order)).subst (canonInv ks.length order) = s := by
     rw [Sig2.subst_comp]
     conv => rhs; rw [← Sig2.subst_id s]
     apply Sig2.subst_ext_fv
     · intro i hi
-      exact canon2_comp_ty (fun hl => hord ▸ mem_gcOrder.mpr ⟨hl, .inl hi⟩)
+      exact canon2_comp_ty (fun hl => hord ▸ mem_gcOrder.mpr ⟨hl, .inr (.inl hi)⟩)
     · intro i hi
-      exact canon2_comp_row (fun hl => hord ▸ mem_gcOrder.mpr ⟨hl, .inr hi⟩)
+      exact canon2_comp_row (fun hl => hord ▸ mem_gcOrder.mpr ⟨hl, .inr (.inr hi)⟩)
   refine ⟨ASub2.ex_of (fun k => .var (order.getD k 0)) (fun k => .var (order.getD k 0))
       (canonInv_witFits hn) ?_,
     ASub2.ex_of (canon2 ks.length order).ty (canon2 ks.length order).row canon2_witFits ?_⟩
@@ -175,17 +179,17 @@ theorem ASig2.gc_canon_eqv (Γ : Ctx2) (ks : List Kind2) (s : Sig2) :
     exact Sub2.refl _ _
 
 /-- Collecting gives an equivalent signature. -/
-theorem ASig2.gc_eqv (Γ : Ctx2) (ks : List Kind2) (s : Sig2) :
-    AEqv2 Γ (.ex ks s) (ASig2.gc ks s) := by
+theorem ASig2.gc_eqv (Γ : Ctx2) (ks : List Kind2) (s : Sig2) (kt : Bool := false) :
+    AEqv2 Γ (.ex ks s) (ASig2.gc ks s kt) := by
   unfold ASig2.gc
   split
   · exact ⟨ASub2.refl _ _, ASub2.refl _ _⟩
-  · exact ASig2.gc_canon_eqv Γ ks s
+  · exact ASig2.gc_canon_eqv Γ ks s kt
 
 /-- Collecting keeps kinding and the body's well-formedness. -/
-theorem ASig2.gc_wf {Γ : Ctx2} {ks : List Kind2} {s : Sig2} (hk : s.WK (ks ++ Γ))
+theorem ASig2.gc_wf {Γ : Ctx2} {ks : List Kind2} {s : Sig2} {kt : Bool} (hk : s.WK (ks ++ Γ))
     (hw : s.WF (ks ++ Γ)) :
-    (ASig2.gc ks s).WK Γ ∧ ∀ ks' s', ASig2.gc ks s = .ex ks' s' → s'.WF (ks' ++ Γ) := by
+    (ASig2.gc ks s kt).WK Γ ∧ ∀ ks' s', ASig2.gc ks s kt = .ex ks' s' → s'.WF (ks' ++ Γ) := by
   unfold ASig2.gc
   split
   · exact ⟨hk, fun _ _ e => by cases e; exact hw⟩
@@ -193,13 +197,13 @@ theorem ASig2.gc_wf {Γ : Ctx2} {ks : List Kind2} {s : Sig2} (hk : s.WK (ks ++ �
       fun _ _ e => by cases e; exact Sig2.WF_subst canon2_ok s hk hw⟩
 
 /-- `close` gives a well-formed signature equivalent to its input. -/
-theorem ASig2.close_spec {Γ : Ctx2} {ks : List Kind2} {s : Sig2} {y : ASig2}
-    (hk : s.WK (ks ++ Γ)) (hw : s.WF (ks ++ Γ)) (h : ASig2.close ks s = some y) :
+theorem ASig2.close_spec {Γ : Ctx2} {ks : List Kind2} {s : Sig2} {kt : Bool} {y : ASig2}
+    (hk : s.WK (ks ++ Γ)) (hw : s.WF (ks ++ Γ)) (h : ASig2.close ks s kt = some y) :
     y.WK Γ ∧ y.WF Γ ∧ AEqv2 Γ (.ex ks s) y := by
-  have he := ASig2.gc_eqv Γ ks s
-  obtain ⟨hk', hw'⟩ := ASig2.gc_wf hk hw
+  have he := ASig2.gc_eqv Γ ks s kt
+  obtain ⟨hk', hw'⟩ := ASig2.gc_wf (kt := kt) hk hw
   unfold ASig2.close at h
-  generalize ASig2.gc ks s = g at h he hk' hw'
+  generalize ASig2.gc ks s kt = g at h he hk' hw'
   obtain ⟨ks', s'⟩ := g
   simp only at h
   split at h

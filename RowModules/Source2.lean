@@ -395,8 +395,8 @@ def Tm.removePath2 : SPath → Sig2 → Tm → Option (Tm × Sig2)
 /-- The coercion `∃ks. Σ → ∃ks'. Σ'` for `∃ks'. Σ' = gc ks Σ` (binders that do not occur
 dropped, the others renamed in order): unpack, and pack again with the kept binders as
 witnesses. No subtyping check is needed. -/
-def gcCoe (ks : List Kind2) (s : Sig2) : Tm :=
-  let order := gcOrder ks s
+def gcCoe (kt : Bool) (ks : List Kind2) (s : Sig2) : Tm :=
+  let order := gcOrder ks s kt
   let ks' := nfKinds ks order
   let w : Nat → Ty := fun k => .var (order.getD k 0)
   let wr : Nat → Tail2 := fun k => .var (order.getD k 0)
@@ -406,12 +406,12 @@ def gcCoe (ks : List Kind2) (s : Sig2) : Tm :=
 
 /-- After a module operation: collect the binders that no longer occur and check rooting
 (`ASig2.close`). When binders were dropped, the term is repacked (`gcCoe`). -/
-def finishM (C : Cx) : ASig2 → Tm → Option (ASig2 × Tm)
+def finishM (kt : Bool) (C : Cx) : ASig2 → Tm → Option (ASig2 × Tm)
   | .ex ks s, e =>
-      match ASig2.close ks s with
+      match ASig2.close ks s kt with
       | some (.ex ks' s') =>
           if ks' = ks ∧ s' = s then some (.ex ks s, e)
-          else if (ASig2.ex ks s).wkB C.kinds then some (.ex ks' s', .app (gcCoe ks s) e)
+          else if (ASig2.ex ks s).wkB C.kinds then some (.ex ks' s', .app (gcCoe kt ks s) e)
           else none
       | none => none
 
@@ -420,7 +420,7 @@ mutual
     | .path p => (C.env.resolve p).map fun (t, s) => (.ex [] s, .pack [] t s.tr)
     | .struct Bs =>
         -- shadowing may leave binders unused or unrooted: finish as module operations do
-        (elabBs2 C [] .nil (.pack [] .rnil .rnil) Bs).bind fun (x, e) => finishM C x e
+        (elabBs2 C [] .nil (.pack [] .rnil .rnil) Bs).bind fun (x, e) => finishM true C x e
     | .fct rows X S M =>
         let C₁ := C.bind (rowKinds rows) (rows.map fun r => some r.1)
         match elabS2 C₁ S with
@@ -476,7 +476,7 @@ mutual
                 if ks.length = ks₁.length + ks₂.length then
                   (Tm.buildR [] [(.var 1, ASig2.left ks₂.length r₁),
                       (.var 0, ASig2.right ks₁.length ks₂.length r₂)] R).bind fun body =>
-                    finishM C (.ex ks (.str R))
+                    finishM false C (.ex ks (.str R))
                       (repack2 ks₁.length ks₂.length e₁ (e₂.under ks₁.length) body R.tr)
                 else none
             | _ => none
@@ -486,12 +486,12 @@ mutual
         | some (.ex ks s, e) =>
             match s.removePath p, Tm.removePath2 p s (.var 0) with
             | some s', some (t, s'') =>
-                if s'' = s' then finishM C (.ex ks s') (repack1 ks.length e t s'.tr) else none
+                if s'' = s' then finishM false C (.ex ks s') (repack1 ks.length e t s'.tr) else none
             | _, _ => none
         | none => none
     | .with_ M Bs =>
         match elabM2 C M with
-        | some (.ex ks (.str r), e) => (elabBs2 C ks r e Bs).bind fun (x, e') => finishM C x e'
+        | some (.ex ks (.str r), e) => (elabBs2 C ks r e Bs).bind fun (x, e') => finishM true C x e'
         | _ => none
   def elabB2 (C : Cx) : BindE2 → Option (ASig2 × Tm)
     | .val l E => (elabE2 C.env E).map fun (τ, t) =>

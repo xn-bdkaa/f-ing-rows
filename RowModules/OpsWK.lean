@@ -26,19 +26,19 @@ theorem Row2.WK_tail {Γ : Ctx2} {r : Row2} (h : r.WK Γ) :
 
 /-! ## Collecting binders -/
 
-theorem ASig2.gc_wk {Γ : Ctx2} {ks : List Kind2} {s : Sig2} (hk : s.WK (ks ++ Γ)) :
-    (ASig2.gc ks s).WK Γ := by
+theorem ASig2.gc_wk {Γ : Ctx2} {ks : List Kind2} {s : Sig2} {kt : Bool} (hk : s.WK (ks ++ Γ)) :
+    (ASig2.gc ks s kt).WK Γ := by
   unfold ASig2.gc
   split
   · exact hk
   · exact Sig2.WK_subst canon2_ok s hk
 
-theorem ASig2.close_wk {Γ : Ctx2} {ks : List Kind2} {s : Sig2} {y : ASig2}
-    (hk : s.WK (ks ++ Γ)) (h : ASig2.close ks s = some y) : y.WK Γ := by
+theorem ASig2.close_wk {Γ : Ctx2} {ks : List Kind2} {s : Sig2} {kt : Bool} {y : ASig2}
+    (hk : s.WK (ks ++ Γ)) (h : ASig2.close ks s kt = some y) : y.WK Γ := by
   unfold ASig2.close at h
-  have hg := ASig2.gc_wk (Γ := Γ) hk
+  have hg := ASig2.gc_wk (Γ := Γ) (kt := kt) hk
   revert hg h
-  generalize ASig2.gc ks s = g
+  generalize ASig2.gc ks s kt = g
   obtain ⟨ks', s'⟩ := g
   intro h hg
   simp only at h

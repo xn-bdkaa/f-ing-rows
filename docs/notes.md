@@ -1435,3 +1435,13 @@ signatures are WF), `elab_complete_rooted'` (rooted rules ⇒ elaborator returns
 hypotheses), `elab_complete_exact` (exact rules, given the open `CheckerComplete` /
 `MatchAppComplete`); with `elabM2_decl` (elaborator ⇒ rules with `Sub2`) and `DeclM.det`.
 Next: M1.4 (conservativity over F-ing), site update.
+
+**M1.4 started (2026-12-17).** User decisions: compare F-ing's rules (row-free core,
+generative functors; val/type/module/signature/include, sealing, application to paths,
+`where type`) with our *rooted* rules, signatures equal up to normal forms. And: structures and
+module `with` now drop only unused *row* binders (`gcOrder`/`gc`/`close` take a flag `kt`;
+`finishM kt`, `gcCoe kt`), keeping unused type binders as F-ing does, so on row-free programs
+our elaboration follows F-ing's step by step. Consequence found: F-ing's structure signatures
+may have unrooted (even occurring) type binders, e.g. `struct module A = (M :> sig type t; val
+x : t end); val y = A.x; module A = struct end end : ∃α. {y : [α], A : {}}`; only target-side
+binders are instantiated, so the rooted fragment's rootedness must become polarity-aware.

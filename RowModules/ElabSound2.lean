@@ -288,34 +288,35 @@ theorem mem_order_idx {l : List Nat} (hnd : l.Nodup) {i : Nat} (hi : i ∈ l) :
   rw [← e]; exact idxOf?_getD_nodup hnd hk
 
 /-- Instantiating `gc`'s renamed body with the kept binders gives the body back. -/
-theorem gc_inst_eq (ks : List Kind2) (s : Sig2) :
-    (s.subst (canon2 ks.length (gcOrder ks s))).subst
-      (Subst2.inst (nfKinds ks (gcOrder ks s)).length ks.length
-        (fun k => .var ((gcOrder ks s).getD k 0)) (fun k => .var ((gcOrder ks s).getD k 0))) = s := by
-  have hnd : (gcOrder ks s).Nodup := (List.nodup_range).filter _
+theorem gc_inst_eq (ks : List Kind2) (s : Sig2) (kt : Bool) :
+    (s.subst (canon2 ks.length (gcOrder ks s kt))).subst
+      (Subst2.inst (nfKinds ks (gcOrder ks s kt)).length ks.length
+        (fun k => .var ((gcOrder ks s kt).getD k 0))
+        (fun k => .var ((gcOrder ks s kt).getD k 0))) = s := by
+  have hnd : (gcOrder ks s kt).Nodup := (List.nodup_range).filter _
   rw [Sig2.subst_comp]
   refine (Sig2.subst_ext_fv (τ := Subst2.id) s (fun i hi => ?_) (fun i hi => ?_)).trans
     (Sig2.subst_id s)
   · simp only [Subst2.comp, canon2, Subst2.id]
     by_cases hlt : i < ks.length
-    · have hm : i ∈ gcOrder ks s := mem_gcOrder.mpr ⟨hlt, .inl hi⟩
+    · have hm : i ∈ gcOrder ks s kt := mem_gcOrder.mpr ⟨hlt, .inr (.inl hi)⟩
       obtain ⟨k, hk, hidx, hget⟩ := mem_order_idx hnd hm
       simp only [hlt, ite_true, hidx, Ty.subst, Subst2.inst, nfKinds_length, hk, hget]
     · simp only [hlt, ite_false, Ty.subst, Subst2.inst, nfKinds_length]
       rw [if_neg (by omega)]; congr 1; omega
   · simp only [Subst2.comp, canon2, Subst2.id]
     by_cases hlt : i < ks.length
-    · have hm : i ∈ gcOrder ks s := mem_gcOrder.mpr ⟨hlt, .inr hi⟩
+    · have hm : i ∈ gcOrder ks s kt := mem_gcOrder.mpr ⟨hlt, .inr (.inr hi)⟩
       obtain ⟨k, hk, hidx, hget⟩ := mem_order_idx hnd hm
       simp only [hlt, ite_true, hidx, Tail2.subst, Subst2.inst, nfKinds_length, hk, hget]
     · simp only [hlt, ite_false, Tail2.subst, Subst2.inst, nfKinds_length]
       rw [if_neg (by omega)]; congr 1; omega
 
 /-- The kept binders, as witnesses, have their kinds. -/
-theorem gc_witWKB {Γ : Ctx2} (ks : List Kind2) (s : Sig2) :
-    witWKB (ks ++ Γ) (nfKinds ks (gcOrder ks s)) (fun k => .var ((gcOrder ks s).getD k 0))
-      (fun k => .var ((gcOrder ks s).getD k 0)) = true := by
-  generalize hord : gcOrder ks s = order
+theorem gc_witWKB {Γ : Ctx2} (ks : List Kind2) (s : Sig2) (kt : Bool) :
+    witWKB (ks ++ Γ) (nfKinds ks (gcOrder ks s kt)) (fun k => .var ((gcOrder ks s kt).getD k 0))
+      (fun k => .var ((gcOrder ks s kt).getD k 0)) = true := by
+  generalize hord : gcOrder ks s kt = order
   let ks' := nfKinds ks order
   let w : Nat → Ty := fun k => .var (order.getD k 0)
   let wr : Nat → Tail2 := fun k => .var (order.getD k 0)
@@ -329,7 +330,7 @@ theorem gc_witWKB {Γ : Ctx2} (ks : List Kind2) (s : Sig2) :
   rw [hkd]
   generalize order.getD k 0 = i at hm
   have hlt : i < ks.length := by
-    have hm' : i ∈ gcOrder ks s := by rw [hord]; exact hm
+    have hm' : i ∈ gcOrder ks s kt := by rw [hord]; exact hm
     exact (mem_gcOrder.mp hm').1
   have hget : (ks ++ Γ)[i]? = some ks[i] := by
     rw [List.getElem?_append_left hlt, List.getElem?_eq_getElem hlt]
@@ -341,12 +342,13 @@ theorem gc_witWKB {Γ : Ctx2} (ks : List Kind2) (s : Sig2) :
   | row L => simp [Kind2.norm, Tail2.wkB, hget, hk₀]
 
 /-- **The repacking coercion is well-typed.** -/
-theorem gcCoe_typed {Γ : Ctx2} {ks : List Kind2} {s : Sig2} (Γt : List FTy)
+theorem gcCoe_typed {Γ : Ctx2} {ks : List Kind2} {s : Sig2} {kt : Bool} (Γt : List FTy)
     (hs : s.WK (ks ++ Γ)) :
-    Tm.infer Γt (gcCoe ks s) = some (.arr (ASig2.ex ks s).tr
-      (ASig2.ex (nfKinds ks (gcOrder ks s)) (s.subst (canon2 ks.length (gcOrder ks s)))).tr) := by
-  have hnd : (gcOrder ks s).Nodup := (List.nodup_range).filter _
-  generalize hord : gcOrder ks s = order at hnd
+    Tm.infer Γt (gcCoe kt ks s) = some (.arr (ASig2.ex ks s).tr
+      (ASig2.ex (nfKinds ks (gcOrder ks s kt))
+        (s.subst (canon2 ks.length (gcOrder ks s kt)))).tr) := by
+  have hnd : (gcOrder ks s kt).Nodup := (List.nodup_range).filter _
+  generalize hord : gcOrder ks s kt = order at hnd
   let ks' := nfKinds ks order
   let w : Nat → Ty := fun k => .var (order.getD k 0)
   let wr : Nat → Tail2 := fun k => .var (order.getD k 0)
@@ -355,12 +357,12 @@ theorem gcCoe_typed {Γ : Ctx2} {ks : List Kind2} {s : Sig2} (Γt : List FTy)
     have := Sig2.WK_subst (canon2_ok (ks := ks) (order := order) (Γ := Γ)) s hs
     exact this
   have hwk : witWKB (ks ++ Γ) ks' w wr = true := by
-    have := gc_witWKB (Γ := Γ) ks s
+    have := gc_witWKB (Γ := Γ) ks s kt
     rw [hord] at this
     exact this
   have hk := Subst2.inst_kok (Γ := Γ) hwk
   have E : s'.subst (Subst2.inst ks'.length ks.length w wr) = s := by
-    have := gc_inst_eq ks s
+    have := gc_inst_eq ks s kt
     rw [hord] at this
     exact this
   obtain ⟨Γ', hΓ'⟩ : ∃ Γ', Γ' = s.tr :: FCtx.shift ks.length ((ASig2.ex ks s).tr :: Γt) :=
@@ -379,11 +381,12 @@ theorem gcCoe_typed {Γ : Ctx2} {ks : List Kind2} {s : Sig2} (Γt : List FTy)
   exact Tm.infer_lam hu
 
 /-- `close` either keeps `∃ks. Σ` or is `gc`'s renaming. -/
-theorem close_cases {ks ks' : List Kind2} {s s' : Sig2} (h : ASig2.close ks s = some (.ex ks' s')) :
+theorem close_cases {ks ks' : List Kind2} {s s' : Sig2} {kt : Bool}
+    (h : ASig2.close ks s kt = some (.ex ks' s')) :
     (ks' = ks ∧ s' = s) ∨
-      (ks' = nfKinds ks (gcOrder ks s) ∧ s' = s.subst (canon2 ks.length (gcOrder ks s))) := by
+      (ks' = nfKinds ks (gcOrder ks s kt) ∧ s' = s.subst (canon2 ks.length (gcOrder ks s kt))) := by
   unfold ASig2.close ASig2.gc at h
-  by_cases hc : (gcOrder ks s).length = ks.length
+  by_cases hc : (gcOrder ks s kt).length = ks.length
   · rw [if_pos hc] at h
     simp only at h
     split at h
@@ -395,7 +398,8 @@ theorem close_cases {ks ks' : List Kind2} {s s' : Sig2} (h : ASig2.close ks s = 
     · simp only [Option.some.injEq, ASig2.ex.injEq] at h; exact .inr ⟨h.1.symm, h.2.symm⟩
     · cases h
 
-theorem finishM_sound {C : Cx} {x y : ASig2} {e e' : Tm} (h : finishM C x e = some (y, e'))
+theorem finishM_sound {kt : Bool} {C : Cx} {x y : ASig2} {e e' : Tm}
+    (h : finishM kt C x e = some (y, e'))
     (he : Tm.infer C.env.tr e = some x.tr) :
     Tm.infer C.env.tr e' = some y.tr := by
   obtain ⟨ks, s⟩ := x

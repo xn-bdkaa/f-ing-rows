@@ -21,8 +21,9 @@ where the elaborator chooses or checks something:
   with `specRel` (the spec's `Sub2`) they are what it is sound for (`Decl2Sound.lean`, step 2).
   The difference is the D8 gap: nested functor subtyping that needs non-exact row witnesses,
   which the elaborator finds by the unverified bounds search.
-* **Structures and `with`** collect the binders that shadowing left unused and check that the
-  remaining row binders are rooted (`ASig2.close`), as module operations do.
+* **Structures and `with`** collect the row binders that shadowing left unused and check that
+  the remaining row binders are rooted (`ASig2.close … true`); unused type binders stay, as in
+  F-ing (M1.4).
 * **Module operations** use the spec's signature operations directly (`ASig2.ext`,
   `ASig2.override`, `ASig2.remove`), which collect unused binders; the elaborator's coercion to
   the collected signature (`finishM`) and its record terms (`Tm.buildR`) are not premises.
@@ -166,7 +167,7 @@ mutual
   /-- `C ⊢ M : Ξ`. -/
   inductive DeclM (R : SubRel) : Cx → ModE2 → ASig2 → Prop
     | path {C p t s} : C.env.resolve p = some (t, s) → DeclM R C (.path p) (.ex [] s)
-    | struct {C Bs ks s y} : DeclBs R C [] .nil Bs (.ex ks s) → ASig2.close ks s = some y →
+    | struct {C Bs ks s y} : DeclBs R C [] .nil Bs (.ex ks s) → ASig2.close ks s true = some y →
         DeclM R C (.struct Bs) y
     | fct {C rows X S M ks s x} :
         elabS2 (C.bind (rowKinds rows) (rows.map fun r => some r.1)) S = some (.ex ks s) →
@@ -187,7 +188,8 @@ mutual
         ASig2.override C.kinds x₁ x₂ = some y → DeclM R C (.over M₁ M₂) y
     | remove {C M p x y} : DeclM R C M x → ASig2.remove p x = some y → DeclM R C (.remove M p) y
     | with_ {C M Bs ks r ks' s' y} : DeclM R C M (.ex ks (.str r)) →
-        DeclBs R C ks r Bs (.ex ks' s') → ASig2.close ks' s' = some y → DeclM R C (.with_ M Bs) y
+        DeclBs R C ks r Bs (.ex ks' s') → ASig2.close ks' s' true = some y →
+        DeclM R C (.with_ M Bs) y
   /-- One binding. -/
   inductive DeclB (R : SubRel) : Cx → BindE2 → ASig2 → Prop
     | val {C l E τ t} : elabE2 C.env E = some (τ, t) →

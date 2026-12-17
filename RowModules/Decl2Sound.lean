@@ -59,8 +59,8 @@ theorem coeA2_asub {sv : Solver} {f : Nat} {Γ : Ctx2} {x y : ASig2} {c : Tm}
 /-! ## Module operations -/
 
 /-- `finishM` returns what `close` returns. -/
-theorem finishM_close {C : Cx} {ks : List Kind2} {s : Sig2} {e e' : Tm} {y : ASig2}
-    (h : finishM C (.ex ks s) e = some (y, e')) : ASig2.close ks s = some y := by
+theorem finishM_close {kt : Bool} {C : Cx} {ks : List Kind2} {s : Sig2} {e e' : Tm} {y : ASig2}
+    (h : finishM kt C (.ex ks s) e = some (y, e')) : ASig2.close ks s kt = some y := by
   simp only [finishM] at h
   split at h
   · rename_i ks' s' hc

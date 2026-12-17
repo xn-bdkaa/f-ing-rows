@@ -864,9 +864,9 @@ theorem witWKB_row {Γ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat →
   exact Tail2.wkB_sound _ this
 
 /-- `finishM` returns a well-formed signature when the body is well-kinded and well-formed. -/
-theorem finishM_wf {C : Cx} {ks : List Kind2} {s : Sig2} {e e' : Tm} {y : ASig2}
+theorem finishM_wf {kt : Bool} {C : Cx} {ks : List Kind2} {s : Sig2} {e e' : Tm} {y : ASig2}
     (hk : s.WK (ks ++ C.kinds)) (hw : s.WF (ks ++ C.kinds))
-    (h : finishM C (.ex ks s) e = some (y, e')) : y.WF C.kinds :=
+    (h : finishM kt C (.ex ks s) e = some (y, e')) : y.WF C.kinds :=
   (ASig2.close_spec hk hw (finishM_close h)).2.1
 
 mutual
