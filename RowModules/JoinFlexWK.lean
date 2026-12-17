@@ -507,10 +507,12 @@ theorem ASig2.joinFlex_wk {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Ro
         have hbody := Sig2.WK_substK hσ m hmw
         split at h
         · split at h
-          · simp only [Option.some.injEq] at h
-            subst h
-            refine ASig2.nf_wk _ Γ ?_
-            exact Sig2.WK_le (joinKinds_le _ _ _ _ Γ) _ hbody
+          · split at h
+            · simp only [Option.some.injEq] at h
+              subst h
+              refine ASig2.nf_wk _ Γ ?_
+              exact Sig2.WK_le (joinKinds_le _ _ _ _ Γ) _ hbody
+            · cases h
           · cases h
         · cases h
 

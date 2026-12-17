@@ -35,7 +35,11 @@ Read these before the list.
   The join is proved principal among lower bounds that share rows as it does, for lower bounds
   whose witnesses are well-formed. It is defined exactly when the components it pairs agree,
   with shared functor components checked rather than unified (as in Layer 1).
-- *Elaboration is proved sound, not complete.* There is no declarative module judgement yet.
+- *Elaboration is complete on the rooted fragment.* Declarative module rules exist, and the
+  elaborator returns exactly their signature whenever every type parameter is rooted (F-ing's
+  condition). With unrooted parameters (an extension of F-ing), completeness rests on two
+  statements about the matcher that are not yet proved. The join with row sharing checks that
+  its result is well-formed, rather than this being proved.
 - *Conservativity over F-ing is by construction, not a theorem.* Layer 1 is the row-free part of
   Layer 2, but nothing yet relates it to F-ing's own rules.
 
@@ -118,6 +122,14 @@ fields and a tail whose type is the row's witness.
   closed program elaborates to a term with no free type variable: every annotation, and every
   witness the solver contributed, is in scope. `elab_ws`, `elabS2_wk`, `ASig2.joinB_wk`,
   `coe2_ws`, `Sig2.WS_tr`.
+
+- *Declarative rules and completeness.* Relational module rules with the elaborator's shape
+  (witnesses at application, subtyping premises), a determined application (every parameter the
+  codomain uses is found in the domain), and a parameter for the subtyping relation. A module has
+  at most one signature; whatever the elaborator returns, the rules give with the spec's
+  subtyping; on the rooted fragment, whatever the rules give, the elaborator returns, for enough
+  fuel. Elaborated signatures are well-formed. `DeclM.det`, `elabM2_decl`,
+  `elab_complete_rooted'`, `elab_wf`.
 
 - *Layer 1 as the row-free instance.* `Sig.emb_subst`, `Sig.tr_emb`.
 

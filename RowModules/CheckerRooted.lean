@@ -584,4 +584,47 @@ theorem elab_complete_rooted (hj : JoinFlexWF) {f : Nat} {M : ModE2} {x : ASig2}
   elabM2_complete hj checkerComplete_rooted matchAppComplete_rooted d
     (by constructor <;> intro _ h <;> cases h)
 
+/-! ## The 2b join is well-formed (it checks), and the results without hypotheses -/
+
+/-- **The 2b join returns well-formed signatures**: it checks its result (user decision
+2026-12-17). -/
+theorem joinFlexWF : JoinFlexWF := by
+  intro Γ ks₁ ks₂ r₁ r₂ z _ _ _ _ h
+  simp only [ASig2.joinFlex] at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · split at h
+      · cases h
+      · split at h
+        · split at h
+          · split at h
+            · rename_i hw
+              simp only [Option.some.injEq] at h
+              subst h
+              exact ASig2.wfB_sound _ hw
+            · cases h
+          · cases h
+        · cases h
+
+/-- **Elaboration builds well-formed signatures** (M1.3 step 3, no hypotheses). -/
+theorem elab_wf {f : Nat} {M : ModE2} {x : ASig2} {e : Tm}
+    (h : elabM2 ⟨[], [], [], f⟩ M = some (x, e)) : x.WF [] :=
+  elab_wf_of joinFlexWF h
+
+/-- **Completeness of elaboration on the rooted fragment (M1.3), no hypotheses**: if the rooted
+rules give a closed `M : Ξ`, the elaborator returns exactly `Ξ` for all large enough fuel. -/
+theorem elab_complete_rooted' {f : Nat} {M : ModE2} {x : ASig2}
+    (d : DeclM rootedRel ⟨[], [], [], f⟩ M x) :
+    ∃ f₀, ∀ f' ≥ f₀, ∃ e, elabM2 ⟨[], [], [], f'⟩ M = some (x, e) :=
+  elab_complete_rooted joinFlexWF d
+
+/-- For the exact rules (unrooted type parameters allowed), completeness holds given the two
+matcher statements of step 3b that remain open. -/
+theorem elab_complete_exact (H1 : CheckerComplete) (H2 : MatchAppComplete) {f : Nat}
+    {M : ModE2} {x : ASig2} (d : DeclM exactRel ⟨[], [], [], f⟩ M x) :
+    ∃ f₀, ∀ f' ≥ f₀, ∃ e, elabM2 ⟨[], [], [], f'⟩ M = some (x, e) :=
+  elab_complete_of joinFlexWF H1 H2 d
+
 end RowModules

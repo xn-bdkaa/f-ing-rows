@@ -1426,3 +1426,12 @@ vs lookups on WF signatures (`typeRoot_lookup`, `typeRoot_isSome`), exact subtyp
 `inst_agree`), exact witnesses instantiate well (`ExactWits.inst`), and the checker induction
 (`subA_rooted`/`asubA_rooted`/`fsub_rooted`). Result: `elab_complete_rooted` — the rooted rules
 ⇒ the elaborator returns the same Ξ, assuming only `JoinFlexWF`. About 600 lines.
+
+**M1.3 done on the rooted fragment (2026-12-17).** User decision: the 2b join checks that its
+result is well-formed (`wfB`, moved to `Join2b.lean`), rather than proving it; `joinFlexWF` is
+immediate, J4 2b definedness gains the conjunct "and the result is well-formed" (not yet proved
+to hold under a lower bound). Final theorems (`CheckerRooted.lean`): `elab_wf` (elaborated
+signatures are WF), `elab_complete_rooted'` (rooted rules ⇒ elaborator returns the same Ξ, no
+hypotheses), `elab_complete_exact` (exact rules, given the open `CheckerComplete` /
+`MatchAppComplete`); with `elabM2_decl` (elaborator ⇒ rules with `Sub2`) and `DeclM.det`.
+Next: M1.4 (conservativity over F-ing), site update.

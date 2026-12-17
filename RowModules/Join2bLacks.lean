@@ -343,7 +343,8 @@ end
 whose row witnesses fit their constraints in the lower bound's context Δ and which sends Γ's
 rows to Δ's row variables of the same kind, the meet's output gives a solver run and a type
 unification that succeed, and the join is defined exactly when the shared components (the
-meet's checks and the solver's pairs) agree by normal form. -/
+meet's checks and the solver's pairs) agree by normal form and the result is well-formed (the
+join checks it, user decision 2026-12-17; that the check always passes here is not yet proved). -/
 theorem joinFlex_defined_full {Γ Δ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Row2} {m : Sig2}
     {o : MeetOut} {c k : Nat} {σ : Subst2}
     (hm : Sig2.meetB (ks₂ ++ ks₁ ++ Γ) (joinFlexOf (ks₂ ++ ks₁) Γ.length)
@@ -357,7 +358,8 @@ theorem joinFlex_defined_full {Γ Δ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r�
       unifyD (ks₂ ++ ks₁).length (o.eqs ++ pairEqs P) = some θ ∧
       let B := c' - ((ks₂ ++ ks₁).length + Γ.length)
       let τ := joinSol (joinFlexOf (ks₂ ++ ks₁) Γ.length) θ φ (joinOut (ks₂ ++ ks₁).length Γ.length B)
-      ((ASig2.joinFlex Γ ks₁ ks₂ r₁ r₂).isSome ↔ ∀ p ∈ o.checks ++ P, NfEq τ p) := by
+      ((ASig2.joinFlex Γ ks₁ ks₂ r₁ r₂).isSome ↔
+        (∀ p ∈ o.checks ++ P, NfEq τ p) ∧ (joinResult Γ ks₁ ks₂ φ τ m B).wfB Γ = true) := by
   obtain ⟨φ, P, c', θ, hsol, hθ, hiff⟩ := joinFlex_defined hm hs
   refine ⟨φ, P, c', θ, hsol, hθ, ?_⟩
   intro B τ
@@ -382,6 +384,6 @@ theorem joinFlex_defined_full {Γ Δ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r�
         rw [hb.2 v (by omega)]; exact hfit v L hv)
       rig'.var
       (fun u u' L hu e hL => by rw [hb.2 u (rigLt u hu)] at e; exact hrigK u u' L hu e hL) hv
-  exact hiff.trans ⟨fun h => h.1, fun h => ⟨h, joinLacksOk_of_fits fits⟩⟩
+  exact hiff.trans ⟨fun h => ⟨h.1, h.2.2⟩, fun h => ⟨h.1, joinLacksOk_of_fits fits, h.2⟩⟩
 
 end RowModules

@@ -1105,7 +1105,9 @@ theorem joinFlex_J4_principal {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r�
       if (o.checks ++ P).all (fun p => (p.1.subst τ).nf = (p.2.subst τ).nf) &&
           o.obls.all (oblB τ) then
         (if joinLacksOk Γ ks₁ ks₂ φ τ m B then
-          some (ASig2.ex (joinKs Γ ks φ τ B m) (m.subst τ)).nf
+          (if ((ASig2.ex (joinKs Γ ks φ τ B m) (m.subst τ)).nf).wfB Γ then
+            some (ASig2.ex (joinKs Γ ks φ τ B m) (m.subst τ)).nf
+          else none)
         else none)
       else none := by
     simp only [ASig2.joinFlex]
@@ -1118,7 +1120,9 @@ theorem joinFlex_J4_principal {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r�
     rw [e] at hJ
     split at hJ
     · split at hJ
-      · exact (Option.some.inj hJ).symm
+      · split at hJ
+        · exact (Option.some.inj hJ).symm
+        · cases hJ
       · cases hJ
     · cases hJ
   -- the operands in the solver's context, instantiated by σ

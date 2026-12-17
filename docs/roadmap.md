@@ -7,15 +7,18 @@ design questions: `design.md` §8.
 
 M0 and M2 are done: Layers 1 and 2 are one Lean development (about 30k lines, no `sorry`,
 standard axioms only); Layer 1 has been generalized into Layer 2 and retired. **M1 (core) is in
-progress: target type safety (M1.1) and kinding (M1.2) are done, M1.3–M1.4 are open.** The results are weaker than first stated in these ways:
+progress: target type safety (M1.1), kinding (M1.2) and elaboration completeness on the rooted
+fragment (M1.3) are done; M1.4 is open.** The results are weaker than first stated in these ways:
 * completeness is proved on fragments only (exact rule: first-order linear targets; unrooted
   types: given exact row witnesses), and the checker runs on fuel (termination open);
 * D8's row-witness solver is tested, not proved (M4, as decided); lacks implication (M3) is
   tested only;
 * the join with row sharing is principal among sharing lower bounds, not the glb, for
   well-formed witnesses, with definedness weakened at shared functor components;
-* elaboration is sound, not proved complete (the target is proved type-safe, M1.1, so I2
-  covers the values modules evaluate to);
+* elaboration is complete for declarative rules (M1.3) where every type parameter is rooted
+  (F-ing's condition); with unrooted parameters, completeness is conditional on two matcher
+  statements (`CheckerComplete`, `MatchAppComplete`). The 2b join checks that its result is
+  well-formed, rather than this being proved, so J4 2b definedness carries that conjunct;
 * conservativity over F-ing holds by construction (K1), not as a theorem against F-ing's rules
   (M1.4).
 The full list is in `layer2-spec.md` §9; the site's Results page leads with these caveats.
@@ -123,7 +126,13 @@ Each is self-contained and can be done before or alongside M2.
    operation and both joins keep signatures well-kinded), `ElabWK.lean` (`elab_ws`: a closed
    program's elaborated term has no free type variable). About 2,200 lines.)*
 3. **Declarative module judgement and elaboration completeness.** If the declarative rules give
-   `M : Ξ`, then `elabM` succeeds. `coe_complete` is the main ingredient. *(Design proposal: `m1-declarative.md`.)*
+   `M : Ξ`, then `elabM` succeeds. `coe_complete` is the main ingredient. *(Done 2026-12-17 on
+   the rooted fragment, `m1-declarative.md`: `Decl2.lean` (rules, determinacy),
+   `Decl2Sound.lean` (elaborator ⇒ rules with `Sub2`), `ElabWF.lean` (WF preservation),
+   `Decl2Complete.lean` + `CheckerRooted.lean` (`elab_complete_rooted'`: rooted rules ⇒ the
+   elaborator returns the same Ξ). Unrooted parameters: conditional on `CheckerComplete`,
+   `MatchAppComplete`. Bugs fixed on the way: shadowing kept the earlier value; unrooted binders
+   left by shadowing; the reserved label `•`; solver problems mis-scoped. About 3,500 lines.)*
 4. **Conservativity over F-ing.** On sources without row operations, Layer 1's rules are F-ing's
    rules, and elaboration gives F-ing's signatures and terms. This is what makes "an extension of
    F-ing" a result rather than a claim. On paper, it is a rule-by-rule check in the spec; in

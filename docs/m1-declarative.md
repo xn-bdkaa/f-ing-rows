@@ -1,6 +1,6 @@
 # M1.3 and M1.4: declarative rules, completeness, conservativity (design proposal)
 
-Status: **accepted, 2026-12-17.** User decisions (§5): rules mirroring the elaborator; fuel as a
+Status: **M1.3 done on the rooted fragment (2026-12-17)**; M1.4 open. User decisions (§5): rules mirroring the elaborator; fuel as a
 parameter; M1.4 as a Lean theorem on signatures plus a spec check on terms.
 
 ## 1. What the two items have to say
@@ -212,3 +212,9 @@ the exact remainder could not already handle.
     application side condition (`SubRel.app`) for this. Two checker bugs were found and fixed on
     the way (solver problems mis-scoped; see notes), and `SubXH`'s `[= Ξ]` rule now asks exact
     subtyping both ways.
+11. **The 2b join checks its result is well-formed** (decided 2026-12-17). A direct proof needs
+    acyclicity of the Rémy solver's bindings without a reference solution (1,500–3,000 lines).
+    Instead `joinFlex` checks `wfB` on its result; `JoinFlexWF` is then immediate
+    (`joinFlexWF`), and the J4 2b definedness theorems gain the conjunct "and the result is
+    well-formed" (proving it under J4's lower bound, where the acyclicity machinery applies, is
+    future work). No join test changed. With this, `elab_complete_rooted'` has no hypotheses.

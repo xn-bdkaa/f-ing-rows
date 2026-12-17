@@ -30,7 +30,9 @@ Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.
    programs mention no free type variable.
 
 3. *Declarative module judgement and elaboration completeness.* If the declarative rules give a
-   module a signature, the elaborator succeeds.
+   module a signature, the elaborator succeeds. _Done_ where every type parameter is rooted (F-ing's
+   condition); with unrooted parameters it rests on two open statements about the matcher. Four
+   elaborator bugs were found and fixed on the way.
 
 4. *Conservativity over F-ing.* Without row operations, the rules and the elaboration are
    F-ing's. This is what makes "an extension of F-ing" a result rather than a claim.

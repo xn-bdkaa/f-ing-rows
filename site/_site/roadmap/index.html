@@ -126,7 +126,9 @@ preservation. This removes the caveat on the representation theorem: values prod
 evaluation have exactly their signature's fields. <em>Done.</em></p></li><li><p><strong>Kinding in the target.</strong> Check type-variable scoping, and prove that the witnesses the matcher
 returns are in scope. <em>Done,</em> as a separate scoping judgement: elaborated terms of closed
 programs mention no free type variable.</p></li><li><p><strong>Declarative module judgement and elaboration completeness.</strong> If the declarative rules give a
-module a signature, the elaborator succeeds.</p></li><li><p><strong>Conservativity over F-ing.</strong> Without row operations, the rules and the elaboration are
+module a signature, the elaborator succeeds. <em>Done</em> where every type parameter is rooted (F-ing's
+condition); with unrooted parameters it rests on two open statements about the matcher. Four
+elaborator bugs were found and fixed on the way.</p></li><li><p><strong>Conservativity over F-ing.</strong> Without row operations, the rules and the elaboration are
 F-ing's. This is what makes "an extension of F-ing" a result rather than a claim.</p></li></ol></section><section><h2>M2. Layer 2: row-polymorphic functors and abstract rows (core)</h2><p>The decisions are of three kinds, and only the first narrows the calculus. Layer 2 is
 formalized as one concrete instance (simple rows), with its generalisation points stated.</p><ol start="1"><li><p><strong>Decide the calculus.</strong> Decided: at application, the row variable is the <em>exact remainder</em>
 of the argument. This is the ML choice: as in OCaml, row variables are solved by unification

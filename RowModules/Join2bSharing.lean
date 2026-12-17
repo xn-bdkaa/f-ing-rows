@@ -388,7 +388,8 @@ theorem joinFlex_J4_defined {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂
           let B := c' - ((ks₂ ++ ks₁).length + Γ.length)
           let τ := joinSol (joinFlexOf (ks₂ ++ ks₁) Γ.length) θ φ
             (joinOut (ks₂ ++ ks₁).length Γ.length B)
-          ((ASig2.joinFlex Γ ks₁ ks₂ r₁ r₂).isSome ↔ ∀ p ∈ o.checks ++ P, NfEq τ p)) := by
+          ((ASig2.joinFlex Γ ks₁ ks₂ r₁ r₂).isSome ↔ (∀ p ∈ o.checks ++ P, NfEq τ p) ∧
+            (joinResult Γ ks₁ ks₂ φ τ m B).wfB Γ = true)) := by
   obtain ⟨m, o, c, hm⟩ := Sig2.meetB_defined hL.rigidCtx _ _ _ Z
     (Sig2.WK_rename (joinLeft_renOk ks₁ ks₂ Γ) _ hkx)
     (Sig2.WK_rename (joinRight_renOk ks₁ ks₂ Γ) _ hky) fz hL.low₁ hL.low₂

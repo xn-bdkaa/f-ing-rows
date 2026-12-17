@@ -90,6 +90,14 @@ def joinLacksOk (Γ : Ctx2) (ks₁ ks₂ : List Kind2) (φ : RBind) (σ : Subst2
   witFitsB (ks' ++ Γ) ks₁ (fun i => σ.row (joinLeft ks₂.length i)) &&
     witFitsB (ks' ++ Γ) ks₂ (fun i => σ.row (joinRight ks₁.length ks₂.length i))
 
+/-- The join's result before its well-formedness check. -/
+def joinResult (Γ : Ctx2) (ks₁ ks₂ : List Kind2) (φ : RBind) (τ : Subst2) (m : Sig2) (B : Nat) :
+    ASig2 :=
+  (ASig2.ex (joinKinds (List.replicate B (.row []) ++ (ks₂ ++ ks₁))
+    (φ.map fun e => joinOut (ks₂ ++ ks₁).length Γ.length B e.1)
+    (φ.map fun e => (Kind2.rowLabels (ks₂ ++ ks₁)[e.1]?, τ.row e.1)) (m.subst τ))
+    (m.subst τ)).nf
+
 /-- **Definedness of the 2b join below a sharing σ** (spec J4, weakened as J3 in 2a): the meet,
 the solver and the type unification succeed, and the join is defined exactly when the shared
 components agree by normal form (the meet's checks and the solver's pairs) and the lacks check
@@ -105,7 +113,8 @@ theorem joinFlex_defined {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Row
       let B := c' - ((ks₂ ++ ks₁).length + Γ.length)
       let τ := joinSol (joinFlexOf (ks₂ ++ ks₁) Γ.length) θ φ (joinOut (ks₂ ++ ks₁).length Γ.length B)
       ((ASig2.joinFlex Γ ks₁ ks₂ r₁ r₂).isSome ↔
-        (∀ p ∈ o.checks ++ P, NfEq τ p) ∧ joinLacksOk Γ ks₁ ks₂ φ τ m B = true) := by
+        (∀ p ∈ o.checks ++ P, NfEq τ p) ∧ joinLacksOk Γ ks₁ ks₂ φ τ m B = true ∧
+          (joinResult Γ ks₁ ks₂ φ τ m B).wfB Γ = true) := by
   obtain ⟨φ, P, c', θ, hsol, hθ, -, hobl⟩ := joinFlex_sharing hs (Sig2.meetB_obls _ _ _ _ _ _ hm)
   refine ⟨φ, P, c', θ, hsol, hθ, ?_⟩
   intro B τ
@@ -114,10 +123,8 @@ theorem joinFlex_defined {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Row
       if (o.checks ++ P).all (fun p => (p.1.subst τ).nf = (p.2.subst τ).nf) &&
           o.obls.all (oblB τ) then
         (if joinLacksOk Γ ks₁ ks₂ φ τ m B then
-          some (ASig2.ex (joinKinds (List.replicate B (.row []) ++ (ks₂ ++ ks₁))
-            (φ.map fun e => joinOut (ks₂ ++ ks₁).length Γ.length B e.1)
-            (φ.map fun e => (Kind2.rowLabels (ks₂ ++ ks₁)[e.1]?, τ.row e.1)) (m.subst τ))
-            (m.subst τ)).nf
+          (if (joinResult Γ ks₁ ks₂ φ τ m B).wfB Γ then some (joinResult Γ ks₁ ks₂ φ τ m B)
+          else none)
         else none)
       else none := by
     simp only [ASig2.joinFlex]
@@ -134,14 +141,17 @@ theorem joinFlex_defined {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Row
       simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hc
       refine ⟨fun p hp => hc.1 p hp, ?_⟩
       split at h
-      · assumption
+      · rename_i hl
+        split at h
+        · exact ⟨hl, by assumption⟩
+        · simp at h
       · simp at h
     · simp at h
-  · rintro ⟨hc, hl⟩
+  · rintro ⟨hc, hl, hw⟩
     have hc' : (o.checks ++ P).all (fun p => (p.1.subst τ).nf = (p.2.subst τ).nf) = true :=
       List.all_eq_true.mpr fun p hp => by simpa [NfEq] using hc p hp
     have hb : ((o.checks ++ P).all (fun p => (p.1.subst τ).nf = (p.2.subst τ).nf) &&
         o.obls.all (oblB τ)) = true := by rw [hc', ho (fun p hp => hc p hp)]; rfl
-    simp only [hb, hl, ↓reduceIte, Option.isSome_some]
+    simp only [hb, hl, hw, ↓reduceIte, Option.isSome_some]
 
 end RowModules
