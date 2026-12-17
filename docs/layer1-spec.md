@@ -260,7 +260,30 @@ Suggested order (Lean): W1–W3 and O1 → J1–J3 → N1 and M1 → E1 and I1.
 
 ## 9. Formalization status (Lean, `RowModules/`)
 
-All results below are machine-checked, with no `sorry` and only Lean's standard axioms. The
+**Retired (2026-12-17).** Layer 1's Lean development has been generalized into Layer 2 (one
+calculus; Layer 1 is the instance without row binders or tails) and its files deleted. What
+remains of it: the row-free syntax `Syntax.lean`/`Subst.lean` (for the embedding laws
+`Sig.emb_subst`, `Sig.tr_emb`), the target `Target.lean`, the translation `Translate.lean`,
+and the shared cores `Unify.lean` (unifiers, `unify_spec`/`unify_complete`,
+`unifyD_spec`/`unifyD_complete`) and `ElabCore.lean` (source core syntax, repacking, values).
+The Layer 2 counterparts of the results below:
+
+| Layer 1 | Layer 2 |
+|---|---|
+| W1–W3 | `Ops2.lean`: `ASig2.remove_sub`, `diff_sub`, `ext_sub`, `override_sub` |
+| subtyping metatheory | `Sub2.lean`: `Sub2.subst`, `Sub2.trans`; `Sub2Inj.lean`: `Sig2.inj` |
+| unifier | `Unify.lean` (kept) |
+| nf, N1 | `NormalForm2*.lean`: `nf_eqv`, `nf_wf`, `nf_subst`, `nf_canonical` |
+| J1–J3 | `Join2.lean`, `Join2Glb.lean`: `ASig2.join_sub`, `join_glb`, `join_defined` |
+| M1 | `Match2GenSound.lean`, `Match2GenComplete.lean`: `matchG2_sound`, `matchG2_complete` |
+| C1 | `Coerce2.lean`, `Coerce2Complete.lean`: `coe2_typed`, `coe2_complete` |
+| E1 | `ElabSound2.lean`: `elabM2_sound` |
+| I1 | `Representation2.lean`: `representation2` |
+
+O1 (an example) and `Sub.witness_unique` have no Layer 2 counterpart. The table below records
+the Layer 1 proofs as they stood before retirement (commit `cbbaf180dbfe` in the history).
+
+All results below were machine-checked, with no `sorry` and only Lean's standard axioms. The
 operations are executable functions on the de Bruijn syntax. `#guard` tests compare them with the
 independent named-variable prototype (`Proto.lean`).
 

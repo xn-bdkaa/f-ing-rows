@@ -106,6 +106,8 @@ formalized as one concrete instance (simple rows), with its generalisation point
 
 8. *Conservativity.* With no row variables, every rule coincides with Layer 1. Holds by
    construction, since Layer 1's theorems become the row-free instances of the general ones.
+   _Done:_ Layer 1's separate Lean development has been retired; every one of its results
+   has a Layer 2 counterpart.
 
 9. *Examples.* `AddLogging`, and a caching functor over weather providers, as tests. _Started:
    the design examples run as executable tests on a prototype._

@@ -1,5 +1,5 @@
 import RowModules.Ops2
-import RowModules.JoinGen
+import RowModules.Unify
 import RowModules.NormalForm2TySubst
 
 /-!

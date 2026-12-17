@@ -1,5 +1,5 @@
 import RowModules.Subst2
-import RowModules.UnifyFacts
+import RowModules.Unify
 
 /-!
 # Composing Layer 2 substitutions

@@ -1,5 +1,5 @@
 import RowModules.ElabSound2
-import RowModules.Representation
+import RowModules.ElabCore
 
 /-!
 # Representation with tails, I2

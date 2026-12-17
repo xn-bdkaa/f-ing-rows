@@ -1216,3 +1216,23 @@ each row witness; `Sig2.wfB` decides WF with `rootsAllB` and `lacksB`). The chec
 proposals anyway, so soundness is unchanged; tests unchanged. `Match2GenSolverOk.lean`:
 `wfB_sound`, `witOkB_sound`, `Solver.guard_ok`, **`genSolver_ok`**, and **`coe2_complete_gen`**
 (C2 completeness for the solver Source2 uses).
+
+## Retiring Layer 1 (2026-12-17)
+
+User decision: keep a thin row-free core, delete the rest. Layer 2 used from Layer 1 only: core
+types and substitutions, the unifiers with their specs, the target and translation, source core
+syntax and elaboration helpers, values, and Layer 1's `Sig`/`ASig`/`Fields` for the embedding
+laws (`Sig.emb_subst`, `Sig.tr_emb`; found by a metaprogram over the environment).
+* New `Unify.lean` (from `Rows`, `Join`, `UnifyFacts`, `JoinGen`, `Metatheory`, `NormalForm`,
+  `NormalFormGen`, `MatchGenSound`): `unifyP`/`unify`/`unifyD` and their specs, `Ty.fv`,
+  `Subst.shiftBy`, `dedupNat`, composition and shift/lift lemmas.
+* New `ElabCore.lean` (from `Source`, `ElabSound`, `Representation`, `Coerce`): `TyE`, `ExpE`,
+  `SPath`, `repack1/2`, `Tm.under` and their typing lemmas, `Value` and canonical forms.
+* `Target.lean` imports `Unify` (was `MatchGenComplete`); `Translate.lean` keeps only `tr`.
+* Deleted: `Sub`, `Rows`, `RowsTests`, `Layer1Facts`, `Join`, `JoinTests`, `UnifyFacts`,
+  `JoinFacts`, `Matching`, `NormalForm`, `Metatheory`, `NormalFormGen`, `NormalFormN1`,
+  `JoinGen`, `MatchGen`, `MatchGenSound`, `MatchGenComplete`, `Coerce`, `Source`, `ElabSound`,
+  `Representation`. The prototypes (`Proto*`) stay. Build: 141 jobs (was 179).
+* `layer1-spec.md` §9 maps each Layer 1 result to its Layer 2 counterpart; O1 and
+  `Sub.witness_unique` have none. The old proofs are in the history (commit `cbbaf180dbfe`).
+**Next (user's choice):** P5 oracle; C10.

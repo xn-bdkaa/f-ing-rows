@@ -120,7 +120,7 @@ approach is one concrete instance (simple rows), with its generalisation points 
    evidence; System F at kind Ω suffices, with instantiation generalised from core types to all
    types in Lean), and D6′ (**decided** 2026-12-11: lazy flattening, `layer2-spec.md` §6). This
    reuses `Target`,
-   `Coerce` and the I1 machinery.
+   the coercions and the I1 machinery.
 3. **Tier 3, surface language, is deferred:** D2 (`include`, `M with B`) and D5 (inferred lacks
    constraints). The kernel source carries lacks constraints explicitly.
 4. **Semantic signatures with tails.** Syntax, substitution of rows, well-formedness with lacks
@@ -145,7 +145,9 @@ approach is one concrete instance (simple rows), with its generalisation points 
 7. **Elaboration.** Source syntax for row-polymorphic functors; E1 and I1 extended.
 8. **Conservativity.** With no row variables, every rule coincides with Layer 1. Holds by
    construction: Layer 1 is generalized into Layer 2, so each Layer 1 theorem is the row-free
-   instance of a general one (decided 2026-12-11).
+   instance of a general one (decided 2026-12-11). *(Layer 1's Lean retired 2026-12-17: its
+   results all have Layer 2 counterparts; the row-free syntax, the target and the shared
+   cores `Unify.lean` and `ElabCore.lean` remain.)*
 9. **Examples.** `AddLogging`, `Cached` on the weather providers, as `#guard` tests. *(Started
    2026-12-11: `ProtoRowsTests.lean` checks Examples 1–5 on a named-variable prototype.)*
 10. **Abstract rows (`∃ρ`).** *(Prototyped and law-checked 2026-12-11, `ProtoRowsAbs.lean`.)* Row variables in the existential prefix with packed lacks

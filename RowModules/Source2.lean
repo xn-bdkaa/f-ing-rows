@@ -1,7 +1,7 @@
 import RowModules.Coerce2
 import RowModules.Match2GenSolver
 import RowModules.Join2b
-import RowModules.ElabSound
+import RowModules.ElabCore
 
 /-!
 # Source language and elaboration with rows (spec §7), kernel E2a

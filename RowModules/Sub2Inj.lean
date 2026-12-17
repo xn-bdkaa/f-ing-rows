@@ -1,6 +1,6 @@
 import RowModules.NormalForm2Wf
 import RowModules.Match2Complete
-import RowModules.Metatheory
+import RowModules.Unify
 
 /-!
 # Injectivity of subtyping in the substitution (Layer 2's `Sub.inj`)

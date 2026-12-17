@@ -1,4 +1,4 @@
-import RowModules.MatchGenComplete
+import RowModules.Unify
 
 /-!
 # The elaboration target: System F at kind Ω (step 6a)
