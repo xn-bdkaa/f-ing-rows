@@ -1,6 +1,7 @@
 import RowModules.Syntax
 import RowModules.Subst
 import RowModules.Unify
+import RowModules.UnifyFv
 import RowModules.ElabCore
 import RowModules.Proto
 import RowModules.ProtoTests
