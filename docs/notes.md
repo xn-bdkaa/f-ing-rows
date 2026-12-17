@@ -1206,4 +1206,13 @@ generator needs them directly). `matchG2_complete` now covers all components. Pr
   cancellable under binders (`DHolds.of_ren`).
 * The closed equations hold under the assignment because it fixes the fresh closing constants
   (`closeD_subst`, `SPt.addDEqs`); their ids stay below the counter (`structEqs_mem`).
-**Next:** `SolverOk genSolver`.
+
+## The checker's solver is `SolverOk` (2026-12-17)
+
+`SolverOk` is unconditional (any problem), and D8 is unverified by design, so instead of proving
+the proposals well-formed, `genSolver` checks them: `genSolver := rawGenSolver.guard`, where
+`Solver.guard` passes a proposal on only when `witOkB` holds (`witWKB`, plus `Tail2.wfB` for
+each row witness; `Sig2.wfB` decides WF with `rootsAllB` and `lacksB`). The checker re-checks
+proposals anyway, so soundness is unchanged; tests unchanged. `Match2GenSolverOk.lean`:
+`wfB_sound`, `witOkB_sound`, `Solver.guard_ok`, **`genSolver_ok`**, and **`coe2_complete_gen`**
+(C2 completeness for the solver Source2 uses).

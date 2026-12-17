@@ -52,15 +52,55 @@ def matchFctG2 (f : Nat) (Γ : Ctx2) (ks : List Kind2) (s : Sig2) (x : ASig2) (s
 def allTyRooted (ks : List Kind2) (tgt : Sig2) : Bool :=
   (List.range ks.length).all fun i => ks[i]? != some .ty || (tgt.typeRoot i).isSome
 
-/-- **The checker's solver**: D8 when every type binder is rooted (exact type witnesses, rows
-from bounds), the generator otherwise (unified types, exact rows). -/
-def genSolver : Solver := fun f Γ ks probs =>
+/-! ## Well-formedness, decidably, and guarded solvers -/
+
+mutual
+  def Sig2.wfB (Γ : Ctx2) : Sig2 → Bool
+    | .val _ => true
+    | .typ _ => true
+    | .sig x => x.wfB Γ
+    | .str r => decide r.labels.Nodup && decide (tailLabel ∉ r.labels) &&
+        (match r.tailVar with | some j => Γ.lacksB j r.labels | none => true) && r.wfB Γ
+    | .rcomp r => decide r.labels.Nodup && decide (tailLabel ∉ r.labels) &&
+        (match r.tailVar with | some j => Γ.lacksB j r.labels | none => true) && r.wfB Γ
+    | .fct ks s x => s.rootsAllB ks && s.wfB (ks ++ Γ) && x.wfB (ks ++ Γ)
+  def ASig2.wfB (Γ : Ctx2) : ASig2 → Bool
+    | .ex ks s => s.rootsAllB ks && s.wfB (ks ++ Γ)
+  def Row2.wfB (Γ : Ctx2) : Row2 → Bool
+    | .nil => true
+    | .cons _ s r => s.wfB Γ && r.wfB Γ
+    | .tail t => t.wfB Γ
+  def Tail2.wfB (Γ : Ctx2) : Tail2 → Bool
+    | .var _ => true
+    | .nest r => r.wfB Γ
+end
+
+/-- The witnesses are well-kinded, and the row witnesses well-formed, for `ks` under Γ. -/
+def witOkB (Γ : Ctx2) (ks : List Kind2) (ts : Nat → Ty) (rs : Nat → Tail2) : Bool :=
+  witWKB Γ ks ts rs && (List.range ks.length).all fun i =>
+    match (ks[i]? : Option Kind2) with
+    | some (Kind2.row _) => (rs i).wfB Γ
+    | _ => true
+
+/-- A solver whose proposals are passed on only when well-kinded and well-formed. -/
+def Solver.guard (sv : Solver) : Solver := fun f Γ ks probs =>
+  match sv f Γ ks probs with
+  | some (ts, rs) => if witOkB Γ ks ts rs then some (ts, rs) else Option.none
+  | Option.none => Option.none
+
+/-- D8 when every type binder is rooted (exact type witnesses, rows from bounds), the generator
+otherwise (unified types, exact rows). -/
+def rawGenSolver : Solver := fun f Γ ks probs =>
   match probs with
   | [(.ex [] tgt, .ex [] src, false)] =>
       if allTyRooted ks tgt then d8Solver f Γ ks probs else matchG2 f Γ (.ex [] src) (.ex ks tgt)
   | [(x, x', true), (.ex [] s, .ex [] s', false)] =>
       if allTyRooted ks s then d8Solver f Γ ks probs else matchFctG2 f Γ ks s x s' x'
   | _ => d8Solver f Γ ks probs
+
+/-- **The checker's solver**: `rawGenSolver`, guarded, so its proposals are well-kinded and
+well-formed (`genSolver_ok`, `Match2GenSolverOk.lean`). -/
+def genSolver : Solver := rawGenSolver.guard
 
 /-- Algorithmic subtyping with unrooted type variables. Sound by `subA_sound`. -/
 def subG? (f : Nat) (Γ : Ctx2) (s t : Sig2) : Bool := subA genSolver f Γ s t
