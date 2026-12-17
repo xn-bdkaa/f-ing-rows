@@ -1261,3 +1261,15 @@ Roadmap pages carry current statuses; `roadmap.md` has a "Status and caveats" se
 marked open (nothing done, now stated for Layer 2), M2 done; spec §9's K2 and O2 rows filled.
 The review's correction: the core scope is *not* finished, M1 (target type safety, kinding,
 declarative judgement and elaboration completeness, conservativity over F-ing) is open.
+
+## M1.1: target type safety (2026-12-17)
+
+User: "let's close the formal gaps" (M1, in order). `TargetSafety.lean` (about 400 lines, no
+`sorry`): call-by-value small-step `Step` (beta, type beta, unpack of a pack, projection,
+left-to-right congruences); term substitution `Tm.subst j v` with `v` given in the result context
+(weakened under term binders, type-shifted under type binders); inversion lemmas for `infer`;
+`Tm.infer_subst`; **`Step.preserve`** (any context), canonical forms for `lam`/`tlam`,
+**`Tm.progress`**, **`type_safety`** (multi-step). `Representation2.lean`:
+**`eval_representation2`** (I2 for the value a module evaluates to) and **`elab_safe`**.
+Kinding is not needed: `infer` treats out-of-scope type variables as opaque constants.
+**Next:** M1.2 kinding in the target.

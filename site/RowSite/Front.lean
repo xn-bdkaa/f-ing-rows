@@ -53,7 +53,7 @@ the standard axioms.
   operations, the normal form, the join with row sharing and the elaborator are proved sound,
   and complete on stated fragments.
 
-Open: type safety of the target, elaboration completeness and conservativity over F-ing as
+Open: kinding in the target, elaboration completeness and conservativity over F-ing as
 theorems, and the solver for row witnesses in functor subtyping (tested, not proved). See
 [Results](results/), which lists the caveats first, and [Roadmap](roadmap/).
 

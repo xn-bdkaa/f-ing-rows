@@ -53,8 +53,8 @@ row counterpart that is included, deferred, or excluded for a stated reason.
 
 6. *The representation invariant.* Coercive subtyping keeps a module's run-time fields exactly
    equal to its static ones; this is what makes rows sound next to width subtyping.
-   _Done for Layer 2, for values of the elaborated type (the target is not yet proved
-   type-safe)._
+   _Done for Layer 2, and for the values modules evaluate to: the target is proved
+   type-safe._
 
 7. *Limits of the design* (later). How far it extends to a polymorphic core, higher kinds and applicative
    functors, and where principality or the greatest-lower-bound property fail.

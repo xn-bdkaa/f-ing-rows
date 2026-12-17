@@ -6,16 +6,16 @@ design questions: `design.md` §8.
 ## Status and caveats (2026-12-17)
 
 M0 and M2 are done: Layers 1 and 2 are one Lean development (about 30k lines, no `sorry`,
-standard axioms only); Layer 1 has been generalized into Layer 2 and retired. **M1 (core) is
-open: none of its four items is done.** The results are weaker than first stated in these ways:
+standard axioms only); Layer 1 has been generalized into Layer 2 and retired. **M1 (core) is in
+progress: target type safety (M1.1) is done, M1.2–M1.4 are open.** The results are weaker than first stated in these ways:
 * completeness is proved on fragments only (exact rule: first-order linear targets; unrooted
   types: given exact row witnesses), and the checker runs on fuel (termination open);
 * D8's row-witness solver is tested, not proved (M4, as decided); lacks implication (M3) is
   tested only;
 * the join with row sharing is principal among sharing lower bounds, not the glb, for
   well-formed witnesses, with definedness weakened at shared functor components;
-* elaboration is sound, not proved complete; the target is not proved type-safe, so I1/I2 hold
-  for values of the elaborated type;
+* elaboration is sound, not proved complete (the target is proved type-safe, M1.1, so I2
+  covers the values modules evaluate to);
 * conservativity over F-ing holds by construction (K1), not as a theorem against F-ing's rules
   (M1.4).
 The full list is in `layer2-spec.md` §9; the site's Results page leads with these caveats.
@@ -81,8 +81,8 @@ proved for it, and widening it is later work (M3).
    sealing, generativity (C10), row sharing in the join, principal not glb, `Join2b*`.)*
 6. **Representation invariant I1.** Coercive subtyping keeps a module's run-time fields exactly
    equal to its static ones. This is what makes rows sound next to width subtyping, unlike Typed
-   Racket. *(Done for Layer 2, `Representation2.lean`; for values of the elaborated type, since
-   target type safety, M1.1, is open.)*
+   Racket. *(Done for Layer 2, `Representation2.lean`; with target type safety, M1.1, for the
+   values modules evaluate to, `eval_representation2`.)*
 7. **Limits of the design** *(later, M3)*. How far it extends to a polymorphic core, higher kinds and
    applicative functors, and where principality or the glb property fail.
 
@@ -108,13 +108,14 @@ required for the core claims.
 
 W1–W3, O1, subtyping metatheory, J1–J3, N1, M1, C1, E1, I1. See `layer1-spec.md` §9.
 
-### M1. Close the formal gaps *(core; open, nothing done yet; now stated for Layer 2)*
+### M1. Close the formal gaps *(core; in progress; now stated for Layer 2)*
 
 Each is self-contained and can be done before or alongside M2.
 
 1. **Target type safety.** Small-step semantics for `Tm`, term substitution, progress and
    preservation. Removes the caveat on I1: values produced by evaluation have exactly their
-   signature's fields. *(Estimated ~800 lines; `infer_tsubst`/`infer_wk` exist.)*
+   signature's fields. *(Done 2026-12-17: `TargetSafety.lean`, `Step.preserve`, `Tm.progress`,
+   `type_safety`; `Representation2.lean`, `eval_representation2`, `elab_safe`. About 400 lines.)*
 2. **Kinding in the target.** Check type-variable scoping in `Tm.infer`, and prove that the
    witnesses `matchG` returns are in scope (the matcher already checks this at run time).
 3. **Declarative module judgement and elaboration completeness.** If the declarative rules give

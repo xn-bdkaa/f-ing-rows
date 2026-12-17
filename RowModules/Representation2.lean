@@ -1,5 +1,6 @@
 import RowModules.ElabSound2
 import RowModules.ElabCore
+import RowModules.TargetSafety
 
 /-!
 # Representation with tails, I2
@@ -16,9 +17,8 @@ at a tail `..ρ_j`, the `•` field holds a value of the witness type `σ j`.
   produces), the value there has exactly the fields of `r`. So no field is hidden in a tail that
   the static type does not account for.
 * `elab_representation2`: with E2, for elaborated modules.
-
-As for I1, this is stated for values *of the elaborated type*; subject reduction of the target
-is not formalized.
+* `eval_representation2`, `elab_safe`: with type safety of the target (`TargetSafety.lean`), for
+  the value an elaborated module evaluates to; evaluation never gets stuck.
 -/
 
 namespace RowModules
@@ -89,5 +89,20 @@ theorem elab_representation2 {M : ModE2} {ks : List Kind2} {s : Sig2} {e v : Tm}
   have he : Tm.infer [] e = some (ASig2.ex ks s).tr := elabM2_sound _ M _ e h
   rw [he] at ht
   exact representation2 hv ht
+
+/-- **I2 for evaluation** (the caveat removed by type safety, M1.1): a value that an elaborated
+module evaluates to has exactly the fields of its signature's representation. -/
+theorem eval_representation2 {M : ModE2} {ks : List Kind2} {s : Sig2} {e v : Tm}
+    (h : elabM2 ⟨[], [], []⟩ M = some (.ex ks s, e)) (hs : Steps e v) (hv : Value v) :
+    ∃ ts w, v = .pack ts w s.tr ∧ ts.length = ks.length ∧ Value w ∧
+      Shape2 (FSubst.inst ks.length (FSubst.ofList ts)) [] s w := by
+  have he : Tm.infer [] e = some (ASig2.ex ks s).tr := elabM2_sound _ M _ e h
+  exact elab_representation2 h hv ((hs.preserve he).trans he.symm)
+
+/-- Evaluation of an elaborated module never gets stuck. -/
+theorem elab_safe {M : ModE2} {ks : List Kind2} {s : Sig2} {e e' : Tm}
+    (h : elabM2 ⟨[], [], []⟩ M = some (.ex ks s, e)) (hs : Steps e e') :
+    Value e' ∨ ∃ e'', Step e' e'' :=
+  (type_safety (elabM2_sound _ M _ e h) hs).2
 
 end RowModules

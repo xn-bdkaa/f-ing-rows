@@ -30,6 +30,7 @@ import RowModules.Join2
 import RowModules.Source2
 import RowModules.Source2Tests
 import RowModules.ElabSound2
+import RowModules.TargetSafety
 import RowModules.Representation2
 import RowModules.NormalForm2
 import RowModules.NormalForm2Tests

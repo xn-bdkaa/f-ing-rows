@@ -36,8 +36,8 @@ Read these before the list.
   whose witnesses are well-formed. It is defined exactly when the components it pairs agree,
   with shared functor components checked rather than unified (as in Layer 1).
 - *Elaboration is proved sound, not complete.* There is no declarative module judgement yet.
-- *The target is not proved type-safe,* and its checker does not check type-variable scoping. So
-  the representation theorem is stated for values _of the elaborated type_.
+- *The target's checker does not check type-variable scoping.* Type safety does not need it (an
+  out-of-scope variable is an opaque constant), but witnesses are not proved in scope.
 - *Conservativity over F-ing is by construction, not a theorem.* Layer 1 is the row-free part of
   Layer 2, but nothing yet relates it to F-ing's own rules.
 
@@ -110,6 +110,11 @@ fields and a tail whose type is the row's witness.
 - *Representation.* Every value of an elaborated type has exactly the fields of its signature,
   with a tail field exactly where it has a tail. `representation2`, `elab_representation2`.
 
+- *Type safety of the target.* A call-by-value small-step semantics; a step keeps the type, and a
+  closed well-typed term is a value or steps. So elaborated modules never get stuck, and the
+  value a module evaluates to has exactly the fields of its signature.
+  `Step.preserve`, `Tm.progress`, `type_safety`, `elab_safe`, `eval_representation2`.
+
 - *Layer 1 as the row-free instance.* `Sig.emb_subst`, `Sig.tr_emb`.
 
 # Lessons
@@ -129,7 +134,7 @@ fields and a tail whose type is the row's witness.
 
 # Known gaps
 
-- Target type safety and kinding (so the representation theorem has the caveat above).
+- Kinding in the target (type-variable scoping).
 - A declarative module judgement, elaboration completeness, and conservativity over F-ing.
 - Termination of the checker; completeness of the row solver for functor subtyping; lacks
   implication for functor subtyping (tested only).

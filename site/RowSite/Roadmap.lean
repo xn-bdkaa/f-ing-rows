@@ -17,14 +17,13 @@ Row operations on signatures and modules, join, normal form, matching, coercions
 soundness and the representation invariant. Since generalized into Layer 2. See
 [Results](results/).
 
-# M1. Close the formal gaps (core) — open
+# M1. Close the formal gaps (core) — in progress
 
-Stated for Layer 1, and now for the generalized Layer 2. None is done yet; each is
-self-contained.
+Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.
 
 1. *Target type safety.* A small-step semantics for the target, term substitution, progress and
    preservation. This removes the caveat on the representation theorem: values produced by
-   evaluation have exactly their signature's fields.
+   evaluation have exactly their signature's fields. _Done._
 
 2. *Kinding in the target.* Check type-variable scoping, and prove that the witnesses the matcher
    returns are in scope.
