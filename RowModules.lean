@@ -24,6 +24,7 @@ import RowModules.Match2GenSolverOk
 import RowModules.Ops2
 import RowModules.Ops2Tests
 import RowModules.Coerce2
+import RowModules.TargetScope
 import RowModules.Coerce2Tests
 import RowModules.Coerce2Complete
 import RowModules.Join2
