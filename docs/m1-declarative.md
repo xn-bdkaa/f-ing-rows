@@ -122,14 +122,31 @@ to be up to βη. The Lean statement covers signatures, the spec check covers th
 | step | content | estimate |
 |------|---------|----------|
 | 0 | fuel as a parameter (gap 1) — **done**: a field of `Cx` | small |
-| 1 | the judgement (`Decl2.lean`), determinacy | 400–600 lines |
+| 1 | the judgement (`Decl2.lean`), determinacy — **done** | 150 lines |
+| 1b | elaborator rejects undetermined applications (decision 4) | 200–400 |
 | 2 | soundness w.r.t. the rules | 400–600 |
 | 3 | WF preservation (gap 2) | 400–700 |
-| 4 | completeness, corollary "the elaborator decides the rules" | 800–1,200 |
+| 3b | the checker (`subA`/`asubA` with `genSolver`) is complete for `SubXH` (decision 5) | 600–1,000 |
+| 4 | completeness, incl. the record builders (`Tm.buildR`, `Tm.removePath2`) and `finishM`'s coercion; corollary "the elaborator decides the rules" | 800–1,200 |
 | 5 | `Fing.lean`: fragment, `FSub`, `FingM`; `FSub ↔ Sub2` | 400–600 |
 | 6 | conservativity theorem; spec rule-by-rule term check | 300–500 |
 
 M1.3 is steps 0–4, M1.4 is steps 5–6. Step 5 can start after step 1.
+
+## 4a. What step 1 settled
+
+* **Signatures, core types and expressions, and paths** are elaborated by their functions
+  (`elabS2`, `elabTy2`, `elabE2`, `Env2.resolve`) inside the module rules. They involve no
+  choice; F-ing's signature elaboration is likewise syntax-directed. (Refines §3.1, which
+  listed a relational `C ⊢ S ⇒ Ξ`.)
+* **Module operations** use the spec's operations (`ASig2.ext`, `ASig2.override`,
+  `ASig2.remove`, which collect unused binders). The coercion `finishM` builds and the record
+  terms of `Tm.buildR` are not premises; completeness must show they always succeed.
+* **Subtyping premises are `SubXH`/`ASubXH`** (decision 5), not `Sub2`.
+* **Application** (`AppWits`): exact row witnesses, well-kinded type witnesses (`ExactWits`),
+  `SubXH` from the argument to the instantiated domain, and a premise that every such choice
+  gives the same codomain (decision 4).
+* **Determinacy** (`DeclM.det`) is then a direct induction.
 
 ## 5. Decisions (decided 2026-12-17: 1 as recommended, 2 (a), 3 Lean + spec)
 
@@ -141,3 +158,14 @@ M1.3 is steps 0–4, M1.4 is steps 5–6. Step 5 can start after step 1.
 2. **Fuel:** (a) parameter (recommended) or (b) depth hypothesis.
 3. **M1.4 form:** a Lean theorem for signatures plus a spec check for terms (recommended); only
    a spec check; or Lean for terms too (up to βη, much larger).
+4. **Undetermined applications** (decided 2026-12-17): a type parameter that occurs in the domain
+   only inside a nested functor's argument can be instantiated freely, e.g.
+   `F : (X : ∃α. {module G : {type t = α} → {}}) → {type u = α}` applied to a polymorphic `G`.
+   The elaborator used to ground it to `int`. **Decided: reject** when the codomain uses such a
+   parameter, so the rules require a determined instantiation and the elaborator decides them.
+   F-ing rejects these too (α is unrooted).
+5. **Subtyping in the rules** (decided 2026-12-17): `Sub2` allows any row witnesses in nested
+   functor subtyping, and the D8 bounds search for that case is unverified, so completeness
+   cannot be stated against `Sub2`. **Decided: the rules use `SubXH`** (exact-remainder rows at
+   every level; `matchG2` is complete for it), plus a new step proving the checker the
+   elaborator uses (`subA` with `genSolver`) complete for `SubXH`. The stated D8 gap stays.

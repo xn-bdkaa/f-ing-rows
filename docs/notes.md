@@ -1322,3 +1322,12 @@ plus a spec check for terms.
 **Step 0 done (2026-12-17).** Fuel is a field of `Cx` (`fuel : Nat := elabFuel`, kept by
 `Cx.bind`/`Cx.push`), used for matching and coercions. `elab_ws`, `elab_representation2`,
 `eval_representation2` and `elab_safe` now hold for any fuel `⟨[], [], [], f⟩`.
+
+**Step 1 done (2026-12-17): `Decl2.lean`.** `DeclM`/`DeclB`/`DeclBs` with the elaborator's
+shape; signatures, types, expressions and paths by their functions; module operations by the
+spec's `ASig2.ext`/`override`/`remove`; subtyping premises in `SubXH` (user decision: completeness
+cannot be stated against `Sub2`, whose nested row witnesses go to the unverified D8 search);
+application asks a determined codomain (user decision: reject undetermined applications, which
+the elaborator grounded to `int`). `DeclM.det`: determinacy. New steps: 1b (the elaborator
+rejects undetermined applications) and 3b (the checker is complete for `SubXH`). See
+`m1-declarative.md` §4–§5.

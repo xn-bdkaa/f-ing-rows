@@ -34,6 +34,7 @@ import RowModules.OpsWK
 import RowModules.JoinWK
 import RowModules.JoinFlexWK
 import RowModules.ElabWK
+import RowModules.Decl2
 import RowModules.Source2Tests
 import RowModules.ElabSound2
 import RowModules.TargetSafety
