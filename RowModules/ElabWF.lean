@@ -731,14 +731,10 @@ mutual
           split at h
           · rename_i k _
             split at h
-            · cases h
-              have hσk := tyAt_kok (k := k) (Ty.WK_rename (Ctx2.RenOk.shift C.kinds ks) τ hτ)
-              refine ASig2.nf_wf _ _ (Sig2.WK_substK hσk s hsk) ⟨fun i hi hrow => ?_, ?_⟩
-              · exact Sig2.Rooted_tyIrrel (σ := Subst2.id)
-                  (σ' := tyAt k (τ.rename (· + ks.length))) rfl s
-                  (by rw [Sig2.subst_id]; exact hsw.1 i hi hrow)
-              · exact Sig2.WF_tyIrrel (σ := Subst2.id) (σ' := tyAt k (τ.rename (· + ks.length)))
-                  rfl s (by rw [Sig2.subst_id]; exact hsw.2)
+            · have hσk := tyAt_kok (k := k) (Ty.WK_rename (Ctx2.RenOk.shift C.kinds ks) τ hτ)
+              refine (ASig2.close_spec (Sig2.WK_substK hσk s hsk) ?_ h).2.1
+              exact Sig2.WF_tyIrrel (σ := Subst2.id) (σ' := tyAt k (τ.rename (· + ks.length)))
+                rfl s (by rw [Sig2.subst_id]; exact hsw.2)
             · cases h
           · cases h
         · cases h

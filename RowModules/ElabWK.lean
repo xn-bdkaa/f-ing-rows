@@ -449,9 +449,8 @@ mutual
           have hτ := elabTy2_wk hC T τ hT
           split at h
           · split at h
-            · cases h
-              refine ASig2.nf_wk _ _ ?_
-              exact Sig2.WK_substK (tyAt_kok (Ty.WK_rename (Ctx2.RenOk.shift C.kinds ks) τ hτ)) s hsw
+            · exact ASig2.close_wk
+                (Sig2.WK_substK (tyAt_kok (Ty.WK_rename (Ctx2.RenOk.shift C.kinds ks) τ hτ)) s hsw) h
             · cases h
           · cases h
         · cases h

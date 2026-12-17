@@ -324,7 +324,8 @@ mutual
             match s.lookupPath p with
             | some (.typ (.var k)) =>
                 match ks[k]? with
-                | some .ty => some (ASig2.ex ks (s.subst (tyAt k (τ.rename (· + ks.length))))).nf
+                -- substitute and drop the binder, keeping binder and field order (as F-ing, M1.4)
+                | some .ty => ASig2.close ks (s.subst (tyAt k (τ.rename (· + ks.length))))
                 | _ => none
             | _ => none
         | _, _ => none

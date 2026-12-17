@@ -122,10 +122,11 @@ def Mu : ModE2 := .struct (binds [.val "x" (.lam "y" .int (.path ["y"])),
 def F₁ : ModE2 := .fct [] "X" S₀t (.struct (binds [.val "y" (.app (.path ["X", "f"]) (.path ["X", "x"]))]))
 #guard check (.struct (binds [.module "F" F₁, .module "A" Mu, .module "B" (.app ["F"] ["A"])]))
 
--- signature `where type`: `S₀ where type t = int` is transparent (no binders, `t = int`)
+-- signature `where type`: `S₀ where type t = int` is transparent (no binders, `t = int`); the
+-- binder is dropped, binder and field order kept (2026-12-17, as F-ing)
 #guard (elabS2 C₀ (.whereType S₀ ["t"] .int)).map Sig2.sig ==
-  some (.sig (.ex [] (.str (Row2.ofFlat [("f", .val (.arr .int .int)), ("t", .typ .int),
-    ("x", .val .int)] none))))
+  some (.sig (.ex [] (.str (Row2.ofFlat [("t", .typ .int), ("x", .val .int),
+    ("f", .val (.arr .int .int))] none))))
 #guard check (.seal M₀ (.whereType S₀ ["t"] .int))
 -- clients see `t = int` through it, but not through `S₀`
 #guard check (.struct (binds [.module "S" (.seal M₀ (.whereType S₀ ["t"] .int)),
@@ -141,7 +142,7 @@ def F₁ : ModE2 := .fct [] "X" S₀t (.struct (binds [.val "y" (.app (.path ["X
 -- keeps the abstract row and makes `x : int`
 #guard (elabS2 C₀ (.whereType (.decls (decls [.typ "t", .rowAbs "r" [], .val "x" (.path ["t"])])
     none) ["t"] .int)).map Sig2.sig ==
-  some (.sig (.ex [.row []] (.str (Row2.ofFlat [("r", .rcomp (.tail (.var 0))), ("t", .typ .int),
+  some (.sig (.ex [.row []] (.str (Row2.ofFlat [("t", .typ .int), ("r", .rcomp (.tail (.var 0))),
     ("x", .val .int)] none))))
 
 -- signature join: `sig type t ; val x : t end \\/ sig type u ; val x : u ; val y : int end`

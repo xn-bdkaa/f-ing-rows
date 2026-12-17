@@ -1445,3 +1445,10 @@ our elaboration follows F-ing's step by step. Consequence found: F-ing's structu
 may have unrooted (even occurring) type binders, e.g. `struct module A = (M :> sig type t; val
 x : t end); val y = A.x; module A = struct end end : ∃α. {y : [α], A : {}}`; only target-side
 binders are instantiated, so the rooted fragment's rootedness must become polarity-aware.
+
+**`where type` no longer normalises (2026-12-17, user decision for M1.4).** `S where type p = T`
+substitutes and drops the binder with `close`, keeping binder and field order (as F-ing's rule),
+instead of applying `nf`. Signatures stay WF and nf-equivalent; tests updated. With structures
+keeping unused type binders, row-free elaboration now follows F-ing's rules syntactically.
+Also decided: M1.4 uses a *row-free* relation with polarity-aware rootedness (targets' ∃
+binders and functors' binders rooted, sources' ∃ binders free); M1.3's rooted theorem stays.
