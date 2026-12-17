@@ -1452,3 +1452,18 @@ instead of applying `nf`. Signatures stay WF and nf-equivalent; tests updated. W
 keeping unused type binders, row-free elaboration now follows F-ing's rules syntactically.
 Also decided: M1.4 uses a *row-free* relation with polarity-aware rootedness (targets' ∃
 binders and functors' binders rooted, sources' ∃ binders free); M1.3's rooted theorem stays.
+
+**M1.4 progress (2026-12-17).** `FingChecker.lean`: row-free signatures (`RF`), rootedness by
+polarity (`RtP` sources: functor binders rooted in their domain; `RtN` targets: `∃` binders
+rooted), relation `rfRel`, checker and application matching complete for it,
+`elab_complete_rf` (no hypotheses). `Fing.lean`: F-ing's subtyping (`FSub`/`FASub`/`FFields`,
+Fig. 10, witnesses are well-kinded types) coincides with exact subtyping on row-free signatures
+(`SubXH.fing`; `FSub.exact` on WK/WF ones, `[= Ξ]` via `nf_canonical`).
+
+Plan for the rest: F-ing's rules `FingS`/`FingD`/`FingDs` (signatures; declarations with
+distinct labels, concatenated records) and `FingM`/`FingB`/`FingBs` (modules; structures with
+shadowing, application with type witnesses and `FSub`, sealing with `FASub`), representation as
+ours; row-free sources (`RFS`/`RFM`…); invariants: F-ing signature outputs fully rooted (`Rt`),
+module outputs `RtP`, environment entries `RF ∧ RtP`; WK/WF of outputs via our elaborator
+(completeness + `elab_wf`). Theorems: `FingS ↔ elabS2 = some`, `FingM ↔ DeclM rfRel` (same
+signature, syntactically), corollary: the elaborator accepts exactly F-ing's row-free programs.
