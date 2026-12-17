@@ -589,7 +589,7 @@ mutual
             split at h
             · rename_i hchk
               simp only [Bool.and_eq_true] at hchk
-              have hw := hchk.1.2
+              have hw := hchk.1.1.2
               have hk := Subst2.inst_kok (ks' := []) (Γ := C.kinds) hw
               obtain ⟨c, hc, h⟩ := Option.map_eq_some_iff.mp h
               simp only [Prod.mk.injEq] at h

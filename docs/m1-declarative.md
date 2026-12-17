@@ -124,7 +124,7 @@ to be up to βη. The Lean statement covers signatures, the spec check covers th
 | 0 | fuel as a parameter (gap 1) — **done**: a field of `Cx` | small |
 | 1 | the judgement (`Decl2.lean`), determinacy — **done** | 150 lines |
 | 1b | elaborator rejects undetermined applications (decisions 4, 6) — **done** | 150 lines |
-| 2 | soundness w.r.t. the rules | 400–600 |
+| 2 | soundness w.r.t. the rules (`Decl2Sound.lean`, `elabM2_decl`, for the rules with `Sub2`) — **done** | 250 lines |
 | 3 | WF preservation (gap 2) | 400–700 |
 | 3b | the checker (`subA`/`asubA` with `genSolver`) is complete for `SubXH` (decision 5) | 600–1,000 |
 | 4 | completeness, incl. the record builders (`Tm.buildR`, `Tm.removePath2`) and `finishM`'s coercion; corollary "the elaborator decides the rules" | 800–1,200 |
@@ -149,6 +149,20 @@ M1.3 is steps 0–4, M1.4 is steps 5–6. Step 5 can start after step 1.
   records (`Sig2.detVars`). Then all witnesses give the same codomain (`AppWits.unique`). The
   elaborator checks the same condition (`appDetB`, step 1b); tests in `Source2Tests.lean`.
 * **Determinacy** (`DeclM.det`) is then a direct induction.
+
+## 4b. The sandwich (step 2)
+
+The rules take the subtyping relation as a parameter (`SubRel`): `exactRel` (`SubXH`) and
+`specRel` (`Sub2`), with `DeclM.toSpec` from the first to the second. The elaborator's checker
+can also succeed through the unverified D8 bounds search (non-exact nested row witnesses), so it
+is sound for the `Sub2` rules and complete for the `SubXH` rules, with the same signature:
+
+    DeclM exactRel C M Ξ  ⇒  elabM2 C M = some (Ξ, _)  ⇒  DeclM specRel C M Ξ
+
+The first arrow is step 4; the second is `elabM2_decl` (step 2). The application rule keeps the
+elaborator's well-kindedness side conditions, and the elaborator now checks explicitly that
+application's row witnesses are the exact remainders (`exactRowsB`, D1); this rejects nothing
+the exact remainder could not already handle.
 
 ## 5. Decisions (decided 2026-12-17: 1 as recommended, 2 (a), 3 Lean + spec)
 

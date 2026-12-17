@@ -1339,3 +1339,11 @@ premise `AppDet`, `Sig2.det_agree` (two instances above a common subtype agree o
 variables), `AppWits.unique`, determinacy from it. Tests: `S − a` with `a` only in a nested
 functor's domain and used by the codomain is rejected (it was accepted with `a := int`; checked
 by disabling the check), accepted with `val v : a` or when the codomain does not use `a`.
+
+**Step 2 done (2026-12-17): `Decl2Sound.lean`, `elabM2_decl`.** Elaboration ⇒ the rules with
+the spec's subtyping. The rules are now generic in the subtyping relation (`SubRel`; `exactRel`
+= `SubXH`, `specRel` = `Sub2`, `DeclM.toSpec`), giving the sandwich `DeclM exactRel ⇒ elab ⇒
+DeclM specRel` (same Ξ); the gap is D8's. The application rule keeps the WK side conditions
+(needed for uniqueness: placeholder witnesses are unconstrained), and the elaborator checks the
+exact remainder explicitly (`exactRowsB`). Helper facts: `coeA2_asub`, `finishM_close`,
+`ASig2.overrideWith_eq`. Proof went through first time (about 250 lines).

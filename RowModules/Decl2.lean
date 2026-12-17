@@ -10,24 +10,28 @@ bindings after a structure `∃ks.{cur}`. Design: `docs/m1-declarative.md` (user
 where the elaborator chooses or checks something:
 
 * **Application.** The type witnesses are existential, any well-kinded ones. The row witnesses
-  are the exact remainder (D1, `ExactWits`). The argument is a subtype of the instantiated domain
-  in the exact-row relation `SubXH`. The instantiation of the codomain must be *determined*
+  are the exact remainder (D1, `WitsOk`). The argument is a subtype of the instantiated domain. The instantiation of the codomain must be *determined*
   (`AppDet`): every type parameter the codomain uses occurs in the domain in a `val` or `type`
   component reached through records (user decisions 2026-12-17: reject undetermined
   applications; decide this syntactically, as the elaborator's `appDetB`). Then all witnesses
   passing the premises give the same codomain (`AppWits.unique`).
-* **Sealing** asks `ASubXH` instead of building a coercion.
+* **Sealing** asks for subtyping instead of building a coercion.
+* **The subtyping relation is a parameter** (`SubRel`). With `exactRel` (`SubXH`, exact row
+  witnesses at every level) the rules are what the elaborator is complete for (M1.3 step 4);
+  with `specRel` (the spec's `Sub2`) they are what it is sound for (`Decl2Sound.lean`, step 2).
+  The difference is the D8 gap: nested functor subtyping that needs non-exact row witnesses,
+  which the elaborator finds by the unverified bounds search.
 * **Module operations** use the spec's signature operations directly (`ASig2.ext`,
   `ASig2.override`, `ASig2.remove`), which collect unused binders; the elaborator's coercion to
   the collected signature (`finishM`) and its record terms (`Tm.buildR`) are not premises.
-* **No terms, no fuel, no run-time checks.** The judgement types modules; `elabM2_sound`
-  covers the terms. The `wkB` checks are dropped: they hold in a well-kinded context (M1.2).
+* **No terms, no fuel.** The judgement types modules; `elabM2_sound` covers the terms. The
+  application rule keeps the elaborator's well-kindedness side conditions (as Prop).
 
 Signatures, core types and expressions, and paths are elaborated by their functions (`elabS2`,
 `elabTy2`, `elabE2`, `Env2.resolve`): they involve no choice (F-ing's signature elaboration is
 likewise syntax-directed), so a relational copy would add nothing.
 
-**Determinacy** (`DeclM.det`): a module has at most one signature.
+**Determinacy** (`DeclM.det`, for `exactRel`): a module has at most one signature.
 -/
 
 namespace RowModules
@@ -42,11 +46,29 @@ def Cx.fctBody (C : Cx) (rows : List (String × List Label)) (ks : List Kind2) (
 def Cx.seqCx (C : Cx) (ks : List Kind2) (cur : Row2) : Cx :=
   (C.bind ks (anon ks.length)).push { name := none, sig := .str cur }
 
-/-- Witnesses for application: exact rows, well-kinded types, and the argument below the
-instantiated domain. -/
-def AppWits (Γ : Ctx2) (s₂ : Sig2) (ks : List Kind2) (s : Sig2) (ts : Nat → Ty)
+/-- A subtyping relation for the rules, on signatures and on abstract signatures. -/
+structure SubRel where
+  sub : Ctx2 → Sig2 → Sig2 → Prop
+  asub : Ctx2 → ASig2 → ASig2 → Prop
+
+/-- Subtyping with exact row witnesses at every level (what the elaborator is complete for). -/
+def exactRel : SubRel := ⟨fun Γ a b => ∃ n, SubXH Γ n a b, fun Γ x y => ∃ n, ASubXH Γ n x y⟩
+
+/-- The spec's declarative subtyping (what the elaborator is sound for). -/
+def specRel : SubRel := ⟨Sub2, ASub2⟩
+
+/-- Witnesses for application: well-kinded types, exact remainders for rows (fitting their
+constraints). Placeholders at the other kind are unconstrained. -/
+def WitsOk (Γ : Ctx2) (s₂ : Sig2) (ks : List Kind2) (s : Sig2) (ts : Nat → Ty)
     (rs : Nat → Tail2) : Prop :=
-  ExactWits Γ ks s₂ s ts rs ∧ ∃ n, SubXH Γ n s₂ (s.subst (Subst2.inst ks.length 0 ts rs))
+  ∀ i (hi : i < ks.length), match ks[i] with
+    | .ty => (ts i).WK Γ
+    | .row L => rowWit s₂ s i = some (rs i) ∧ (rs i).Fits Γ L
+
+/-- Witnesses for application, with the argument below the instantiated domain. -/
+def AppWits (R : SubRel) (Γ : Ctx2) (s₂ : Sig2) (ks : List Kind2) (s : Sig2) (ts : Nat → Ty)
+    (rs : Nat → Tail2) : Prop :=
+  WitsOk Γ s₂ ks s ts rs ∧ R.sub Γ s₂ (s.subst (Subst2.inst ks.length 0 ts rs))
 
 /-- Every parameter among `ks` that the codomain uses is determined in the domain. -/
 def AppDet (ks : List Kind2) (s : Sig2) (x : ASig2) : Prop :=
@@ -109,86 +131,89 @@ end
 
 /-- **A determined application has one result.** -/
 theorem AppWits.unique {Γ : Ctx2} {s₂ s : Sig2} {ks : List Kind2} {x : ASig2}
-    {ts ts' : Nat → Ty} {rs rs' : Nat → Tail2}
-    (hw : AppWits Γ s₂ ks s ts rs) (hw' : AppWits Γ s₂ ks s ts' rs') (hd : AppDet ks s x) :
+    {ts ts' : Nat → Ty} {rs rs' : Nat → Tail2} (hx : x.WK (ks ++ Γ))
+    (hw : AppWits exactRel Γ s₂ ks s ts rs) (hw' : AppWits exactRel Γ s₂ ks s ts' rs')
+    (hd : AppDet ks s x) :
     x.subst (Subst2.inst ks.length 0 ts' rs') = x.subst (Subst2.inst ks.length 0 ts rs) := by
   obtain ⟨he, n, hs⟩ := hw
   obtain ⟨he', n', hs'⟩ := hw'
-  refine ASig2.subst_ext_fv x (fun i hi => ?_) (fun i _ => ?_)
+  refine ASig2.subst_ext_fv x (fun i hi => ?_) (fun i hi => ?_)
   · by_cases hlt : i < ks.length
     · exact (Sig2.det_agree s s₂ hs hs' i (hd i hi hlt)).symm
     · simp [Subst2.inst, hlt]
   · by_cases hlt : i < ks.length
-    · have a := he i hlt
+    · obtain ⟨L, hL⟩ := (ASig2.WK_fv x hx).2 i hi
+      rw [List.getElem?_append_left hlt, List.getElem?_eq_getElem hlt] at hL
+      have a := he i hlt
       have b := he' i hlt
       simp only [Subst2.inst, hlt, ite_true]
-      revert a b
-      generalize ks[i] = k
-      cases k with
-      | ty => intro a b; rw [a.2, b.2]
-      | row L => intro a b; rw [a.1] at b; exact (Option.some.inj b.1).symm
+      simp only [Option.some.injEq] at hL
+      rw [hL] at a b
+      rw [a.1] at b
+      exact (Option.some.inj b.1).symm
     · simp [Subst2.inst, hlt]
 
 mutual
   /-- `C ⊢ M : Ξ`. -/
-  inductive DeclM : Cx → ModE2 → ASig2 → Prop
-    | path {C p t s} : C.env.resolve p = some (t, s) → DeclM C (.path p) (.ex [] s)
-    | struct {C Bs x} : DeclBs C [] .nil Bs x → DeclM C (.struct Bs) x
+  inductive DeclM (R : SubRel) : Cx → ModE2 → ASig2 → Prop
+    | path {C p t s} : C.env.resolve p = some (t, s) → DeclM R C (.path p) (.ex [] s)
+    | struct {C Bs x} : DeclBs R C [] .nil Bs x → DeclM R C (.struct Bs) x
     | fct {C rows X S M ks s x} :
         elabS2 (C.bind (rowKinds rows) (rows.map fun r => some r.1)) S = some (.ex ks s) →
-        DeclM (C.fctBody rows ks X s) M x →
+        DeclM R (C.fctBody rows ks X s) M x →
         s.RootsAll (ks ++ rowKinds rows) →
-        DeclM C (.fct rows X S M) (.ex [] (.fct (ks ++ rowKinds rows) s x))
+        DeclM R C (.fct rows X S M) (.ex [] (.fct (ks ++ rowKinds rows) s x))
     | app {C P₁ P₂ t₁ t₂ ks s x s₂} (ts : Nat → Ty) (rs : Nat → Tail2) :
         C.env.resolve P₁ = some (t₁, .fct ks s x) →
         C.env.resolve P₂ = some (t₂, s₂) →
-        AppWits C.kinds s₂ ks s ts rs → AppDet ks s x →
-        DeclM C (.app P₁ P₂) (x.subst (Subst2.inst ks.length 0 ts rs))
-    | seal {C M S x y} : DeclM C M x → elabS2 C S = some y → (∃ n, ASubXH C.kinds n x y) →
-        DeclM C (.seal M S) y
-    | ext {C M₁ M₂ x₁ x₂ y} : DeclM C M₁ x₁ → DeclM C M₂ x₂ → ASig2.ext C.kinds x₁ x₂ = some y →
-        DeclM C (.ext M₁ M₂) y
-    | over {C M₁ M₂ x₁ x₂ y} : DeclM C M₁ x₁ → DeclM C M₂ x₂ →
-        ASig2.override C.kinds x₁ x₂ = some y → DeclM C (.over M₁ M₂) y
-    | remove {C M p x y} : DeclM C M x → ASig2.remove p x = some y → DeclM C (.remove M p) y
-    | with_ {C M Bs ks r y} : DeclM C M (.ex ks (.str r)) → DeclBs C ks r Bs y →
-        DeclM C (.with_ M Bs) y
+        s₂.WK C.kinds → s.WK (ks ++ C.kinds) → x.WK (ks ++ C.kinds) →
+        AppWits R C.kinds s₂ ks s ts rs → AppDet ks s x →
+        DeclM R C (.app P₁ P₂) (x.subst (Subst2.inst ks.length 0 ts rs))
+    | seal {C M S x y} : DeclM R C M x → elabS2 C S = some y → R.asub C.kinds x y →
+        DeclM R C (.seal M S) y
+    | ext {C M₁ M₂ x₁ x₂ y} : DeclM R C M₁ x₁ → DeclM R C M₂ x₂ → ASig2.ext C.kinds x₁ x₂ = some y →
+        DeclM R C (.ext M₁ M₂) y
+    | over {C M₁ M₂ x₁ x₂ y} : DeclM R C M₁ x₁ → DeclM R C M₂ x₂ →
+        ASig2.override C.kinds x₁ x₂ = some y → DeclM R C (.over M₁ M₂) y
+    | remove {C M p x y} : DeclM R C M x → ASig2.remove p x = some y → DeclM R C (.remove M p) y
+    | with_ {C M Bs ks r y} : DeclM R C M (.ex ks (.str r)) → DeclBs R C ks r Bs y →
+        DeclM R C (.with_ M Bs) y
   /-- One binding. -/
-  inductive DeclB : Cx → BindE2 → ASig2 → Prop
+  inductive DeclB (R : SubRel) : Cx → BindE2 → ASig2 → Prop
     | val {C l E τ t} : elabE2 C.env E = some (τ, t) →
-        DeclB C (.val l E) (.ex [] (closedRec [(l, .val τ)]))
+        DeclB R C (.val l E) (.ex [] (closedRec [(l, .val τ)]))
     | typ {C l T τ} : elabTy2 C.env T = some τ →
-        DeclB C (.typ l T) (.ex [] (closedRec [(l, .typ τ)]))
-    | module {C l M ks s} : DeclM C M (.ex ks s) →
-        DeclB C (.module l M) (.ex ks (closedRec [(l, s)]))
+        DeclB R C (.typ l T) (.ex [] (closedRec [(l, .typ τ)]))
+    | module {C l M ks s} : DeclM R C M (.ex ks s) →
+        DeclB R C (.module l M) (.ex ks (closedRec [(l, s)]))
     | sig {C l S x} : elabS2 C S = some x →
-        DeclB C (.sig l S) (.ex [] (closedRec [(l, .sig x)]))
-    | include {C M x} : DeclM C M x → DeclB C (.include M) x
+        DeclB R C (.sig l S) (.ex [] (closedRec [(l, .sig x)]))
+    | include {C M x} : DeclM R C M x → DeclB R C (.include M) x
     | row {C l S r} : elabS2 C S = some (.ex [] (.str r)) →
-        DeclB C (.row l S) (.ex [] (closedRec [(l, .rcomp r)]))
+        DeclB R C (.row l S) (.ex [] (closedRec [(l, .rcomp r)]))
   /-- Bindings after a structure `∃ks.{cur}`; later bindings shadow earlier ones. -/
-  inductive DeclBs : Cx → List Kind2 → Row2 → Binds2 → ASig2 → Prop
-    | nil {C ks cur} : DeclBs C ks cur .nil (.ex ks (.str cur))
-    | cons {C ks cur B Bs kb rB R y} :
-        DeclB (C.seqCx ks cur) B (.ex kb (.str rB)) →
-        seqRow (kb ++ ks ++ C.kinds) true (cur.rename (· + kb.length)) rB = some R →
-        DeclBs C (kb ++ ks) R Bs y →
-        DeclBs C ks cur (.cons B Bs) y
+  inductive DeclBs (R : SubRel) : Cx → List Kind2 → Row2 → Binds2 → ASig2 → Prop
+    | nil {C ks cur} : DeclBs R C ks cur .nil (.ex ks (.str cur))
+    | cons {C ks cur B Bs kb rB cur' y} :
+        DeclB R (C.seqCx ks cur) B (.ex kb (.str rB)) →
+        seqRow (kb ++ ks ++ C.kinds) true (cur.rename (· + kb.length)) rB = some cur' →
+        DeclBs R C (kb ++ ks) cur' Bs y →
+        DeclBs R C ks cur (.cons B Bs) y
 end
 
 /-! ## Determinacy -/
 
 mutual
-  theorem DeclM.det : ∀ {C : Cx} {M : ModE2} {x y : ASig2}, DeclM C M x → DeclM C M y → x = y
+  theorem DeclM.det : ∀ {C : Cx} {M : ModE2} {x y : ASig2}, DeclM exactRel C M x → DeclM exactRel C M y → x = y
     | _, _, _, _, .path h, .path h' => by rw [h] at h'; cases h'; rfl
     | _, _, _, _, .struct d, .struct d' => DeclBs.det d d'
     | _, _, _, _, .fct hS d hr, .fct hS' d' _ => by
         rw [hS] at hS'; cases hS'
         rw [DeclM.det d d']
-    | _, _, _, _, .app ts rs h₁ h₂ hw hd, .app ts' rs' h₁' h₂' hw' _ => by
+    | _, _, _, _, .app ts rs h₁ h₂ _ _ hx hw hd, .app ts' rs' h₁' h₂' _ _ _ hw' _ => by
         rw [h₁] at h₁'; cases h₁'
         rw [h₂] at h₂'; cases h₂'
-        exact (AppWits.unique hw hw' hd).symm
+        exact (AppWits.unique hx hw hw' hd).symm
     | _, _, _, _, .seal _ hS _, .seal _ hS' _ => by rw [hS] at hS'; cases hS'; rfl
     | _, _, _, _, .ext d₁ d₂ h, .ext d₁' d₂' h' => by
         rw [DeclM.det d₁ d₁', DeclM.det d₂ d₂', h'] at h; cases h; rfl
@@ -199,7 +224,7 @@ mutual
     | _, _, _, _, .with_ d b, .with_ d' b' => by
         cases DeclM.det d d'
         exact DeclBs.det b b'
-  theorem DeclB.det : ∀ {C : Cx} {B : BindE2} {x y : ASig2}, DeclB C B x → DeclB C B y → x = y
+  theorem DeclB.det : ∀ {C : Cx} {B : BindE2} {x y : ASig2}, DeclB exactRel C B x → DeclB exactRel C B y → x = y
     | _, _, _, _, .val h, .val h' => by rw [h] at h'; cases h'; rfl
     | _, _, _, _, .typ h, .typ h' => by rw [h] at h'; cases h'; rfl
     | _, _, _, _, .module d, .module d' => by cases DeclM.det d d'; rfl
@@ -207,12 +232,38 @@ mutual
     | _, _, _, _, .include d, .include d' => DeclM.det d d'
     | _, _, _, _, .row h, .row h' => by rw [h] at h'; cases h'; rfl
   theorem DeclBs.det : ∀ {C : Cx} {ks : List Kind2} {cur : Row2} {Bs : Binds2} {x y : ASig2},
-      DeclBs C ks cur Bs x → DeclBs C ks cur Bs y → x = y
+      DeclBs exactRel C ks cur Bs x → DeclBs exactRel C ks cur Bs y → x = y
     | _, _, _, _, _, _, .nil, .nil => rfl
     | _, _, _, _, _, _, .cons d h b, .cons d' h' b' => by
         cases DeclB.det d d'
         rw [h] at h'; cases h'
         exact DeclBs.det b b'
+end
+
+/-! ## Exact subtyping is spec subtyping -/
+
+mutual
+  theorem DeclM.toSpec : ∀ {C : Cx} {M : ModE2} {x : ASig2}, DeclM exactRel C M x → DeclM specRel C M x
+    | _, _, _, .path h => .path h
+    | _, _, _, .struct d => .struct (DeclBs.toSpec d)
+    | _, _, _, .fct hS d hr => .fct hS (DeclM.toSpec d) hr
+    | _, _, _, .app ts rs h₁ h₂ a b c ⟨hw, n, hs⟩ hd => .app ts rs h₁ h₂ a b c ⟨hw, n, SubXH.sub hs⟩ hd
+    | _, _, _, .seal d hS ⟨n, h⟩ => .seal (DeclM.toSpec d) hS ⟨n, ASubXH.sub h⟩
+    | _, _, _, .ext d₁ d₂ h => .ext (DeclM.toSpec d₁) (DeclM.toSpec d₂) h
+    | _, _, _, .over d₁ d₂ h => .over (DeclM.toSpec d₁) (DeclM.toSpec d₂) h
+    | _, _, _, .remove d h => .remove (DeclM.toSpec d) h
+    | _, _, _, .with_ d b => .with_ (DeclM.toSpec d) (DeclBs.toSpec b)
+  theorem DeclB.toSpec : ∀ {C : Cx} {B : BindE2} {x : ASig2}, DeclB exactRel C B x → DeclB specRel C B x
+    | _, _, _, .val h => .val h
+    | _, _, _, .typ h => .typ h
+    | _, _, _, .module d => .module (DeclM.toSpec d)
+    | _, _, _, .sig h => .sig h
+    | _, _, _, .include d => .include (DeclM.toSpec d)
+    | _, _, _, .row h => .row h
+  theorem DeclBs.toSpec : ∀ {C : Cx} {ks : List Kind2} {cur : Row2} {Bs : Binds2} {x : ASig2},
+      DeclBs exactRel C ks cur Bs x → DeclBs specRel C ks cur Bs x
+    | _, _, _, _, _, .nil => .nil
+    | _, _, _, _, _, .cons d h b => .cons (DeclB.toSpec d) h (DeclBs.toSpec b)
 end
 
 end RowModules

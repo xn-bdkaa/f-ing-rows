@@ -135,6 +135,14 @@ mutual
     | _ => []
 end
 
+/-- Application's row witnesses are the exact remainders (D1, checked explicitly). -/
+def exactRowsB (s₂ s : Sig2) (ks : List Kind2) (rs : Nat → Tail2) : Bool :=
+  (List.range ks.length).all fun i => match ks[i]? with
+    | some (.row _) => match rowWit s₂ s i with
+      | some w => decide (Sig2.str (.tail w) = .str (.tail (rs i)))  -- `Sig2` has `DecidableEq`
+      | none => false
+    | _ => true
+
 /-- Every parameter among `ks` that the codomain `x` uses is determined in the domain `s`. -/
 def appDetB (ks : List Kind2) (s : Sig2) (x : ASig2) : Bool :=
   x.tyFv.all fun i => decide (i < ks.length → i ∈ s.detVars)
@@ -417,7 +425,8 @@ mutual
             | some (ts, rs) =>
                 let σ := Subst2.inst ks.length 0 ts rs
                 if s₂.wkB C.kinds && s.wkB (ks ++ C.kinds) && x.wkB (ks ++ C.kinds) &&
-                    witWKB C.kinds ks ts rs && appDetB ks s x then
+                    witWKB C.kinds ks ts rs && appDetB ks s x &&
+                    exactRowsB s₂ s ks rs then
                   (coe2 genSolver C.fuel C.kinds s₂ (s.subst σ)).map fun c =>
                     (x.subst σ, .app (.tapp t₁ (Subst2.witTys ks ts rs)) (.app c t₂))
                 else none
