@@ -7,7 +7,7 @@ design questions: `design.md` §8.
 
 M0 and M2 are done: Layers 1 and 2 are one Lean development (about 30k lines, no `sorry`,
 standard axioms only); Layer 1 has been generalized into Layer 2 and retired. **M1 (core) is in
-progress: target type safety (M1.1) is done, M1.2–M1.4 are open.** The results are weaker than first stated in these ways:
+progress: target type safety (M1.1) and kinding (M1.2) are done, M1.3–M1.4 are open.** The results are weaker than first stated in these ways:
 * completeness is proved on fragments only (exact rule: first-order linear targets; unrooted
   types: given exact row witnesses), and the checker runs on fuel (termination open);
 * D8's row-witness solver is tested, not proved (M4, as decided); lacks implication (M3) is
@@ -118,6 +118,10 @@ Each is self-contained and can be done before or alongside M2.
    `type_safety`; `Representation2.lean`, `eval_representation2`, `elab_safe`. About 400 lines.)*
 2. **Kinding in the target.** Check type-variable scoping in `Tm.infer`, and prove that the
    witnesses `matchG` returns are in scope (the matcher already checks this at run time).
+   *(Done 2026-12-17, as a separate judgement (user decision): `TargetScope.lean` (`FTy.WS`,
+   `Tm.WS`, `coe2_ws`), `UnifyFv.lean`, `OpsWK.lean`, `JoinWK.lean`, `JoinFlexWK.lean` (every
+   operation and both joins keep signatures well-kinded), `ElabWK.lean` (`elab_ws`: a closed
+   program's elaborated term has no free type variable). About 2,200 lines.)*
 3. **Declarative module judgement and elaboration completeness.** If the declarative rules give
    `M : Ξ`, then `elabM` succeeds. `coe_complete` is the main ingredient.
 4. **Conservativity over F-ing.** On sources without row operations, Layer 1's rules are F-ing's

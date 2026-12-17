@@ -1292,3 +1292,18 @@ tracking through the 2b join's solver, and is deferred to M1.3. Steps: scoping p
 `Sig2` with its `tr` lemma; preservation by `ext`, `remove`, `diff`, `override`, `close`, `nf`,
 `where row`/`where type`, `seqRow`, the 2a and 2b joins; then `elabS2`/`elabM2` produce
 well-scoped signatures and terms (`Cx` invariant: environment entries scoped).
+
+## M1.2 done: kinding in the target (2026-12-17)
+
+The stage 2 plan changed back from scoping to full well-kindedness: the join's existing lemmas
+take well-kinded operands, so a scoping invariant would have meant re-proving them, and M1.3
+needs well-kindedness anyway. Files: `OpsWK.lean` (close, remove, diff, ext, override, seqRow,
+where row/type), `JoinWK.lean` (2a meet: well-kinded, equations' free variables type-kinded
+(`EqK`); `unifyD_wk`; `ASig2.join_wk`), `JoinFlexWK.lean` (kind-compatible contexts `KindLe`;
+`meetB_eqK`, `pairEqs_eqK`; the solver's keys and tails are rows (`unifyRowsB_fresh`,
+`solveRowsB_tails`); resolved rows well-kinded; `joinOut_renOk`, `joinKinds_le`;
+**`ASig2.joinFlex_wk`**, **`ASig2.joinB_wk`**), `ElabWK.lean` (term scoping under weakening,
+type shifting, repacking, record building; `CxWK`; **`elabS2_wk`**, **`elabM2_ws`**,
+**`elab_ws`**). M1.3 can use `elabS2_wk`/`elabM2_ws` to show the elaborator's `wkB` checks
+pass. **Next:** M1.3 (declarative module judgement and elaboration completeness) and M1.4
+(conservativity over F-ing), which share F-ing's declarative rules.

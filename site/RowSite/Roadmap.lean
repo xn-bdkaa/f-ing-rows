@@ -26,7 +26,8 @@ Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.
    evaluation have exactly their signature's fields. _Done._
 
 2. *Kinding in the target.* Check type-variable scoping, and prove that the witnesses the matcher
-   returns are in scope.
+   returns are in scope. _Done,_ as a separate scoping judgement: elaborated terms of closed
+   programs mention no free type variable.
 
 3. *Declarative module judgement and elaboration completeness.* If the declarative rules give a
    module a signature, the elaborator succeeds.

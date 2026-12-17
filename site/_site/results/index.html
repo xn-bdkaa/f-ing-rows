@@ -132,8 +132,7 @@ tested on the design's examples, but there is no completeness theorem for it.</p
 greatest lower bound fails for the same variance reason that makes application non-monotone.
 The join is proved principal among lower bounds that share rows as it does, for lower bounds
 whose witnesses are well-formed. It is defined exactly when the components it pairs agree,
-with shared functor components checked rather than unified (as in Layer 1).</p></li><li><p><strong>Elaboration is proved sound, not complete.</strong> There is no declarative module judgement yet.</p></li><li><p><strong>The target's checker does not check type-variable scoping.</strong> Type safety does not need it (an
-out-of-scope variable is an opaque constant), but witnesses are not proved in scope.</p></li><li><p><strong>Conservativity over F-ing is by construction, not a theorem.</strong> Layer 1 is the row-free part of
+with shared functor components checked rather than unified (as in Layer 1).</p></li><li><p><strong>Elaboration is proved sound, not complete.</strong> There is no declarative module judgement yet.</p></li><li><p><strong>Conservativity over F-ing is by construction, not a theorem.</strong> Layer 1 is the row-free part of
 Layer 2, but nothing yet relates it to F-ing's own rules.</p></li></ul></section><section><h2>Signatures</h2><ul><li><p><strong>Substitution.</strong> Translation to the target commutes with substitution, and substitution
 preserves well-formedness when the rows fit their lacks constraints.
 <code>Sig2.tr_subst</code>, <code>Sig2.WF_subst</code>.</p></li><li><p><strong>Subtyping metatheory.</strong> The declarative relation, with explicit type and row witnesses, is
@@ -170,11 +169,15 @@ row-polymorphic functors, application, sealing, module row operations, abstract 
 with a tail field exactly where it has a tail. <code>representation2</code>, <code>elab_representation2</code>.</p></li><li><p><strong>Type safety of the target.</strong> A call-by-value small-step semantics; a step keeps the type, and a
 closed well-typed term is a value or steps. So elaborated modules never get stuck, and the
 value a module evaluates to has exactly the fields of its signature.
-<code>Step.preserve</code>, <code>Tm.progress</code>, <code>type_safety</code>, <code>elab_safe</code>, <code>eval_representation2</code>.</p></li><li><p><strong>Layer 1 as the row-free instance.</strong> <code>Sig.emb_subst</code>, <code>Sig.tr_emb</code>.</p></li></ul></section><section><h2>Lessons</h2><ul><li><p><strong>The exact remainder is not transitive for functor subtyping.</strong> Found by law checks on a
+<code>Step.preserve</code>, <code>Tm.progress</code>, <code>type_safety</code>, <code>elab_safe</code>, <code>eval_representation2</code>.</p></li><li><p><strong>Kinding in the target.</strong> Scoping is a separate judgement on target types and terms. Every
+signature elaboration builds is well-kinded (all operations, both joins included), so a
+closed program elaborates to a term with no free type variable: every annotation, and every
+witness the solver contributed, is in scope. <code>elab_ws</code>, <code>elabS2_wk</code>, <code>ASig2.joinB_wk</code>,
+<code>coe2_ws</code>, <code>Sig2.WS_tr</code>.</p></li><li><p><strong>Layer 1 as the row-free instance.</strong> <code>Sig.emb_subst</code>, <code>Sig.tr_emb</code>.</p></li></ul></section><section><h2>Lessons</h2><ul><li><p><strong>The exact remainder is not transitive for functor subtyping.</strong> Found by law checks on a
 prototype before any proof; functor subtyping and sealing solve the row witness from its
 bounds instead, and application keeps the exact remainder.</p></li><li><p><strong>Application is non-monotone</strong> when the row variable occurs contravariantly in the result: a
 wider argument can give an incomparable result. A stated property of the exact rule.</p></li><li><p><strong>Sharing must include absorption.</strong> A join statement over lower bounds that merely satisfy the
 meet's inclusions is false; principality holds over lower bounds that share as the join does.</p></li><li><p><strong>Sharing must be exact.</strong> A laxer rule made the join depend on the order of fields.</p></li><li><p><strong>Functor witnesses need the codomain.</strong> The domain alone can leave a quantified variable
 unconstrained that the codomain needs; both are solved together.</p></li><li><p><strong>Normal form is a coercion.</strong> It reorders fields and quantifiers, so at the term level it is
-not a no-op.</p></li></ul></section><section><h2>Known gaps</h2><ul><li><p>Kinding in the target (type-variable scoping).</p></li><li><p>A declarative module judgement, elaboration completeness, and conservativity over F-ing.</p></li><li><p>Termination of the checker; completeness of the row solver for functor subtyping; lacks
+not a no-op.</p></li></ul></section><section><h2>Known gaps</h2><ul><li><p>A declarative module judgement, elaboration completeness, and conservativity over F-ing.</p></li><li><p>Termination of the checker; completeness of the row solver for functor subtyping; lacks
 implication for functor subtyping (tested only).</p></li><li><p><code>with</code> among the proved row operations; stage 2b conservative over 2a beyond the join.</p></li><li><p>Unrooted rows are excluded by design: a hidden row must have a component or tail to be found.</p></li></ul></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>

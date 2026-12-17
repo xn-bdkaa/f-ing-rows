@@ -36,8 +36,6 @@ Read these before the list.
   whose witnesses are well-formed. It is defined exactly when the components it pairs agree,
   with shared functor components checked rather than unified (as in Layer 1).
 - *Elaboration is proved sound, not complete.* There is no declarative module judgement yet.
-- *The target's checker does not check type-variable scoping.* Type safety does not need it (an
-  out-of-scope variable is an opaque constant), but witnesses are not proved in scope.
 - *Conservativity over F-ing is by construction, not a theorem.* Layer 1 is the row-free part of
   Layer 2, but nothing yet relates it to F-ing's own rules.
 
@@ -115,6 +113,12 @@ fields and a tail whose type is the row's witness.
   value a module evaluates to has exactly the fields of its signature.
   `Step.preserve`, `Tm.progress`, `type_safety`, `elab_safe`, `eval_representation2`.
 
+- *Kinding in the target.* Scoping is a separate judgement on target types and terms. Every
+  signature elaboration builds is well-kinded (all operations, both joins included), so a
+  closed program elaborates to a term with no free type variable: every annotation, and every
+  witness the solver contributed, is in scope. `elab_ws`, `elabS2_wk`, `ASig2.joinB_wk`,
+  `coe2_ws`, `Sig2.WS_tr`.
+
 - *Layer 1 as the row-free instance.* `Sig.emb_subst`, `Sig.tr_emb`.
 
 # Lessons
@@ -134,7 +138,6 @@ fields and a tail whose type is the row's witness.
 
 # Known gaps
 
-- Kinding in the target (type-variable scoping).
 - A declarative module judgement, elaboration completeness, and conservativity over F-ing.
 - Termination of the checker; completeness of the row solver for functor subtyping; lacks
   implication for functor subtyping (tested only).
