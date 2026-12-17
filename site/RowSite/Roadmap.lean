@@ -14,11 +14,13 @@ F-ing and porting to 1ML.
 # M0. Layer 1 — done
 
 Row operations on signatures and modules, join, normal form, matching, coercions, elaboration
-soundness and the representation invariant. See [Results](results/).
+soundness and the representation invariant. Since generalized into Layer 2. See
+[Results](results/).
 
-# M1. Close Layer 1's formal gaps (core)
+# M1. Close the formal gaps (core) — open
 
-Each item is self-contained and can be done before or alongside M2.
+Stated for Layer 1, and now for the generalized Layer 2. None is done yet; each is
+self-contained.
 
 1. *Target type safety.* A small-step semantics for the target, term substitution, progress and
    preservation. This removes the caveat on the representation theorem: values produced by
@@ -67,7 +69,7 @@ formalized as one concrete instance (simple rows), with its generalisation point
 4. *Semantic signatures with tails.* Specified in the Layer 2 specification (draft). Syntax, substitution of rows, and well-formedness with lacks
    constraints. In Lean, Layer 1 is generalized into Layer 2 rather than kept alongside it:
    one calculus, with Layer 1's results recovered as the row-free instances, so conservativity
-   holds by construction. *Started:* the syntax, substitution and translation are in Lean,
+   holds by construction. _Done:_ the syntax, substitution and translation are in Lean,
    and substitution is proved to preserve well-formedness when the rows fit their lacks
    constraints. Subtyping with rows is proved reflexive, transitive and stable under substitution.
    The checker for subtyping and matching, with the exact remainder first and D8's solver second,
@@ -97,25 +99,31 @@ formalized as one concrete instance (simple rows), with its generalisation point
    index space, so the translation keeps indices and commutes with substitution (proved).
 
 5. *Matching with a tail variable.* Deterministic and decidable; the exact remainder is sound.
+   _Done:_ sound and exact, complete for the usual functor domains, and with unrooted type
+   variables solved by unification (complete given exact row witnesses). The checker runs on
+   fuel; its termination is open.
 
 6. *Subtyping with tails.* Reflexive and transitive; functor subtyping corresponds to lacks
-   implication.
+   implication. _Done_ for the declarative relation; lacks implication is tested, not proved.
 
 7. *Elaboration.* Source syntax for row-polymorphic functors, with elaboration soundness and the
-   representation invariant extended.
+   representation invariant extended. _Done;_ coercion generation is also proved complete with
+   respect to the checker.
 
 8. *Conservativity.* With no row variables, every rule coincides with Layer 1. Holds by
    construction, since Layer 1's theorems become the row-free instances of the general ones.
    _Done:_ Layer 1's separate Lean development has been retired; every one of its results
    has a Layer 2 counterpart.
 
-9. *Examples.* `AddLogging`, and a caching functor over weather providers, as tests. _Started:
-   the design examples run as executable tests on a prototype._
+9. *Examples.* `AddLogging`, and a caching functor over weather providers, as tests. _Done_
+   on the prototype (all examples); the Lean checker and elaborator run Examples 2, 4, 5 and the
+   server library (Example 6), but not yet the weather providers or `AddLogging`.
 
 10. *Abstract rows.* Row variables bound by the existential prefix, with their lacks
     constraints: a signature can hide which components exist while the implementation still
     sees them. With them come row components, `where row`, and row sharing in the join. A
-    conservative extension of steps 4–9.
+    conservative extension of steps 4–9. _Done,_ including generativity: each application of
+    a functor whose result hides a row creates a fresh row.
 
 # M3. Widening the fragment (later)
 

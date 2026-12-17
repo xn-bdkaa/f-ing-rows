@@ -1252,3 +1252,12 @@ prototype cases could be ported as `#guard`s if needed.
 With this, the core scope's open list is empty. Remaining lines (not core): type safety of the
 target (closes the I1 caveat), kinding in `Tm.infer`, `ASub2` requiring WF witnesses (J4 2b
 bridge), `with` in W5, M3 widening.
+
+## Docs brought up to date (2026-12-17)
+
+After the big-picture review: the site's Results page now covers Layer 2 (theorem names checked
+against the build) and opens with "What the results do and do not say"; Front, Goals and
+Roadmap pages carry current statuses; `roadmap.md` has a "Status and caveats" section, M1 is
+marked open (nothing done, now stated for Layer 2), M2 done; spec §9's K2 and O2 rows filled.
+The review's correction: the core scope is *not* finished, M1 (target type safety, kinding,
+declarative judgement and elaboration completeness, conservativity over F-ing) is open.

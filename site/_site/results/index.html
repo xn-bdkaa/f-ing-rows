@@ -115,27 +115,63 @@
        hovered binding, and the tactics that expand to a proof state) */
     --verso-code-hover-bg-color: #eeeeee;
 }
-</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"F-ing Rows"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>Results</h1><p>Everything below is machine-checked in Lean 4, with no <code>sorry</code> and only Lean's standard axioms.
-The operations are executable functions, and tests compare them with an independent prototype.</p><section><h2>The fragment</h2><p>Layer 1 is formalized for F-ing modules restricted to: type components of kind Ω, a monomorphic
-core language, generative functors, and F-ing's kernel restriction (functor application and
-sealing apply to module variables).</p></section><section><h2>Signatures</h2><ul><li><p><strong>Width (W1–W3).</strong> Each operation returns a well-formed signature. Removal and difference give
-supertypes, extension gives a subtype of both parts, override is below its left operand, and
-removal under <code>∃</code> needs no avoidance.
-<code>ASig.remove_sub</code>, <code>ASig.diff_sub</code>, <code>ASig.ext_sub</code>, <code>ASig.override_sub</code>, <code>Sig.removePath_sub</code>.</p></li><li><p><strong>Override is not <code>where type</code> (O1).</strong>
-<code>O1.where_le_override</code>, <code>O1.not_override_le_where</code>.</p></li><li><p><strong>Subtyping metatheory.</strong> Stability under substitution, transitivity, and inversion.
-<code>Sub.subst</code>, <code>Sub.trans</code>, <code>Sub.inj</code>.</p></li><li><p><strong>Unification.</strong> Sound and complete, also under binders.
-<code>unify_spec</code>, <code>unify_complete</code>, <code>unifyD_spec</code>, <code>unifyD_complete</code>.</p></li><li><p><strong>Join (J1–J3).</strong> The join is below both operands, it is their greatest lower bound, and it is
-defined exactly when the shared components agree.
-<code>ASig.join_sub</code>, <code>ASig.join_glb</code>, <code>ASig.join_defined</code>.</p></li><li><p><strong>Normal form (N1).</strong> The normal form is well-formed, equivalent to its input, commutes with
-substitution, and two signatures are equivalent exactly when their normal forms are equal.
-<code>ASig.nf_good</code>, <code>ASig.nf_subst</code>, <code>ASig.nf_unique</code>, <code>ASig.equiv_of_nf</code>.</p></li><li><p><strong>Matching (M1).</strong> Matching with unrooted variables is sound and complete for all well-formed
-signatures. <code>ASig.matchG_sound</code>, <code>ASig.matchG_complete</code>.</p></li></ul></section><section><h2>Elaboration</h2><p>The target is System F at kind Ω with a type checker; elaborated terms are checked against the
-translated signature.</p><ul><li><p><strong>Coercions (C1).</strong> Every valid subtyping has a coercion, and coercions are well-typed.
-<code>coe_typed</code>, <code>coe_complete</code>.</p></li><li><p><strong>Elaboration soundness (E1).</strong> Elaborated terms have the translated signature. No
-well-formedness hypothesis is needed. <code>elabM_sound</code>, <code>elab_sound</code>.</p></li><li><p><strong>Representation (I1).</strong> Every value of an elaborated type has exactly the fields of its
-signature. <code>representation</code>, <code>elab_representation</code>.</p></li></ul></section><section><h2>Lessons</h2><ul><li><p><strong>Functor witnesses need the codomain.</strong> When checking one functor signature against another,
-the domain alone can leave a quantified variable unconstrained that the codomain needs. Both
-are solved together as one matching problem.</p></li><li><p><strong>Witnesses are not unique</strong> beyond first-order targets: a variable that occurs only in a
-functor domain the source never inspects can be instantiated arbitrarily.</p></li><li><p><strong>Normal form is a coercion.</strong> It reorders fields and quantifiers, so at the term level it is
-not a no-op.</p></li></ul></section><section><h2>Known gaps</h2><ul><li><p>The target does not check type-variable scoping.</p></li><li><p>Type preservation for the target is not proved, so the representation theorem is stated for
-values of the elaborated type.</p></li><li><p>There is no declarative module judgement, and so no elaboration completeness.</p></li></ul></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>
+</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"F-ing Rows"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>Results</h1><p>Everything below is machine-checked in Lean 4 (about 30,000 lines), with no <code>sorry</code> and only
+Lean's standard axioms. The operations, the checker and the elaborator are executable functions,
+and tests run the examples of the design on them.</p><p>There is one calculus. Layer 1 (row operations on signatures) was formalized first and then
+generalized into Layer 2 (row-polymorphic functors and abstract rows); its separate development
+has been retired, and each of its results is the row-free instance of a Layer 2 theorem.</p><section><h2>The fragment</h2><p>F-ing modules restricted to: type components of kind Ω, a monomorphic core language, generative
+functors, and F-ing's kernel restriction (functor application and sealing apply to module
+variables). Rows: one tail per record, lacks constraints on row variables, both row quantifiers
+(row-polymorphic functors <code>∀ρ</code> and abstract rows <code>∃ρ</code>), row components <code>row r</code>.</p></section><section><h2>What the results do and do not say</h2><p>Read these before the list.</p><ul><li><p><strong>Soundness is unconditional; completeness is partial.</strong> Whatever the checker, the join and the
+elaborator accept is correct, with no hypotheses (the laws of the row operations assume
+well-formed operands). Completeness is proved for
+stated fragments only (below), and the checker runs on fuel: its termination is open.</p></li><li><p><strong>Row witnesses in functor subtyping are tested, not proved.</strong> The exact remainder is not
+transitive for functor subtyping, so functor subtyping and sealing solve the row witness from
+its bounds (decision D8). That solver is untrusted: its proposals are re-checked, and it is
+tested on the design's examples, but there is no completeness theorem for it.</p></li><li><p><strong>The join with row sharing is principal, not the greatest lower bound.</strong> For abstract rows the
+greatest lower bound fails for the same variance reason that makes application non-monotone.
+The join is proved principal among lower bounds that share rows as it does, for lower bounds
+whose witnesses are well-formed. It is defined exactly when the components it pairs agree,
+with shared functor components checked rather than unified (as in Layer 1).</p></li><li><p><strong>Elaboration is proved sound, not complete.</strong> There is no declarative module judgement yet.</p></li><li><p><strong>The target is not proved type-safe,</strong> and its checker does not check type-variable scoping. So
+the representation theorem is stated for values <em>of the elaborated type</em>.</p></li><li><p><strong>Conservativity over F-ing is by construction, not a theorem.</strong> Layer 1 is the row-free part of
+Layer 2, but nothing yet relates it to F-ing's own rules.</p></li></ul></section><section><h2>Signatures</h2><ul><li><p><strong>Substitution.</strong> Translation to the target commutes with substitution, and substitution
+preserves well-formedness when the rows fit their lacks constraints.
+<code>Sig2.tr_subst</code>, <code>Sig2.WF_subst</code>.</p></li><li><p><strong>Subtyping metatheory.</strong> The declarative relation, with explicit type and row witnesses, is
+reflexive, transitive and stable under substitution; equal instances of a signature have
+agreeing witnesses. <code>Sub2.refl</code>, <code>Sub2.trans</code>, <code>Sub2.subst</code>, <code>Sig2.inj</code>.</p></li><li><p><strong>Row operations (W1–W3 with tails).</strong> Each operation on open records returns a well-formed
+signature. Removal and difference give supertypes, extension a subtype of both parts, and
+override is below its left operand. Removing a component under <code>∃</code> needs no avoidance; a hidden
+row that no longer occurs is collected.
+<code>ASig2.remove_sub</code>, <code>ASig2.diff_sub</code>, <code>ASig2.ext_sub</code>, <code>ASig2.override_sub</code>.</p></li><li><p><strong>Normal form.</strong> Flattening nested tails, collapsing unobservable rows, and canonical field and
+binder order. The normal form is well-formed, equivalent to its input and idempotent; two
+well-formed signatures are equivalent exactly when their normal forms are equal; and it
+commutes with substitution.
+<code>Sig2.nf_wf</code>, <code>Sig2.nf_eqv</code>, <code>Sig2.nf_nf</code>, <code>Sig2.nf_canonical</code>, <code>Sig2.nf_subst</code>.</p></li></ul></section><section><h2>Matching and subtyping</h2><ul><li><p><strong>The checker is sound.</strong> Matching takes the exact remainder of the argument as the row witness,
+then falls back on the solver; whatever it accepts is derivable.
+<code>subA_sound</code>, <code>asubA_sound</code>, <code>matchApp_sound</code>.</p></li><li><p><strong>Exactness and completeness of the exact rule.</strong> At its root, the remainder gives the argument's
+exact label set; application matching succeeds whenever the exact-remainder witnesses work, for
+the usual functor domains (first-order, each row variable the tail of one record).
+<code>Row2.rem_exact</code>, <code>matchApp_complete</code>, <code>subA_complete_FO</code>.</p></li><li><p><strong>Unrooted type variables.</strong> A type hidden without a name is found by unification under binders
+(a mixed prefix). The generator is sound, and complete whenever subtyping holds with exact row
+witnesses at every level. <code>matchG2_sound</code>, <code>matchG2_complete</code>.</p></li><li><p><strong>Unification.</strong> Sound, most general and complete, also for equations under binders.
+<code>unify_spec</code>, <code>unify_complete</code>, <code>unifyD_spec</code>, <code>unifyD_complete</code>.</p></li></ul></section><section><h2>Join</h2><ul><li><p><strong>Without abstract rows (stage 2a).</strong> The join is below both operands, is their greatest lower
+bound, and is defined whenever a common lower bound exists, except for shared functor
+components. <code>ASig2.join_sub</code>, <code>ASig2.join_glb</code>, <code>ASig2.join_defined</code>.</p></li><li><p><strong>With row sharing (stage 2b).</strong> Hidden rows of the two operands are unified (Rémy-style, with
+lacks checks). The join is below both operands, coincides with the stage 2a join when no rows
+are hidden, and is principal among sharing lower bounds. The row solver finishes within its
+step budget and succeeds whenever the operands can share.
+<code>ASig2.joinB_sub</code>, <code>ASig2.joinB_allTy</code>, <code>joinFlex_J4_defined</code>, <code>joinFlex_J4_principal</code>,
+<code>joinFlex_J4_of_sub</code>, <code>solveRows_fuel</code>, <code>solveRows_complete</code>.</p></li></ul></section><section><h2>Elaboration</h2><p>The target is System F at kind Ω with a type checker; an open record is a product of its named
+fields and a tail whose type is the row's witness.</p><ul><li><p><strong>Coercions.</strong> Coercions are well-typed, and the coercion generator succeeds whenever the checker
+accepts, with the solver elaboration uses. <code>coe2_typed</code>, <code>coeA2_typed</code>, <code>coe2_complete</code>,
+<code>coe2_complete_gen</code>.</p></li><li><p><strong>Elaboration soundness.</strong> Elaborated terms have the translated signature: structures,
+row-polymorphic functors, application, sealing, module row operations, abstract rows and
+<code>where row</code>. <code>elabM2_sound</code>.</p></li><li><p><strong>Representation.</strong> Every value of an elaborated type has exactly the fields of its signature,
+with a tail field exactly where it has a tail. <code>representation2</code>, <code>elab_representation2</code>.</p></li><li><p><strong>Layer 1 as the row-free instance.</strong> <code>Sig.emb_subst</code>, <code>Sig.tr_emb</code>.</p></li></ul></section><section><h2>Lessons</h2><ul><li><p><strong>The exact remainder is not transitive for functor subtyping.</strong> Found by law checks on a
+prototype before any proof; functor subtyping and sealing solve the row witness from its
+bounds instead, and application keeps the exact remainder.</p></li><li><p><strong>Application is non-monotone</strong> when the row variable occurs contravariantly in the result: a
+wider argument can give an incomparable result. A stated property of the exact rule.</p></li><li><p><strong>Sharing must include absorption.</strong> A join statement over lower bounds that merely satisfy the
+meet's inclusions is false; principality holds over lower bounds that share as the join does.</p></li><li><p><strong>Sharing must be exact.</strong> A laxer rule made the join depend on the order of fields.</p></li><li><p><strong>Functor witnesses need the codomain.</strong> The domain alone can leave a quantified variable
+unconstrained that the codomain needs; both are solved together.</p></li><li><p><strong>Normal form is a coercion.</strong> It reorders fields and quantifiers, so at the term level it is
+not a no-op.</p></li></ul></section><section><h2>Known gaps</h2><ul><li><p>Target type safety and kinding (so the representation theorem has the caveat above).</p></li><li><p>A declarative module judgement, elaboration completeness, and conservativity over F-ing.</p></li><li><p>Termination of the checker; completeness of the row solver for functor subtyping; lacks
+implication for functor subtyping (tested only).</p></li><li><p><code>with</code> among the proved row operations; stage 2b conservative over 2a beyond the join.</p></li><li><p>Unrooted rows are excluded by design: a hidden row must have a component or tail to be found.</p></li></ul></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>

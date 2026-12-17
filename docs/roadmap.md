@@ -1,6 +1,24 @@
 # Roadmap
 
-Written 2026-12-11. Current state: `notes.md`. Settled and open design questions: `design.md` §8.
+Written 2026-12-11; statuses updated 2026-12-17. Current state: `notes.md`. Settled and open
+design questions: `design.md` §8.
+
+## Status and caveats (2026-12-17)
+
+M0 and M2 are done: Layers 1 and 2 are one Lean development (about 30k lines, no `sorry`,
+standard axioms only); Layer 1 has been generalized into Layer 2 and retired. **M1 (core) is
+open: none of its four items is done.** The results are weaker than first stated in these ways:
+* completeness is proved on fragments only (exact rule: first-order linear targets; unrooted
+  types: given exact row witnesses), and the checker runs on fuel (termination open);
+* D8's row-witness solver is tested, not proved (M4, as decided); lacks implication (M3) is
+  tested only;
+* the join with row sharing is principal among sharing lower bounds, not the glb, for
+  well-formed witnesses, with definedness weakened at shared functor components;
+* elaboration is sound, not proved complete; the target is not proved type-safe, so I1/I2 hold
+  for values of the elaborated type;
+* conservativity over F-ing holds by construction (K1), not as a theorem against F-ing's rules
+  (M1.4).
+The full list is in `layer2-spec.md` §9; the site's Results page leads with these caveats.
 
 ## Aim
 
@@ -50,28 +68,34 @@ proved for it, and widening it is later work (M3).
 1. **Row operations on signatures with abstract types.** Semantics of `+ − \\ // \/` and
    `S with D`, and the distinction between override and `where type`. *(Done: Layer 1.)*
 2. **Join as sharing.** `\/` as the semantic counterpart of SML `sharing`, and as the glb of its
-   operands. *(Done for a monomorphic core at kind Ω.)*
+   operands. *(Done for a monomorphic core at kind Ω; with hidden rows, principal not glb.)*
 3. **Unrooted abstract types.** Hiding a type's name while keeping it abstract, with matching
-   that stays sound and complete. *(Done at kind Ω.)*
+   that stays sound and complete. *(Done at kind Ω; for Layer 2, complete given exact row
+   witnesses, `Match2GenComplete.lean`. Unrooted rows excluded, C6.)*
 4. **Row-polymorphic functors.** Row variables in functor domains, matching with a tail
-   variable, lacks constraints, elaboration into plain Fω. *(Layer 2, not started.)*
+   variable, lacks constraints, elaboration into plain Fω. *(Done: `Match2*`, `Coerce2*`, `Source2`, `ElabSound2`; D8 tested,
+   not proved.)*
 5. **Abstract rows** (`∃ρ`). The row counterpart of abstract types: a signature hides which
    components exist while the implementation still sees them. With `∀ρ`, Layer 2 has both
-   quantifiers over rows, as F-ing has both over types. *(Decided, D3; after `∀ρ`.)*
+   quantifiers over rows, as F-ing has both over types. *(Done: row components, `where row`,
+   sealing, generativity (C10), row sharing in the join, principal not glb, `Join2b*`.)*
 6. **Representation invariant I1.** Coercive subtyping keeps a module's run-time fields exactly
    equal to its static ones. This is what makes rows sound next to width subtyping, unlike Typed
-   Racket. *(Proved for Layer 1. Must be carried through Layer 2.)*
+   Racket. *(Done for Layer 2, `Representation2.lean`; for values of the elaborated type, since
+   target type safety, M1.1, is open.)*
 7. **Limits of the design** *(later, M3)*. How far it extends to a polymorphic core, higher kinds and
    applicative functors, and where principality or the glb property fail.
 
 ## Deliverables
 
 * **D-Lean.** A Lean 4 formalization of Layers 1 and 2: executable operations, matcher and
-  elaborator, with soundness theorems and no `sorry`.
-* **D-Spec.** A precise specification: `layer1-spec.md` and `layer2-spec.md` (draft).
+  elaborator, with soundness theorems and no `sorry`. *(Done, with completeness on stated
+  fragments.)*
+* **D-Spec.** A precise specification: `layer1-spec.md` and `layer2-spec.md` (draft). *(Done.)*
 * **D-Doc.** A self-contained account of the design: motivation (the Handle pattern), the
   semantics, worked examples (weather providers, `AddLogging`, `Cached`), the theorems with their
-  Lean names, and comparison with prior art.
+  Lean names, and comparison with prior art. *(In progress: `layer2.md`, `design.md`,
+  `prior-art.md`, the site; the weather and `AddLogging` examples run on the prototype only.)*
 
 ## Milestones
 
@@ -84,7 +108,7 @@ required for the core claims.
 
 W1–W3, O1, subtyping metatheory, J1–J3, N1, M1, C1, E1, I1. See `layer1-spec.md` §9.
 
-### M1. Close Layer 1's formal gaps *(core)*
+### M1. Close the formal gaps *(core; open, nothing done yet; now stated for Layer 2)*
 
 Each is self-contained and can be done before or alongside M2.
 
@@ -100,7 +124,7 @@ Each is self-contained and can be done before or alongside M2.
    F-ing" a result rather than a claim. On paper, it is a rule-by-rule check in the spec; in
    Lean, it needs F-ing's declarative rules for the fragment as a reference, shared with M1.3.
 
-### M2. Layer 2: row-polymorphic functors and abstract rows *(core)*
+### M2. Layer 2: row-polymorphic functors and abstract rows *(core; done)*
 
 The decisions are grouped by kind in `layer2.md` §9. Only tier 1 narrows the calculus. The
 approach is one concrete instance (simple rows), with its generalisation points stated.

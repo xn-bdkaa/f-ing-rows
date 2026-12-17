@@ -44,11 +44,18 @@ existential prefixes. Everything elaborates into plain Fω, so F-ing's soundness
 
 # Status
 
-- *Layer 1* (row operations on signatures and modules) is fully formalized: about 9,300 lines of
-  Lean, with no `sorry` and only the standard axioms. See [Results](results/).
-- *Layer 2* (row-polymorphic functors and abstract rows) is designed, specified and prototyped.
-  Its formalization has started: the syntax, substitution and translation are in Lean, with the
-  translation proved to commute with substitution. See [Roadmap](roadmap/).
+Both layers are formalized in one Lean development: about 30,000 lines, with no `sorry` and only
+the standard axioms.
+
+- *Layer 1* (row operations on signatures and modules) was formalized first and then generalized
+  into Layer 2; each of its results is the row-free instance of a Layer 2 theorem.
+- *Layer 2* (row-polymorphic functors and abstract rows) is formalized: the checker, the
+  operations, the normal form, the join with row sharing and the elaborator are proved sound,
+  and complete on stated fragments.
+
+Open: type safety of the target, elaboration completeness and conservativity over F-ing as
+theorems, and the solver for row witnesses in functor subtyping (tested, not proved). See
+[Results](results/), which lists the caveats first, and [Roadmap](roadmap/).
 
 # On this site
 

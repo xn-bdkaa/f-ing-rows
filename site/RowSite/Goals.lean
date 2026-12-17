@@ -33,22 +33,28 @@ row counterpart that is included, deferred, or excluded for a stated reason.
    `where type`. _Done (Layer 1)._
 
 2. *Join as sharing.* The join as the semantic counterpart of SML `sharing`, and as the greatest
-   lower bound of its operands. _Done for a monomorphic core at kind Ω._
+   lower bound of its operands. _Done for a monomorphic core at kind Ω; with hidden rows, the
+   join is principal rather than the greatest lower bound._
 
 3. *Unrooted abstract types.* Hiding a type's name while keeping it abstract, with matching that
-   stays sound and complete. _Done at kind Ω._
+   stays sound and complete. _Done at kind Ω (complete given exact row witnesses); unrooted rows
+   are excluded by design._
 
 4. *Row-polymorphic functors.* Row variables in functor domains, matching with a tail variable,
-   lacks constraints, and elaboration into plain Fω. _Layer 2, not started._
+   lacks constraints, and elaboration into plain Fω. _Done: matching by exact remainder is sound,
+   and complete for the usual functor domains; row witnesses in functor subtyping are solved
+   from their bounds, tested but not proved._
 
 5. *Abstract rows.* The row counterpart of abstract types: a signature hides which components
    exist, while the implementation still sees them. With row-polymorphic functors, Layer 2 has
-   both quantifiers over rows, as F-ing has both over types. _Layer 2, after row-polymorphic
-   functors._
+   both quantifiers over rows, as F-ing has both over types. _Done: row components, `where row`,
+   sealing, generativity and row sharing in the join (principal among sharing lower bounds,
+   not the greatest lower bound)._
 
 6. *The representation invariant.* Coercive subtyping keeps a module's run-time fields exactly
    equal to its static ones; this is what makes rows sound next to width subtyping.
-   _Proved for Layer 1; to be carried through Layer 2._
+   _Done for Layer 2, for values of the elaborated type (the target is not yet proved
+   type-safe)._
 
 7. *Limits of the design* (later). How far it extends to a polymorphic core, higher kinds and applicative
    functors, and where principality or the greatest-lower-bound property fail.
@@ -56,7 +62,9 @@ row counterpart that is included, deferred, or excluded for a stated reason.
 # Deliverables
 
 - *A Lean 4 formalization* of Layers 1 and 2: executable operations, matcher and elaborator, with
-  soundness theorems and no `sorry`.
-- *A precise specification* of each layer.
+  soundness theorems and no `sorry`. _Done, with completeness on stated fragments; Layer 1 is
+  generalized into Layer 2 ([Results](results/))._
+- *A precise specification* of each layer. _Done._
 - *A self-contained account of the design:* motivation, semantics, worked examples, the theorems
-  with their Lean names, and comparison with prior work.
+  with their Lean names, and comparison with prior work. _In progress: this site and the design
+  notes._

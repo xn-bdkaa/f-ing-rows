@@ -120,7 +120,9 @@ variables, every rule is F-ing's. The claims cover a fragment of F-ing: first-or
 components, a monomorphic core, generative functors and a kernel syntax. The fragment is a
 deliberate boundary.</p><p><em>Core scope:</em> M0–M2, which the work stands on. <em>Later:</em> M3–M4, widening the fragment toward full
 F-ing and porting to 1ML.</p><section><h2>M0. Layer 1 — done</h2><p>Row operations on signatures and modules, join, normal form, matching, coercions, elaboration
-soundness and the representation invariant. See <a href="results/">Results</a>.</p></section><section><h2>M1. Close Layer 1's formal gaps (core)</h2><p>Each item is self-contained and can be done before or alongside M2.</p><ol start="1"><li><p><strong>Target type safety.</strong> A small-step semantics for the target, term substitution, progress and
+soundness and the representation invariant. Since generalized into Layer 2. See
+<a href="results/">Results</a>.</p></section><section><h2>M1. Close the formal gaps (core) — open</h2><p>Stated for Layer 1, and now for the generalized Layer 2. None is done yet; each is
+self-contained.</p><ol start="1"><li><p><strong>Target type safety.</strong> A small-step semantics for the target, term substitution, progress and
 preservation. This removes the caveat on the representation theorem: values produced by
 evaluation have exactly their signature's fields.</p></li><li><p><strong>Kinding in the target.</strong> Check type-variable scoping, and prove that the witnesses the matcher
 returns are in scope.</p></li><li><p><strong>Declarative module judgement and elaboration completeness.</strong> If the declarative rules give a
@@ -149,7 +151,7 @@ flattens them lazily, so application keeps F-ing's rule with no extra coercion.<
 lacks constraints. The kernel source carries lacks constraints explicitly.</p></li><li><p><strong>Semantic signatures with tails.</strong> Specified in the Layer 2 specification (draft). Syntax, substitution of rows, and well-formedness with lacks
 constraints. In Lean, Layer 1 is generalized into Layer 2 rather than kept alongside it:
 one calculus, with Layer 1's results recovered as the row-free instances, so conservativity
-holds by construction. <strong>Started:</strong> the syntax, substitution and translation are in Lean,
+holds by construction. <em>Done:</em> the syntax, substitution and translation are in Lean,
 and substitution is proved to preserve well-formedness when the rows fit their lacks
 constraints. Subtyping with rows is proved reflexive, transitive and stable under substitution.
 The checker for subtyping and matching, with the exact remainder first and D8's solver second,
@@ -176,16 +178,22 @@ stage 2a, shared functor components are the exception). Abstract rows can be
 declared in source signatures and structures, and the server-library example of the design
 runs as a test. Removing components collects a hidden row that no longer occurs, while one
 that still occurs without a component to name it is an error. Type and row variables share one
-index space, so the translation keeps indices and commutes with substitution (proved).</p></li><li><p><strong>Matching with a tail variable.</strong> Deterministic and decidable; the exact remainder is sound.</p></li><li><p><strong>Subtyping with tails.</strong> Reflexive and transitive; functor subtyping corresponds to lacks
-implication.</p></li><li><p><strong>Elaboration.</strong> Source syntax for row-polymorphic functors, with elaboration soundness and the
-representation invariant extended.</p></li><li><p><strong>Conservativity.</strong> With no row variables, every rule coincides with Layer 1. Holds by
+index space, so the translation keeps indices and commutes with substitution (proved).</p></li><li><p><strong>Matching with a tail variable.</strong> Deterministic and decidable; the exact remainder is sound.
+<em>Done:</em> sound and exact, complete for the usual functor domains, and with unrooted type
+variables solved by unification (complete given exact row witnesses). The checker runs on
+fuel; its termination is open.</p></li><li><p><strong>Subtyping with tails.</strong> Reflexive and transitive; functor subtyping corresponds to lacks
+implication. <em>Done</em> for the declarative relation; lacks implication is tested, not proved.</p></li><li><p><strong>Elaboration.</strong> Source syntax for row-polymorphic functors, with elaboration soundness and the
+representation invariant extended. <em>Done;</em> coercion generation is also proved complete with
+respect to the checker.</p></li><li><p><strong>Conservativity.</strong> With no row variables, every rule coincides with Layer 1. Holds by
 construction, since Layer 1's theorems become the row-free instances of the general ones.
 <em>Done:</em> Layer 1's separate Lean development has been retired; every one of its results
-has a Layer 2 counterpart.</p></li><li><p><strong>Examples.</strong> <code>AddLogging</code>, and a caching functor over weather providers, as tests. <em>Started:
-the design examples run as executable tests on a prototype.</em></p></li><li><p><strong>Abstract rows.</strong> Row variables bound by the existential prefix, with their lacks
+has a Layer 2 counterpart.</p></li><li><p><strong>Examples.</strong> <code>AddLogging</code>, and a caching functor over weather providers, as tests. <em>Done</em>
+on the prototype (all examples); the Lean checker and elaborator run Examples 2, 4, 5 and the
+server library (Example 6), but not yet the weather providers or <code>AddLogging</code>.</p></li><li><p><strong>Abstract rows.</strong> Row variables bound by the existential prefix, with their lacks
 constraints: a signature can hide which components exist while the implementation still
 sees them. With them come row components, <code>where row</code>, and row sharing in the join. A
-conservative extension of steps 4–9.</p></li></ol></section><section><h2>M3. Widening the fragment (later)</h2><p>Outside the core scope. Each item: decide, then specify, and formalize where it is cheap enough.</p><ol start="1"><li><p><strong>Polymorphic core.</strong> What becomes of the join's greatest-lower-bound property and of witness
+conservative extension of steps 4–9. <em>Done,</em> including generativity: each application of
+a functor whose result hides a row creates a fresh row.</p></li></ol></section><section><h2>M3. Widening the fragment (later)</h2><p>Outside the core scope. Each item: decide, then specify, and formalize where it is cheap enough.</p><ol start="1"><li><p><strong>Polymorphic core.</strong> What becomes of the join's greatest-lower-bound property and of witness
 uniqueness. Expected: the join is principal among sharing joins, but not the greatest lower
 bound.</p></li><li><p><strong>Higher kinds.</strong> Higher-kinded variables stay rooted (decided); row matching and join at
 higher kinds are open.</p></li><li><p><strong>First-class packages</strong> in the source language, using the normal form.</p></li><li><p><strong>Applicative functors.</strong> How row variables interact with purity and applicativity.</p></li><li><p><strong>Rose-style constrained row variables.</strong> The alternative to exact remainder: the passed-through
