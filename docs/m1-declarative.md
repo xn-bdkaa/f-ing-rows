@@ -126,7 +126,7 @@ to be up to βη. The Lean statement covers signatures, the spec check covers th
 | 1b | elaborator rejects undetermined applications (decisions 4, 6) — **done** | 150 lines |
 | 2 | soundness w.r.t. the rules (`Decl2Sound.lean`, `elabM2_decl`, for the rules with `Sub2`) — **done** | 250 lines |
 | 3 | WF preservation (gap 2) — **done except the 2b join** (`ElabWF.lean`, `elab_wf_of`; the 2b join's WF is the named hypothesis `JoinFlexWF`, proved last, decision 8) | 900 lines so far |
-| 3b | the checker is complete for `SubXH` (`CheckerComplete`) and matching for application finds witnesses with the same codomain (`MatchAppComplete`) (decisions 5, 9) | 1,500–2,500 |
+| 3b | the checker is complete and matching for application is complete — **done on the rooted fragment** (`CheckerRooted.lean`: `rootedRel`, `checkerComplete_rooted`, `matchAppComplete_rooted`, `elab_complete_rooted`); the unrooted matcher path stays the hypotheses `CheckerComplete`/`MatchAppComplete` (decision 10) | 600 lines |
 | 4 | completeness — **done** given 3b's two statements and `JoinFlexWF` (`Decl2Complete.lean`, `elab_complete_of`; record builders, `removePath2`, fuel independence, `finishM` now repacks directly) | 700 lines |
 | 5 | `Fing.lean`: fragment, `FSub`, `FingM`; `FSub ↔ Sub2` | 400–600 |
 | 6 | conservativity theorem; spec rule-by-rule term check | 300–500 |
@@ -204,3 +204,11 @@ the exact remainder could not already handle.
    Step 4 is proved against a third relation, `checkRel` ("the elaborator's checker accepts for
    all large enough fuel"), then 3b shows `SubXH ⊆ checkRel` and the two compose. Then
    `JoinFlexWF`.
+10. **Step 3b on the rooted fragment** (decided 2026-12-17). The full 3b needs the matcher's
+    soundness in exact form and a transitivity theory for exact subtyping (2,500–4,000 lines).
+    Proved instead where every type parameter is rooted (F-ing's condition; `rootedRel`): the
+    checker's exact witnesses then exist and agree with any exact derivation's, so the matcher is
+    never used. This covers every F-ing program (what M1.4 needs). The rules carry an
+    application side condition (`SubRel.app`) for this. Two checker bugs were found and fixed on
+    the way (solver problems mis-scoped; see notes), and `SubXH`'s `[= Ξ]` rule now asks exact
+    subtyping both ways.

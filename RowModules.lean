@@ -38,6 +38,7 @@ import RowModules.Decl2
 import RowModules.Decl2Sound
 import RowModules.ElabWF
 import RowModules.Decl2Complete
+import RowModules.CheckerRooted
 import RowModules.Source2Tests
 import RowModules.ElabSound2
 import RowModules.TargetSafety

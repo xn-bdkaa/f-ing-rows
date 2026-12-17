@@ -387,4 +387,201 @@ theorem inst_agree {Γ : Ctx2} {ks : List Kind2} {m : Nat} {ts ts' : Nat → Ty}
     exact ASig2.subst_ext_fv x (fun i h => hty i (this.1 i h))
       (fun i h => by obtain ⟨L, hL⟩ := this.2 i h; exact hrow i L hL)
 
+/-! ## Instantiating with exact witnesses -/
+
+/-- Exact witnesses for binders `ks` (under Δ = ks' ++ Γ) give a substitution that keeps
+signatures well-kinded, well-formed and rooted. -/
+theorem ExactWits.inst {Γ : Ctx2} {ks ks' : List Kind2} {src tgt : Sig2} {ts : Nat → Ty}
+    {rs : Nat → Tail2} (he : ExactWits (ks' ++ Γ) ks src tgt ts rs) (hk : src.WK (ks' ++ Γ))
+    (hw : src.WF (ks' ++ Γ)) (hr : src.Rt) :
+    (Subst2.inst ks.length ks'.length ts rs).Ok (ks ++ Γ) (ks' ++ Γ) ∧
+      (Subst2.inst ks.length ks'.length ts rs).RowsRt := by
+  have hrow : ∀ i (hi : i < ks.length) L, ks[i] = .row L →
+      rowWit src tgt i = some (rs i) := fun i hi L hk => by
+    have := he i hi; rw [hk] at this; exact this.1
+  refine ⟨Subst2.inst_ok'
+    (witWKB_of (fun i hi hk => by have := he i hi; rw [hk] at this; exact this.1)
+      (fun i hi L hkd => (rowWit_ok (hrow i hi L hkd) hk hw).1))
+    (witFitsB_complete he.fits)
+    (fun i hi L hkd => (rowWit_ok (hrow i hi L hkd) hk hw).2), fun j => ?_⟩
+  simp only [Subst2.inst]
+  split
+  · rename_i hj
+    cases hkd : ks[j] with
+    | ty => have := he j hj; rw [hkd] at this; rw [this.2]; trivial
+    | row L => exact rowWit_Rt (hrow j hj L hkd) hr
+  · trivial
+
+/-! ## The checker, by induction on exact derivations -/
+
+theorem fields_ok {Γ : Ctx2} {r : Row2} (hk : (Sig2.str r).WK Γ) (hw : (Sig2.str r).WF Γ)
+    (hr : (Sig2.str r).Rt) : ∀ p ∈ r.fields, p.2.WK Γ ∧ p.2.WF Γ ∧ p.2.Rt :=
+  fun p hp => ⟨((Row2.WK_iff r Γ).mp hk).1 p hp, Row2.WF_of_fields hw.2.2 p hp,
+    Row2.Rt_fields hr p hp⟩
+
+theorem fields_ok' {Γ : Ctx2} {r : Row2} (hk : (Sig2.rcomp r).WK Γ) (hw : (Sig2.rcomp r).WF Γ)
+    (hr : (Sig2.rcomp r).Rt) : (Sig2.str r).WK Γ ∧ (Sig2.str r).WF Γ ∧ (Sig2.str r).Rt :=
+  ⟨hk, hw, hr⟩
+
+/-- `recA` accepts when every field of the target is found, by lookup, above a subtype. -/
+theorem recA_of {Γ : Ctx2} {r r' : Row2} {f : Nat} (ht : r.tailLeB r' = true)
+    (key : ∀ p ∈ r'.fields, ∃ s₁, r.lookup p.1 = some s₁ ∧ subA genSolver f Γ s₁ p.2 = true) :
+    recA genSolver f Γ r r' = true := by
+  simp only [recA, ht, Bool.true_and, List.all_eq_true]
+  rintro ⟨⟨l, s₂⟩, hm⟩ -
+  obtain ⟨s₁, hl, hs⟩ := key (l, s₂) hm
+  simp only [hl, hs]
+
+mutual
+  theorem subA_rooted : ∀ {Γ : Ctx2} {n : Nat} {s t : Sig2}, SubXH Γ n s t →
+      s.WK Γ → s.WF Γ → s.Rt → t.WK Γ → t.WF Γ → t.Rt →
+      ∀ f, n ≤ f → subA genSolver f Γ s t = true
+    | _, _, _, _, .val, _, _, _, _, _, _, f, hf => by
+        obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+        simp [subA]
+    | _, _, _, _, .typ, _, _, _, _, _, _, f, hf => by
+        obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+        simp [subA]
+    | Γ, _, .str r, .str r', .str (n := n) ht g, sk, sw, sr, tk, tw, tr, f, hf => by
+        obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+        have hrec := recA_of ht (fsub_rooted g (fields_ok sk sw sr) (fields_ok tk tw tr) f' (by omega))
+        simp only [subA]
+        split <;> first | rfl | exact hrec
+    | Γ, _, .rcomp r, .rcomp r', .rcomp (n := n) h₁ h₂, sk, sw, sr, tk, tw, tr, f, hf => by
+        obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+        cases h₁ with
+        | str ht₁ g₁ =>
+          cases h₂ with
+          | str ht₂ g₂ =>
+            have a := recA_of ht₁ (fsub_rooted g₁ (fields_ok sk sw sr) (fields_ok tk tw tr) f' (by omega))
+            have b := recA_of ht₂ (fsub_rooted g₂ (fields_ok tk tw tr) (fields_ok sk sw sr) f' (by omega))
+            simp only [subA]
+            split
+            · rfl
+            · simp [a, b]
+    | Γ, _, .sig x, .sig y, .sig (n := n) h₁ h₂ _, sk, sw, sr, tk, tw, tr, f, hf => by
+        obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+        have a := asubA_rooted h₁ sk sw sr tk tw tr f' (by omega)
+        have b := asubA_rooted h₂ tk tw tr sk sw sr f' (by omega)
+        simp only [subA]
+        split
+        · rfl
+        · simp [a, b]
+    | Γ, _, .fct ks s₀ x, .fct ks' s' x', .fct (n := n) ts rs he d c, sk, sw, sr, tk, tw, tr, f,
+        hf => by
+        obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+        obtain ⟨hok, hrt⟩ := ExactWits.inst he tk.1 tw.2.1 tr.2.1
+        obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ := wits_agree (Γt := ks ++ Γ) sw.2.1 sr.1
+          (fun i hi L hkd => by have := he i hi; rw [hkd] at this; exact this.1) d
+        obtain ⟨e₁, e₂⟩ := inst_agree (Γ := Γ) (m := ks'.length) hts hrs
+        have hs₀k := Sig2.WK_subst hok s₀ sk.1
+        have hs₀w := Sig2.WF_subst hok s₀ sk.1 sw.2.1
+        have hs₀r := Sig2.Rt_subst hrt s₀ sr.2.1
+        have hxk := ASig2.WK_subst hok x sk.2
+        have hxw := ASig2.WF_subst hok x sk.2 sw.2.2
+        have hxr := ASig2.Rt_subst hrt x sr.2.2
+        have a := subA_rooted d tk.1 tw.2.1 tr.2.1 hs₀k hs₀w hs₀r f' (by omega)
+        have b := asubA_rooted c hxk hxw hxr tk.2 tw.2.2 tr.2.2 f' (by omega)
+        have hfit : witFitsB (ks' ++ Γ) ks rs₀ = true := by
+          refine witFitsB_complete (fun i hi L hkd => ?_)
+          rw [hrs i hi L hkd]; exact he.fits i hi L hkd
+        rw [← e₁ s₀ sk.1] at a
+        rw [← e₂ x sk.2] at b
+        simp only [subA]
+        split
+        · rfl
+        · simp [hwits, hfit, a, b]
+  theorem asubA_rooted : ∀ {Γ : Ctx2} {n : Nat} {x y : ASig2}, ASubXH Γ n x y →
+      x.WK Γ → x.WF Γ → x.Rt → y.WK Γ → y.WF Γ → y.Rt →
+      ∀ f, n ≤ f → asubA genSolver f Γ x y = true
+    | Γ, _, .ex ks s, .ex ks' s', .ex (n := n) ts rs he d, xk, xw, xr, yk, yw, yr, f, hf => by
+        obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+        obtain ⟨hok, hrt⟩ := ExactWits.inst he xk xw.2 xr.2
+        obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ := wits_agree (Γt := ks' ++ Γ) yw.2 yr.1
+          (fun i hi L hkd => by have := he i hi; rw [hkd] at this; exact this.1) d
+        obtain ⟨e₁, -⟩ := inst_agree (Γ := Γ) (m := ks.length) hts hrs
+        have hs'k := Sig2.WK_subst hok s' yk
+        have hs'w := Sig2.WF_subst hok s' yk yw.2
+        have hs'r := Sig2.Rt_subst hrt s' yr.2
+        have a := subA_rooted d xk xw.2 xr.2 hs'k hs'w hs'r f' (by omega)
+        have hfit : witFitsB (ks ++ Γ) ks' rs₀ = true := by
+          refine witFitsB_complete (fun i hi L hkd => ?_)
+          rw [hrs i hi L hkd]; exact he.fits i hi L hkd
+        rw [← e₁ s' yk] at a
+        simp [asubA, hwits, hfit, a]
+  theorem fsub_rooted : ∀ {Γ : Ctx2} {n : Nat} {r : Row2} {fs : List (Label × Sig2)},
+      FSubXH Γ n r fs → (∀ p ∈ r.fields, p.2.WK Γ ∧ p.2.WF Γ ∧ p.2.Rt) →
+      (∀ p ∈ fs, p.2.WK Γ ∧ p.2.WF Γ ∧ p.2.Rt) →
+      ∀ f, n ≤ f → ∀ p ∈ fs, ∃ s₁, r.lookup p.1 = some s₁ ∧ subA genSolver f Γ s₁ p.2 = true
+    | _, _, _, _, .nil, _, _, _, _, _, hp => by simp at hp
+    | _, _, _, _, .cons (l := l) (s₁ := s₁) (s₂ := s₂) hl h g, hr, hfs, f, hf, p, hp => by
+        rcases List.mem_cons.mp hp with rfl | hp
+        · have o₁ := hr _ (List.mem_of_lookup hl)
+          have o₂ := hfs _ List.mem_cons_self
+          exact ⟨s₁, hl, subA_rooted h o₁.1 o₁.2.1 o₁.2.2 o₂.1 o₂.2.1 o₂.2.2 f hf⟩
+        · exact fsub_rooted g hr (fun q hq => hfs q (List.mem_cons_of_mem _ hq)) f hf p hp
+end
+
+
+/-! ## The rooted rules -/
+
+/-- Exact subtyping between rooted signatures; application only of rooted functors. -/
+def rootedRel : SubRel where
+  sub Γ a b := (∃ n, SubXH Γ n a b) ∧ a.Rt ∧ b.Rt
+  asub Γ x y := (∃ n, ASubXH Γ n x y) ∧ x.Rt ∧ y.Rt
+  app _ f := f.Rt
+
+/-- **Step 3b, rooted: the checker is complete.** -/
+theorem checkerComplete_rooted : CheckerCompleteFor rootedRel := by
+  intro Γ x y xk xw yk yw ⟨⟨n, h⟩, xr, yr⟩
+  exact ⟨n, fun f hf => asubA_rooted h xk xw xr yk yw yr f hf⟩
+
+theorem exactRowsB_complete {s₂ s : Sig2} {ks : List Kind2} {rs : Nat → Tail2}
+    (h : ∀ i (hi : i < ks.length) L, ks[i] = .row L → rowWit s₂ s i = some (rs i)) :
+    exactRowsB s₂ s ks rs = true := by
+  refine List.all_eq_true.mpr (fun i hi => ?_)
+  have hi' := List.mem_range.mp hi
+  simp only [List.getElem?_eq_getElem hi']
+  cases hk : ks[i] with
+  | ty => rfl
+  | row L => simp [h i hi' L hk]
+
+/-- **Step 3b, rooted: matching for application is complete.** -/
+theorem matchAppComplete_rooted : MatchAppCompleteFor rootedRel := by
+  intro Γ s₂ ks s x ts rs s₂k s₂w fk fw fr ⟨wo, ⟨n, hsub⟩, s₂r, sσr⟩ hd
+  obtain ⟨hroot, sr, xr⟩ := fr
+  have hrow : ∀ i (hi : i < ks.length) L, ks[i] = .row L → rowWit s₂ s i = some (rs i) :=
+    fun i hi L hk => by have := wo i hi; rw [hk] at this; exact this.1
+  obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ := wits_agree (Γt := ks ++ Γ) fw.2.1 hroot hrow hsub
+  obtain ⟨e₁, e₂⟩ := inst_agree (Γ := Γ) (m := 0) hts hrs
+  have hok : Subst2.WitOk Γ ks ts rs := by
+    intro i hi
+    have := wo i hi
+    split
+    · rename_i hk; rw [hk] at this; exact this
+    · rename_i L hk; rw [hk] at this
+      exact ⟨(rowWit_ok this.1 s₂k s₂w).1, (rowWit_ok this.1 s₂k s₂w).2, this.2⟩
+  obtain ⟨sσw, sσk⟩ := Sig2.WF_inst hok fk.1 fw.2.1
+  refine ⟨n, fun f hf => ⟨ts₀, rs₀, ?_, ?_, ?_, e₂ x fk.2⟩⟩
+  · have hc := subA_rooted hsub s₂k s₂w s₂r sσk sσw sσr f hf
+    rw [← e₁ s fk.1] at hc
+    have hfit : witFitsB Γ ks rs₀ = true := by
+      refine witFitsB_complete (fun i hi L hk => ?_)
+      rw [hrs i hi L hk]
+      have := wo i hi; rw [hk] at this; exact this.2
+    simp [matchApp, hwits, hfit, hc]
+  · refine witWKB_of (fun i hi hk => ?_) (fun i hi L hk => ?_)
+    · rw [hts i hi hk]; have := wo i hi; rw [hk] at this; exact this
+    · rw [hrs i hi L hk]; exact (rowWit_ok (hrow i hi L hk) s₂k s₂w).1
+  · exact exactRowsB_complete (fun i hi L hk => by rw [hrs i hi L hk]; exact hrow i hi L hk)
+
+/-- **Completeness of elaboration on the rooted fragment (M1.3)**: if the rooted rules give a
+closed `M : Ξ`, the elaborator returns `Ξ` for all large enough fuel. Assumes only the 2b join's
+well-formedness (`JoinFlexWF`, to be proved). -/
+theorem elab_complete_rooted (hj : JoinFlexWF) {f : Nat} {M : ModE2} {x : ASig2}
+    (d : DeclM rootedRel ⟨[], [], [], f⟩ M x) :
+    ∃ f₀, ∀ f' ≥ f₀, ∃ e, elabM2 ⟨[], [], [], f'⟩ M = some (x, e) :=
+  elabM2_complete hj checkerComplete_rooted matchAppComplete_rooted d
+    (by constructor <;> intro _ h <;> cases h)
+
 end RowModules

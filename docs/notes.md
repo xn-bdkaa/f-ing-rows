@@ -1416,3 +1416,13 @@ takes `ASubXH` both ways (and equal normal forms, as before) instead of plain `A
 checker compares `[= Ξ]` components by `asubA` both ways, so it can only be complete for the
 exact relation there; it cannot use normal forms (`NormalForm2` imports `Match2`). Only
 `SubXH.sub` needed adjusting.
+
+**Step 3b done on the rooted fragment (2026-12-17): `CheckerRooted.lean`.** User decision:
+prove the rooted part now (every type parameter rooted at a `type` component, `Sig2.Rt`, by
+lookup), leave the unrooted matcher path as the hypotheses `CheckerComplete`/`MatchAppComplete`.
+Lemmas: lookup under substitution, rootedness under renaming/substitution (`Rt_subst`), roots
+vs lookups on WF signatures (`typeRoot_lookup`, `typeRoot_isSome`), exact subtyping along a path
+(`SubXH.path`), exact witnesses exist and agree with a derivation's (`wits_agree`,
+`inst_agree`), exact witnesses instantiate well (`ExactWits.inst`), and the checker induction
+(`subA_rooted`/`asubA_rooted`/`fsub_rooted`). Result: `elab_complete_rooted` — the rooted rules
+⇒ the elaborator returns the same Ξ, assuming only `JoinFlexWF`. About 600 lines.
