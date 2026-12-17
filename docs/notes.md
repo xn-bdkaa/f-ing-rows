@@ -1357,3 +1357,10 @@ with `close` before `nf`. The rules' `struct`/`with_` take a `close` premise. Pr
 shadowed abstract row is still referenced (unrooted) are now rejected, as module operations
 already did. User chose (2026-12-17) to prove WF preservation including both joins (the join's
 WF was never proved; J1 gives only "below both operands").
+
+**Step 3, part 2 (2026-12-17).** `ElabWF.lean`: `nf` is WF when only the row binders that occur
+are rooted (`ASig2.nf_wf'`, with `Sig2.rowFv_nf`); the 2a meet and join are WF
+(`Sig2.meet_wf`, `ASig2.join_wf`). Small-scope check before proving the 2b join WF: 5,968 defined
+joins over 174 WF signatures, all WF. Second gap found: a source label equal to the reserved `•`
+(nested tails in the translation) was accepted, giving a non-WF signature; `seqRow` now rejects
+it (tests).

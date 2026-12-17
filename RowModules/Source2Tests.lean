@@ -310,4 +310,8 @@ def shadowA : ModE2 := .struct (binds [.module "A" (.seal rowModA rowSigA), .mod
 #guard ((elabM2 C₀ (.with_ (.seal rowModA (.decls (decls [.rowAbs "r" ["a"]]) none))
   (binds [.row "r" (.decls .nil none)]))).map fun (x, _) => x.wfB []) == some true
 
+-- The reserved label `•` (nested tails in the translation) is rejected as a source label.
+#guard fails (.struct (binds [.val "•" (.lit 1)]))
+#guard (elabS2 C₀ (.decls (decls [.val "•" .int]) none)).isNone
+
 end RowModules.Source2Tests

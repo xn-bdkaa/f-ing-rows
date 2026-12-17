@@ -247,7 +247,8 @@ in the combined context `Γc`. `ovr`: later fields shadow earlier ones (else lab
 disjoint). At most one tail, which must lack the other part's labels (spec §5.1, `ext`). -/
 def seqRow (Γc : Ctx2) (ovr : Bool) (curS rB : Row2) : Option Row2 :=
   let fsY := curS.fields.filter (·.1 ∉ rB.labels)
-  if ovr || fsY.length = curS.fields.length then
+  -- the reserved label `•` (nested tails in the translation) is not a source label
+  if (ovr || fsY.length = curS.fields.length) && !(rB.labels.contains tailLabel) then
     let tl : Option (Option Nat) := match curS.tailVar, rB.tailVar with
       | none, none => some none
       | some k, none => if Ctx2.lacksB Γc k rB.labels then some (some k) else none
