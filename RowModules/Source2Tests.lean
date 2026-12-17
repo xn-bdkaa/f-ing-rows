@@ -314,4 +314,15 @@ def shadowA : ModE2 := .struct (binds [.module "A" (.seal rowModA rowSigA), .mod
 #guard fails (.struct (binds [.val "•" (.lit 1)]))
 #guard (elabS2 C₀ (.decls (decls [.val "•" .int]) none)).isNone
 
+-- Shadowing takes the later binding's value (fixed 2026-12-17: the record builder used to look
+-- in the earlier structure first, so `struct val x = 1; val x = 2 end` had `x = 1`).
+def lastBody : Tm → Tm
+  | .unpack _ _ b => lastBody b
+  | t => t
+#guard match elabM2 C₀ (.struct (binds [.val "x" (.lit 1), .val "x" (.lit 2)])) with
+  | some (_, e) => match lastBody e with
+    | .pack _ (.rcons "x" (.proj (.var 0) "x") .rnil) _ => true
+    | _ => false
+  | none => false
+
 end RowModules.Source2Tests

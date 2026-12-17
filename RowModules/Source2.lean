@@ -513,7 +513,7 @@ mutual
             let curS := cur.rename (· + kb.length)
             match seqRow (kb ++ ks ++ C.kinds) true curS rB with
             | some R =>
-                match Tm.buildR [] [(.var 1, curS), (.var 0, rB)] R with
+                match Tm.buildR [] [(.var 0, rB), (.var 1, curS)] R with
                 | some body => elabBs2 C (kb ++ ks) R (repack2 ks.length kb.length e eB body R.tr) Bs
                 | none => none
             | none => none

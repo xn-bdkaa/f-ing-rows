@@ -1370,3 +1370,12 @@ it (tests).
 row` via `nf_wf'` and `rowAt_ok`), modules (`elabM2_wf`, application via `WF_inst` with
 `rowWit_ok`), `elab_wf_of`. All given `JoinFlexWF` (the 2b join returns WF signatures), which
 the user decided to prove last (after steps 3b and 4), as an explicit hypothesis meanwhile.
+
+**Bug fixed (2026-12-17): shadowing took the earlier value.** Found while planning step 4's
+record-builder lemmas: `elabBs2` built the new record with sources `[old structure, new
+binding]`, and `Tm.buildR` takes a field from the first source with that label *and the same
+signature*, so `struct val x = 1; val x = 2 end` produced `x = 1` (typing theorems cannot see
+this: both fields have type `int`). Sources are now `[new binding, old structure]`; test added.
+Step 3b is deferred after step 4 (user decision): step 4 is proved against the checker relation
+`checkRel` (the elaborator's checker accepts for all large enough fuel), and 3b (SubXH ⊆
+checkRel) composes later.

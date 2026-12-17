@@ -504,10 +504,10 @@ mutual
                   intro p hp
                   simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
                   rcases hp with rfl | rfl
+                  · rfl
                   · have := ASig2.left_tr kb.length cur
                     simp only [ASig2.left] at this
-                    simp [Tm.infer, FCtx.shift, this]
-                  · rfl) (by simp) R body hbody
+                    simp [Tm.infer, FCtx.shift, this]) (by simp) R body hbody
               have he' := infer_repack2 h₀ hB hbt
               refine elabBs2_sound C (kb ++ ks) R _ Bs x e ?_ h
               simp only [ASig2.tr, Sig2.tr, List.length_append]
