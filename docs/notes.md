@@ -1235,4 +1235,20 @@ laws (`Sig.emb_subst`, `Sig.tr_emb`; found by a metaprogram over the environment
   `Representation`. The prototypes (`Proto*`) stay. Build: 141 jobs (was 179).
 * `layer1-spec.md` §9 maps each Layer 1 result to its Layer 2 counterpart; O1 and
   `Sub.witness_unique` have none. The old proofs are in the history (commit `cbbaf180dbfe`).
-**Next (user's choice):** P5 oracle; C10.
+
+## C10 done, P5 dropped (2026-12-17)
+
+**C10** (generative abstract rows) already holds in Lean: application returns the functor's
+`∃ρ. …` result and the binding sequence hoists each result's binders separately, as for types.
+Tests in `Source2Tests.lean`: `functor Mk (X : sig end) = Impl :> SERVER`, `A = Mk E`,
+`B = Mk E` give two hidden rows; `A.Register A.H` and `B.Register B.H` check, `A.Register B.H`
+is rejected. `elabM2_sound` covers the terms; nothing new to prove.
+
+**P5 oracle dropped** (user decision): the Lean checker's soundness and completeness proofs
+supersede a differential test against the prototype, and the prototype's key examples are
+already Lean tests. Residual gap, noted: D8 (`d8Solver`) stays tested-not-proved (M4); its
+prototype cases could be ported as `#guard`s if needed.
+
+With this, the core scope's open list is empty. Remaining lines (not core): type safety of the
+target (closes the I1 caveat), kinding in `Tm.infer`, `ASub2` requiring WF witnesses (J4 2b
+bridge), `with` in W5, M3 widening.

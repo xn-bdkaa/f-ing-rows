@@ -266,4 +266,15 @@ def S' : ModE2 := .seal Impl SERVER
 #guard binders (.over (.struct (binds [.val "H" (.lit 0)]))
   (.remove (.remove S' ["Register"]) ["internal"])) == some 0
 
+-- generativity of abstract rows (C10): each application of a functor whose result hides a row
+-- mints a fresh row. `Mk E` twice gives two hidden rows, and A's handlers are not B's.
+def Mk : ModE2 := .fct [] "X" (.decls .nil none) (.seal Impl SERVER)
+def two (rest : List BindE2) : ModE2 := .struct (binds ([.module "E" (.struct .nil),
+  .module "Mk" Mk, .module "A" (.app ["Mk"] ["E"]), .module "B" (.app ["Mk"] ["E"])] ++ rest))
+#guard check (two [])
+#guard binders (two []) == some 2
+#guard check (two [.module "U" (.app ["A", "Register"] ["A", "H"])])
+#guard check (two [.module "U" (.app ["B", "Register"] ["B", "H"])])
+#guard fails (two [.module "U" (.app ["A", "Register"] ["B", "H"])])
+
 end RowModules.Source2Tests
