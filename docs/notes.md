@@ -1273,3 +1273,22 @@ left-to-right congruences); term substitution `Tm.subst j v` with `v` given in t
 **`eval_representation2`** (I2 for the value a module evaluates to) and **`elab_safe`**.
 Kinding is not needed: `infer` treats out-of-scope type variables as opaque constants.
 **Next:** M1.2 kinding in the target.
+
+## M1.2: kinding in the target, in progress (2026-12-17)
+
+User decisions: (b) a separate well-scopedness judgement, not a scope-checking `Tm.infer`; and
+well-scopedness of elaborated signatures is to be *proved preserved*, not checked at run time.
+Done so far:
+* `TargetScope.lean` (stage 1): `FTy.WS`, `Tm.WS`; `Sig2.WS_tr` (translations of well-kinded
+  signatures are well-scoped), `witTys_WS`, `coe2_ws`/`coeA2_ws` (coercions are well-scoped, so
+  every solver witness is in scope).
+* `UnifyFv.lean`: `unifyP_fv`, `unifyD_fv` (solutions mention only the equations' (free)
+  variables), needed for the joins.
+Plan for stage 2 (refined): the elaboration invariant is *scoping* (every free type and row
+variable `< |kinds|`), not full well-kindedness. Scoping is what `Tm.WS` needs; kinds are needed
+only by coercions and witnesses, which the elaborator already checks. Full well-kindedness
+preservation (for M1.3's completeness: showing the elaborator's `wkB` checks pass) needs kind
+tracking through the 2b join's solver, and is deferred to M1.3. Steps: scoping predicate on
+`Sig2` with its `tr` lemma; preservation by `ext`, `remove`, `diff`, `override`, `close`, `nf`,
+`where row`/`where type`, `seqRow`, the 2a and 2b joins; then `elabS2`/`elabM2` produce
+well-scoped signatures and terms (`Cx` invariant: environment entries scoped).
