@@ -280,23 +280,140 @@ theorem infer_combine {G : List FTy} {ks₁ ks₂ ks : List Kind2} {r₁ r₂ R 
 
 
 /-- Finishing a module operation keeps the term typed at the (collected) signature. -/
+theorem mem_order_idx {l : List Nat} (hnd : l.Nodup) {i : Nat} (hi : i ∈ l) :
+    ∃ k, k < l.length ∧ l.idxOf? i = some k ∧ l.getD k 0 = i := by
+  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hi
+  have e : l.getD k 0 = l[k] := by simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
+  refine ⟨k, hk, ?_, e⟩
+  rw [← e]; exact idxOf?_getD_nodup hnd hk
+
+/-- Instantiating `gc`'s renamed body with the kept binders gives the body back. -/
+theorem gc_inst_eq (ks : List Kind2) (s : Sig2) :
+    (s.subst (canon2 ks.length (gcOrder ks s))).subst
+      (Subst2.inst (nfKinds ks (gcOrder ks s)).length ks.length
+        (fun k => .var ((gcOrder ks s).getD k 0)) (fun k => .var ((gcOrder ks s).getD k 0))) = s := by
+  have hnd : (gcOrder ks s).Nodup := (List.nodup_range).filter _
+  rw [Sig2.subst_comp]
+  refine (Sig2.subst_ext_fv (τ := Subst2.id) s (fun i hi => ?_) (fun i hi => ?_)).trans
+    (Sig2.subst_id s)
+  · simp only [Subst2.comp, canon2, Subst2.id]
+    by_cases hlt : i < ks.length
+    · have hm : i ∈ gcOrder ks s := mem_gcOrder.mpr ⟨hlt, .inl hi⟩
+      obtain ⟨k, hk, hidx, hget⟩ := mem_order_idx hnd hm
+      simp only [hlt, ite_true, hidx, Ty.subst, Subst2.inst, nfKinds_length, hk, hget]
+    · simp only [hlt, ite_false, Ty.subst, Subst2.inst, nfKinds_length]
+      rw [if_neg (by omega)]; congr 1; omega
+  · simp only [Subst2.comp, canon2, Subst2.id]
+    by_cases hlt : i < ks.length
+    · have hm : i ∈ gcOrder ks s := mem_gcOrder.mpr ⟨hlt, .inr hi⟩
+      obtain ⟨k, hk, hidx, hget⟩ := mem_order_idx hnd hm
+      simp only [hlt, ite_true, hidx, Tail2.subst, Subst2.inst, nfKinds_length, hk, hget]
+    · simp only [hlt, ite_false, Tail2.subst, Subst2.inst, nfKinds_length]
+      rw [if_neg (by omega)]; congr 1; omega
+
+/-- The kept binders, as witnesses, have their kinds. -/
+theorem gc_witWKB {Γ : Ctx2} (ks : List Kind2) (s : Sig2) :
+    witWKB (ks ++ Γ) (nfKinds ks (gcOrder ks s)) (fun k => .var ((gcOrder ks s).getD k 0))
+      (fun k => .var ((gcOrder ks s).getD k 0)) = true := by
+  generalize hord : gcOrder ks s = order
+  let ks' := nfKinds ks order
+  let w : Nat → Ty := fun k => .var (order.getD k 0)
+  let wr : Nat → Tail2 := fun k => .var (order.getD k 0)
+  show witWKB (ks ++ Γ) ks' w wr = true
+  refine List.all_eq_true.mpr (fun k hk => ?_)
+  have hk' : k < order.length := by
+    have := List.mem_range.mp hk; simpa [ks', nfKinds_length] using this
+  have hkd := nfKinds_getElem? (ks := ks) hk'
+  have hm : order.getD k 0 ∈ order := by simp [List.getElem?_eq_getElem hk']
+  simp only [ks', w, wr]
+  rw [hkd]
+  generalize order.getD k 0 = i at hm
+  have hlt : i < ks.length := by
+    have hm' : i ∈ gcOrder ks s := by rw [hord]; exact hm
+    exact (mem_gcOrder.mp hm').1
+  have hget : (ks ++ Γ)[i]? = some ks[i] := by
+    rw [List.getElem?_append_left hlt, List.getElem?_eq_getElem hlt]
+  have e : ks.getD i .ty = ks[i] := by
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
+  rw [e]
+  cases hk₀ : ks[i] with
+  | ty => simp [Kind2.norm, Ty.wkB, hget, hk₀]
+  | row L => simp [Kind2.norm, Tail2.wkB, hget, hk₀]
+
+/-- **The repacking coercion is well-typed.** -/
+theorem gcCoe_typed {Γ : Ctx2} {ks : List Kind2} {s : Sig2} (Γt : List FTy)
+    (hs : s.WK (ks ++ Γ)) :
+    Tm.infer Γt (gcCoe ks s) = some (.arr (ASig2.ex ks s).tr
+      (ASig2.ex (nfKinds ks (gcOrder ks s)) (s.subst (canon2 ks.length (gcOrder ks s)))).tr) := by
+  have hnd : (gcOrder ks s).Nodup := (List.nodup_range).filter _
+  generalize hord : gcOrder ks s = order at hnd
+  let ks' := nfKinds ks order
+  let w : Nat → Ty := fun k => .var (order.getD k 0)
+  let wr : Nat → Tail2 := fun k => .var (order.getD k 0)
+  let s' := s.subst (canon2 ks.length order)
+  have hy : s'.WK (ks' ++ Γ) := by
+    have := Sig2.WK_subst (canon2_ok (ks := ks) (order := order) (Γ := Γ)) s hs
+    exact this
+  have hwk : witWKB (ks ++ Γ) ks' w wr = true := by
+    have := gc_witWKB (Γ := Γ) ks s
+    rw [hord] at this
+    exact this
+  have hk := Subst2.inst_kok (Γ := Γ) hwk
+  have E : s'.subst (Subst2.inst ks'.length ks.length w wr) = s := by
+    have := gc_inst_eq ks s
+    rw [hord] at this
+    exact this
+  obtain ⟨Γ', hΓ'⟩ : ∃ Γ', Γ' = s.tr :: FCtx.shift ks.length ((ASig2.ex ks s).tr :: Γt) :=
+    ⟨_, rfl⟩
+  have h0 : Tm.infer Γ' (.var 0) =
+      some (s'.tr.fsubst ((Subst2.inst ks'.length ks.length w wr).toF (ks' ++ Γ))) := by
+    rw [← Sig2.tr_subst _ s' hy, E, hΓ']; rfl
+  have hp' := Tm.infer_pack (ts := Subst2.witTys ks' w wr)
+    (B := s'.tr.subst ((Subst.shiftBy ks.length).lift ks'.length)) h0
+    (by rw [Subst2.witTys_length, Subst2.tapp_inst_tr ks' Γ])
+  rw [Subst2.witTys_length] at hp'
+  rw [hΓ'] at hp'
+  have hu := Tm.infer_unpack (C := (ASig2.ex ks' s').tr) (n := ks.length) (B := s.tr)
+    (Γ := (ASig2.ex ks s).tr :: Γt) (e₁ := .var 0) rfl hp'
+  subst hord
+  exact Tm.infer_lam hu
+
+/-- `close` either keeps `∃ks. Σ` or is `gc`'s renaming. -/
+theorem close_cases {ks ks' : List Kind2} {s s' : Sig2} (h : ASig2.close ks s = some (.ex ks' s')) :
+    (ks' = ks ∧ s' = s) ∨
+      (ks' = nfKinds ks (gcOrder ks s) ∧ s' = s.subst (canon2 ks.length (gcOrder ks s))) := by
+  unfold ASig2.close ASig2.gc at h
+  by_cases hc : (gcOrder ks s).length = ks.length
+  · rw [if_pos hc] at h
+    simp only at h
+    split at h
+    · simp only [Option.some.injEq, ASig2.ex.injEq] at h; exact .inl ⟨h.1.symm, h.2.symm⟩
+    · cases h
+  · rw [if_neg hc] at h
+    simp only at h
+    split at h
+    · simp only [Option.some.injEq, ASig2.ex.injEq] at h; exact .inr ⟨h.1.symm, h.2.symm⟩
+    · cases h
+
 theorem finishM_sound {C : Cx} {x y : ASig2} {e e' : Tm} (h : finishM C x e = some (y, e'))
-    (he : Tm.infer C.env.tr e = some x.tr) : Tm.infer C.env.tr e' = some y.tr := by
+    (he : Tm.infer C.env.tr e = some x.tr) :
+    Tm.infer C.env.tr e' = some y.tr := by
   obtain ⟨ks, s⟩ := x
   simp only [finishM] at h
   split at h
-  · split at h
+  · rename_i ks' s' hc
+    split at h
     · simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       exact he
-    · split at h
+    · rename_i hne
+      split at h
       · rename_i hwk
-        simp only [Bool.and_eq_true] at hwk
-        obtain ⟨c, hc, h⟩ := Option.map_eq_some_iff.mp h
-        simp only [Prod.mk.injEq] at h
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
-        exact Tm.infer_app (coeA2_typed genSolver C.fuel C.kinds _ _ c C.env.tr
-          (ASig2.wkB_sound _ hwk.1) (ASig2.wkB_sound _ hwk.2) hc) he
+        rcases close_cases hc with h' | ⟨rfl, rfl⟩
+        · exact absurd h' hne
+        · exact Tm.infer_app (gcCoe_typed C.env.tr (ASig2.wkB_sound _ hwk)) he
       · cases h
   · cases h
 

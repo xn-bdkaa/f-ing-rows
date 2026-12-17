@@ -527,6 +527,22 @@ theorem pack0_ws {k : Nat} {t : Tm} {T : FTy} (ht : t.WS k) (hT : T.WS k) :
     (Tm.pack [] t T).WS k :=
   ⟨fun _ h => by simp at h, ht, by simpa using hT⟩
 
+/-- The repacking coercion is well-scoped. -/
+theorem gcCoe_ws {Γ : Ctx2} {ks : List Kind2} {s : Sig2} (hs : s.WK (ks ++ Γ)) :
+    (gcCoe ks s).WS Γ.length := by
+  have hw' := witTys_WS (gc_witWKB (Γ := Γ) ks s)
+  have hy : (s.subst (canon2 ks.length (gcOrder ks s))).WK (nfKinds ks (gcOrder ks s) ++ Γ) :=
+    Sig2.WK_subst canon2_ok s hs
+  have hs' := Sig2.WS_tr _ hy
+  simp only [List.length_append] at hw' hs'
+  refine ⟨ASig2.WS_tr (Γ := Γ) (.ex ks s) hs, trivial, ?_⟩
+  show Tm.WS (Γ.length + ks.length) _
+  rw [Nat.add_comm Γ.length]
+  refine ⟨hw', by simp [Tm.WS], ?_⟩
+  rw [Subst2.witTys_length]
+  exact FTy.WS_mono _ (by omega) (FTy.WS_shift_lift (n := (nfKinds ks (gcOrder ks s)).length)
+    (m := Γ.length) ks.length _ hs')
+
 theorem finishM_ws {C : Cx} {ks : List Kind2} {s : Sig2} {e : Tm} {y : ASig2} {e' : Tm}
     (hs : s.WK (ks ++ C.kinds)) (he : e.WS C.kinds.length)
     (h : finishM C (.ex ks s) e = some (y, e')) : y.WK C.kinds ∧ e'.WS C.kinds.length := by
@@ -539,10 +555,9 @@ theorem finishM_ws {C : Cx} {ks : List Kind2} {s : Sig2} {e : Tm} {y : ASig2} {e
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨hs, he⟩
     · split at h
-      · obtain ⟨c, hc', h⟩ := Option.map_eq_some_iff.mp h
-        simp only [Prod.mk.injEq] at h
+      · simp only [Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
-        exact ⟨hy, coeA2_ws _ _ _ (.ex ks s) (.ex ks' s') c hs hy hc', he⟩
+        exact ⟨hy, gcCoe_ws hs, he⟩
       · cases h
   · cases h
 

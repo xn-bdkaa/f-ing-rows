@@ -70,8 +70,7 @@ theorem finishM_close {C : Cx} {ks : List Kind2} {s : Sig2} {e e' : Tm} {y : ASi
       simp only [Option.some.injEq, Prod.mk.injEq] at h
       rw [hc, h.1]
     · split at h
-      · obtain ⟨c, _, h⟩ := Option.map_eq_some_iff.mp h
-        simp only [Prod.mk.injEq] at h
+      · simp only [Option.some.injEq, Prod.mk.injEq] at h
         rw [hc, h.1]
       · cases h
   · cases h

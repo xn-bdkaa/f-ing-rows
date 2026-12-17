@@ -392,16 +392,26 @@ def Tm.removePath2 : SPath → Sig2 → Tm → Option (Tm × Sig2)
 
 /-! ## Modules -/
 
+/-- The coercion `∃ks. Σ → ∃ks'. Σ'` for `∃ks'. Σ' = gc ks Σ` (binders that do not occur
+dropped, the others renamed in order): unpack, and pack again with the kept binders as
+witnesses. No subtyping check is needed. -/
+def gcCoe (ks : List Kind2) (s : Sig2) : Tm :=
+  let order := gcOrder ks s
+  let ks' := nfKinds ks order
+  let w : Nat → Ty := fun k => .var (order.getD k 0)
+  let wr : Nat → Tail2 := fun k => .var (order.getD k 0)
+  .lam (ASig2.ex ks s).tr (.unpack ks.length (.var 0)
+    (.pack (Subst2.witTys ks' w wr) (.var 0)
+      ((s.subst (canon2 ks.length order)).tr.subst ((Subst.shiftBy ks.length).lift ks'.length))))
+
 /-- After a module operation: collect the binders that no longer occur and check rooting
-(`ASig2.close`). When binders were dropped, the term is coerced to the collected signature. -/
+(`ASig2.close`). When binders were dropped, the term is repacked (`gcCoe`). -/
 def finishM (C : Cx) : ASig2 → Tm → Option (ASig2 × Tm)
   | .ex ks s, e =>
       match ASig2.close ks s with
       | some (.ex ks' s') =>
           if ks' = ks ∧ s' = s then some (.ex ks s, e)
-          else if (ASig2.ex ks s).wkB C.kinds && (ASig2.ex ks' s').wkB C.kinds then
-            (coeA2 genSolver C.fuel C.kinds (.ex ks s) (.ex ks' s')).map fun c =>
-              (.ex ks' s', .app c e)
+          else if (ASig2.ex ks s).wkB C.kinds then some (.ex ks' s', .app (gcCoe ks s) e)
           else none
       | none => none
 

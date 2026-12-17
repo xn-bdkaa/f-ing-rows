@@ -1379,3 +1379,16 @@ this: both fields have type `int`). Sources are now `[new binding, old structure
 Step 3b is deferred after step 4 (user decision): step 4 is proved against the checker relation
 `checkRel` (the elaborator's checker accepts for all large enough fuel), and 3b (SubXH ⊆
 checkRel) composes later.
+
+**Step 4, part 1 (2026-12-17): `finishM` repacks directly.** Collecting binders (`gc`) only
+drops binders that do not occur and renames the others in order, so the coercion is a plain
+repack (`gcCoe`: unpack, pack with the kept binders as witnesses), typed by `gcCoe_typed`
+(instantiating the renamed body with the kept binders gives the body back, `gc_inst_eq`) and
+scoped by `gcCoe_ws`. Before, `finishM` called the coercion generator, so its success depended
+on the checker (and on step 3b) and on fuel; now it needs neither. The decidable WK check stays
+(it always passes, M1.2).
+
+Plan for step 4 (refined): completeness against the rules with exact subtyping, assuming as
+named hypotheses what step 3b will prove: (H1) the checker accepts `SubXH` for all large fuel,
+(H2) application with an unrooted type parameter (the matcher path) succeeds; plus `JoinFlexWF`.
+This replaces the separate `checkRel` relation: same order of work, simpler statement.
