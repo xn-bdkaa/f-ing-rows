@@ -125,7 +125,7 @@ to be up to βη. The Lean statement covers signatures, the spec check covers th
 | 1 | the judgement (`Decl2.lean`), determinacy — **done** | 150 lines |
 | 1b | elaborator rejects undetermined applications (decisions 4, 6) — **done** | 150 lines |
 | 2 | soundness w.r.t. the rules (`Decl2Sound.lean`, `elabM2_decl`, for the rules with `Sub2`) — **done** | 250 lines |
-| 3 | WF preservation (gap 2) | 400–700 |
+| 3 | WF preservation (gap 2) — **done except the 2b join** (`ElabWF.lean`, `elab_wf_of`; the 2b join's WF is the named hypothesis `JoinFlexWF`, proved last, decision 8) | 900 lines so far |
 | 3b | the checker (`subA`/`asubA` with `genSolver`) is complete for `SubXH` (decision 5) | 600–1,000 |
 | 4 | completeness, incl. the record builders (`Tm.buildR`, `Tm.removePath2`) and `finishM`'s coercion; corollary "the elaborator decides the rules" | 800–1,200 |
 | 5 | `Fing.lean`: fragment, `FSub`, `FingM`; `FSub ↔ Sub2` | 400–600 |
@@ -190,3 +190,12 @@ the exact remainder could not already handle.
    unsolved. Independent of the argument; rejects some applications a particular argument would
    determine (e.g. through a monomorphic nested functor), still more permissive than F-ing's
    rootedness since `val` positions count.
+7. **WF preservation includes the joins** (decided 2026-12-17): prove that elaboration keeps
+   signatures WF, both joins included (J1 never stated that the join is WF). Two gaps found and
+   fixed on the way: shadowing in structures/`with` left unrooted binders (now collected and
+   checked, as module operations do), and the reserved label `•` was accepted as a source label
+   (now rejected in `seqRow`).
+8. **The 2b join's WF is proved last** (decided 2026-12-17): it needs an induction along the
+   Rémy solver's acyclic binding order (800–1,500 lines). Until then it is the explicit
+   hypothesis `JoinFlexWF`, threaded through the theorems (no `sorry`); a small-scope search
+   found no counterexample (5,968 joins).

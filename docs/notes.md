@@ -1364,3 +1364,9 @@ are rooted (`ASig2.nf_wf'`, with `Sig2.rowFv_nf`); the 2a meet and join are WF
 joins over 174 WF signatures, all WF. Second gap found: a source label equal to the reserved `•`
 (nested tails in the translation) was accepted, giving a non-WF signature; `seqRow` now rejects
 it (tests).
+
+**Step 3 done except the 2b join (2026-12-17).** `ElabWF.lean`: environments (`CxOk`,
+`resolve_wf`), records (`seqRow_wf`, `seqRow_rooted`), signatures (`elabS2_wf`, incl. `where
+row` via `nf_wf'` and `rowAt_ok`), modules (`elabM2_wf`, application via `WF_inst` with
+`rowWit_ok`), `elab_wf_of`. All given `JoinFlexWF` (the 2b join returns WF signatures), which
+the user decided to prove last (after steps 3b and 4), as an explicit hypothesis meanwhile.
