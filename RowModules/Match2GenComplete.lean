@@ -9,8 +9,12 @@ import RowModules.Join2Glb
 (and whose types are well-kinded), then `matchG2` succeeds. The relation is `SubXH`: subtyping
 with exact row witnesses and fields found by lookup.
 
-**Stage 1** (`matchG2_complete`) covers records, row components, functors and `∃`; `[= Ξ]`
-components (through the structural equations of normal forms) are stage 2.
+`matchG2_complete` covers records, row components, functors, `∃` and `[= Ξ]` components.
+For `[= Ξ]` (stage 2, `sig_complete`) the relation asks for equal normal forms, which follows from
+mutual subtyping for well-formed signatures. `nf` commutes with the reading (`ASig2.nf_Jg`), so
+the global normal forms are equal under it; the structural equations are then complete
+(`ASig2.structEqs_complete`) for a globally injective variant of the row renaming (`dblR`), and
+they transfer back to the assignment because renamings are cancellable.
 -/
 
 namespace RowModules
@@ -154,6 +158,10 @@ mutual
         SubXH Δ (n + 1) (.str r) (.str r')
     | rcomp {Δ n r r'} : SubXH Δ n (.str r) (.str r') → SubXH Δ n (.str r') (.str r) →
         SubXH Δ (n + 1) (.rcomp r) (.rcomp r')
+    /-- `[= Ξ]`: mutual subtyping, with equal normal forms (which follows for well-formed
+    signatures, `ASig2.nf_canonical`). -/
+    | sig {Δ n x y} : ASubH Δ n x y → ASubH Δ n y x → x.nf = y.nf →
+        SubXH Δ (n + 1) (.sig x) (.sig y)
     | fct {Δ n ks s x ks' s' x'} (ts : Nat → Ty) (rs : Nat → Tail2) :
         ExactWits (ks' ++ Δ) ks s' s ts rs →
         SubXH (ks' ++ Δ) n s' (s.subst (Subst2.inst ks.length ks'.length ts rs)) →
@@ -184,6 +192,7 @@ mutual
     | _, _, _, _, .typ => .refl
     | _, _, _, _, .str ht g => .str (FSubXH.sub g) (Row2.tailLeB_sound ht)
     | _, _, _, _, .rcomp h₁ h₂ => .rcomp (SubXH.sub h₁) (SubXH.sub h₂)
+    | _, _, _, _, .sig h₁ h₂ _ => .sig h₁ h₂
     | _, _, _, _, .fct ts rs hw d c => .fct ts rs hw.fits (SubXH.sub d) (ASubXH.sub c)
   theorem ASubXH.sub : ∀ {Δ : Ctx2} {n : Nat} {x y : ASig2}, ASubXH Δ n x y → ASubH Δ n x y
     | _, _, _, _, .ex ts rs hw d => .ex ts rs hw.fits (SubXH.sub d)
@@ -204,14 +213,16 @@ theorem SubXH.inv {Δ : Ctx2} {n : Nat} {a b : Sig2} (h : SubXH Δ n a b) :
       (∃ ks s x ks' s' x' ts rs, a = .fct ks s x ∧ b = .fct ks' s' x' ∧
         ExactWits (ks' ++ Δ) ks s' s ts rs ∧
         SubXH (ks' ++ Δ) m s' (s.subst (Subst2.inst ks.length ks'.length ts rs)) ∧
-        ASubXH (ks' ++ Δ) m (x.subst (Subst2.inst ks.length ks'.length ts rs)) x')) := by
+        ASubXH (ks' ++ Δ) m (x.subst (Subst2.inst ks.length ks'.length ts rs)) x') ∨
+      (∃ x y, a = .sig x ∧ b = .sig y ∧ x.nf = y.nf)) := by
   cases h with
   | val => exact ⟨_, rfl, .inl ⟨_, rfl, rfl⟩⟩
   | typ => exact ⟨_, rfl, .inr (.inl ⟨_, rfl, rfl⟩)⟩
   | str ht g => exact ⟨_, rfl, .inr (.inr (.inl ⟨_, _, rfl, rfl, ht, g⟩))⟩
   | rcomp h₁ h₂ => exact ⟨_, rfl, .inr (.inr (.inr (.inl ⟨_, _, rfl, rfl, h₁, h₂⟩)))⟩
   | fct ts rs hw d c =>
-    exact ⟨_, rfl, .inr (.inr (.inr (.inr ⟨_, _, _, _, _, _, ts, rs, rfl, rfl, hw, d, c⟩)))⟩
+    exact ⟨_, rfl, .inr (.inr (.inr (.inr (.inl ⟨_, _, _, _, _, _, ts, rs, rfl, rfl, hw, d, c⟩))))⟩
+  | sig _ _ e => exact ⟨_, rfl, .inr (.inr (.inr (.inr (.inr ⟨_, _, rfl, rfl, e⟩))))⟩
 
 theorem ASubXH.inv {Δ : Ctx2} {n : Nat} {ks ks' : List Kind2} {s s' : Sig2}
     (h : ASubXH Δ n (.ex ks s) (.ex ks' s')) :
@@ -553,8 +564,9 @@ theorem SubXH.inv_val {Δ : Ctx2} {n : Nat} {a b : Ty} (h : SubXH Δ n (.val a) 
     a = b := by cases h; rfl
 theorem SubXH.inv_typ {Δ : Ctx2} {n : Nat} {a b : Ty} (h : SubXH Δ n (.typ a) (.typ b)) :
     a = b := by cases h; rfl
-theorem SubXH.not_sig {Δ : Ctx2} {n : Nat} {x y : ASig2} (h : SubXH Δ n (.sig x) (.sig y)) :
-    False := by cases h
+theorem SubXH.inv_sig {Δ : Ctx2} {n : Nat} {x y : ASig2} (h : SubXH Δ n (.sig x) (.sig y)) :
+    ∃ m, n = m + 1 ∧ x.nf = y.nf := by
+  cases h with | sig _ _ e => exact ⟨_, rfl, e⟩
 theorem SubXH.inv_str {Δ : Ctx2} {n : Nat} {r r' : Row2} (h : SubXH Δ n (.str r) (.str r')) :
     ∃ m, n = m + 1 ∧ r.tailLeB r' = true ∧ FSubXH Δ m r r'.fields := by
   cases h with | str ht g => exact ⟨_, rfl, ht, g⟩
@@ -803,6 +815,148 @@ theorem gRec2_fold_complete {Γ : Ctx2} {f : Nat} {sc : Scope} {r r' : Row2} {st
       simp only [List.foldl_cons, Option.bind_some, hl, h₁]
       exact h'
 
+/-! ## `[= Ξ]` components: structural equations of normal forms -/
+
+theorem Subst2.RowVar_Jg (R : Nat → Nat) (ρ : Subst) : (Jg R ρ).RowVar := fun j => ⟨R j, rfl⟩
+
+/-- `nf` commutes with the reading (a type substitution and a row renaming). -/
+theorem ASig2.nf_Jg (R : Nat → Nat) (ρ : Subst) (x : ASig2) :
+    (x.subst (Jg R ρ)).nf = x.nf.subst (Jg R ρ) := by
+  have e : (Jg R ρ).Eqv (Subst2.tr (Jg R ρ).ty fun g => some (R g)) :=
+    ⟨fun _ => rfl, fun _ => rfl⟩
+  rw [ASig2.subst_ext e, ASig2.nf_tr, ← ASig2.subst_ext e,
+    ASig2.flatten_rowVar (Subst2.RowVar_Jg R ρ), ASig2.flatten_nf]
+
+/-- A globally injective renaming agreeing with `2·R` on the allowed ids. -/
+noncomputable def dblR (sc : Scope) (R : Nat → Nat) (g : Nat) : Nat :=
+  @ite _ (Allowed sc g) (Classical.propDecidable _) (2 * R g) (2 * g + 1)
+
+theorem dblR_allowed {sc : Scope} {R : Nat → Nat} {g : Nat} (h : Allowed sc g) :
+    dblR sc R g = 2 * R g := by
+  unfold dblR; rw [if_pos h]
+
+theorem dblR_inj {Γ : Ctx2} {sc : Scope} {st : G2} {Δ : Ctx2} {R U : Nat → Nat}
+    (h : ScPt Γ sc st Δ R U) (g g' : Nat) (e : dblR sc R g = dblR sc R g') : g = g' := by
+  unfold dblR at e
+  by_cases a : Allowed sc g <;> by_cases a' : Allowed sc g'
+  · rw [if_pos a, if_pos a'] at e; exact h.inj g g' a a' (by omega)
+  · rw [if_pos a, if_neg a'] at e; omega
+  · rw [if_neg a, if_pos a'] at e; omega
+  · rw [if_neg a, if_neg a'] at e; omega
+
+/-- Under binders, a type substitution followed by a renaming. -/
+theorem Ty.subst_lift_ren (ρ : Subst) (f : Nat → Nat) (k : Nat) (a : Ty) :
+    a.subst (Subst.lift (fun g => (ρ g).subst fun h => .var (f h)) k) =
+      (a.subst (Subst.lift ρ k)).subst fun h => .var (if h < k then h else f (h - k) + k) := by
+  rw [Ty.subst_comp]
+  refine Ty.subst_ext (fun i => ?_) a
+  simp only [Subst.lift, Subst.comp]
+  by_cases hi : i < k
+  · simp [hi, Ty.subst]
+  · simp only [hi, ite_false, Ty.shift, Ty.rename_eq_subst, Ty.subst_comp]
+    refine Ty.subst_ext (fun h => ?_) _
+    simp [Subst.comp, Ty.subst]; omega
+
+theorem DHolds.of_ren {ρ : Subst} {f : Nat → Nat} (hf : ∀ g g', f g = f g' → g = g')
+    {E : List DEqn} (h : DHolds (fun g => (ρ g).subst fun h => .var (f h)) E) : DHolds ρ E := by
+  intro q hq
+  have e := h q hq
+  rw [Ty.subst_lift_ren, Ty.subst_lift_ren] at e
+  refine Ty.subst_ren_inj (P := fun _ => True) (fun g g' _ _ e => ?_) _ _ (fun _ _ => trivial)
+    (fun _ _ => trivial) e
+  by_cases a : g < q.2.2 <;> by_cases a' : g' < q.2.2 <;> simp only [a, a', ite_true, ite_false] at e
+  · exact e
+  · omega
+  · omega
+  · have := hf _ _ (by omega : f (g - q.2.2) = f (g' - q.2.2)); omega
+
+/-- **Completeness for `[= Ξ]`**: equal normal forms under the reading give structural equations
+that hold under the assignment. -/
+theorem sig_complete {Γ : Ctx2} {sc : Scope} {st : G2} {Δ : Ctx2} {R U : Nat → Nat} {ρg : Subst}
+    (h : ScPt Γ sc st Δ R U) {x y : ASig2}
+    (tx : TyOkG ρg sc x.tyFv) (ty : TyOkG ρg sc y.tyFv) (rx : RowOkG sc x.rowFv)
+    (ry : RowOkG sc y.rowFv) (e : (x.subst (Jg R ρg)).nf = (y.subst (Jg R ρg)).nf) :
+    ∃ E, ASig2.structEqs 0 x.nf y.nf = some E ∧ DHolds ρg E := by
+  rw [ASig2.nf_Jg, ASig2.nf_Jg] at e
+  let D : Subst2 := ⟨fun v => .var (2 * v), fun v => .var (2 * v)⟩
+  have agree : ∀ z : ASig2, TyOkG ρg sc z.tyFv → RowOkG sc z.rowFv →
+      (z.nf.subst (Jg R ρg)).subst D = z.nf.subst (Jg (dblR sc R) ρg) := by
+    intro z tz rz
+    rw [ASig2.subst_comp]
+    refine ASig2.subst_ext_fv _ (fun g hg => ?_) (fun g hg => ?_)
+    · have hg := (ASig2.fv_nf z).1 g hg
+      show ((Jg R ρg).ty g).subst D.ty = (Jg (dblR sc R) ρg).ty g
+      rw [Jg_ty, Jg_ty, Ty.subst_comp]
+      refine Ty.subst_ext_fvs _ fun v hv => ?_
+      show Ty.var (2 * R v) = Ty.var (dblR sc R v)
+      rw [dblR_allowed (tz g hg v hv)]
+    · have hg := (ASig2.fv_nf z).2 g hg
+      show ((Jg R ρg).row g).subst D = (Jg (dblR sc R) ρg).row g
+      rw [Jg_row, Jg_row]
+      show Tail2.var (2 * R g) = Tail2.var (dblR sc R g)
+      rw [dblR_allowed (rz g hg)]
+  have e' : x.nf.subst ((Jg (dblR sc R) ρg).lift 0) = y.nf.subst ((Jg (dblR sc R) ρg).lift 0) := by
+    rw [ASig2.subst_ext (Subst2.lift_zero _), ASig2.subst_ext (Subst2.lift_zero _),
+      ← agree x tx rx, ← agree y ty ry, e]
+  have hinj : (Jg (dblR sc R) ρg).RowInj := fun j j' m a b => by
+    rw [Jg_row, Tail2.var.injEq] at a b
+    exact dblR_inj h j j' (a.trans b.symm)
+  have hv : ∀ z : ASig2, ∀ j ∈ z.rowFv, ∃ m, ((Jg (dblR sc R) ρg).lift 0).row j = .var m :=
+    fun _ j _ => Subst2.RowVar.lift (Subst2.RowVar_Jg _ _) 0 j
+  obtain ⟨E, hE, hD⟩ := ASig2.structEqs_complete _ hinj 0 x.nf y.nf (hv _) (hv _) e'
+  exact ⟨E, hE, DHolds.of_ren (dblR_inj h) hD⟩
+
+/-- Closing an equation under binders with constants the assignment fixes. -/
+theorem closeD_subst {ρ : Subst} {b k : Nat}
+    (hfix : ∀ i < k, ρ (gSlot (b + i)) = .var (gSlot (b + i))) (t : Ty) :
+    (closeD b k t).subst ρ = (t.subst (Subst.lift ρ k)).subst
+      fun i => if i < k then .var (gSlot (b + i)) else .var (i - k) := by
+  simp only [closeD, Ty.subst_comp]
+  refine Ty.subst_ext (fun i => ?_) t
+  simp only [Subst.lift, Subst.comp]
+  by_cases hi : i < k
+  · simp [hi, Ty.subst, hfix i hi]
+  · simp only [hi, ite_false, Ty.subst, Ty.shift, Ty.rename_eq_subst, Ty.subst_comp]
+    conv => lhs; rw [← Ty.subst_var (ρ (i - k))]
+    refine Ty.subst_ext (fun h => ?_) _
+    simp [Subst.comp, Ty.subst]; omega
+
+theorem SPt.addDEqs {st : G2} {ρg : Subst} (hs : SPt st ρg) {E : List DEqn} (hD : DHolds ρg E)
+    (hb : ∀ e ∈ E, ∀ i, i ∈ e.1.fvs ∨ i ∈ e.2.1.fvs →
+      UnderP (fun g => g % 2 = 1 ∨ g < 2 * st.next) e.2.2 i) :
+    SPt (st.addDEqs E) ρg := by
+  have hmax : ∀ e ∈ E, e.2.2 ≤ (E.map (·.2.2)).foldl max 0 := fun e he =>
+    (foldl_max_ge _ 0).2 _ (List.mem_map.mpr ⟨e, he, rfl⟩)
+  have hfix : ∀ i, ρg (gSlot (st.next + i)) = .var (gSlot (st.next + i)) := fun i =>
+    hs.fixr _ fun z hz e => by have := (hs.bound z hz).2; simp only [gSlot] at e; omega
+  refine ⟨fun z hz => ?_, hs.fixr, hs.flexok, fun q hq => ?_, fun q hq g hg => ?_⟩
+  · have := hs.bound z hz; simp only [G2.addDEqs]; omega
+  · simp only [G2.addDEqs, List.mem_append, List.mem_map] at hq
+    rcases hq with ⟨e, he, rfl⟩ | hq
+    · simp only
+      rw [closeD_subst (fun i _ => hfix i), closeD_subst (fun i _ => hfix i), hD e he]
+    · exact hs.eqs q hq
+  · simp only [G2.addDEqs, List.mem_append, List.mem_map] at hq ⊢
+    rcases hq with ⟨e, he, rfl⟩ | hq
+    · have key : ∀ t : Ty, (∀ i ∈ t.fvs, UnderP (fun g => g % 2 = 1 ∨ g < 2 * st.next) e.2.2 i) →
+          g ∈ (closeD st.next e.2.2 t).fvs →
+          g % 2 = 1 ∨ g < 2 * (st.next + (E.map (·.2.2)).foldl max 0) := by
+        intro t ht hg
+        simp only [closeD] at hg
+        rw [Ty.fvs_subst] at hg
+        obtain ⟨i, hi, hg⟩ := List.mem_flatMap.mp hg
+        have := hmax e he
+        by_cases hik : i < e.2.2
+        · simp only [hik, ite_true, Ty.fvs, List.mem_singleton, gSlot] at hg; omega
+        · simp only [hik, ite_false, Ty.fvs, List.mem_singleton] at hg
+          rcases ht i hi with h₀ | h₀
+          · omega
+          · rw [hg]; omega
+      rcases hg with hg | hg
+      · exact key _ (fun i hi => hb e he i (.inl hi)) hg
+      · exact key _ (fun i hi => hb e he i (.inr hi)) hg
+    · have := hs.eqb q hq g hg; omega
+
 section Main
 
 variable {Γ : Ctx2}
@@ -828,6 +982,14 @@ mutual
       · rename_i a b
         have e := read_eq h ts tt hd.inv_typ
         exact ⟨_, ρg, by simp only [gSub2], hs.addEq e bs bt, .refl _ _⟩
+      · rename_i x y
+        obtain ⟨m, rfl, hnf⟩ := hd.inv_sig
+        obtain ⟨E, hE, hD⟩ := sig_complete h ts tt rs rt hnf
+        refine ⟨st.addDEqs E, ρg, by simp only [gSub2, hE, Option.map_some], ?_, .refl _ _⟩
+        refine hs.addDEqs hD fun e he i hi => ?_
+        obtain ⟨k, hk, hmem⟩ := ASig2.structEqs_mem (fun g => g % 2 = 1 ∨ g < 2 * st.next) 0 _ _ E hE
+          (fun g hg => bs g ((ASig2.fv_nf x).1 g hg)) (fun g hg => bt g ((ASig2.fv_nf y).1 g hg)) e he
+        rw [hk, Nat.zero_add]; exact hmem i hi
       · rename_i r r'
         obtain ⟨st', ρ', h', hs', ha'⟩ := gRec2_complete f sc r r' st Δ R U ρg n hd (by omega) hs h
           ts tt rs rt bs bt

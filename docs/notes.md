@@ -1188,5 +1188,22 @@ and `n ≤ f + 1`, then `matchG2 f` succeeds.
   assignment solves its equations. The top level then uses `unifyP_complete` (the assignment
   fixes rigid ids injectively) and passes the escape check: a non-flexible variable of θ's image
   stays in the assignment's image (mgu), which respects scopes.
-**Next:** stage 2 (`[= Ξ]` components, through the structural equations of normal forms, using
-`structEqs_complete`); `SolverOk genSolver`.
+
+## Matching with unrooted type variables: completeness, stage 2 (2026-12-17)
+
+`[= Ξ]` components. `SubXH.sig` asks for mutual subtyping (so `SubXH.sub` keeps the height) and
+equal normal forms (which follow from it for well-formed signatures, `ASig2.nf_canonical`; the
+generator needs them directly). `matchG2_complete` now covers all components. Proof of the case
+(`sig_complete`):
+* `nf` commutes with the reading `Jg R ρ` (`ASig2.nf_Jg`: it is a `Subst2.tr`, a type
+  substitution with a row renaming, so `nf_tr` applies, and flattening is the identity on normal
+  forms renamed by variables). So the global normal forms are equal under the reading.
+* `structEqs_complete` needs a row substitution that is injective on variables, but R is
+  injective only on ids allowed in the scope. `dblR` (2·R on allowed ids, odd elsewhere) is
+  globally injective and agrees, on the normal forms' free variables, with the reading followed
+  by doubling. Both sides are doubled, the equations come out complete under `dblR`, and they
+  transfer to the assignment because a type substitution followed by an injective renaming is
+  cancellable under binders (`DHolds.of_ren`).
+* The closed equations hold under the assignment because it fixes the fresh closing constants
+  (`closeD_subst`, `SPt.addDEqs`); their ids stay below the counter (`structEqs_mem`).
+**Next:** `SolverOk genSolver`.
