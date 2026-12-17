@@ -115,6 +115,30 @@ def Env2.tr (E : Env2) : List FTy := E.map (·.sig.tr)
 /-- Go under `n` binders. -/
 def Env2.shift (n : Nat) (E : Env2) : Env2 := E.map fun e => { e with sig := e.sig.rename (· + n) }
 
+/-! ## Determined applications
+
+At an application `F A` with `F : ∀ks. Σ → Ξ`, a type parameter is *determined* by the argument
+when it occurs in Σ in a `val` or `type` component reached through records only: the argument's
+component there fixes its witness. A parameter that `Ξ` uses must be determined; otherwise
+(e.g. it occurs in Σ only inside a nested functor) the application is rejected (user decision
+2026-12-17, M1.3 step 1b; the matcher would ground it to `int`). -/
+
+mutual
+  /-- Type variables at determining positions (`val`/`type` components through records). -/
+  def Sig2.detVars : Sig2 → List Nat
+    | .val t => t.fvs
+    | .typ t => t.fvs
+    | .str r => r.detVars
+    | _ => []
+  def Row2.detVars : Row2 → List Nat
+    | .cons _ c r => c.detVars ++ r.detVars
+    | _ => []
+end
+
+/-- Every parameter among `ks` that the codomain `x` uses is determined in the domain `s`. -/
+def appDetB (ks : List Kind2) (s : Sig2) (x : ASig2) : Bool :=
+  x.tyFv.all fun i => decide (i < ks.length → i ∈ s.detVars)
+
 /-- Default fuel for the checker and the coercion generator. -/
 def elabFuel : Nat := 256
 
@@ -393,7 +417,7 @@ mutual
             | some (ts, rs) =>
                 let σ := Subst2.inst ks.length 0 ts rs
                 if s₂.wkB C.kinds && s.wkB (ks ++ C.kinds) && x.wkB (ks ++ C.kinds) &&
-                    witWKB C.kinds ks ts rs then
+                    witWKB C.kinds ks ts rs && appDetB ks s x then
                   (coe2 genSolver C.fuel C.kinds s₂ (s.subst σ)).map fun c =>
                     (x.subst σ, .app (.tapp t₁ (Subst2.witTys ks ts rs)) (.app c t₂))
                 else none

@@ -11,9 +11,11 @@ where the elaborator chooses or checks something:
 
 * **Application.** The type witnesses are existential, any well-kinded ones. The row witnesses
   are the exact remainder (D1, `ExactWits`). The argument is a subtype of the instantiated domain
-  in the exact-row relation `SubXH`. The instantiation of the codomain must be *determined*:
-  every witnesses passing these premises give the same result signature. (User decision: an
-  application whose codomain mentions an undetermined type parameter is rejected.)
+  in the exact-row relation `SubXH`. The instantiation of the codomain must be *determined*
+  (`AppDet`): every type parameter the codomain uses occurs in the domain in a `val` or `type`
+  component reached through records (user decisions 2026-12-17: reject undetermined
+  applications; decide this syntactically, as the elaborator's `appDetB`). Then all witnesses
+  passing the premises give the same codomain (`AppWits.unique`).
 * **Sealing** asks `ASubXH` instead of building a coercion.
 * **Module operations** use the spec's signature operations directly (`ASig2.ext`,
   `ASig2.override`, `ASig2.remove`), which collect unused binders; the elaborator's coercion to
@@ -46,6 +48,87 @@ def AppWits (Γ : Ctx2) (s₂ : Sig2) (ks : List Kind2) (s : Sig2) (ts : Nat →
     (rs : Nat → Tail2) : Prop :=
   ExactWits Γ ks s₂ s ts rs ∧ ∃ n, SubXH Γ n s₂ (s.subst (Subst2.inst ks.length 0 ts rs))
 
+/-- Every parameter among `ks` that the codomain uses is determined in the domain. -/
+def AppDet (ks : List Kind2) (s : Sig2) (x : ASig2) : Prop :=
+  ∀ i ∈ x.tyFv, i < ks.length → i ∈ s.detVars
+
+theorem appDetB_iff {ks : List Kind2} {s : Sig2} {x : ASig2} :
+    appDetB ks s x = true ↔ AppDet ks s x := by
+  simp only [appDetB, AppDet, List.all_eq_true, decide_eq_true_eq]
+
+/-! ### Determined positions fix the witnesses -/
+
+theorem FSubXH.find {Δ : Ctx2} {n : Nat} {r : Row2} :
+    ∀ {fs : List (Label × Sig2)}, FSubXH Δ n r fs → ∀ {l c}, (l, c) ∈ fs →
+      ∃ s₁, r.lookup l = some s₁ ∧ SubXH Δ n s₁ c
+  | _, .nil, _, _, h => by simp at h
+  | _, .cons hl hs g, _, _, h => by
+      rcases List.mem_cons.mp h with h | h
+      · cases h; exact ⟨_, hl, hs⟩
+      · exact FSubXH.find g h
+
+mutual
+  /-- If a signature is below two instances of `s`, the instances agree on `s`'s determined
+  variables. -/
+  theorem Sig2.det_agree {Δ : Ctx2} {σ σ' : Subst2} :
+      ∀ (s s₂ : Sig2) {n n' : Nat}, SubXH Δ n s₂ (s.subst σ) → SubXH Δ n' s₂ (s.subst σ') →
+        ∀ i ∈ s.detVars, σ.ty i = σ'.ty i
+    | .val t, s₂, _, _, h, h', i, hi => by
+        simp only [Sig2.subst] at h h'
+        have e₁ : s₂ = .val (t.subst σ.ty) := by cases h; rfl
+        have e₂ : s₂ = .val (t.subst σ'.ty) := by cases h'; rfl
+        exact Ty.subst_eq_agree t (Sig2.val.inj (e₁.symm.trans e₂)) i hi
+    | .typ t, s₂, _, _, h, h', i, hi => by
+        simp only [Sig2.subst] at h h'
+        have e₁ : s₂ = .typ (t.subst σ.ty) := by cases h; rfl
+        have e₂ : s₂ = .typ (t.subst σ'.ty) := by cases h'; rfl
+        exact Ty.subst_eq_agree t (Sig2.typ.inj (e₁.symm.trans e₂)) i hi
+    | .str r, _, _, _, h, h', i, hi => by
+        simp only [Sig2.subst] at h h'
+        cases h; cases h'
+        rename_i g _ _ g'
+        exact Row2.det_agree r _ g g' i hi
+    | .sig _, _, _, _, _, _, i, hi | .rcomp _, _, _, _, _, _, i, hi
+    | .fct _ _ _, _, _, _, _, _, i, hi => by simp [Sig2.detVars] at hi
+  theorem Row2.det_agree {Δ : Ctx2} {σ σ' : Subst2} :
+      ∀ (r r₂ : Row2) {n n' : Nat}, FSubXH Δ n r₂ (r.subst σ).fields →
+        FSubXH Δ n' r₂ (r.subst σ').fields → ∀ i ∈ r.detVars, σ.ty i = σ'.ty i
+    | .cons l c rest, r₂, _, _, g, g', i, hi => by
+        simp only [Row2.subst, Row2.fields] at g g'
+        simp only [Row2.detVars, List.mem_append] at hi
+        rcases hi with hi | hi
+        · obtain ⟨s₁, hl, hs⟩ := FSubXH.find g (List.mem_cons_self ..)
+          obtain ⟨s₁', hl', hs'⟩ := FSubXH.find g' (List.mem_cons_self ..)
+          rw [hl] at hl'; cases hl'
+          exact Sig2.det_agree c s₁ hs hs' i hi
+        · cases g; cases g'
+          rename_i g _ _ _ g'
+          exact Row2.det_agree rest r₂ g g' i hi
+    | .nil, _, _, _, _, _, i, hi | .tail _, _, _, _, _, _, i, hi => by simp [Row2.detVars] at hi
+end
+
+/-- **A determined application has one result.** -/
+theorem AppWits.unique {Γ : Ctx2} {s₂ s : Sig2} {ks : List Kind2} {x : ASig2}
+    {ts ts' : Nat → Ty} {rs rs' : Nat → Tail2}
+    (hw : AppWits Γ s₂ ks s ts rs) (hw' : AppWits Γ s₂ ks s ts' rs') (hd : AppDet ks s x) :
+    x.subst (Subst2.inst ks.length 0 ts' rs') = x.subst (Subst2.inst ks.length 0 ts rs) := by
+  obtain ⟨he, n, hs⟩ := hw
+  obtain ⟨he', n', hs'⟩ := hw'
+  refine ASig2.subst_ext_fv x (fun i hi => ?_) (fun i _ => ?_)
+  · by_cases hlt : i < ks.length
+    · exact (Sig2.det_agree s s₂ hs hs' i (hd i hi hlt)).symm
+    · simp [Subst2.inst, hlt]
+  · by_cases hlt : i < ks.length
+    · have a := he i hlt
+      have b := he' i hlt
+      simp only [Subst2.inst, hlt, ite_true]
+      revert a b
+      generalize ks[i] = k
+      cases k with
+      | ty => intro a b; rw [a.2, b.2]
+      | row L => intro a b; rw [a.1] at b; exact (Option.some.inj b.1).symm
+    · simp [Subst2.inst, hlt]
+
 mutual
   /-- `C ⊢ M : Ξ`. -/
   inductive DeclM : Cx → ModE2 → ASig2 → Prop
@@ -59,9 +142,7 @@ mutual
     | app {C P₁ P₂ t₁ t₂ ks s x s₂} (ts : Nat → Ty) (rs : Nat → Tail2) :
         C.env.resolve P₁ = some (t₁, .fct ks s x) →
         C.env.resolve P₂ = some (t₂, s₂) →
-        AppWits C.kinds s₂ ks s ts rs →
-        (∀ ts' rs', AppWits C.kinds s₂ ks s ts' rs' →
-          x.subst (Subst2.inst ks.length 0 ts' rs') = x.subst (Subst2.inst ks.length 0 ts rs)) →
+        AppWits C.kinds s₂ ks s ts rs → AppDet ks s x →
         DeclM C (.app P₁ P₂) (x.subst (Subst2.inst ks.length 0 ts rs))
     | seal {C M S x y} : DeclM C M x → elabS2 C S = some y → (∃ n, ASubXH C.kinds n x y) →
         DeclM C (.seal M S) y
@@ -104,10 +185,10 @@ mutual
     | _, _, _, _, .fct hS d hr, .fct hS' d' _ => by
         rw [hS] at hS'; cases hS'
         rw [DeclM.det d d']
-    | _, _, _, _, .app ts rs h₁ h₂ hw _, .app ts' rs' h₁' h₂' hw' hu' => by
+    | _, _, _, _, .app ts rs h₁ h₂ hw hd, .app ts' rs' h₁' h₂' hw' _ => by
         rw [h₁] at h₁'; cases h₁'
         rw [h₂] at h₂'; cases h₂'
-        exact hu' ts rs hw
+        exact (AppWits.unique hw hw' hd).symm
     | _, _, _, _, .seal _ hS _, .seal _ hS' _ => by rw [hS] at hS'; cases hS'; rfl
     | _, _, _, _, .ext d₁ d₂ h, .ext d₁' d₂' h' => by
         rw [DeclM.det d₁ d₁', DeclM.det d₂ d₂', h'] at h; cases h; rfl

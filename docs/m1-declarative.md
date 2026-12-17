@@ -123,7 +123,7 @@ to be up to βη. The Lean statement covers signatures, the spec check covers th
 |------|---------|----------|
 | 0 | fuel as a parameter (gap 1) — **done**: a field of `Cx` | small |
 | 1 | the judgement (`Decl2.lean`), determinacy — **done** | 150 lines |
-| 1b | elaborator rejects undetermined applications (decision 4) | 200–400 |
+| 1b | elaborator rejects undetermined applications (decisions 4, 6) — **done** | 150 lines |
 | 2 | soundness w.r.t. the rules | 400–600 |
 | 3 | WF preservation (gap 2) | 400–700 |
 | 3b | the checker (`subA`/`asubA` with `genSolver`) is complete for `SubXH` (decision 5) | 600–1,000 |
@@ -144,8 +144,10 @@ M1.3 is steps 0–4, M1.4 is steps 5–6. Step 5 can start after step 1.
   terms of `Tm.buildR` are not premises; completeness must show they always succeed.
 * **Subtyping premises are `SubXH`/`ASubXH`** (decision 5), not `Sub2`.
 * **Application** (`AppWits`): exact row witnesses, well-kinded type witnesses (`ExactWits`),
-  `SubXH` from the argument to the instantiated domain, and a premise that every such choice
-  gives the same codomain (decision 4).
+  `SubXH` from the argument to the instantiated domain, and `AppDet` (decision 6): every type
+  parameter the codomain uses occurs in the domain at a `val`/`type` component reached through
+  records (`Sig2.detVars`). Then all witnesses give the same codomain (`AppWits.unique`). The
+  elaborator checks the same condition (`appDetB`, step 1b); tests in `Source2Tests.lean`.
 * **Determinacy** (`DeclM.det`) is then a direct induction.
 
 ## 5. Decisions (decided 2026-12-17: 1 as recommended, 2 (a), 3 Lean + spec)
@@ -169,3 +171,8 @@ M1.3 is steps 0–4, M1.4 is steps 5–6. Step 5 can start after step 1.
    cannot be stated against `Sub2`. **Decided: the rules use `SubXH`** (exact-remainder rows at
    every level; `matchG2` is complete for it), plus a new step proving the checker the
    elaborator uses (`subA` with `genSolver`) complete for `SubXH`. The stated D8 gap stays.
+6. **How undetermined applications are detected** (decided 2026-12-17): **syntactically, on the
+   functor's domain** (`AppDet`/`appDetB`), not by asking unification whether a parameter stayed
+   unsolved. Independent of the argument; rejects some applications a particular argument would
+   determine (e.g. through a monomorphic nested functor), still more permissive than F-ing's
+   rootedness since `val` positions count.

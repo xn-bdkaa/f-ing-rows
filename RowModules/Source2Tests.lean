@@ -277,4 +277,27 @@ def two (rest : List BindE2) : ModE2 := .struct (binds ([.module "E" (.struct .n
 #guard check (two [.module "U" (.app ["B", "Register"] ["B", "H"])])
 #guard fails (two [.module "U" (.app ["A", "Register"] ["B", "H"])])
 
+-- Undetermined applications are rejected (M1.3 step 1b). In `S − a`, the parameter `a` occurs
+-- only in the domain of the nested functor `G`, so a polymorphic `G` fits every choice of `a`.
+-- The codomain uses `a` (through `H = X.G`), so the application is rejected; with `val v : a`
+-- in the domain it is determined and accepted.
+def undetDom : SigE2 := .remove (.decls (decls [.typ "a",
+  .module "G" (.fct [] "Y" (.decls (decls [.typEq "t" (.path ["a"])]) none) (.decls .nil none))]) none) ["a"]
+def polyG : ModE2 := .struct (binds [.module "G" (.fct [] "Y" (.decls (decls [.typ "t"]) none)
+  (.struct .nil))])
+#guard check (.fct [] "X" undetDom (.struct (binds [.module "H" (.path ["X", "G"])])))
+#guard fails (.struct (binds [.module "F" (.fct [] "X" undetDom
+    (.struct (binds [.module "H" (.path ["X", "G"])]))),
+  .module "A" polyG, .module "B" (.app ["F"] ["A"])]))
+def detDom : SigE2 := .remove (.decls (decls [.typ "a", .val "v" (.path ["a"]),
+  .module "G" (.fct [] "Y" (.decls (decls [.typEq "t" (.path ["a"])]) none) (.decls .nil none))]) none) ["a"]
+#guard check (.struct (binds [.module "F" (.fct [] "X" detDom
+    (.struct (binds [.module "H" (.path ["X", "G"])]))),
+  .module "A" (.struct (binds [.val "v" (.lit 1), .module "G" (.fct [] "Y"
+    (.decls (decls [.typ "t"]) none) (.struct .nil))])),
+  .module "B" (.app ["F"] ["A"])]))
+-- the codomain does not use `a`: accepted
+#guard check (.struct (binds [.module "F" (.fct [] "X" undetDom (.struct .nil)),
+  .module "A" polyG, .module "B" (.app ["F"] ["A"])]))
+
 end RowModules.Source2Tests

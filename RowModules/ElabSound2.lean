@@ -338,7 +338,7 @@ mutual
             split at h
             · rename_i hwk
               simp only [Bool.and_eq_true] at hwk
-              obtain ⟨⟨⟨hs₂, hs⟩, hx⟩, hw⟩ := hwk
+              obtain ⟨⟨⟨⟨hs₂, hs⟩, hx⟩, hw⟩, -⟩ := hwk
               obtain ⟨c, hc, h⟩ := Option.map_eq_some_iff.mp h
               simp only [Prod.mk.injEq] at h
               obtain ⟨rfl, rfl⟩ := h

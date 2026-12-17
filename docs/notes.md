@@ -1331,3 +1331,11 @@ application asks a determined codomain (user decision: reject undetermined appli
 the elaborator grounded to `int`). `DeclM.det`: determinacy. New steps: 1b (the elaborator
 rejects undetermined applications) and 3b (the checker is complete for `SubXH`). See
 `m1-declarative.md` §4–§5.
+
+**Step 1b done (2026-12-17).** User decision: detect undetermined applications syntactically.
+`Sig2.detVars` (type variables at `val`/`type` components reached through records) and
+`appDetB` in `Source2.lean`; the elaborator's application checks it. `Decl2.lean`: the rule's
+premise `AppDet`, `Sig2.det_agree` (two instances above a common subtype agree on determined
+variables), `AppWits.unique`, determinacy from it. Tests: `S − a` with `a` only in a nested
+functor's domain and used by the codomain is rejected (it was accepted with `a := int`; checked
+by disabling the check), accepted with `val v : a` or when the codomain does not use `a`.
