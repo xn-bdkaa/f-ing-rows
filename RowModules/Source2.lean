@@ -115,16 +115,23 @@ def Env2.tr (E : Env2) : List FTy := E.map (·.sig.tr)
 /-- Go under `n` binders. -/
 def Env2.shift (n : Nat) (E : Env2) : Env2 := E.map fun e => { e with sig := e.sig.rename (· + n) }
 
+/-- Default fuel for the checker and the coercion generator. -/
+def elabFuel : Nat := 256
+
 structure Cx where
   kinds : Ctx2
   names : List (Option String)
   env : Env2
+  /-- Fuel for the checker and the coercion generator (a parameter, so that completeness can
+  pick enough of it, M1.3). -/
+  fuel : Nat := elabFuel
 
 /-- Under binders `ks` (anonymous unless named). -/
 def Cx.bind (C : Cx) (ks : List Kind2) (ns : List (Option String)) : Cx where
   kinds := ks ++ C.kinds
   names := ns ++ C.names
   env := C.env.shift ks.length
+  fuel := C.fuel
 
 def anon (n : Nat) : List (Option String) := List.replicate n none
 
@@ -197,9 +204,6 @@ def elabE2 (E : Env2) : ExpE → Option (Ty × Tm)
       | _, _ => none
 
 /-! ## Signatures -/
-
-/-- Fuel for the checker and the coercion generator. -/
-def elabFuel : Nat := 256
 
 /-- The kinds of a functor header. -/
 def rowKinds (rows : List (String × List Label)) : List Kind2 := rows.map fun r => .row r.2
@@ -361,7 +365,7 @@ def finishM (C : Cx) : ASig2 → Tm → Option (ASig2 × Tm)
       | some (.ex ks' s') =>
           if ks' = ks ∧ s' = s then some (.ex ks s, e)
           else if (ASig2.ex ks s).wkB C.kinds && (ASig2.ex ks' s').wkB C.kinds then
-            (coeA2 genSolver elabFuel C.kinds (.ex ks s) (.ex ks' s')).map fun c =>
+            (coeA2 genSolver C.fuel C.kinds (.ex ks s) (.ex ks' s')).map fun c =>
               (.ex ks' s', .app c e)
           else none
       | none => none
@@ -385,12 +389,12 @@ mutual
     | .app P₁ P₂ =>
         match C.env.resolve P₁, C.env.resolve P₂ with
         | some (t₁, .fct ks s x), some (t₂, s₂) =>
-            match matchApp genSolver elabFuel C.kinds s₂ ks s with
+            match matchApp genSolver C.fuel C.kinds s₂ ks s with
             | some (ts, rs) =>
                 let σ := Subst2.inst ks.length 0 ts rs
                 if s₂.wkB C.kinds && s.wkB (ks ++ C.kinds) && x.wkB (ks ++ C.kinds) &&
                     witWKB C.kinds ks ts rs then
-                  (coe2 genSolver elabFuel C.kinds s₂ (s.subst σ)).map fun c =>
+                  (coe2 genSolver C.fuel C.kinds s₂ (s.subst σ)).map fun c =>
                     (x.subst σ, .app (.tapp t₁ (Subst2.witTys ks ts rs)) (.app c t₂))
                 else none
             | none => none
@@ -399,7 +403,7 @@ mutual
         match elabM2 C M, elabS2 C S with
         | some (x, e), some y =>
             if x.wkB C.kinds && y.wkB C.kinds then
-              (coeA2 genSolver elabFuel C.kinds x y).map fun c => (y, .app c e)
+              (coeA2 genSolver C.fuel C.kinds x y).map fun c => (y, .app c e)
             else none
         | _, _ => none
     | .ext M₁ M₂ =>

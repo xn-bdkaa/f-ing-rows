@@ -81,8 +81,8 @@ theorem tail_row_witness {σ : FSubst} {Γ : List FTy} {j : Nat} {w : Tm} {r : R
 
 /-- **E2 + I2.** Every value of the type of an elaborated module has exactly the fields of the
 module's semantic signature. -/
-theorem elab_representation2 {M : ModE2} {ks : List Kind2} {s : Sig2} {e v : Tm}
-    (h : elabM2 ⟨[], [], []⟩ M = some (.ex ks s, e)) (hv : Value v)
+theorem elab_representation2 {f : Nat} {M : ModE2} {ks : List Kind2} {s : Sig2} {e v : Tm}
+    (h : elabM2 ⟨[], [], [], f⟩ M = some (.ex ks s, e)) (hv : Value v)
     (ht : Tm.infer [] v = Tm.infer [] e) :
     ∃ ts w, v = .pack ts w s.tr ∧ ts.length = ks.length ∧ Value w ∧
       Shape2 (FSubst.inst ks.length (FSubst.ofList ts)) [] s w := by
@@ -92,16 +92,16 @@ theorem elab_representation2 {M : ModE2} {ks : List Kind2} {s : Sig2} {e v : Tm}
 
 /-- **I2 for evaluation** (the caveat removed by type safety, M1.1): a value that an elaborated
 module evaluates to has exactly the fields of its signature's representation. -/
-theorem eval_representation2 {M : ModE2} {ks : List Kind2} {s : Sig2} {e v : Tm}
-    (h : elabM2 ⟨[], [], []⟩ M = some (.ex ks s, e)) (hs : Steps e v) (hv : Value v) :
+theorem eval_representation2 {f : Nat} {M : ModE2} {ks : List Kind2} {s : Sig2} {e v : Tm}
+    (h : elabM2 ⟨[], [], [], f⟩ M = some (.ex ks s, e)) (hs : Steps e v) (hv : Value v) :
     ∃ ts w, v = .pack ts w s.tr ∧ ts.length = ks.length ∧ Value w ∧
       Shape2 (FSubst.inst ks.length (FSubst.ofList ts)) [] s w := by
   have he : Tm.infer [] e = some (ASig2.ex ks s).tr := elabM2_sound _ M _ e h
   exact elab_representation2 h hv ((hs.preserve he).trans he.symm)
 
 /-- Evaluation of an elaborated module never gets stuck. -/
-theorem elab_safe {M : ModE2} {ks : List Kind2} {s : Sig2} {e e' : Tm}
-    (h : elabM2 ⟨[], [], []⟩ M = some (.ex ks s, e)) (hs : Steps e e') :
+theorem elab_safe {f : Nat} {M : ModE2} {ks : List Kind2} {s : Sig2} {e e' : Tm}
+    (h : elabM2 ⟨[], [], [], f⟩ M = some (.ex ks s, e)) (hs : Steps e e') :
     Value e' ∨ ∃ e'', Step e' e'' :=
   (type_safety (elabM2_sound _ M _ e h) hs).2
 

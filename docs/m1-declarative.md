@@ -1,6 +1,7 @@
 # M1.3 and M1.4: declarative rules, completeness, conservativity (design proposal)
 
-Status: **proposal, 2026-12-17.** Decisions marked **(open)** are for the user.
+Status: **accepted, 2026-12-17.** User decisions (§5): rules mirroring the elaborator; fuel as a
+parameter; M1.4 as a Lean theorem on signatures plus a spec check on terms.
 
 ## 1. What the two items have to say
 
@@ -120,7 +121,7 @@ to be up to βη. The Lean statement covers signatures, the spec check covers th
 
 | step | content | estimate |
 |------|---------|----------|
-| 0 | fuel as a parameter (gap 1) | small |
+| 0 | fuel as a parameter (gap 1) — **done**: a field of `Cx` | small |
 | 1 | the judgement (`Decl2.lean`), determinacy | 400–600 lines |
 | 2 | soundness w.r.t. the rules | 400–600 |
 | 3 | WF preservation (gap 2) | 400–700 |
@@ -130,7 +131,7 @@ to be up to βη. The Lean statement covers signatures, the spec check covers th
 
 M1.3 is steps 0–4, M1.4 is steps 5–6. Step 5 can start after step 1.
 
-## 5. Decisions (open)
+## 5. Decisions (decided 2026-12-17: 1 as recommended, 2 (a), 3 Lean + spec)
 
 1. **Judgement style:** relational rules mirroring the elaborator, with existential witnesses
    only where the elaborator chooses (recommended). The alternative is a looser,

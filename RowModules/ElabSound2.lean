@@ -295,7 +295,7 @@ theorem finishM_sound {C : Cx} {x y : ASig2} {e e' : Tm} (h : finishM C x e = so
         obtain ⟨c, hc, h⟩ := Option.map_eq_some_iff.mp h
         simp only [Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
-        exact Tm.infer_app (coeA2_typed genSolver elabFuel C.kinds _ _ c C.env.tr
+        exact Tm.infer_app (coeA2_typed genSolver C.fuel C.kinds _ _ c C.env.tr
           (ASig2.wkB_sound _ hwk.1) (ASig2.wkB_sound _ hwk.2) hc) he
       · cases h
   · cases h
@@ -347,7 +347,7 @@ mutual
               have hxk := ASig2.wkB_sound _ hx
               have h₁ := Env2.resolve_typed hr₁
               have h₂ := Env2.resolve_typed hr₂
-              have hcd := coe2_typed genSolver elabFuel C.kinds s₂ _ c C.env.tr
+              have hcd := coe2_typed genSolver C.fuel C.kinds s₂ _ c C.env.tr
                 (Sig2.wkB_sound _ hs₂) (by simpa using Sig2.WK_substK hk s hsk) hc
               have ht := Tm.infer_tapp (ts := Subst2.witTys ks ts rs) (e := t₁)
                 (B := FTy.arr s.tr x₀.tr) h₁ (Subst2.witTys_length ks ts rs)
@@ -370,7 +370,7 @@ mutual
             obtain ⟨c, hc, h⟩ := Option.map_eq_some_iff.mp h
             simp only [Prod.mk.injEq] at h
             obtain ⟨rfl, rfl⟩ := h
-            exact Tm.infer_app (coeA2_typed genSolver elabFuel C.kinds x₀ _ c C.env.tr
+            exact Tm.infer_app (coeA2_typed genSolver C.fuel C.kinds x₀ _ c C.env.tr
               (ASig2.wkB_sound _ hwk.1) (ASig2.wkB_sound _ hwk.2) hc) (elabM2_sound C M x₀ e₀ hm)
           · cases h
         · cases h

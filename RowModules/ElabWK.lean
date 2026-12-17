@@ -762,7 +762,7 @@ end
 /-- **Kinding in the target (M1.2).** A closed program elaborates to a term with no free type
 variable: every annotation, including every witness the checker's solver contributed, is in
 scope; and its signature is well-kinded. -/
-theorem elab_ws {M : ModE2} {x : ASig2} {e : Tm} (h : elabM2 ⟨[], [], []⟩ M = some (x, e)) :
+theorem elab_ws {f : Nat} {M : ModE2} {x : ASig2} {e : Tm} (h : elabM2 ⟨[], [], [], f⟩ M = some (x, e)) :
     x.WK [] ∧ e.WS 0 :=
   elabM2_ws _ M x e (fun _ he => by simp at he) h
 

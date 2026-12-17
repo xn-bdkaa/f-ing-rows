@@ -19,7 +19,7 @@ def binds : List BindE2 → Binds2
   | [] => .nil
   | b :: bs => .cons b (binds bs)
 
-def C₀ : Cx := ⟨[], [], []⟩
+def C₀ : Cx := ⟨[], [], [], elabFuel⟩
 
 def check (M : ModE2) : Bool :=
   match elabM2 C₀ M with

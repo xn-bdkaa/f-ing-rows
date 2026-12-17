@@ -1316,4 +1316,9 @@ and `ASub2` premises at sealing and binder-dropping operations; no terms. Target
 soundness w.r.t. the rules, completeness, so the elaborator decides the rules. Two gaps found:
 fixed fuel (`elabFuel = 256`) and `WF` preservation (M1.2 proved only `WK`). M1.4: a separate
 F-ing reference (`Fing.lean`, from JFP 2014), `FSub ↔ Sub2` and `FingM ↔ ⊢` on row-free
-sources; terms checked rule by rule in the spec. Decisions open: judgement style, fuel, M1.4 form.
+sources; terms checked rule by rule in the spec. Decided (user): rules mirroring the elaborator, fuel as a parameter, M1.4 in Lean for signatures
+plus a spec check for terms.
+
+**Step 0 done (2026-12-17).** Fuel is a field of `Cx` (`fuel : Nat := elabFuel`, kept by
+`Cx.bind`/`Cx.push`), used for matching and coercions. `elab_ws`, `elab_representation2`,
+`eval_representation2` and `elab_safe` now hold for any fuel `⟨[], [], [], f⟩`.
