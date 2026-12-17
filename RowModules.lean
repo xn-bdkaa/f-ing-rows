@@ -31,6 +31,8 @@ import RowModules.Coerce2Complete
 import RowModules.Join2
 import RowModules.Source2
 import RowModules.OpsWK
+import RowModules.JoinWK
+import RowModules.JoinFlexWK
 import RowModules.Source2Tests
 import RowModules.ElabSound2
 import RowModules.TargetSafety
