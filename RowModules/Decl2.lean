@@ -52,12 +52,19 @@ def Cx.seqCx (C : Cx) (ks : List Kind2) (cur : Row2) : Cx :=
 structure SubRel where
   sub : Ctx2 → Sig2 → Sig2 → Prop
   asub : Ctx2 → ASig2 → ASig2 → Prop
+  /-- An extra side condition on the functor's signature at application (`True` unless a
+  relation restricts the fragment, as the rooted one does). -/
+  app : Ctx2 → Sig2 → Prop := fun _ _ => True
 
 /-- Subtyping with exact row witnesses at every level (what the elaborator is complete for). -/
-def exactRel : SubRel := ⟨fun Γ a b => ∃ n, SubXH Γ n a b, fun Γ x y => ∃ n, ASubXH Γ n x y⟩
+def exactRel : SubRel where
+  sub Γ a b := ∃ n, SubXH Γ n a b
+  asub Γ x y := ∃ n, ASubXH Γ n x y
 
 /-- The spec's declarative subtyping (what the elaborator is sound for). -/
-def specRel : SubRel := ⟨Sub2, ASub2⟩
+def specRel : SubRel where
+  sub := Sub2
+  asub := ASub2
 
 /-- Witnesses for application: well-kinded types, exact remainders for rows (fitting their
 constraints). Placeholders at the other kind are unconstrained. -/
@@ -170,7 +177,7 @@ mutual
         C.env.resolve P₁ = some (t₁, .fct ks s x) →
         C.env.resolve P₂ = some (t₂, s₂) →
         s₂.WK C.kinds → s.WK (ks ++ C.kinds) → x.WK (ks ++ C.kinds) →
-        AppWits R C.kinds s₂ ks s ts rs → AppDet ks s x →
+        R.app C.kinds (.fct ks s x) → AppWits R C.kinds s₂ ks s ts rs → AppDet ks s x →
         DeclM R C (.app P₁ P₂) (x.subst (Subst2.inst ks.length 0 ts rs))
     | seal {C M S x y} : DeclM R C M x → elabS2 C S = some y → R.asub C.kinds x y →
         DeclM R C (.seal M S) y
@@ -214,7 +221,7 @@ mutual
     | _, _, _, _, .fct hS d hr, .fct hS' d' _ => by
         rw [hS] at hS'; cases hS'
         rw [DeclM.det d d']
-    | _, _, _, _, .app ts rs h₁ h₂ _ _ hx hw hd, .app ts' rs' h₁' h₂' _ _ _ hw' _ => by
+    | _, _, _, _, .app ts rs h₁ h₂ _ _ hx _ hw hd, .app ts' rs' h₁' h₂' _ _ _ _ hw' _ => by
         rw [h₁] at h₁'; cases h₁'
         rw [h₂] at h₂'; cases h₂'
         exact (AppWits.unique hx hw hw' hd).symm
@@ -252,7 +259,8 @@ mutual
     | _, _, _, .path h => .path h
     | _, _, _, .struct d h => .struct (DeclBs.toSpec d) h
     | _, _, _, .fct hS d hr => .fct hS (DeclM.toSpec d) hr
-    | _, _, _, .app ts rs h₁ h₂ a b c ⟨hw, n, hs⟩ hd => .app ts rs h₁ h₂ a b c ⟨hw, n, SubXH.sub hs⟩ hd
+    | _, _, _, .app ts rs h₁ h₂ a b c _ ⟨hw, n, hs⟩ hd =>
+        .app ts rs h₁ h₂ a b c trivial ⟨hw, n, SubXH.sub hs⟩ hd
     | _, _, _, .seal d hS ⟨n, h⟩ => .seal (DeclM.toSpec d) hS ⟨n, ASubXH.sub h⟩
     | _, _, _, .ext d₁ d₂ h => .ext (DeclM.toSpec d₁) (DeclM.toSpec d₂) h
     | _, _, _, .over d₁ d₂ h => .over (DeclM.toSpec d₁) (DeclM.toSpec d₂) h

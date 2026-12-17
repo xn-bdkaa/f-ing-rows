@@ -126,7 +126,7 @@ mutual
               obtain ⟨rfl, -⟩ := h
               obtain ⟨hfit, hsub⟩ := matchApp_sound hm
               refine .app ts rs hr₁ hr₂ (Sig2.wkB_sound _ hs₂) (Sig2.wkB_sound _ hs)
-                (ASig2.wkB_sound _ hx) ⟨fun i hi => ?_, hsub⟩ (appDetB_iff.mp hd)
+                (ASig2.wkB_sound _ hx) trivial ⟨fun i hi => ?_, hsub⟩ (appDetB_iff.mp hd)
               split
               · rename_i hk; exact witWKB_ty hw hi hk
               · rename_i L hk; exact ⟨exactRowsB_sound hex hi hk, hfit i hi L hk⟩

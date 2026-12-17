@@ -336,19 +336,26 @@ theorem Sig2.rootsAllB_complete {ks : List Kind2} {s : Sig2} (h : s.RootsAll ks)
 
 /-! ## What step 3b will prove -/
 
-/-- (Step 3b) The checker accepts exact subtyping, for all large enough fuel. -/
-def CheckerComplete : Prop :=
-  ∀ (Γ : Ctx2) (x y : ASig2) (n : Nat), x.WK Γ → x.WF Γ → y.WK Γ → y.WF Γ →
-    ASubXH Γ n x y → ∃ f₀, ∀ f ≥ f₀, asubA genSolver f Γ x y = true
+/-- The checker accepts what `R`'s subtyping relates (well-kinded, well-formed signatures), for
+all large enough fuel. -/
+def CheckerCompleteFor (R : SubRel) : Prop :=
+  ∀ (Γ : Ctx2) (x y : ASig2), x.WK Γ → x.WF Γ → y.WK Γ → y.WF Γ →
+    R.asub Γ x y → ∃ f₀, ∀ f ≥ f₀, asubA genSolver f Γ x y = true
 
-/-- (Step 3b) Matching for application finds witnesses with the same codomain. -/
-def MatchAppComplete : Prop :=
+/-- Matching for application finds witnesses passing its checks, with the same codomain. -/
+def MatchAppCompleteFor (R : SubRel) : Prop :=
   ∀ (Γ : Ctx2) (s₂ : Sig2) (ks : List Kind2) (s : Sig2) (x : ASig2) (ts : Nat → Ty)
     (rs : Nat → Tail2), s₂.WK Γ → s₂.WF Γ → (Sig2.fct ks s x).WK Γ → (Sig2.fct ks s x).WF Γ →
-    AppWits exactRel Γ s₂ ks s ts rs → AppDet ks s x →
+    R.app Γ (.fct ks s x) → AppWits R Γ s₂ ks s ts rs → AppDet ks s x →
     ∃ f₀, ∀ f ≥ f₀, ∃ ts' rs', matchApp genSolver f Γ s₂ ks s = some (ts', rs') ∧
       witWKB Γ ks ts' rs' = true ∧ exactRowsB s₂ s ks rs' = true ∧
       x.subst (Subst2.inst ks.length 0 ts' rs') = x.subst (Subst2.inst ks.length 0 ts rs)
+
+/-- (Step 3b, for the exact rules) The checker accepts exact subtyping. -/
+def CheckerComplete : Prop := CheckerCompleteFor exactRel
+
+/-- (Step 3b, for the exact rules) Matching for application is complete. -/
+def MatchAppComplete : Prop := MatchAppCompleteFor exactRel
 
 /-! ## Contexts with another fuel -/
 
@@ -426,11 +433,11 @@ theorem ASig2.overrideWith_str {Γ : Ctx2} {x₁ x₂ y : ASig2}
 
 section Complete
 
-variable (hj : JoinFlexWF) (H1 : CheckerComplete) (H2 : MatchAppComplete)
+variable {R : SubRel} (hj : JoinFlexWF) (H1 : CheckerCompleteFor R) (H2 : MatchAppCompleteFor R)
 include hj H1 H2
 
 mutual
-  theorem elabM2_complete : ∀ {C : Cx} {M : ModE2} {x : ASig2}, DeclM exactRel C M x → CxOk C →
+  theorem elabM2_complete : ∀ {C : Cx} {M : ModE2} {x : ASig2}, DeclM R C M x → CxOk C →
       ∃ f₀, ∀ f ≥ f₀, ∃ e, elabM2 (C.withFuel f) M = some (x, e)
     | C, _, _, .path (p := p) (t := t) (s := s) hr, _ =>
         ⟨0, fun f _ => ⟨_, by simp only [elabM2]; show (C.env.resolve p).map _ = _; rw [hr]; rfl⟩⟩
@@ -461,10 +468,10 @@ mutual
         simp only [elabM2, hS', he', Option.bind_some, Sig2.rootsAllB_complete hr, ite_true]
         exact ⟨_, rfl⟩
     | C, _, _, .app (P₁ := P₁) (P₂ := P₂) (t₁ := t₁) (t₂ := t₂) (ks := ks) (s := s) (x := x)
-        (s₂ := s₂) ts rs h₁ h₂ hs₂k hsk hxk hw hd, hC => by
+        (s₂ := s₂) ts rs h₁ h₂ hs₂k hsk hxk hR hw hd, hC => by
         have hf := Env2.resolve_wf hC.2 h₁
         have hs₂w := Env2.resolve_wf hC.2 h₂
-        obtain ⟨f₀, hm⟩ := H2 C.kinds s₂ ks s x ts rs hs₂k hs₂w ⟨hsk, hxk⟩ hf hw hd
+        obtain ⟨f₀, hm⟩ := H2 C.kinds s₂ ks s x ts rs hs₂k hs₂w ⟨hsk, hxk⟩ hf hR hw hd
         refine ⟨f₀, fun f hf₀ => ?_⟩
         obtain ⟨ts', rs', hma, hwk, hex, hcod⟩ := hm f hf₀
         obtain ⟨hfit, -⟩ := matchApp_sound hma
@@ -488,14 +495,14 @@ mutual
           ASig2.wkB_complete _ hxk, hwk, appDetB_iff.mpr hd, hex, Bool.and_self, ite_true, hc',
           Option.map_some, hcod]
         exact ⟨_, rfl⟩
-    | C, _, _, .seal (M := M) (S := S) (x := x) (y := y) d hS ⟨n, hsub⟩, hC => by
+    | C, _, _, .seal (M := M) (S := S) (x := x) (y := y) d hS hsub, hC => by
         obtain ⟨f₁, hf₁⟩ := elabM2_complete d hC
         have hyk := elabS2_wk C S y hC.1 hS
         have hyw := elabS2_wf hj C S y hC hS
         obtain ⟨e₁, he₁⟩ := hf₁ f₁ (Nat.le_refl _)
         have hxk : x.WK C.kinds := (elabM2_ws (C.withFuel f₁) M x e₁ hC.1 he₁).1
         have hxw : x.WF C.kinds := elabM2_wf hj (C.withFuel f₁) M x e₁ hC he₁
-        obtain ⟨f₂, hf₂⟩ := H1 C.kinds x y n hxk hxw hyk hyw hsub
+        obtain ⟨f₂, hf₂⟩ := H1 C.kinds x y hxk hxw hyk hyw hsub
         refine ⟨max f₁ f₂, fun f hf => ?_⟩
         obtain ⟨e, he⟩ := hf₁ f (Nat.le_trans (Nat.le_max_left _ _) hf)
         have hc := (coe2_complete_gen f).2 C.kinds x y hxk hxw hyk hyw
@@ -583,7 +590,7 @@ mutual
         obtain ⟨e', he'⟩ := finishM_complete (C := C.withFuel f) e₂ hk₂ h
         simp only [elabM2, he₀, he₂, Option.bind_some]
         exact ⟨e', he'⟩
-  theorem elabB2_complete : ∀ {C : Cx} {B : BindE2} {x : ASig2}, DeclB exactRel C B x → CxOk C →
+  theorem elabB2_complete : ∀ {C : Cx} {B : BindE2} {x : ASig2}, DeclB R C B x → CxOk C →
       ∃ f₀, ∀ f ≥ f₀, ∃ e, elabB2 (C.withFuel f) B = some (x, e)
     | C, _, _, .val (E := E) (τ := τ) (t := t) h, _ => ⟨0, fun f _ => by
         have h' : elabE2 (C.withFuel f).env E = some (τ, t) := h
@@ -604,7 +611,7 @@ mutual
     | C, _, _, .row (S := S) (r := r) h, _ => ⟨0, fun f _ => by
         simp only [elabB2, elabS2_withFuel, h]; exact ⟨_, rfl⟩⟩
   theorem elabBs2_complete : ∀ {C : Cx} {ks : List Kind2} {cur : Row2} {Bs : Binds2} {x : ASig2},
-      DeclBs exactRel C ks cur Bs x → CxOk C → (Sig2.str cur).WK (ks ++ C.kinds) →
+      DeclBs R C ks cur Bs x → CxOk C → (Sig2.str cur).WK (ks ++ C.kinds) →
       (Sig2.str cur).WF (ks ++ C.kinds) →
       ∃ f₀, ∀ f ≥ f₀, ∀ e₀, ∃ e, elabBs2 (C.withFuel f) ks cur e₀ Bs = some (x, e)
     | C, ks, cur, _, _, .nil, _, _, _ => ⟨0, fun f _ e₀ => ⟨e₀, by simp only [elabBs2]⟩⟩
