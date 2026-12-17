@@ -160,7 +160,7 @@ mutual
         SubXH Δ (n + 1) (.rcomp r) (.rcomp r')
     /-- `[= Ξ]`: mutual subtyping, with equal normal forms (which follows for well-formed
     signatures, `ASig2.nf_canonical`). -/
-    | sig {Δ n x y} : ASubH Δ n x y → ASubH Δ n y x → x.nf = y.nf →
+    | sig {Δ n x y} : ASubXH Δ n x y → ASubXH Δ n y x → x.nf = y.nf →
         SubXH Δ (n + 1) (.sig x) (.sig y)
     | fct {Δ n ks s x ks' s' x'} (ts : Nat → Ty) (rs : Nat → Tail2) :
         ExactWits (ks' ++ Δ) ks s' s ts rs →
@@ -192,7 +192,7 @@ mutual
     | _, _, _, _, .typ => .refl
     | _, _, _, _, .str ht g => .str (FSubXH.sub g) (Row2.tailLeB_sound ht)
     | _, _, _, _, .rcomp h₁ h₂ => .rcomp (SubXH.sub h₁) (SubXH.sub h₂)
-    | _, _, _, _, .sig h₁ h₂ _ => .sig h₁ h₂
+    | _, _, _, _, .sig h₁ h₂ _ => .sig (ASubXH.sub h₁) (ASubXH.sub h₂)
     | _, _, _, _, .fct ts rs hw d c => .fct ts rs hw.fits (SubXH.sub d) (ASubXH.sub c)
   theorem ASubXH.sub : ∀ {Δ : Ctx2} {n : Nat} {x y : ASig2}, ASubXH Δ n x y → ASubH Δ n x y
     | _, _, _, _, .ex ts rs hw d => .ex ts rs hw.fits (SubXH.sub d)

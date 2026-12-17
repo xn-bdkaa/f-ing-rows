@@ -1410,3 +1410,9 @@ moved under the other side's binders, so outer variables pointed at the wrong bi
 Γ = [α], `∃β. {a : [β], b : [α]} ≤ ∃γ. {a : [γ], b : [α]}` (γ unrooted) was rejected. Soundness
 was unaffected (the checker re-checks the solver's witnesses); completeness was not. The
 problems are now built by `fctProbs`/`exProbs` with the shift; tests in `Match2GenSolver.lean`.
+
+**Exact subtyping's `[= Ξ]` rule asks exact subtyping both ways (2026-12-17).** `SubXH.sig` now
+takes `ASubXH` both ways (and equal normal forms, as before) instead of plain `ASubH`. The
+checker compares `[= Ξ]` components by `asubA` both ways, so it can only be complete for the
+exact relation there; it cannot use normal forms (`NormalForm2` imports `Match2`). Only
+`SubXH.sub` needed adjusting.
