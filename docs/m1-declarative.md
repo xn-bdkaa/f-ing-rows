@@ -199,3 +199,8 @@ the exact remainder could not already handle.
    Rémy solver's acyclic binding order (800–1,500 lines). Until then it is the explicit
    hypothesis `JoinFlexWF`, threaded through the theorems (no `sorry`); a small-scope search
    found no counterexample (5,968 joins).
+9. **Order: step 4 before 3b** (decided 2026-12-17). 3b turned out larger (1,500–2,500 lines:
+   `matchFctG2` completeness, the matcher's soundness in exact form, the checker induction).
+   Step 4 is proved against a third relation, `checkRel` ("the elaborator's checker accepts for
+   all large enough fuel"), then 3b shows `SubXH ⊆ checkRel` and the two compose. Then
+   `JoinFlexWF`.
