@@ -1502,3 +1502,25 @@ declarative rules) and Examples (Cached on WEATHER, lacks of codomain labels, se
 functor subtyping with rigid rows, AddLogging, SERVER, override vs `where type`, each checked in
 `ExamplesTests.lean`/`Source2Tests.lean`); Front's status refreshed; a backslash-rendering bug
 (`\\` in code blocks) fixed on Idea.
+
+**Closing the gaps (user decision 2026-12-18): all four** — J4 2b WF conjunct, unrooted
+completeness (`CheckerComplete`, `MatchAppComplete`), the D8 solver (reopening the "tested,
+not proved" decision; design step first), fuel and termination. Order: J4, fuel, unrooted, D8.
+
+**Plan: the J4 2b WF conjunct (gap 1).** Show that under `joinFlex_J4_defined`'s hypotheses
+(WK/WF operands, WF lower bound Z with `LowerUnder`, `MeetSat`) the join's result
+`joinResult = (∃ks'. m[τ]).nf` passes `wfB`. Via `ASig2.nf_wf'`, three parts:
+1. *WK of the body* `m[τ]` in `ks' ++ Γ`: as in `JoinFlexWK` (pre-nf facts there).
+2. *Labels and lacks of the body*: labels distinct and no `•` reflect back from the WF instance
+   `m[τ][W]` (`body_below`, `Sig2.WF_of_flatSort_eq` as in `joinFlex_J4_principal`); a record's
+   tail that is a result binder `i` lacks the record's labels by construction (`joinKinds` puts
+   `body.adj i` into `i`'s constraint); outer and nested tails keep their kinds under `W`.
+3. *Rootedness of the occurring result binders* (`RootsOcc`): the crux. Every unsolved variable
+   occurring in `m[τ]` is the final tail of `τ(u)` for an operand row binder or a fresh meet
+   tail `u`; every operand binder is rooted in its operand at a path that exists in the meet
+   (the meet keeps all fields), where the meet's record (or row component) has a tail `w` with
+   final tail of `τ(w)` = final tail of `τ(u)` (absorption requests hold for τ: `joinSol_sat`,
+   available here since a sharing σ exists, `Resp σ φ`); fresh tails are rooted at their own
+   record. Fields inside resolved rows come from operand fields, so their variables are again
+   final tails of operand binders (induction along the solver's acyclic order, `rows_fix`).
+Estimate 800–1,500 lines.
