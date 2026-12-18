@@ -121,9 +121,8 @@ mutual
       | .str r, .str r' => gRec2 Γ f sc r r' st
       | .rcomp r, .rcomp r' => (gRec2 Γ f sc r r' st).bind (gRec2 Γ f sc r' r)
       | .sig x, .sig y =>
-        -- equal normal forms, and exact subtyping both ways (2026-12-18, for `SubXH` soundness)
-        ((ASig2.structEqs 0 x.nf y.nf).map st.addDEqs).bind fun st₁ =>
-          (gASub2 Γ f sc x y st₁).bind (gASub2 Γ f sc y x)
+        -- exact subtyping both ways (2026-12-19; equal normal forms follow for well-formed sides)
+        (gASub2 Γ f sc x y st).bind (gASub2 Γ f sc y x)
       | .fct ks s₀ x, .fct ks' s' x' =>
         -- the target's `∀ks'` stays abstract; the source's `∀ks` is instantiated
         let (cs, st₁, σc) := st.consts ks'

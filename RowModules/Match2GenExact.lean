@@ -73,16 +73,12 @@ mutual
         show ∃ n, SubXW Δ n (.typ (a.subst (Jg ρ θ).ty)) (.typ (b.subst (Jg ρ θ).ty))
         rw [Jg_tysubst, Jg_tysubst, e]; exact ⟨1, .typ⟩
       · rename_i x y
-        obtain ⟨st₁, h₁, h₂⟩ := Option.bind_eq_some_iff.mp h
-        obtain ⟨st₂, h₃, h₄⟩ := Option.bind_eq_some_iff.mp h₂
-        obtain ⟨E, -, rfl⟩ := Option.map_eq_some_iff.mp h₁
+        obtain ⟨st₂, h₃, h₄⟩ := Option.bind_eq_some_iff.mp h
         have e₄ := gASub2_ext f sc y x st₂ st' h₄
-        have e₃ := gASub2_ext f sc x y _ st₂ h₃
-        have e₁ := G2.Ext.addDEqs st E
-        obtain ⟨n₁, a⟩ := gASub2_soundX hF f sc x y _ st₂ Δ ρ h₃ (e₄.trans he)
-          (hp.mono e₁ (e₃.trans (e₄.trans he))) ts tt rs rt
+        have e₃ := gASub2_ext f sc x y st st₂ h₃
+        obtain ⟨n₁, a⟩ := gASub2_soundX hF f sc x y st st₂ Δ ρ h₃ (e₄.trans he) hp ts tt rs rt
         obtain ⟨n₂, b⟩ := gASub2_soundX hF f sc y x st₂ st' Δ ρ h₄ he
-          (hp.mono (e₁.trans e₃) (e₄.trans he)) tt ts rt rs
+          (hp.mono e₃ (e₄.trans he)) tt ts rt rs
         exact ⟨max n₁ n₂ + 1, .sig (a.mono (by omega)) (b.mono (by omega))⟩
       · exact gRec2_soundX hF f sc _ _ st st' Δ ρ h he hp ts tt rs rt
       · rename_i r r'

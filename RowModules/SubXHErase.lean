@@ -244,7 +244,7 @@ mutual
     | _, _, _, _, .typ => .typ
     | _, _, _, _, .str ht g => .str ht (FSubXH.weak g)
     | _, _, _, _, .rcomp h₁ h₂ => .rcomp (SubXH.weak h₁) (SubXH.weak h₂)
-    | _, _, _, _, .sig h₁ h₂ _ => .sig (ASubXH.weak h₁) (ASubXH.weak h₂)
+    | _, _, _, _, .sig h₁ h₂ => .sig (ASubXH.weak h₁) (ASubXH.weak h₂)
     | _, _, _, _, .fct ts rs hw d c => .fct ts rs hw.weak (SubXH.weak d) (ASubXH.weak c)
   theorem ASubXH.weak : ∀ {Δ : Ctx2} {n : Nat} {x y : ASig2}, ASubXH Δ n x y → ASubXW Δ n x y
     | _, _, _, _, .ex ts rs hw d => .ex ts rs hw.weak (SubXH.weak d)

@@ -56,12 +56,12 @@ mutual
     | _, _, m + 1, _, _, .typ, _ => .typ
     | _, _, m + 1, _, _, .str ht g, h => .str ht (FSubXH.mono g (by omega))
     | _, _, m + 1, _, _, .rcomp h₁ h₂, h => .rcomp (SubXH.mono h₁ (by omega)) (SubXH.mono h₂ (by omega))
-    | _, _, m + 1, _, _, .sig h₁ h₂ e, h =>
-        .sig (ASubXH.mono h₁ (by omega)) (ASubXH.mono h₂ (by omega)) e
+    | _, _, m + 1, _, _, .sig h₁ h₂, h =>
+        .sig (ASubXH.mono h₁ (by omega)) (ASubXH.mono h₂ (by omega))
     | _, _, m + 1, _, _, .fct ts rs hw d c, h =>
         .fct ts rs hw (SubXH.mono d (by omega)) (ASubXH.mono c (by omega))
     | _, _, 0, _, _, .val, h | _, _, 0, _, _, .typ, h | _, _, 0, _, _, .str _ _, h
-    | _, _, 0, _, _, .rcomp _ _, h | _, _, 0, _, _, .sig _ _ _, h
+    | _, _, 0, _, _, .rcomp _ _, h | _, _, 0, _, _, .sig _ _, h
     | _, _, 0, _, _, .fct _ _ _ _ _, h => by omega
   theorem ASubXH.mono : ∀ {Δ : Ctx2} {n m : Nat} {x y : ASig2}, ASubXH Δ n x y → n ≤ m →
       ASubXH Δ m x y
@@ -93,7 +93,7 @@ mutual
     | _, _, .str r, .str r', .str _ g, sf, tf =>
         .str (FSubXH.fing g sf (fun p hp => Row2.RF_of_mem tf hp))
     | _, _, .rcomp _, _, .rcomp _ _, sf, _ => sf.elim
-    | _, _, .sig _, .sig _, .sig h₁ h₂ _, sf, tf => .sig (ASubXH.fing h₁ sf tf) (ASubXH.fing h₂ tf sf)
+    | _, _, .sig _, .sig _, .sig h₁ h₂, sf, tf => .sig (ASubXH.fing h₁ sf tf) (ASubXH.fing h₂ tf sf)
     | _, _, .fct ks s x, .fct ks' s' x', .fct ts rs he d c, ⟨ka, sf, xf⟩, ⟨_, s'f, x'f⟩ => by
         have hr : ∀ i (hi : i < ks.length), rs i = .nest .nil := fun i hi => by
           have := he i hi; rw [Kind2.allTy_spec ka i hi] at this; exact this.2
@@ -157,9 +157,8 @@ mutual
     | Γ, .sig x, .sig y, .sig h₁ h₂, sk, sw, sf, tk, tw, tf => by
         obtain ⟨n₁, a⟩ := FASub.exact h₁ sk sw sf tk tw tf
         obtain ⟨n₂, b⟩ := FASub.exact h₂ tk tw tf sk sw sf
-        have e := ASig2.nf_canonical sk sw tk tw ⟨n₁, ASubXH.sub a⟩ ⟨n₂, ASubXH.sub b⟩
         exact ⟨max n₁ n₂ + 1, .sig (ASubXH.mono a (Nat.le_max_left _ _))
-          (ASubXH.mono b (Nat.le_max_right _ _)) e⟩
+          (ASubXH.mono b (Nat.le_max_right _ _))⟩
     | Γ, .fct ks s x, .fct ks' s' x', .fct ts hw d c, sk, sw, sf, tk, tw, tf => by
         have hok := inst_ok_ty (Γ := Γ) (ks' := ks') sf.1 hw
         obtain ⟨n₁, a⟩ := FSub.exact d tk.1 tw.2.1 tf.2.1 (Sig2.WK_subst hok s sk.1)

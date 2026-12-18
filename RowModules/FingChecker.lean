@@ -197,7 +197,7 @@ mutual
         simp only [subA]
         split <;> first | rfl | exact hrec
     | _, _, .rcomp _, _, .rcomp _ _, _, _, sf, _, _, _, _, _, _, _ => sf.elim
-    | Γ, _, .sig x, .sig y, .sig (n := n) h₁ h₂ _, sk, sw, sf, sr, tk, tw, tf, tr, f, hf => by
+    | Γ, _, .sig x, .sig y, .sig (n := n) h₁ h₂, sk, sw, sf, sr, tk, tw, tf, tr, f, hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
         have a := asubA_rf h₁ sk sw sf sr.1 tk tw tf tr.2 f' (by omega)
         have b := asubA_rf h₂ tk tw tf tr.1 sk sw sf sr.2 f' (by omega)

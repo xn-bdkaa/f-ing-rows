@@ -459,7 +459,7 @@ mutual
             split
             · rfl
             · simp [a, b]
-    | Γ, _, .sig x, .sig y, .sig (n := n) h₁ h₂ _, sk, sw, sr, tk, tw, tr, f, hf => by
+    | Γ, _, .sig x, .sig y, .sig (n := n) h₁ h₂, sk, sw, sr, tk, tw, tr, f, hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
         have a := asubA_rooted h₁ sk sw sr tk tw tr f' (by omega)
         have b := asubA_rooted h₂ tk tw tr sk sw sr f' (by omega)

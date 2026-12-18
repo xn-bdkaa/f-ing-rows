@@ -160,8 +160,7 @@ mutual
         SubXH Δ (n + 1) (.rcomp r) (.rcomp r')
     /-- `[= Ξ]`: mutual subtyping, with equal normal forms (which follows for well-formed
     signatures, `ASig2.nf_canonical`). -/
-    | sig {Δ n x y} : ASubXH Δ n x y → ASubXH Δ n y x → x.nf = y.nf →
-        SubXH Δ (n + 1) (.sig x) (.sig y)
+    | sig {Δ n x y} : ASubXH Δ n x y → ASubXH Δ n y x → SubXH Δ (n + 1) (.sig x) (.sig y)
     | fct {Δ n ks s x ks' s' x'} (ts : Nat → Ty) (rs : Nat → Tail2) :
         ExactWits (ks' ++ Δ) ks s' s ts rs →
         SubXH (ks' ++ Δ) n s' (s.subst (Subst2.inst ks.length ks'.length ts rs)) →
@@ -192,7 +191,7 @@ mutual
     | _, _, _, _, .typ => .refl
     | _, _, _, _, .str ht g => .str (FSubXH.sub g) (Row2.tailLeB_sound ht)
     | _, _, _, _, .rcomp h₁ h₂ => .rcomp (SubXH.sub h₁) (SubXH.sub h₂)
-    | _, _, _, _, .sig h₁ h₂ _ => .sig (ASubXH.sub h₁) (ASubXH.sub h₂)
+    | _, _, _, _, .sig h₁ h₂ => .sig (ASubXH.sub h₁) (ASubXH.sub h₂)
     | _, _, _, _, .fct ts rs hw d c => .fct ts rs hw.fits (SubXH.sub d) (ASubXH.sub c)
   theorem ASubXH.sub : ∀ {Δ : Ctx2} {n : Nat} {x y : ASig2}, ASubXH Δ n x y → ASubH Δ n x y
     | _, _, _, _, .ex ts rs hw d => .ex ts rs hw.fits (SubXH.sub d)
@@ -214,7 +213,7 @@ theorem SubXH.inv {Δ : Ctx2} {n : Nat} {a b : Sig2} (h : SubXH Δ n a b) :
         ExactWits (ks' ++ Δ) ks s' s ts rs ∧
         SubXH (ks' ++ Δ) m s' (s.subst (Subst2.inst ks.length ks'.length ts rs)) ∧
         ASubXH (ks' ++ Δ) m (x.subst (Subst2.inst ks.length ks'.length ts rs)) x') ∨
-      (∃ x y, a = .sig x ∧ b = .sig y ∧ x.nf = y.nf)) := by
+      (∃ x y, a = .sig x ∧ b = .sig y)) := by
   cases h with
   | val => exact ⟨_, rfl, .inl ⟨_, rfl, rfl⟩⟩
   | typ => exact ⟨_, rfl, .inr (.inl ⟨_, rfl, rfl⟩)⟩
@@ -222,7 +221,7 @@ theorem SubXH.inv {Δ : Ctx2} {n : Nat} {a b : Sig2} (h : SubXH Δ n a b) :
   | rcomp h₁ h₂ => exact ⟨_, rfl, .inr (.inr (.inr (.inl ⟨_, _, rfl, rfl, h₁, h₂⟩)))⟩
   | fct ts rs hw d c =>
     exact ⟨_, rfl, .inr (.inr (.inr (.inr (.inl ⟨_, _, _, _, _, _, ts, rs, rfl, rfl, hw, d, c⟩))))⟩
-  | sig _ _ e => exact ⟨_, rfl, .inr (.inr (.inr (.inr (.inr ⟨_, _, rfl, rfl, e⟩))))⟩
+  | sig _ _ => exact ⟨_, rfl, .inr (.inr (.inr (.inr (.inr ⟨_, _, rfl, rfl⟩))))⟩
 
 theorem ASubXH.inv {Δ : Ctx2} {n : Nat} {ks ks' : List Kind2} {s s' : Sig2}
     (h : ASubXH Δ n (.ex ks s) (.ex ks' s')) :
@@ -564,12 +563,9 @@ theorem SubXH.inv_val {Δ : Ctx2} {n : Nat} {a b : Ty} (h : SubXH Δ n (.val a) 
     a = b := by cases h; rfl
 theorem SubXH.inv_typ {Δ : Ctx2} {n : Nat} {a b : Ty} (h : SubXH Δ n (.typ a) (.typ b)) :
     a = b := by cases h; rfl
-theorem SubXH.inv_sig {Δ : Ctx2} {n : Nat} {x y : ASig2} (h : SubXH Δ n (.sig x) (.sig y)) :
-    ∃ m, n = m + 1 ∧ x.nf = y.nf := by
-  cases h with | sig _ _ e => exact ⟨_, rfl, e⟩
 theorem SubXH.inv_sig' {Δ : Ctx2} {n : Nat} {x y : ASig2} (h : SubXH Δ n (.sig x) (.sig y)) :
-    ∃ m, n = m + 1 ∧ ASubXH Δ m x y ∧ ASubXH Δ m y x ∧ x.nf = y.nf := by
-  cases h with | sig d₁ d₂ e => exact ⟨_, rfl, d₁, d₂, e⟩
+    ∃ m, n = m + 1 ∧ ASubXH Δ m x y ∧ ASubXH Δ m y x := by
+  cases h with | sig d₁ d₂ => exact ⟨_, rfl, d₁, d₂⟩
 theorem SubXH.inv_str {Δ : Ctx2} {n : Nat} {r r' : Row2} (h : SubXH Δ n (.str r) (.str r')) :
     ∃ m, n = m + 1 ∧ r.tailLeB r' = true ∧ FSubXH Δ m r r'.fields := by
   cases h with | str ht g => exact ⟨_, rfl, ht, g⟩
@@ -986,17 +982,10 @@ mutual
         have e := read_eq h ts tt hd.inv_typ
         exact ⟨_, ρg, by simp only [gSub2], hs.addEq e bs bt, .refl _ _⟩
       · rename_i x y
-        obtain ⟨m, rfl, d₁, d₂, hnf⟩ := hd.inv_sig'
-        obtain ⟨E, hE, hD⟩ := sig_complete h ts tt rs rt hnf
-        have hs₁ : SPt (st.addDEqs E) ρg := by
-          refine hs.addDEqs hD fun e he i hi => ?_
-          obtain ⟨k, hk, hmem⟩ := ASig2.structEqs_mem (fun g => g % 2 = 1 ∨ g < 2 * st.next) 0 _ _
-            E hE (fun g hg => bs g ((ASig2.fv_nf x).1 g hg))
-            (fun g hg => bt g ((ASig2.fv_nf y).1 g hg)) e he
-          rw [hk, Nat.zero_add]; exact hmem i hi
-        have e₀ := G2.Ext.addDEqs st E
-        obtain ⟨st₂, ρ₂, h₂, hs₂, ha₂⟩ := gASub2_complete f sc x y (st.addDEqs E) Δ R U ρg m d₁
-          (by omega) hs₁ (h.mono e₀) ts tt rs rt (bs.mono e₀.next) (bt.mono e₀.next)
+        obtain ⟨m, rfl, d₁, d₂⟩ := hd.inv_sig'
+        have e₀ := G2.Ext.refl st
+        obtain ⟨st₂, ρ₂, h₂, hs₂, ha₂⟩ := gASub2_complete f sc x y st Δ R U ρg m d₁
+          (by omega) hs h ts tt rs rt bs bt
         have e₂ := gASub2_ext f sc x y _ st₂ h₂
         have d₂' : ASubXH Δ m (y.subst (Jg R ρ₂)) (x.subst (Jg R ρ₂)) := by
           rw [ASig2.subst_Jg_agree ha₂ y (bt.mono e₀.next), ASig2.subst_Jg_agree ha₂ x (bs.mono e₀.next)]
@@ -1004,7 +993,7 @@ mutual
         obtain ⟨st', ρ', h', hs', ha'⟩ := gASub2_complete f sc y x st₂ Δ R U ρ₂ m d₂' (by omega) hs₂
           (h.mono (e₀.trans e₂)) (tt.agree ha₂ (bt.mono e₀.next)) (ts.agree ha₂ (bs.mono e₀.next))
           rt rs (bt.mono (e₀.trans e₂).next) (bs.mono (e₀.trans e₂).next)
-        refine ⟨st', ρ', by simp only [gSub2, hE, Option.map_some, Option.bind_some, h₂, h'], hs',
+        refine ⟨st', ρ', by simp only [gSub2, Option.bind_some, h₂, h'], hs',
           ((AgreeG.refl st ρg).trans ha₂ e₀.next).trans ha' (e₀.trans e₂).next⟩
       · rename_i r r'
         obtain ⟨st', ρ', h', hs', ha'⟩ := gRec2_complete f sc r r' st Δ R U ρg n hd (by omega) hs h
