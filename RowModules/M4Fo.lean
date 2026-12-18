@@ -1090,4 +1090,70 @@ theorem wits_of_sub {Γt Δ : Ctx2} {ks : List Kind2} {s' s₁ : Sig2} {ts : Nat
   rw [tyOk i hi hk] at this
   exact (Option.some.inj this).symm
 
+/-! ## M4 for D8's solver, in the shared context -/
+
+theorem mapM_rows {ks : List Kind2} {g : Nat → Option Tail2} {rs' : Nat → Tail2}
+    (h : ∀ i (hi : i < ks.length) L, ks[i] = .row L → g i = some (rs' i)) :
+    ∃ rsL, ((List.range ks.length).mapM fun i =>
+        match (ks[i]? : Option Kind2) with
+        | some (Kind2.row _) => g i
+        | _ => some (.var 0)) = some rsL ∧
+      ∀ i (hi : i < ks.length) L, ks[i] = .row L → rsL.getD i (.var 0) = rs' i := by
+  obtain ⟨rsL, hL⟩ := Option.isSome_iff_exists.mp (List.mapM_isSome_of (l := List.range ks.length)
+    (f := fun i => match (ks[i]? : Option Kind2) with
+      | some (Kind2.row _) => g i
+      | _ => some (.var 0)) (fun i hi => by
+      have hi' := List.mem_range.mp hi
+      simp only [List.getElem?_eq_getElem hi']
+      cases hk : ks[i] with
+      | ty => rfl
+      | row L => rw [h i hi' L hk]; rfl))
+  refine ⟨rsL, hL, fun i hi L hk => ?_⟩
+  obtain ⟨hlen, hpt⟩ := List.mapM_option_spec _ _ _ hL
+  obtain ⟨hi', e⟩ := hpt i (by simpa using hi)
+  simp only [List.getElem_range, List.getElem?_eq_getElem hi, hk, h i hi L hk,
+    Option.some.injEq] at e
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi', Option.getD_some, ← e]
+
+/-- **M4, first-order, for D8's solver** (shared context `Δ`, the source moved under the target's
+binders): if the witnesses `ts, rs` pass the premises of (fct), the solver returns witnesses that
+do, provided its glbs are greatest (`GlbOk`). -/
+theorem m4_shared {Δ : Ctx2} {ks : List Kind2} {s₁ C₁ s' C' : Sig2} {ts : Nat → Ty}
+    {rs : Nat → Tail2} {f : Nat}
+    (hok : (Subst2.inst ks.length 0 ts rs).Ok (ks ++ Δ) Δ)
+    (hs₁k : s₁.WK (ks ++ Δ)) (hs₁w : s₁.WF (ks ++ Δ)) (hC₁k : C₁.WK (ks ++ Δ))
+    (hC₁w : C₁.WF (ks ++ Δ)) (hs'w : s'.WF Δ)
+    (hroot : s₁.RootsAll ks) (hty : TyRooted ks s₁)
+    (hfo₁ : s₁.RowFO ks.length) (hfoC : C₁.RowFO ks.length)
+    (hd : Sub2 Δ s' (s₁.subst (Subst2.inst ks.length 0 ts rs)))
+    (hc : Sub2 Δ (C₁.subst (Subst2.inst ks.length 0 ts rs)) C')
+    (hf : C₁.recDepth < f)
+    (hg : ∀ j (hj : j < ks.length) L, ks[j] = .row L →
+      GlbOk (f + 1) Δ (collectS ks.length f 0 0 true C₁ C') j) :
+    ∃ ts' rs', d8Solver (f + 1) Δ ks [(.ex [] C₁, .ex [] C', true), (.ex [] s₁, .ex [] s', false)]
+        = some (ts', rs') ∧ WitFits Δ ks rs' ∧
+      Sub2 Δ s' (s₁.subst (Subst2.inst ks.length 0 ts' rs')) ∧
+      Sub2 Δ (C₁.subst (Subst2.inst ks.length 0 ts' rs')) C' := by
+  obtain ⟨rsC, hsol, hfit, hd', hc'⟩ := m4_core hok hs₁k hC₁k hC₁w hfo₁ hfoC hd hc hf (f + 1) hg
+  obtain ⟨ts₀, rs₀, hw, hts⟩ := wits_of_sub hs₁w hroot hty hs'w hd.choose_spec
+  have hneg := collectS_neg ks.length f 0 s₁ s' hfo₁
+  obtain ⟨rsL, hL, hget⟩ := mapM_rows (ks := ks)
+    (g := fun i => solveRow (f + 1) Δ i (collectS ks.length f 0 0 true C₁ C')) hsol
+  have hsolver : d8Solver (f + 1) Δ ks [(.ex [] C₁, .ex [] C', true), (.ex [] s₁, .ex [] s', false)]
+      = some (ts₀, fun i => rsL.getD i (.var 0)) := by
+    simp only [d8Solver, List.foldl_cons, List.foldl_nil, collectA, List.length_nil,
+      Nat.add_zero, hneg, List.nil_append, List.append_nil, hw, Option.map_some, Option.getD_some]
+    rw [show ((collectS ks.length f 0 0 true C₁ C').1, (collectS ks.length f 0 0 true C₁ C').2)
+      = collectS ks.length f 0 0 true C₁ C' from rfl]
+    refine Option.map_eq_some_iff.mpr ⟨rsL, ?_, rfl⟩
+    rw [← hL]
+    congr 1
+  -- the solver's witnesses agree with `ts, rsC` where it matters
+  obtain ⟨e₁, -⟩ := inst_agree (Γ := Δ) (m := 0) (ks := ks) (ts := ts) (rs := rsC)
+    (ts' := ts₀) (rs' := fun i => rsL.getD i (.var 0)) hts (fun i hi L hk => hget i hi L hk)
+  refine ⟨ts₀, fun i => rsL.getD i (.var 0), hsolver, fun i hi L hk => ?_, ?_, ?_⟩
+  · simp only; rw [hget i hi L hk]; exact hfit i hi L hk
+  · rw [e₁ s₁ hs₁k]; exact hd'
+  · rw [e₁ C₁ hC₁k]; exact hc'
+
 end RowModules
