@@ -91,3 +91,4 @@ import RowModules.Match2GenExact
 import RowModules.SubXWKind
 import RowModules.Match2GenFctComplete
 import RowModules.CheckerExact
+import RowModules.D8ProbeTests

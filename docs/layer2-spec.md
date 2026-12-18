@@ -177,6 +177,10 @@ counterexamples that beat them, is `layer2.md` §9.1, D8.
    * each label l that r₂ names and r₁ does not must come from ρ. Its component in r₂ is an
      **upper bound** `U(ρ, l)`;
    * if `tail(r₂)` is a rigid π, then ρ **requires** the tail π.
+
+   Inside row components `[= r]` and `[= Ξ]` the walk goes **both ways** (they ask for
+   subtyping both ways), so invariant uses of ρ also give bounds (2026-12-19; found by the M4
+   probe, `D8ProbeTests.lean`).
 2. **Solve.** `r_ρ := {l : ⊓ U(ρ, l) | l with an upper bound, ..π if required}`.
    * Labels without an upper bound are left out, and the tail is left out unless required.
      This minimal choice is best for all the other constraints: the lower bounds, the labels
@@ -548,7 +552,10 @@ marks statements or parts that belong to stage 2b.
 * **(M4) Witnesses in functor subtyping (D8).** If some r̄ satisfies the premises of (fct),
   then the solved r̄ does, provided every glb it needs exists. (It takes the fewest labels, no
   tail unless one is required, and for each label the greatest component below its upper bounds.)
-  Tested, not proved; the polymorphic-functor gap of §3 is where the proviso fails.
+  Tested, not proved; the polymorphic-functor gap of §3 is where the proviso fails. A second
+  proviso (user decision 2026-12-19): no needed upper bound mentions a variable bound inside
+  the other side (such bounds are dropped; a witness avoiding the variable may exist). Lean
+  small-scope check: `D8ProbeTests.lean`.
 * **(M3) Functor subtyping is lacks implication.**
   `∀ρ. ρ # L ⇒ {F, ..ρ} → ∃∅.{F, ..ρ}  ≤  ∀ρ'. ρ' # L' ⇒ {F ⊎ G, ..ρ'} → ∃∅.{F ⊎ G, ..ρ'}`
   iff `L ⊆ L'` and `dom G ∩ L = ∅` (`layer2.md` Example 5).

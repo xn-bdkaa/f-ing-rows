@@ -4,7 +4,8 @@ import RowModules.NormalForm2
 /-!
 # The D8 solver: row witnesses from their bounds (spec §3, "Solving the bounds")
 
-1. **Collect.** Walk each problem `(a, b, pos)` in parallel, flipping `pos` in functor domains.
+1. **Collect.** Walk each problem `(a, b, pos)` in parallel, flipping `pos` in functor domains,
+   and in both directions inside row components and `[= Ξ]` (they ask for subtyping both ways).
    At a pair of records where `a ≤ b` (`pos`) and `a`'s tail is a flexible row ρ:
    * each label that `b` names and `a` does not must come from ρ, and `b`'s component is an
      **upper bound** `U(ρ, l)`;
@@ -118,6 +119,16 @@ mutual
             let (u, t) := collectS n f da db pos ca p.2
             (acc.1 ++ u, acc.2 ++ t)
           | none => acc
+      -- invariant components ask for subtyping both ways: collect in both directions
+      -- (2026-12-19, found by the M4 probe)
+      | .rcomp ra, .rcomp rb =>
+        let (u₁, t₁) := collectS n f da db pos (.str ra) (.str rb)
+        let (u₂, t₂) := collectS n f da db (!pos) (.str ra) (.str rb)
+        (u₁ ++ u₂, t₁ ++ t₂)
+      | .sig xa, .sig xb =>
+        let (u₁, t₁) := collectA n f da db pos xa xb
+        let (u₂, t₂) := collectA n f da db (!pos) xa xb
+        (u₁ ++ u₂, t₁ ++ t₂)
       | _, _ => ([], [])
   def collectA (n : Nat) : Nat → Nat → Nat → Bool → ASig2 → ASig2 → Bounds
     | 0, _, _, _, _, _ => ([], [])

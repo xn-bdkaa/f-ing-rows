@@ -1612,3 +1612,39 @@ height), `checkerComplete : CheckerComplete`, `matchAppComplete : MatchAppComple
 for accepted programs): the generator's `[= Ξ]` case is mutual exact subtyping only; `SubXH.sig`
 lost its nf condition; `Solver.guard` kind-cleans proposed type witnesses (only proposals that
 were rejected before change). Remaining gap: D8's solver (design step first).
+
+**D8 gap: design options (2026-12-19).** The statement is spec M4: if some row witnesses
+satisfy (fct)'s premises (lacks, domain, codomain), the solved ones do, provided every glb they
+need exists. Soundness is already free (the checker re-checks). Why M4 is plausible: an
+occurrence of ρ on the smaller side of a record comparison needs r_ρ to *have* a label (upper
+bound on its component), one on the larger side needs r_ρ to have *few* labels with *large*
+components; the solved witness takes exactly the labels with upper bounds, the glb of each
+label's upper bounds, and a tail only if required, which is extremal for both kinds.
+Where it may fail, or the Lean solver may fall short of the spec:
+1. *Invariant positions*: ρ inside `[= Ξ]` or a row component `[= ..ρ]` constrains r_ρ up to
+   equivalence, not by bounds; the solver only collects record bounds.
+2. *Bounds under binders*: `collectS` drops an upper bound that mentions a variable bound
+   inside the other side (`unshift?`), although a smaller component avoiding it may exist (e.g.
+   a functor whose domain mentions β).
+3. *Glbs*: polymorphic functors, `[= Ξ]` and row components have a glb only when their normal
+   forms are equal (the spec's proviso).
+4. *Mixed polarity*: the "fewest labels, greatest components" argument needs a monotonicity
+   theorem for exact-free subtyping under row substitution, by polarity (depth, functor
+   contravariance, invariant components), which does not exist yet.
+
+**D8 probe results (2026-12-19; user: probe, then prove).** Small-scope brute force: one row
+binder ρ # L on the left functor, an optional rigid π on the right; candidate witnesses are all
+rows over the problem's labels and components, with or without π; premises checked by the
+checker itself (`subA genSolver`). M4 fails in exactly the three predicted places:
+* *row components* `{g : [= ..ρ]}` against `{g : [= b : int, ..]}`: 42 problems with a
+  witness, all missed (the solver collects bounds only at record pairs);
+* *`[= Ξ]` components* `{s : [= ∃.{..ρ}]}`: 44 of 120 missed (same reason, invariant);
+* *upper bounds under binders* (`{k : ∀α. {y:[α]} → {l : {y:[α]} → {}}}`): 40 of 48 missed;
+  the bound mentions α, is dropped, and the witness `{l : {} → {}}` is not found.
+Everything else passes: record tails, nested and contravariant (functor-domain) uses, rigid
+tails, bounds under binders that do not mention them (about 7,700 problems).
+*Decisions and fix (2026-12-19).* User: fix the solver for invariant components (done:
+`collectS` walks row components and `[= Ξ]` both ways; probe now 7,680/7,680 and all invariant
+cases pass); bounds under binders stay a proviso of M4. Probe kept as `D8ProbeTests.lean`
+(sampled, about 3 s). Proof scope: asked; recommended the first-order fragment (ρ only in record
+tails outside functors and invariant components), 1,000–1,500 lines.
