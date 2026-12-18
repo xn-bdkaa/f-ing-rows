@@ -89,3 +89,4 @@ import RowModules.Join2bWFJ4
 import RowModules.SubXHErase
 import RowModules.Match2GenExact
 import RowModules.SubXWKind
+import RowModules.Match2GenFctComplete
