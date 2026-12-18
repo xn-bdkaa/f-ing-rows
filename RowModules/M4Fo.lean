@@ -815,11 +815,11 @@ theorem m4_core (hok : (Subst2.inst ks.length 0 ts rs).Ok (ks ++ Δ) Δ)
     (hd : Sub2 Δ s' (s₁.subst (Subst2.inst ks.length 0 ts rs)))
     (hc : Sub2 Δ (C₁.subst (Subst2.inst ks.length 0 ts rs)) C')
     (hf : C₁.recDepth < f)
-    (hg : ∀ j (hj : j < ks.length) L, ks[j] = .row L →
-      GlbOk f Δ (collectS ks.length f 0 0 true C₁ C') j) :
+    (fg : Nat) (hg : ∀ j (hj : j < ks.length) L, ks[j] = .row L →
+      GlbOk fg Δ (collectS ks.length f 0 0 true C₁ C') j) :
     ∃ rs' : Nat → Tail2,
       (∀ j (hj : j < ks.length) L, ks[j] = .row L →
-        solveRow f Δ j (collectS ks.length f 0 0 true C₁ C') = some (rs' j)) ∧
+        solveRow fg Δ j (collectS ks.length f 0 0 true C₁ C') = some (rs' j)) ∧
       WitFits Δ ks rs' ∧
       Sub2 Δ s' (s₁.subst (Subst2.inst ks.length 0 ts rs')) ∧
       Sub2 Δ (C₁.subst (Subst2.inst ks.length 0 ts rs')) C' := by
@@ -839,8 +839,8 @@ theorem m4_core (hok : (Subst2.inst ks.length 0 ts rs).Ok (ks ++ Δ) Δ)
   have snd := collectS_pos_sound k f C₁ C' hfoC
   -- the solved rows
   have solved : ∀ j (hj : j < k) L, ks[j] = .row L → ∃ fs t,
-      solveRow f Δ j B = some (.nest (Row2.ofFlat fs t)) ∧ (fs.map Prod.fst).Nodup ∧
-      (∀ p ∈ fs, (∃ U, (j, p.1, U) ∈ B.1) ∧ glbList f Δ (boundsOf B j p.1) = some p.2) ∧
+      solveRow fg Δ j B = some (.nest (Row2.ofFlat fs t)) ∧ (fs.map Prod.fst).Nodup ∧
+      (∀ p ∈ fs, (∃ U, (j, p.1, U) ∈ B.1) ∧ glbList fg Δ (boundsOf B j p.1) = some p.2) ∧
       (∀ l U, (j, l, U) ∈ B.1 → ∃ G, (l, G) ∈ fs) ∧ (∀ π, t = some π ↔ (j, π) ∈ B.2) :=
     fun j hj L hk => solveRow_spec (hg j hj L hk) (fun π π' h₁ h₂ => by
       obtain ⟨r₁, r₁', hr₁, ht₁, hjk₁, hπ₁⟩ := snd.2 (j, π) h₁
@@ -850,10 +850,10 @@ theorem m4_core (hok : (Subst2.inst ks.length 0 ts rs).Ok (ks ++ Δ) Δ)
       rw [a] at b; exact Option.some.inj b)
   -- the witnesses: solved at row binders, given elsewhere
   let rs' : Nat → Tail2 := fun j => match ks[j]? with
-    | some (.row _) => (solveRow f Δ j B).getD (rs j)
+    | some (.row _) => (solveRow fg Δ j B).getD (rs j)
     | _ => rs j
   have rs'_row : ∀ j (hj : j < k) L, ks[j] = .row L → ∀ fs t,
-      solveRow f Δ j B = some (.nest (Row2.ofFlat fs t)) → rs' j = .nest (Row2.ofFlat fs t) :=
+      solveRow fg Δ j B = some (.nest (Row2.ofFlat fs t)) → rs' j = .nest (Row2.ofFlat fs t) :=
     fun j hj L hk fs t h => by
       simp only [rs', List.getElem?_eq_getElem (show j < ks.length from hj), hk, h, Option.getD_some]
   have rs'_ty : ∀ j (hj : j < k), ks[j] = .ty → rs' j = rs j := fun j hj hk => by
@@ -933,5 +933,161 @@ theorem m4_core (hok : (Subst2.inst ks.length 0 ts rs).Ok (ks ++ Δ) Δ)
   · exact Sig2.cod_FO C₁ hfoC hCw C' hc hcod
 
 end Core
+
+/-! ## Type witnesses by lookup (P7) -/
+
+theorem SubH.str_right {Γ : Ctx2} {n : Nat} {a : Sig2} {b : Row2} (h : SubH Γ n a (.str b)) :
+    ∃ r, a = .str r := by
+  cases h with
+  | refl => exact ⟨b, rfl⟩
+  | str _ _ => exact ⟨_, rfl⟩
+
+theorem SubH.typ_right {Γ : Ctx2} {n : Nat} {a : Sig2} {t : Ty} (h : SubH Γ n a (.typ t)) :
+    a = .typ t := by
+  cases h; rfl
+
+theorem SubH.rcomp_right {Γ : Ctx2} {n : Nat} {a : Sig2} {b : Row2} (h : SubH Γ n a (.rcomp b)) :
+    ∃ r m, a = .rcomp r ∧ SubH Γ m (.str r) (.str b) := by
+  cases h with
+  | refl => exact ⟨b, 0, rfl, .refl⟩
+  | rcomp h₁ _ => exact ⟨_, _, rfl, h₁⟩
+
+/-- A path of the larger side is a path of the smaller (well-formed) one, below. -/
+theorem SubH.path_wf {Γ Δ : Ctx2} : ∀ (p : List Label) {n : Nat} {a b u : Sig2}, SubH Γ n a b →
+    a.WF Δ → b.lookupPath p = some u → ∃ m u', a.lookupPath p = some u' ∧ SubH Γ m u' u
+  | [], n, a, b, u, h, _, hl => by
+      simp only [Sig2.lookupPath, Option.some.injEq] at hl; subst hl
+      exact ⟨n, a, rfl, h⟩
+  | l :: q, n, a, .str r', u, h, hw, hl => by
+      simp only [Sig2.lookupPath] at hl
+      split at hl
+      · rename_i c hc
+        obtain ⟨r, rfl⟩ := SubH.str_right h
+        obtain ⟨m, g, -⟩ := SubH.str_inv h
+        obtain ⟨c₀, hc₀, hsub⟩ := FSubH.mem g (List.mem_of_lookup hc)
+        have hlk : r.lookup l = some c₀ := Row2.lookup_of_mem hw.1.1 hc₀
+        obtain ⟨m', u', hu', hsu⟩ := SubH.path_wf q hsub (Row2.WF_of_fields hw.2.2 _ hc₀) hl
+        exact ⟨m', u', by simp [Sig2.lookupPath, hlk, hu'], hsu⟩
+      · cases hl
+  | _ :: _, _, _, .val _, _, _, _, hl | _ :: _, _, _, .typ _, _, _, _, hl
+  | _ :: _, _, _, .sig _, _, _, _, hl | _ :: _, _, _, .rcomp _, _, _, _, hl
+  | _ :: _, _, _, .fct _ _ _, _, _, _, hl => by simp [Sig2.lookupPath] at hl
+
+/-- A rooted row variable of a well-formed signature has a root path. -/
+theorem Sig2.rooted_path {Γ : Ctx2} {i : Nat} : ∀ (n : Nat) (s : Sig2), s.recDepth < n →
+    s.WF Γ → s.Rooted i →
+      ∃ p u, s.lookupPath p = some u ∧ (Sig2.isTailOf i u = true ∨ Sig2.isCompOf i u = true)
+  | 0, _, h, _, _ => by omega
+  | n + 1, .str r, hd, hw, hr => by
+      rcases hr with ht | hr
+      · exact ⟨[], .str r, rfl, .inl (by simp [Sig2.isTailOf, ht])⟩
+      · obtain ⟨⟨l, c⟩, hm, hc⟩ := Row2.mem_of_RootedIn hr
+        have hdc := Row2.recDepth_mem (r := r) hm
+        simp only [Sig2.recDepth] at hd
+        obtain ⟨p, u, hp, hu⟩ := Sig2.rooted_path n c (by simp only at hdc; omega)
+          (Row2.WF_of_fields hw.2.2 _ hm) hc
+        refine ⟨l :: p, u, ?_, hu⟩
+        simp [Sig2.lookupPath, Row2.lookup_of_mem hw.1.1 hm, hp]
+  | n + 1, .rcomp r, _, _, hr => ⟨[], .rcomp r, rfl, .inr (by
+      have h : r.tailVar = some i := hr
+      simp [Sig2.isCompOf, h])⟩
+  | n + 1, .val _, _, _, hr | n + 1, .typ _, _, _, hr | n + 1, .sig _, _, _, hr
+  | n + 1, .fct _ _ _, _, _, hr => hr.elim
+
+theorem pathMin_isSome : ∀ {ps : List (List Label)}, ps ≠ [] → (pathMin ps).isSome
+  | [], h => absurd rfl h
+  | _ :: _, _ => rfl
+
+theorem Sig2.rowRoot_isSome {Γ : Ctx2} {i : Nat} {s : Sig2} (hw : s.WF Γ) (hr : s.Rooted i) :
+    (s.rowRoot i).isSome := by
+  obtain ⟨p, u, hp, hu⟩ := Sig2.rooted_path (s.recDepth + 1) s (by omega) hw hr
+  simp only [Sig2.rowRoot]
+  rcases hu with hu | hu
+  · have hm := Sig2.mem_pathsWhere p s u hp hu
+    cases h : pathMin (s.pathsWhere (Sig2.isCompOf i)) with
+    | some _ => rfl
+    | none =>
+      simp only [Option.orElse]
+      exact pathMin_isSome (List.ne_nil_of_mem hm)
+  · have hm := Sig2.mem_pathsWhere p s u hp hu
+    have := pathMin_isSome (List.ne_nil_of_mem hm)
+    obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp this
+    simp [hq]
+
+theorem Sig2.rowRoot_lookup {Γ : Ctx2} {i : Nat} {s : Sig2} {p : List Label} (hw : s.WF Γ)
+    (h : s.rowRoot i = some p) :
+    ∃ u, s.lookupPath p = some u ∧ (Sig2.isTailOf i u = true ∨ Sig2.isCompOf i u = true) := by
+  simp only [Sig2.rowRoot] at h
+  cases hA : pathMin (s.pathsWhere (Sig2.isCompOf i)) with
+  | some q =>
+    rw [hA] at h
+    simp only [Option.orElse, Option.some.injEq] at h
+    subst h
+    obtain ⟨u, hu, hP⟩ := Sig2.lookup_of_pathsWhere _ s hw (pathMin_mem hA)
+    exact ⟨u, hu, .inr hP⟩
+  | none =>
+    rw [hA] at h
+    simp only [Option.orElse] at h
+    obtain ⟨u, hu, hP⟩ := Sig2.lookup_of_pathsWhere _ s hw (pathMin_mem h)
+    exact ⟨u, hu, .inl hP⟩
+
+/-- The labels of a record below a record's instance include the record's own labels. -/
+theorem labels_of_fsub {Δ : Ctx2} {m : Nat} {ss rt : Row2} {σ : Subst2}
+    (g : FSubH Δ m ss (rt.subst σ).fields) : ∀ l ∈ rt.labels, l ∈ ss.labels := by
+  intro l hl
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hl
+  obtain ⟨c, hc, -⟩ := FSubH.mem g (Row2.mem_subst_fields (σ := σ) hp)
+  exact List.mem_map.mpr ⟨_, hc, rfl⟩
+
+/-- **P7**: lookup finds the given type witnesses, and every row binder has an exact remainder. -/
+theorem wits_of_sub {Γt Δ : Ctx2} {ks : List Kind2} {s' s₁ : Sig2} {ts : Nat → Ty}
+    {rs : Nat → Tail2} {n : Nat} (hw₁ : s₁.WF Γt) (hroot : s₁.RootsAll ks)
+    (hty : TyRooted ks s₁) (hw' : s'.WF Δ)
+    (hsub : SubH Δ n s' (s₁.subst (Subst2.inst ks.length 0 ts rs))) :
+    ∃ ts₀ rs₀, wits ks s' s₁ = some (ts₀, rs₀) ∧
+      ∀ i (hi : i < ks.length), ks[i] = .ty → ts₀ i = ts i := by
+  let σ := Subst2.inst ks.length 0 ts rs
+  have tyOk : ∀ i (hi : i < ks.length), ks[i] = .ty → tyWit s' s₁ i = some (ts i) := by
+    intro i hi hk
+    obtain ⟨p₀, hp₀⟩ := hty i hi hk
+    obtain ⟨p, hp⟩ := Option.isSome_iff_exists.mp (Sig2.typeRoot_isSome hp₀)
+    have hl := Sig2.typeRoot_lookup hw₁ hp
+    have hl' := Sig2.lookupPath_subst σ p hl
+    simp only [σ, Sig2.subst, Ty.subst, Subst2.inst, hi, ite_true] at hl'
+    obtain ⟨m, u', hu', hsu⟩ := SubH.path_wf p hsub hw' hl'
+    rw [SubH.typ_right hsu] at hu'
+    simp only [tyWit, hp, hu']
+  have rowOk : ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rowWit s' s₁ i).isSome := by
+    intro i hi L hk
+    obtain ⟨p, hp⟩ := Option.isSome_iff_exists.mp
+      (Sig2.rowRoot_isSome hw₁ (hroot i hi (by rw [hk]; rfl)))
+    obtain ⟨u, hu, hP⟩ := Sig2.rowRoot_lookup hw₁ hp
+    have hl' := Sig2.lookupPath_subst σ p hu
+    obtain ⟨m, u', hu', hsu⟩ := SubH.path_wf p hsub hw' hl'
+    simp only [rowWit, hp, Option.bind_eq_bind, Option.bind_some, hu, hu']
+    cases u with
+    | str rt =>
+      simp only [Sig2.subst] at hsu
+      obtain ⟨ss, rfl⟩ := SubH.str_right hsu
+      obtain ⟨m', g, -⟩ := SubH.str_inv hsu
+      simp only [Row2.rem]
+      rw [if_pos (List.all_eq_true.mpr fun l hl => by
+        simpa using labels_of_fsub g l hl)]
+      rfl
+    | rcomp rt =>
+      simp only [Sig2.subst] at hsu
+      obtain ⟨ss, m', rfl, hs⟩ := SubH.rcomp_right hsu
+      obtain ⟨m'', g, -⟩ := SubH.str_inv hs
+      simp only [Row2.rem]
+      rw [if_pos (List.all_eq_true.mpr fun l hl => by
+        simpa using labels_of_fsub g l hl)]
+      rfl
+    | _ => simp [Sig2.isTailOf, Sig2.isCompOf] at hP
+  obtain ⟨⟨ts₀, rs₀⟩, hw⟩ := Option.isSome_iff_exists.mp (wits_isSome (src := s') (tgt := s₁)
+    (fun i hi hk => by rw [tyOk i hi hk]; rfl) rowOk)
+  refine ⟨ts₀, rs₀, hw, fun i hi hk => ?_⟩
+  have := wits_tys hw i hi hk
+  rw [tyOk i hi hk] at this
+  exact (Option.some.inj this).symm
 
 end RowModules
