@@ -356,4 +356,194 @@ theorem joinBody_rootsOcc {Γ Γ₁ Γ₂ : Ctx2} {ks₁ ks₂ : List Kind2} {r�
       revert e; cases (ks₂ ++ ks₁)[i - B] <;> simp [Kind2.isRowO, Kind2.isRow]
   exact key _ y (Nat.lt_succ_self _) (.inr hy) i hzy hi' hK
 
+/-! ## Reflecting well-formedness through an instantiation -/
+
+mutual
+  theorem Sig2.rooted_mem {i : Nat} : ∀ {s : Sig2}, s.Rooted i → i ∈ s.rowFv
+    | .str r, h => by
+        rcases h with h | h
+        · exact Row2.tailVar_rowFv r i h
+        · exact Row2.rootedIn_mem h
+    | .rcomp r, h => Row2.tailVar_rowFv r i h
+    | .val _, h | .typ _, h | .sig _, h | .fct _ _ _, h => h.elim
+  theorem Row2.rootedIn_mem {i : Nat} : ∀ {r : Row2}, r.RootedIn i → i ∈ r.rowFv
+    | .nil, h => h.elim
+    | .cons _ s r, h => by
+        simp only [Row2.RootedIn] at h
+        simp only [Row2.rowFv, List.mem_append]
+        rcases h with h | h
+        · exact .inl (Sig2.rooted_mem h)
+        · exact .inr (Row2.rootedIn_mem h)
+    | .tail (.var _), h => h.elim
+    | .tail (.nest r), h => by
+        simp only [Row2.RootedIn, Tail2.RootedIn] at h
+        simpa [Row2.rowFv, Tail2.rowFv] using Row2.rootedIn_mem h
+end
+
+theorem Tail2.rootedIn_mem {i : Nat} : ∀ {t : Tail2}, t.RootedIn i → i ∈ t.rowFv
+  | .var _, h => h.elim
+  | .nest _, h => Row2.rootedIn_mem h
+
+section Unsubst
+
+variable {W : Subst2} {i : Nat}
+
+mutual
+  /-- Rootedness reflects through a substitution whose images do not mention `i`, except the
+  variable `i` itself sent to itself. -/
+  theorem Sig2.Rooted_unsubst (hW : ∀ j, i ∈ (W.row j).rowFv → j = i ∧ W.row j = .var i) :
+      ∀ s : Sig2, (s.subst W).Rooted i → s.Rooted i
+    | .str r, h => by
+        simp only [Sig2.subst, Sig2.Rooted] at h ⊢
+        rcases h with h | h
+        · left
+          rw [Row2.subst_tailVar] at h
+          cases ht : r.tailVar with
+          | none => rw [ht] at h; cases h
+          | some j =>
+            rw [ht] at h
+            have hm : i ∈ (W.row j).rowFv := by
+              rw [Tail2.rowFv_eq]; simp only [Option.bind_some] at h; simp [h]
+            rw [(hW j hm).1]
+        · exact .inr (Row2.RootedIn_unsubst hW r h)
+    | .rcomp r, h => by
+        simp only [Sig2.subst, Sig2.Rooted] at h ⊢
+        rw [Row2.subst_tailVar] at h
+        cases ht : r.tailVar with
+        | none => rw [ht] at h; cases h
+        | some j =>
+          rw [ht] at h
+          have hm : i ∈ (W.row j).rowFv := by
+            rw [Tail2.rowFv_eq]; simp only [Option.bind_some] at h; simp [h]
+          rw [(hW j hm).1]
+    | .val _, h | .typ _, h | .sig _, h | .fct _ _ _, h => by
+        simp [Sig2.subst, Sig2.Rooted] at h
+  theorem Row2.RootedIn_unsubst (hW : ∀ j, i ∈ (W.row j).rowFv → j = i ∧ W.row j = .var i) :
+      ∀ r : Row2, (r.subst W).RootedIn i → r.RootedIn i
+    | .nil, h => h
+    | .cons _ s r, h => by
+        simp only [Row2.subst, Row2.RootedIn] at h ⊢
+        rcases h with h | h
+        · exact .inl (Sig2.Rooted_unsubst hW s h)
+        · exact .inr (Row2.RootedIn_unsubst hW r h)
+    | .tail (.var j), h => by
+        simp only [Row2.subst, Tail2.subst, Row2.RootedIn] at h
+        have e := (hW j (Tail2.rootedIn_mem h)).2
+        rw [e] at h; exact h.elim
+    | .tail (.nest r), h => by
+        simp only [Row2.subst, Tail2.subst, Row2.RootedIn, Tail2.RootedIn] at h ⊢
+        exact Row2.RootedIn_unsubst hW r h
+end
+
+end Unsubst
+
+theorem lift_hW (W : Subst2) {k i : Nat} (hi : i < k) :
+    ∀ j, i ∈ ((W.lift k).row j).rowFv → j = i ∧ (W.lift k).row j = .var i := by
+  intro j h
+  by_cases hj : j < k
+  · simp only [Subst2.lift, hj, ite_true, Tail2.rowFv, List.mem_singleton] at h ⊢
+    exact ⟨h.symm, by rw [h]⟩
+  · simp only [Subst2.lift, hj, ite_false, Tail2.shift, Tail2.rename_eq_subst] at h
+    obtain ⟨j₀, -, h⟩ := Tail2.mem_rowFv_subst _ _ i h
+    simp only [Subst2.ofRen, Tail2.rowFv, List.mem_singleton] at h
+    omega
+
+theorem Sig2.RootsAll_unsubst {W : Subst2} {ks : List Kind2} {s : Sig2}
+    (h : (s.subst (W.lift ks.length)).RootsAll ks) : s.RootsAll ks :=
+  fun i hi hr => Sig2.Rooted_unsubst (lift_hW W hi) s (h i hi hr)
+
+/-- `W` sends each variable either to a variable of the same kind in Θ, or the variable's
+constraint covers the labels `A j` next to it. -/
+def ReflOk (Δ Θ : Ctx2) (W : Subst2) (A : Nat → List Label) : Prop :=
+  ∀ j, (∃ j', W.row j = .var j' ∧ Θ[j']? = Δ[j]?) ∨
+    (∀ L, Δ[j]? = some (.row L) → ∀ l ∈ A j, l ∈ L)
+
+theorem ReflOk.mono {Δ Θ : Ctx2} {W : Subst2} {A A' : Nat → List Label} (h : ReflOk Δ Θ W A)
+    (hA : ∀ j, ∀ l ∈ A' j, l ∈ A j) : ReflOk Δ Θ W A' := fun j =>
+  (h j).imp id fun h' L hL l hl => h' L hL l (hA j l hl)
+
+theorem ReflOk.lift {Δ Θ : Ctx2} {W : Subst2} {A A' : Nat → List Label} (ks : List Kind2)
+    (h : ReflOk Δ Θ W A) (hA : ∀ j, ∀ l ∈ A' (j + ks.length), l ∈ A j) :
+    ReflOk (ks ++ Δ) (ks ++ Θ) (W.lift ks.length) A' := by
+  intro j
+  by_cases hj : j < ks.length
+  · left
+    refine ⟨j, by simp [Subst2.lift, hj], ?_⟩
+    rw [List.getElem?_append_left hj, List.getElem?_append_left hj]
+  · have e : j = (j - ks.length) + ks.length := by omega
+    rcases h (j - ks.length) with ⟨j', hw, ek⟩ | h'
+    · left
+      refine ⟨j' + ks.length, ?_, ?_⟩
+      · simp [Subst2.lift, hj, hw, Tail2.shift, Tail2.rename]
+      · rw [List.getElem?_append_right (by omega), List.getElem?_append_right (by omega),
+          Nat.add_sub_cancel, ek]
+    · right
+      intro L hL l hl
+      rw [List.getElem?_append_right (by omega)] at hL
+      exact h' L hL l (hA _ l (by rw [← e]; exact hl))
+
+mutual
+  /-- **Well-formedness reflects through `W`** (`ReflOk`): labels and rootedness are kept by
+  substitution, and each tail's lacks constraint comes from Θ's (for a renamed variable) or from
+  its own constraint covering its neighbours. -/
+  theorem Sig2.WF_unsubst : ∀ (s : Sig2) {Δ Θ : Ctx2} {W : Subst2}, s.WK Δ → (s.subst W).WF Θ →
+      ReflOk Δ Θ W (fun j => s.adj j) → s.WF Δ
+    | .val _, _, _, _, _, _, _ | .typ _, _, _, _, _, _, _ => trivial
+    | .sig x, _, _, _, hk, hw, ok => ASig2.WF_unsubst x hk hw ok
+    | .str r, Δ, Θ, W, hk, hw, ok => by
+        obtain ⟨⟨hn, hl⟩, hlk, hrw⟩ := hw
+        rw [Row2.subst_labels] at hn hl
+        refine ⟨⟨(List.nodup_append.mp hn).1, fun h => hl (List.mem_append_left _ h)⟩,
+          fun j hj => ?_, Row2.WF_unsubst r hk hrw (ok.mono fun j l h => ?_)⟩
+        · rcases ok j with ⟨j', e, ek⟩ | h
+          · have ht : (r.subst W).tailVar = some j' := by
+              rw [Row2.subst_tailVar, hj]; simp [e, Tail2.tailVar]
+            have hlab : (r.subst W).labels = r.labels := by
+              rw [Row2.subst_labels, hj]; simp [e, Tail2.fields]
+            obtain ⟨L', hL', hs⟩ := hlk j' ht
+            rw [hlab] at hs
+            exact ⟨L', ek ▸ hL', hs⟩
+          · obtain ⟨L, hL⟩ := Row2.WK_tail hk j hj
+            exact ⟨L, hL, fun l hl' => h L hL l (by simp [Sig2.adj, hj, hl'])⟩
+        · simp only [Sig2.adj, List.mem_append]; exact .inr h
+    | .rcomp r, Δ, Θ, W, hk, hw, ok => by
+        obtain ⟨⟨hn, hl⟩, hlk, hrw⟩ := hw
+        rw [Row2.subst_labels] at hn hl
+        refine ⟨⟨(List.nodup_append.mp hn).1, fun h => hl (List.mem_append_left _ h)⟩,
+          fun j hj => ?_, Row2.WF_unsubst r hk hrw (ok.mono fun j l h => ?_)⟩
+        · rcases ok j with ⟨j', e, ek⟩ | h
+          · have ht : (r.subst W).tailVar = some j' := by
+              rw [Row2.subst_tailVar, hj]; simp [e, Tail2.tailVar]
+            have hlab : (r.subst W).labels = r.labels := by
+              rw [Row2.subst_labels, hj]; simp [e, Tail2.fields]
+            obtain ⟨L', hL', hs⟩ := hlk j' ht
+            rw [hlab] at hs
+            exact ⟨L', ek ▸ hL', hs⟩
+          · obtain ⟨L, hL⟩ := Row2.WK_tail hk j hj
+            exact ⟨L, hL, fun l hl' => h L hL l (by simp [Sig2.adj, hj, hl'])⟩
+        · simp only [Sig2.adj, List.mem_append]; exact .inr h
+    | .fct ks s x, Δ, Θ, W, hk, hw, ok => by
+        obtain ⟨hr, hs, hx⟩ := hw
+        refine ⟨Sig2.RootsAll_unsubst hr, Sig2.WF_unsubst s hk.1 hs
+          (ok.lift ks fun j l h => ?_), ASig2.WF_unsubst x hk.2 hx (ok.lift ks fun j l h => ?_)⟩
+        · simp only [Sig2.adj, List.mem_append]; exact .inl h
+        · simp only [Sig2.adj, List.mem_append]
+          right; simpa [ASig2.adj] using h
+  theorem ASig2.WF_unsubst : ∀ (x : ASig2) {Δ Θ : Ctx2} {W : Subst2}, x.WK Δ →
+      (x.subst W).WF Θ → ReflOk Δ Θ W (fun j => x.adj j) → x.WF Δ
+    | .ex ks s, Δ, Θ, W, hk, hw, ok => by
+        obtain ⟨hr, hs⟩ := hw
+        exact ⟨Sig2.RootsAll_unsubst hr, Sig2.WF_unsubst s hk hs
+          (ok.lift ks fun j l h => by simpa [ASig2.adj] using h)⟩
+  theorem Row2.WF_unsubst : ∀ (r : Row2) {Δ Θ : Ctx2} {W : Subst2}, r.WK Δ → (r.subst W).WF Θ →
+      ReflOk Δ Θ W (fun j => r.adjF j) → r.WF Δ
+    | .nil, _, _, _, _, _, _ => trivial
+    | .cons _ s r, Δ, Θ, W, hk, hw, ok =>
+        ⟨Sig2.WF_unsubst s hk.1 hw.1 (ok.mono fun j l h => by simp [Row2.adjF, h]),
+          Row2.WF_unsubst r hk.2 hw.2 (ok.mono fun j l h => by simp [Row2.adjF, h])⟩
+    | .tail (.var _), _, _, _, _, _, _ => trivial
+    | .tail (.nest r), Δ, Θ, W, hk, hw, ok =>
+        Row2.WF_unsubst r hk hw (ok.mono fun j l h => by simpa [Row2.adjF] using h)
+end
+
 end RowModules
