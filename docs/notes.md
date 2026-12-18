@@ -1670,3 +1670,11 @@ P5 the codomain: `C[r*] ≤ C'` field by field (labels from bounds, components b
 below every bound, `glbS`/`lubS` soundness); P6 lacks for r*; P7 type witnesses (lookup agrees
 with the given ones, `Sub2` paths); P8 assembly. Proviso as a hypothesis: for each bound set,
 every component below all bounds is below the computed glb.
+
+**Gap 4 closed on the first-order fragment (2026-12-19).** `M4Fo.lean`: P4 `Sig2.mono_FO`, P5
+`Sig2.cod_FO`, P3 `collectS_neg`/`collectS_pos_sound`/`collectS_pos_complete`, `solveRow_spec`,
+`m4_core`, P7 `wits_of_sub`, `m4_shared`, `m4` (proviso `GlbOk`). `M4Glb.lean`: `glbS_sound`,
+`lubS_sound` (on `Nice` signatures: distinct labels, record domains of monomorphic functors; ⊓
+falls back to domain `{}` when domains have no lub), `m4_greatest` (proviso: glbs greatest).
+All four gaps handled: J4 WF closed, termination recorded open, unrooted completeness closed,
+D8 closed on the first-order fragment with the glb limit recorded.

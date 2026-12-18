@@ -12,8 +12,9 @@ rooted fragment (M1.3), conservativity over F-ing (M1.4).** The core scope (M0�
 deliverables (D-Lean, D-Spec, D-Doc) are complete. The results are weaker than first stated in these ways:
 * completeness is proved on fragments only (exact rule: first-order linear targets; unrooted
   types: given exact row witnesses), and the checker runs on fuel (termination open);
-* D8's row-witness solver is tested, not proved (M4, as decided); lacks implication (M3) is
-  tested only;
+* D8's row-witness solver is proved best (M4) on the first-order fragment when its glbs are
+  greatest, and tested elsewhere; ⊓ is not always greatest (counterexample, 2026-12-19);
+  lacks implication (M3) is tested only;
 * the join with row sharing is principal among sharing lower bounds, not the glb, for
   well-formed witnesses, with definedness weakened at shared functor components;
 * elaboration is complete for the exact declarative rules (M1.3), rooted or not
@@ -133,7 +134,12 @@ Each is self-contained and can be done before or alongside M2.
    `Match2GenFctComplete.lean`, `CheckerExact.lean`). On the way: the generator's `[= Ξ]` case is
    mutual exact subtyping (no normal-form equations; `SubXH.sig` lost its unused nf condition),
    and `genSolver`'s guard kind-cleans proposed type witnesses. About 2,300 lines.
-4. *D8's solver*: reopens "tested, not proved"; needs a design step first.
+4. *D8's solver*. **Done 2026-12-19 on the first-order fragment** (user decisions: probe first,
+   fix invariant components, binder bounds as a proviso, first-order fragment, semantic proviso).
+   The probe (`D8ProbeTests.lean`) found the invariant-component gap (fixed: `collectS` walks
+   row components and `[= Ξ]` both ways) and a counterexample to M4 as stated (⊓ of monomorphic
+   functors is not greatest below polymorphic components; spec corrected). Proof: `M4Fo.lean`
+   (`m4`), `M4Glb.lean` (`m4_greatest`). About 1,600 lines.
 
 1. **Target type safety.** Small-step semantics for `Tm`, term substitution, progress and
    preservation. Removes the caveat on I1: values produced by evaluation have exactly their

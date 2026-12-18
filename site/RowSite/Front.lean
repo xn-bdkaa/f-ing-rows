@@ -57,8 +57,8 @@ axioms.
   exactly F-ing's programs, with F-ing's signatures.
 - *The worked examples* run on the Lean elaborator as tests.
 
-Open: termination of the checker, and the solver for row witnesses in functor subtyping (tested,
-not proved). See [Results](results/), which lists the caveats first,
+Open: termination of the checker, and the solver for row witnesses in functor subtyping beyond
+first-order uses (proved on that fragment, tested elsewhere). See [Results](results/), which lists the caveats first,
 and [Roadmap](roadmap/).
 
 # On this site

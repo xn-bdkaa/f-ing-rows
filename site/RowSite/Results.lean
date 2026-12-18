@@ -29,10 +29,14 @@ Read these before the list.
   functor comparison copies pieces of one side, functors included, into the other, much as a
   β-reduction copies its argument, so no simple measure decreases. No diverging example is
   known, and witnesses without functor fields would make the checker terminate.
-- *Row witnesses in functor subtyping are tested, not proved.* The exact remainder is not
-  transitive for functor subtyping, so functor subtyping and sealing solve the row witness from
-  its bounds (decision D8). That solver is untrusted: its proposals are re-checked, and it is
-  tested on the design's examples, but there is no completeness theorem for it.
+- *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
+  is not transitive for functor subtyping, so functor subtyping and sealing solve the row
+  witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
+  It is proved to find a witness whenever one exists where the solved rows occur only as record
+  tails reached through record fields, provided its greatest lower bounds are greatest. They are
+  not always: a polymorphic functor can lie below two monomorphic bounds but not below their
+  computed ⊓, and the solver then misses a witness. Elsewhere the solver is tested by small-scope
+  brute force.
 - *The join with row sharing is principal, not the greatest lower bound.* For abstract rows the
   greatest lower bound fails for the same variance reason that makes application non-monotone.
   The join is proved principal among lower bounds that share rows as it does, for lower bounds
