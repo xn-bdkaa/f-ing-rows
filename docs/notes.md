@@ -1598,3 +1598,10 @@ and **W**: a `SubXW` derivation between well-kinded signatures gives a `SubXH` o
 a kind-cleaning map (ill-kinded type variables to `int`) to the derivation, which fixes both
 sides and makes every witness well-kinded. The main induction runs on `SubXW`; at a solver step
 W gives the `SubXH` derivation that matcher completeness needs.
+*Progress (2026-12-19).* Done: G3 reheight (`SubXHErase.lean`, for `SubXW`), G1 (the
+generator's `[= Ξ]` case is mutual exact subtyping only; its normal-form equations were dropped,
+and `SubXH.sig` lost its nf condition, which only the generator used), G2 (`Match2GenExact.lean`:
+`gSub2_soundX`, `matchG2_soundX`, `matchFctG2_soundX`), W (`SubXWKind.lean`, `SubXW.toH`), G5
+(`Match2GenFctComplete.lean`, `matchFctG2_complete`). Next: G4, `subA`/`asubA` complete by
+induction on `SubXW` height (local case split: all type binders rooted → lookup witnesses; else
+the solver, then reheight), and G6 `matchApp`.

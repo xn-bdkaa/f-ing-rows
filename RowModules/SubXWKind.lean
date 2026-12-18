@@ -13,12 +13,6 @@ derivation between well-kinded signatures gives a `SubXH` one (`SubXW.toH`).
 
 namespace RowModules
 
-def Ty.kc (Γ : Ctx2) : Ty → Ty
-  | .var i => if Γ[i]? = some .ty then .var i else .int
-  | .int => .int
-  | .base b => .base b
-  | .arr a b => .arr (a.kc Γ) (b.kc Γ)
-
 mutual
   def Sig2.kc (Γ : Ctx2) : Sig2 → Sig2
     | .val t => .val (t.kc Γ)

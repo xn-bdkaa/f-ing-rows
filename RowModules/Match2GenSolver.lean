@@ -62,10 +62,21 @@ def witOkB (Γ : Ctx2) (ks : List Kind2) (ts : Nat → Ty) (rs : Nat → Tail2) 
     | some (Kind2.row _) => (rs i).wfB Γ
     | _ => true
 
-/-- A solver whose proposals are passed on only when well-kinded and well-formed. -/
+/-- Kind-cleaning: a type variable that is not a type variable of Γ becomes `int`. -/
+def Ty.kc (Γ : Ctx2) : Ty → Ty
+  | .var i => if Γ[i]? = some .ty then .var i else .int
+  | .int => .int
+  | .base b => .base b
+  | .arr a b => .arr (a.kc Γ) (b.kc Γ)
+
+/-- A solver whose proposals are passed on only when well-kinded and well-formed. Proposed types
+are first kind-cleaned (2026-12-19): ill-kinded parts of a type witness can only sit where the
+check never compares them, so cleaning keeps a good proposal good (`SubXWKind.lean`). -/
 def Solver.guard (sv : Solver) : Solver := fun f Γ ks probs =>
   match sv f Γ ks probs with
-  | some (ts, rs) => if witOkB Γ ks ts rs then some (ts, rs) else Option.none
+  | some (ts, rs) =>
+    if witOkB Γ ks (fun i => (ts i).kc Γ) rs then some (fun i => (ts i).kc Γ, rs)
+    else Option.none
   | Option.none => Option.none
 
 /-- D8 when every type binder is rooted (exact type witnesses, rows from bounds), the generator
