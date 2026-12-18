@@ -19,7 +19,8 @@ deliverables (D-Lean, D-Spec, D-Doc) are complete. The results are weaker than f
 * elaboration is complete for declarative rules (M1.3) where every type parameter is rooted
   (F-ing's condition); with unrooted parameters, completeness is conditional on two matcher
   statements (`CheckerComplete`, `MatchAppComplete`). The 2b join checks that its result is
-  well-formed, rather than this being proved, so J4 2b definedness carries that conjunct;
+  well-formed; under J4's hypotheses (operands rooting their row binders) the check provably
+  always passes (`joinResult_wfB`), so J4 2b definedness needs no extra conjunct;
 * conservativity over F-ing (M1.4) is a theorem against F-ing's rules for the row-free core
   (generative functors; no applicative functors): F-ing's rules and ours give the same
   signatures, and the elaborator accepts exactly F-ing's programs of the fragment, with
@@ -119,6 +120,14 @@ W1–W3, O1, subtyping metatheory, J1–J3, N1, M1, C1, E1, I1. See `layer1-spec
 ### M1. Close the formal gaps *(core; done, with stated gaps; stated for Layer 2)*
 
 Each is self-contained and can be done before or alongside M2.
+
+**Closing the stated gaps** (user decision 2026-12-18: all four, in this order):
+1. *J4 2b well-formedness conjunct.* **Done 2026-12-18** (`Join2bWFJ4.lean`,
+   `joinResult_wfB`): below a sharing lower bound the join's `wfB` check always passes, so
+   `joinFlex_J4_defined` is again "iff the shared components agree". About 1,000 lines.
+2. *Fuel and termination* of the elaborator and the checker. Next.
+3. *Unrooted completeness*: `CheckerComplete` and `MatchAppComplete` for exact subtyping.
+4. *D8's solver*: reopens "tested, not proved"; needs a design step first.
 
 1. **Target type safety.** Small-step semantics for `Tm`, term substitution, progress and
    preservation. Removes the caveat on I1: values produced by evaluation have exactly their

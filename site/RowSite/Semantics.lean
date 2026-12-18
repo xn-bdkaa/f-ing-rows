@@ -92,7 +92,8 @@ fields. A Rémy-style row solver equates them: each view's row absorbs the field
 other view shows, and fresh rows stand for what remains hidden. The join is _principal_ among the
 lower bounds that share rows the same way, but not the greatest lower bound. For abstract rows
 the greatest lower bound fails, for the same variance reason that makes application
-non-monotone. The join checks that its result is well-formed.
+non-monotone. The join checks that its result is well-formed; below a sharing lower bound the
+check always passes.
 
 # The normal form
 

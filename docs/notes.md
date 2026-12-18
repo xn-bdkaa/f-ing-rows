@@ -1534,3 +1534,16 @@ in the body. Remaining (F6): every variable occurring in the body is the final t
 anchor's image — fields of resolved rows come from operand fields, so their variables are
 again images of anchors; needs the resolution's fixpoint (`rows_fix`, available under J4) and an
 induction on resolved rows.
+
+**Gap 1 closed (2026-12-18).** `Join2bWFJ4.lean`: `joinResult_wfB` — under J4's hypotheses
+plus "the operands root their row binders" (`RootsAll`; the elaborator's operands are
+well-formed existentials, so this holds there), once the shared components agree the join's
+result passes `wfB`. Pieces: `joinBody_wk` (from `joinFlex_wk`'s proof), `joinBody_rootsOcc`
+(F6: induction along `szRank`; a result row in the body is the final tail of an anchor's image,
+rooted via the operands (`SubH.rooted`, `meetB_lower`) or the meet (`meetB_rooted`), or comes
+from a component of a binding, whose variables are operand variables, `joinComp_lt`),
+`Sig2.WF_unsubst` (WF reflects through the lower bound's instantiation `W` when each variable
+is either renamed by `W` to one of the same kind or has a constraint covering its neighbours,
+`ReflOk`; result rows occurring in the body are unsolved, `joinSol_vars`, so `joinKinds` gives
+them `body.adj`), `wfB_complete`. `joinFlex_J4_defined` restated without the conjunct (with the
+`RootsAll` hypotheses); the old statement is `joinFlex_J4_defined_wf`. Next gap: fuel.

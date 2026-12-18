@@ -374,7 +374,7 @@ both (`LowerUnder`). Then the meet is defined; and if σ also satisfies the meet
 (`MeetSat`: σ is *sharing*), the solver and the type unification succeed, and the join is
 defined exactly when the shared components (the meet's checks and the solver's pairs) agree by
 normal form under the join's substitution. -/
-theorem joinFlex_J4_defined {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂ : Row2} {Z : Sig2}
+theorem joinFlex_J4_defined_wf {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂ : Row2} {Z : Sig2}
     {σ : Subst2}
     (hkx : (Sig2.str r₁).WK (ks₁ ++ Γ)) (hky : (Sig2.str r₂).WK (ks₂ ++ Γ))
     (hfx : (Sig2.str r₁).WF (ks₁ ++ Γ)) (hfy : (Sig2.str r₂).WF (ks₂ ++ Γ))

@@ -38,8 +38,7 @@ Read these before the list.
 - *Elaboration is complete on the rooted fragment.* Declarative module rules exist, and the
   elaborator returns exactly their signature whenever every type parameter is rooted (F-ing's
   condition). With unrooted parameters (an extension of F-ing), completeness rests on two
-  statements about the matcher that are not yet proved. The join with row sharing checks that
-  its result is well-formed, rather than this being proved.
+  statements about the matcher that are not yet proved.
 - *Conservativity over F-ing is a theorem for the row-free core.* On row-free programs (generative
   functors; no applicative functors), the elaborator accepts exactly F-ing's programs, with
   F-ing's signatures.
@@ -94,7 +93,7 @@ Read these before the list.
   lacks checks). The join is below both operands, coincides with the stage 2a join when no rows
   are hidden, and is principal among sharing lower bounds. The row solver finishes within its
   step budget and succeeds whenever the operands can share.
-  `ASig2.joinB_sub`, `ASig2.joinB_allTy`, `joinFlex_J4_defined`, `joinFlex_J4_principal`,
+  `ASig2.joinB_sub`, `ASig2.joinB_allTy`, `joinFlex_J4_defined`, `joinResult_wfB`, `joinFlex_J4_principal`,
   `joinFlex_J4_of_sub`, `solveRows_fuel`, `solveRows_complete`.
 
 # Elaboration

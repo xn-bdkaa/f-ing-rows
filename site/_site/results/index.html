@@ -135,8 +135,7 @@ whose witnesses are well-formed. It is defined exactly when the components it pa
 with shared functor components checked rather than unified (as in Layer 1).</p></li><li><p><strong>Elaboration is complete on the rooted fragment.</strong> Declarative module rules exist, and the
 elaborator returns exactly their signature whenever every type parameter is rooted (F-ing's
 condition). With unrooted parameters (an extension of F-ing), completeness rests on two
-statements about the matcher that are not yet proved. The join with row sharing checks that
-its result is well-formed, rather than this being proved.</p></li><li><p><strong>Conservativity over F-ing is a theorem for the row-free core.</strong> On row-free programs (generative
+statements about the matcher that are not yet proved.</p></li><li><p><strong>Conservativity over F-ing is a theorem for the row-free core.</strong> On row-free programs (generative
 functors; no applicative functors), the elaborator accepts exactly F-ing's programs, with
 F-ing's signatures.</p></li></ul></section><section><h2>Signatures</h2><ul><li><p><strong>Substitution.</strong> Translation to the target commutes with substitution, and substitution
 preserves well-formedness when the rows fit their lacks constraints.
@@ -164,7 +163,7 @@ components. <code>ASig2.join_sub</code>, <code>ASig2.join_glb</code>, <code>ASig
 lacks checks). The join is below both operands, coincides with the stage 2a join when no rows
 are hidden, and is principal among sharing lower bounds. The row solver finishes within its
 step budget and succeeds whenever the operands can share.
-<code>ASig2.joinB_sub</code>, <code>ASig2.joinB_allTy</code>, <code>joinFlex_J4_defined</code>, <code>joinFlex_J4_principal</code>,
+<code>ASig2.joinB_sub</code>, <code>ASig2.joinB_allTy</code>, <code>joinFlex_J4_defined</code>, <code>joinResult_wfB</code>, <code>joinFlex_J4_principal</code>,
 <code>joinFlex_J4_of_sub</code>, <code>solveRows_fuel</code>, <code>solveRows_complete</code>.</p></li></ul></section><section><h2>Elaboration</h2><p>The target is System F at kind Ω with a type checker; an open record is a product of its named
 fields and a tail whose type is the row's witness.</p><ul><li><p><strong>Coercions.</strong> Coercions are well-typed, and the coercion generator succeeds whenever the checker
 accepts, with the solver elaboration uses. <code>coe2_typed</code>, <code>coeA2_typed</code>, <code>coe2_complete</code>,

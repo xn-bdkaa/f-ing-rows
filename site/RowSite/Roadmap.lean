@@ -21,6 +21,10 @@ soundness and the representation invariant. Since generalized into Layer 2. See
 
 Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.
 
+The stated gaps are being closed, in this order: the join's well-formedness check (_done_: it
+provably always passes below a sharing lower bound), fuel and termination, completeness with
+unrooted type parameters, and D8's solver.
+
 1. *Target type safety.* A small-step semantics for the target, term substitution, progress and
    preservation. This removes the caveat on the representation theorem: values produced by
    evaluation have exactly their signature's fields. _Done._

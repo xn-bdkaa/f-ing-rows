@@ -216,5 +216,8 @@ the exact remainder could not already handle.
     acyclicity of the Rémy solver's bindings without a reference solution (1,500–3,000 lines).
     Instead `joinFlex` checks `wfB` on its result; `JoinFlexWF` is then immediate
     (`joinFlexWF`), and the J4 2b definedness theorems gain the conjunct "and the result is
-    well-formed" (proving it under J4's lower bound, where the acyclicity machinery applies, is
-    future work). No join test changed. With this, `elab_complete_rooted'` has no hypotheses.
+    well-formed". No join test changed. With this, `elab_complete_rooted'` has no hypotheses.
+    *Closed 2026-12-18* (`Join2bWFJ4.lean`): under J4's lower bound, with operands that root
+    their row binders, the check always passes (`joinResult_wfB`), and `joinFlex_J4_defined`
+    is again "iff the shared components agree" (the version with the conjunct is
+    `joinFlex_J4_defined_wf`).

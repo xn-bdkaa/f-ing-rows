@@ -174,7 +174,7 @@ theorem joinFlex_J4_of_sub {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂ 
         MeetSat o (joinWit ks₁ ks₂ Γ.length kZ.length ts₁ ts₂ rs₁ rs₂ ext) →
         ∀ J, ASig2.joinFlex Γ ks₁ ks₂ r₁ r₂ = some J → ASub2 Γ (.ex kZ Z) J := by
   have hL := LowerUnder.of_wit (ext := fun _ => .nest .nil) hkx hky ok₁ ok₂ g₁ g₂
-  obtain ⟨m, o, c, hm, -⟩ := joinFlex_J4_defined hkx hky hfx hfy fz hL
+  obtain ⟨m, o, c, hm, -⟩ := joinFlex_J4_defined_wf hkx hky hfx hfy fz hL
   exact ⟨m, o, c, hm, fun ext hS J hJ => joinFlex_J4_principal hkx hky hfx hfy fz
     (LowerUnder.of_wit hkx hky ok₁ ok₂ g₁ g₂) hm hS hJ⟩
 
