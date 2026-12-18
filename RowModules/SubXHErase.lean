@@ -194,17 +194,101 @@ mutual
     | .nest r => by simp [Tail2.subst, Tail2.er, Row2.er_subst h r]
 end
 
+/-! ## Exact subtyping without kinding the type witnesses
+
+`SubXW` is `SubXH` without the requirement that type witnesses be well-kinded: completeness of
+the checker never uses it (the checker substitutes its own, well-kinded witnesses), and the
+generator's derivations (`Match2GenExact.lean`) do not provide it at nested levels. -/
+
+def ExactWitsW (ks : List Kind2) (src tgt : Sig2) (rs : Nat → Tail2) (Δ : Ctx2) : Prop :=
+  ∀ i (hi : i < ks.length), match ks[i] with
+    | .ty => rs i = .nest .nil
+    | .row L => rowWit src tgt i = some (rs i) ∧ (rs i).Fits Δ L
+
+mutual
+  inductive SubXW : Ctx2 → Nat → Sig2 → Sig2 → Prop
+    | val {Δ n a} : SubXW Δ (n + 1) (.val a) (.val a)
+    | typ {Δ n a} : SubXW Δ (n + 1) (.typ a) (.typ a)
+    | str {Δ n r r'} : r.tailLeB r' = true → FSubXW Δ n r r'.fields →
+        SubXW Δ (n + 1) (.str r) (.str r')
+    | rcomp {Δ n r r'} : SubXW Δ n (.str r) (.str r') → SubXW Δ n (.str r') (.str r) →
+        SubXW Δ (n + 1) (.rcomp r) (.rcomp r')
+    | sig {Δ n x y} : ASubXW Δ n x y → ASubXW Δ n y x → SubXW Δ (n + 1) (.sig x) (.sig y)
+    | fct {Δ n ks s x ks' s' x'} (ts : Nat → Ty) (rs : Nat → Tail2) :
+        ExactWitsW ks s' s rs (ks' ++ Δ) →
+        SubXW (ks' ++ Δ) n s' (s.subst (Subst2.inst ks.length ks'.length ts rs)) →
+        ASubXW (ks' ++ Δ) n (x.subst (Subst2.inst ks.length ks'.length ts rs)) x' →
+        SubXW Δ (n + 1) (.fct ks s x) (.fct ks' s' x')
+  inductive ASubXW : Ctx2 → Nat → ASig2 → ASig2 → Prop
+    | ex {Δ n ks s ks' s'} (ts : Nat → Ty) (rs : Nat → Tail2) :
+        ExactWitsW ks' s s' rs (ks ++ Δ) →
+        SubXW (ks ++ Δ) n s (s'.subst (Subst2.inst ks'.length ks.length ts rs)) →
+        ASubXW Δ (n + 1) (.ex ks s) (.ex ks' s')
+  inductive FSubXW : Ctx2 → Nat → Row2 → List (Label × Sig2) → Prop
+    | nil {Δ n r} : FSubXW Δ n r []
+    | cons {Δ n r l s₁ s₂ fs} : r.lookup l = some s₁ → SubXW Δ n s₁ s₂ → FSubXW Δ n r fs →
+        FSubXW Δ n r ((l, s₂) :: fs)
+end
+
+theorem ExactWits.weak {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {ts : Nat → Ty}
+    {rs : Nat → Tail2} (h : ExactWits Δ ks src tgt ts rs) : ExactWitsW ks src tgt rs Δ := by
+  intro i hi
+  have := h i hi
+  cases hk : ks[i] with
+  | ty => rw [hk] at this; exact this.2
+  | row L => rw [hk] at this; exact ⟨this.1, this.2.2⟩
+
+mutual
+  theorem SubXH.weak : ∀ {Δ : Ctx2} {n : Nat} {a b : Sig2}, SubXH Δ n a b → SubXW Δ n a b
+    | _, _, _, _, .val => .val
+    | _, _, _, _, .typ => .typ
+    | _, _, _, _, .str ht g => .str ht (FSubXH.weak g)
+    | _, _, _, _, .rcomp h₁ h₂ => .rcomp (SubXH.weak h₁) (SubXH.weak h₂)
+    | _, _, _, _, .sig h₁ h₂ _ => .sig (ASubXH.weak h₁) (ASubXH.weak h₂)
+    | _, _, _, _, .fct ts rs hw d c => .fct ts rs hw.weak (SubXH.weak d) (ASubXH.weak c)
+  theorem ASubXH.weak : ∀ {Δ : Ctx2} {n : Nat} {x y : ASig2}, ASubXH Δ n x y → ASubXW Δ n x y
+    | _, _, _, _, .ex ts rs hw d => .ex ts rs hw.weak (SubXH.weak d)
+  theorem FSubXH.weak : ∀ {Δ : Ctx2} {n : Nat} {r : Row2} {fs : List (Label × Sig2)},
+      FSubXH Δ n r fs → FSubXW Δ n r fs
+    | _, _, _, _, .nil => .nil
+    | _, _, _, _, .cons hl h g => .cons hl (SubXH.weak h) (FSubXH.weak g)
+end
+
+mutual
+  theorem SubXW.mono : ∀ {Δ : Ctx2} {n m : Nat} {a b : Sig2}, SubXW Δ n a b → n ≤ m →
+      SubXW Δ m a b
+    | _, _, m + 1, _, _, .val, _ => .val
+    | _, _, m + 1, _, _, .typ, _ => .typ
+    | _, _, m + 1, _, _, .str ht g, h => .str ht (FSubXW.mono g (by omega))
+    | _, _, m + 1, _, _, .rcomp h₁ h₂, h => .rcomp (SubXW.mono h₁ (by omega)) (SubXW.mono h₂ (by omega))
+    | _, _, m + 1, _, _, .sig h₁ h₂, h =>
+        .sig (ASubXW.mono h₁ (by omega)) (ASubXW.mono h₂ (by omega))
+    | _, _, m + 1, _, _, .fct ts rs hw d c, h =>
+        .fct ts rs hw (SubXW.mono d (by omega)) (ASubXW.mono c (by omega))
+    | _, _, 0, _, _, .val, h | _, _, 0, _, _, .typ, h | _, _, 0, _, _, .str _ _, h
+    | _, _, 0, _, _, .rcomp _ _, h | _, _, 0, _, _, .sig _ _, h
+    | _, _, 0, _, _, .fct _ _ _ _ _, h => by omega
+  theorem ASubXW.mono : ∀ {Δ : Ctx2} {n m : Nat} {x y : ASig2}, ASubXW Δ n x y → n ≤ m →
+      ASubXW Δ m x y
+    | _, _, m + 1, _, _, .ex ts rs hw d, h => .ex ts rs hw (SubXW.mono d (by omega))
+    | _, _, 0, _, _, .ex _ _ _ _, h => by omega
+  theorem FSubXW.mono : ∀ {Δ : Ctx2} {n m : Nat} {r : Row2} {fs : List (Label × Sig2)},
+      FSubXW Δ n r fs → n ≤ m → FSubXW Δ m r fs
+    | _, _, _, _, _, .nil, _ => .nil
+    | _, _, _, _, _, .cons hl h g, hle => .cons hl (SubXW.mono h hle) (FSubXW.mono g hle)
+end
+
 /-! ## Exact witnesses of erase-equal signatures -/
 
-theorem ExactWits.er_agree {Δ Δ' : Ctx2} {ks : List Kind2} {src tgt src' tgt' : Sig2}
-    {ts ts' : Nat → Ty} {rs rs' : Nat → Tail2} (h : ExactWits Δ ks src tgt ts rs)
-    (h' : ExactWits Δ' ks src' tgt' ts' rs') (es : src'.er = src.er) (et : tgt'.er = tgt.er) :
+theorem ExactWitsW.er_agree {Δ Δ' : Ctx2} {ks : List Kind2} {src tgt src' tgt' : Sig2}
+    {rs rs' : Nat → Tail2} (h : ExactWitsW ks src tgt rs Δ)
+    (h' : ExactWitsW ks src' tgt' rs' Δ') (es : src'.er = src.er) (et : tgt'.er = tgt.er) :
     ∀ i < ks.length, (rs' i).er = (rs i).er := by
   intro i hi
   have a := h i hi
   have b := h' i hi
   cases hk : ks[i] with
-  | ty => rw [hk] at a b; rw [a.2, b.2]
+  | ty => rw [hk] at a b; rw [a, b]
   | row L =>
     rw [hk] at a b
     have e₁ := rowWit_er src tgt i
@@ -246,8 +330,8 @@ theorem fields_er_eq {r r' : Row2} (e : r'.er = r.er) :
 mutual
   /-- **Heights depend only on the skeleton**: a derivation between erase-equal signatures can be
   given the height of another. -/
-  theorem SubXH.reheight : ∀ {Δ : Ctx2} {n : Nat} {a b : Sig2}, SubXH Δ n a b →
-      ∀ {m : Nat} {a' b' : Sig2}, SubXH Δ m a' b' → a'.er = a.er → b'.er = b.er → SubXH Δ n a' b'
+  theorem SubXW.reheight : ∀ {Δ : Ctx2} {n : Nat} {a b : Sig2}, SubXW Δ n a b →
+      ∀ {m : Nat} {a' b' : Sig2}, SubXW Δ m a' b' → a'.er = a.er → b'.er = b.er → SubXW Δ n a' b'
     | _, _, _, _, .val, _, _, _, d', ea, eb => by
         cases d' <;> simp [Sig2.er] at ea
         exact .val
@@ -257,17 +341,17 @@ mutual
     | _, _, .str r, .str r', .str _ g, _, _, _, d', ea, eb => by
         cases d' <;> simp [Sig2.er] at ea eb
         rename_i r₂ r₂' _ ht' g'
-        exact .str ht' (FSubXH.reheight g g' ea (fields_er_eq eb))
+        exact .str ht' (FSubXW.reheight g g' ea (fields_er_eq eb))
     | _, _, .rcomp r, .rcomp r', .rcomp h₁ h₂, _, _, _, d', ea, eb => by
         cases d' <;> simp [Sig2.er] at ea eb
         rename_i r₂ r₂' _ h₁' h₂'
-        exact .rcomp (SubXH.reheight h₁ h₁' (by simp [Sig2.er, ea]) (by simp [Sig2.er, eb]))
-          (SubXH.reheight h₂ h₂' (by simp [Sig2.er, eb]) (by simp [Sig2.er, ea]))
-    | _, _, .sig x, .sig y, .sig h₁ h₂ _, _, _, _, d', ea, eb => by
+        exact .rcomp (SubXW.reheight h₁ h₁' (by simp [Sig2.er, ea]) (by simp [Sig2.er, eb]))
+          (SubXW.reheight h₂ h₂' (by simp [Sig2.er, eb]) (by simp [Sig2.er, ea]))
+    | _, _, .sig x, .sig y, .sig h₁ h₂, _, _, _, d', ea, eb => by
         cases d' with
-        | sig h₁' h₂' e' =>
+        | sig h₁' h₂' =>
           simp only [Sig2.er, Sig2.sig.injEq] at ea eb
-          exact .sig (ASubXH.reheight h₁ h₁' ea eb) (ASubXH.reheight h₂ h₂' eb ea) e'
+          exact .sig (ASubXW.reheight h₁ h₁' ea eb) (ASubXW.reheight h₂ h₂' eb ea)
         | val => simp [Sig2.er] at ea
         | typ => simp [Sig2.er] at ea
         | str _ _ => simp [Sig2.er] at ea
@@ -278,24 +362,24 @@ mutual
         rename_i ks₂ s₂ x₂ ks₂' s₂' x₂' _ ts₂ rs₂ he₂ d₂ c₂
         obtain ⟨rfl, es, ex⟩ := ea
         obtain ⟨rfl, es', ex'⟩ := eb
-        have ag := ExactWits.er_agree he he₂ es' es
-        exact .fct ts₂ rs₂ he₂ (SubXH.reheight d d₂ es' (inst_er_eq ag es))
-          (ASubXH.reheight c c₂ (inst_er_eqA ag ex) ex')
-  theorem ASubXH.reheight : ∀ {Δ : Ctx2} {n : Nat} {x y : ASig2}, ASubXH Δ n x y →
-      ∀ {m : Nat} {x' y' : ASig2}, ASubXH Δ m x' y' → x'.er = x.er → y'.er = y.er →
-        ASubXH Δ n x' y'
+        have ag := ExactWitsW.er_agree he he₂ es' es
+        exact .fct ts₂ rs₂ he₂ (SubXW.reheight d d₂ es' (inst_er_eq ag es))
+          (ASubXW.reheight c c₂ (inst_er_eqA ag ex) ex')
+  theorem ASubXW.reheight : ∀ {Δ : Ctx2} {n : Nat} {x y : ASig2}, ASubXW Δ n x y →
+      ∀ {m : Nat} {x' y' : ASig2}, ASubXW Δ m x' y' → x'.er = x.er → y'.er = y.er →
+        ASubXW Δ n x' y'
     | _, _, .ex ks s, .ex ks' s', .ex ts rs he d, _, _, _, d', ea, eb => by
         cases d'
         rename_i ks₂ s₂ ks₂' s₂' _ ts₂ rs₂ he₂ d₂
         simp [ASig2.er] at ea eb
         obtain ⟨rfl, es⟩ := ea
         obtain ⟨rfl, es'⟩ := eb
-        have ag := ExactWits.er_agree he he₂ es es'
-        exact .ex ts₂ rs₂ he₂ (SubXH.reheight d d₂ es (inst_er_eq ag es'))
-  theorem FSubXH.reheight : ∀ {Δ : Ctx2} {n : Nat} {r : Row2} {fs : List (Label × Sig2)},
-      FSubXH Δ n r fs → ∀ {m : Nat} {r' : Row2} {fs' : List (Label × Sig2)}, FSubXH Δ m r' fs' →
+        have ag := ExactWitsW.er_agree he he₂ es es'
+        exact .ex ts₂ rs₂ he₂ (SubXW.reheight d d₂ es (inst_er_eq ag es'))
+  theorem FSubXW.reheight : ∀ {Δ : Ctx2} {n : Nat} {r : Row2} {fs : List (Label × Sig2)},
+      FSubXW Δ n r fs → ∀ {m : Nat} {r' : Row2} {fs' : List (Label × Sig2)}, FSubXW Δ m r' fs' →
         r'.er = r.er → fs'.map (fun p => (p.1, p.2.er)) = fs.map (fun p => (p.1, p.2.er)) →
-        FSubXH Δ n r' fs'
+        FSubXW Δ n r' fs'
     | _, _, _, _, .nil, _, _, _, d', _, ef => by
         cases d' with
         | nil => exact .nil
@@ -311,7 +395,7 @@ mutual
             have := Row2.er_lookup r' l₂
             rw [er, Row2.er_lookup, hl, hl'] at this
             exact (Option.some.inj this).symm
-          exact .cons hl' (SubXH.reheight h h' e₁ e₂) (FSubXH.reheight g g' er ef₂)
+          exact .cons hl' (SubXW.reheight h h' e₁ e₂) (FSubXW.reheight g g' er ef₂)
 end
 
 end RowModules
