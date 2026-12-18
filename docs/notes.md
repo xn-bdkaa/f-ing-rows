@@ -1524,3 +1524,13 @@ not proved" decision; design step first), fuel and termination. Order: J4, fuel,
    record. Fields inside resolved rows come from operand fields, so their variables are again
    final tails of operand binders (induction along the solver's acyclic order, `rows_fix`).
 Estimate 800–1,500 lines.
+
+**Gap 1 progress (2026-12-18): `Join2bWFJ4.lean`.** F3 `SubH.rooted` (subtyping reflects
+rootedness) and F5 `Sig2.meetB_rooted` (every variable of the meet's result is an operand
+variable or rooted in the result) are proved. With F2 (the body is below each operand under the
+join's substitution, as in `joinFlex_sub`) and F4 (`Sig2.Rooted_subst'`), the final tail of
+τ's image of every *anchor* (a variable of the meet's result or an operand variable) is rooted
+in the body. Remaining (F6): every variable occurring in the body is the final tail of an
+anchor's image — fields of resolved rows come from operand fields, so their variables are
+again images of anchors; needs the resolution's fixpoint (`rows_fix`, available under J4) and an
+induction on resolved rows.
