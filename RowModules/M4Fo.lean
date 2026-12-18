@@ -1,0 +1,239 @@
+import RowModules.CheckerExact
+import RowModules.Solve2
+
+/-!
+# M4 on the first-order fragment (gap 4, D8)
+
+Spec M4 (user decision 2026-12-19: first-order fragment, semantic proviso): if some row
+witnesses satisfy the premises of (fct), D8's solved witnesses do, provided every glb taken is
+greatest among the lower bounds that occur. First-order: every row binder of the left functor
+occurs in its domain and codomain only as the tail of records reachable through record fields.
+
+Part 1 (this file's first section): the fragment, the order on row witnesses, and the domain
+(P4): a first-order signature instantiated with a row that has *more* labels and *smaller*
+components is a subtype of its instance with the smaller row.
+-/
+
+namespace RowModules
+
+/-! ## Inversion of the spec relation -/
+
+theorem SubH.str_inv {Γ : Ctx2} {n : Nat} {a b : Row2} (h : SubH Γ n (.str a) (.str b)) :
+    ∃ m, FSubH Γ m a b.fields ∧ a.TailLe b := by
+  cases h with
+  | refl => exact ⟨n, FSubH.refl a, Row2.TailLe.refl a⟩
+  | str g ht => exact ⟨_, g, ht⟩
+
+theorem SubH.typ_inv {Γ : Ctx2} {n : Nat} {a b : Ty} (h : SubH Γ n (.typ a) (.typ b)) : a = b := by
+  cases h; rfl
+
+theorem FSubH.mem {Γ : Ctx2} {n : Nat} {r : Row2} :
+    ∀ {fs : List (Label × Sig2)}, FSubH Γ n r fs → ∀ {p}, p ∈ fs →
+      ∃ c, (p.1, c) ∈ r.fields ∧ SubH Γ n c p.2
+  | _, .nil, _, h => by simp at h
+  | _, .cons hm hs g, _, h => by
+      rcases List.mem_cons.mp h with h | h
+      · subst h; exact ⟨_, hm, hs⟩
+      · exact FSubH.mem g h
+
+/-! ## The fragment -/
+
+mutual
+  /-- Every row variable below `k` occurs only as the tail of a record reached through record
+  fields. -/
+  def Sig2.RowFO (k : Nat) : Sig2 → Prop
+    | .val _ => True
+    | .typ _ => True
+    | .str r => r.RowFO k
+    | .sig x => ∀ j ∈ (Sig2.sig x).rowFv, k ≤ j
+    | .rcomp r => ∀ j ∈ (Sig2.rcomp r).rowFv, k ≤ j
+    | .fct ks s x => ∀ j ∈ (Sig2.fct ks s x).rowFv, k ≤ j
+  def Row2.RowFO (k : Nat) : Row2 → Prop
+    | .nil => True
+    | .cons _ s r => s.RowFO k ∧ r.RowFO k
+    | .tail (.var _) => True
+    | .tail (.nest r) => r.RowFO k
+end
+
+/-! ## The order on row witnesses -/
+
+/-- `t` is at least `t'` for instantiating a record's tail on the left of `≤`: every field of `t'`
+is in `t` with a subtype, and `t'` has no tail or `t`'s. -/
+def RowGe (Δ : Ctx2) (t t' : Tail2) : Prop :=
+  (∀ p ∈ t'.fields, ∃ c, (p.1, c) ∈ t.fields ∧ Sub2 Δ c p.2) ∧
+    (t'.tailVar = none ∨ t'.tailVar = t.tailVar)
+
+theorem Sub2.of_fields {Δ : Ctx2} {r r' : Row2}
+    (h : ∀ p ∈ r'.fields, ∃ c, (p.1, c) ∈ r.fields ∧ Sub2 Δ c p.2) (ht : r.TailLe r') :
+    Sub2 Δ (.str r) (.str r') := by
+  obtain ⟨n, g⟩ := FSubH.of_all (Γ := Δ) (r := r) r'.fields h
+  exact ⟨n + 1, .str g ht⟩
+
+section Mono
+
+variable {Δ : Ctx2} {k : Nat} {ts : Nat → Ty} {rs rs' : Nat → Tail2}
+
+theorem inst_rows_out {k m : Nat} {ts : Nat → Ty} {rs rs' : Nat → Tail2} {s : Sig2}
+    (h : ∀ j ∈ s.rowFv, k ≤ j) :
+    s.subst (Subst2.inst k m ts rs) = s.subst (Subst2.inst k m ts rs') :=
+  Sig2.subst_ext_fv s (fun _ _ => rfl) (fun j hj => by
+    simp only [Subst2.inst, show ¬ j < k from Nat.not_lt.mpr (h j hj), ite_false])
+
+mutual
+  /-- **P4**: a first-order signature, instantiated with larger rows, is a subtype. -/
+  theorem Sig2.mono_FO (hge : ∀ j < k, RowGe Δ (rs j) (rs' j)) :
+      ∀ s : Sig2, s.RowFO k →
+        Sub2 Δ (s.subst (Subst2.inst k 0 ts rs)) (s.subst (Subst2.inst k 0 ts rs'))
+    | .val _, _ | .typ _, _ => Sub2.refl _ _
+    | .sig x, h => by rw [inst_rows_out (rs' := rs') h]; exact Sub2.refl _ _
+    | .rcomp r, h => by rw [inst_rows_out (rs' := rs') h]; exact Sub2.refl _ _
+    | .fct ks s x, h => by rw [inst_rows_out (rs' := rs') h]; exact Sub2.refl _ _
+    | .str r, h => by
+        obtain ⟨hf, ht⟩ := Row2.mono_FO hge r h
+        exact Sub2.of_fields hf ht
+  theorem Row2.mono_FO (hge : ∀ j < k, RowGe Δ (rs j) (rs' j)) :
+      ∀ r : Row2, r.RowFO k →
+        (∀ p ∈ (r.subst (Subst2.inst k 0 ts rs')).fields,
+          ∃ c, (p.1, c) ∈ (r.subst (Subst2.inst k 0 ts rs)).fields ∧ Sub2 Δ c p.2) ∧
+        (r.subst (Subst2.inst k 0 ts rs)).TailLe (r.subst (Subst2.inst k 0 ts rs'))
+    | .nil, _ => ⟨fun p hp => by simp [Row2.subst, Row2.fields] at hp, Or.inl rfl⟩
+    | .cons l s r, ⟨hs, hr⟩ => by
+        obtain ⟨hf, ht⟩ := Row2.mono_FO hge r hr
+        refine ⟨fun p hp => ?_, ?_⟩
+        · simp only [Row2.subst, Row2.fields, List.mem_cons] at hp
+          rcases hp with rfl | hp
+          · exact ⟨_, List.mem_cons_self, Sig2.mono_FO hge s hs⟩
+          · obtain ⟨c, hc, hsub⟩ := hf p hp
+            exact ⟨c, List.mem_cons_of_mem _ hc, hsub⟩
+        · simpa [Row2.TailLe, Row2.subst, Row2.tailVar] using ht
+    | .tail (.var j), _ => by
+        by_cases hj : j < k
+        · obtain ⟨g₁, g₂⟩ := hge j hj
+          refine ⟨fun p hp => ?_, ?_⟩
+          · simp only [Row2.subst, Tail2.subst, Subst2.inst, hj, ite_true, Row2.fields] at hp ⊢
+            exact g₁ p hp
+          · simp only [Row2.TailLe, Row2.subst, Tail2.subst, Subst2.inst, hj, ite_true,
+              Row2.tailVar]
+            exact g₂
+        · refine ⟨fun p hp => ?_, Or.inr ?_⟩
+          · simp [Row2.subst, Tail2.subst, Subst2.inst, hj, Row2.fields, Tail2.fields] at hp
+          · simp [Row2.subst, Tail2.subst, Subst2.inst, hj, Row2.tailVar, Tail2.tailVar]
+    | .tail (.nest r), h => by
+        obtain ⟨hf, ht⟩ := Row2.mono_FO hge r h
+        exact ⟨fun p hp => hf p hp, ht⟩
+end
+
+end Mono
+
+/-! ## The codomain (P5) -/
+
+/-- Record pairs reached by walking two signatures along matching fields (as `collectS` does). -/
+inductive Reach : Sig2 → Sig2 → Row2 → Row2 → Prop
+  | here {r r' : Row2} : Reach (.str r) (.str r') r r'
+  | field {r₀ r₀' r r' : Row2} {l : Label} {a b : Sig2} : r₀.lookup l = some a →
+      (l, b) ∈ r₀'.fields → Reach a b r r' → Reach (.str r₀) (.str r₀') r r'
+
+/-- What the solved rows must give at a reached pair whose source record ends in row `j`. -/
+def CodOk (Δ : Ctx2) (rs' : Nat → Tail2) (j : Nat) (r r' : Row2) : Prop :=
+  (∀ p ∈ r'.fields, p.1 ∉ r.labels → ∃ G, (p.1, G) ∈ (rs' j).fields ∧ Sub2 Δ G p.2) ∧
+    ∀ π, r'.tailVar = some π → (rs' j).tailVar = some π
+
+theorem SubH.str_left {Γ : Ctx2} {n : Nat} {a : Row2} {t : Sig2} (h : SubH Γ n (.str a) t) :
+    ∃ b, t = .str b := by
+  cases h with
+  | refl => exact ⟨a, rfl⟩
+  | str _ _ => exact ⟨_, rfl⟩
+
+theorem lookup_of_mem_nodupL {r : Row2} {l : Label} {c : Sig2} (hn : r.labels.Nodup)
+    (h : (l, c) ∈ r.fields) : r.lookup l = some c := Row2.lookup_of_mem hn h
+
+section Cod
+
+variable {Δ : Ctx2} {k : Nat} {ts : Nat → Ty} {rs rs' : Nat → Tail2}
+
+mutual
+  /-- **P5**: the solved rows keep the codomain below its target, given `CodOk` at every reached
+  pair. -/
+  theorem Sig2.cod_FO :
+      ∀ C : Sig2, C.RowFO k → (C.subst (Subst2.inst k 0 ts rs)).WF Δ →
+        ∀ C', Sub2 Δ (C.subst (Subst2.inst k 0 ts rs)) C' →
+          (∀ r r', Reach C C' r r' → ∀ j, r.tailVar = some j → j < k → CodOk Δ rs' j r r') →
+          Sub2 Δ (C.subst (Subst2.inst k 0 ts rs')) C'
+    | .val _, _, _, _, h, _ | .typ _, _, _, _, h, _ => h
+    | .sig x, hf, _, _, h, _ => by rw [inst_rows_out (rs := rs') hf]; exact h
+    | .rcomp r, hf, _, _, h, _ => by rw [inst_rows_out (rs := rs') hf]; exact h
+    | .fct ks s x, hf, _, _, h, _ => by rw [inst_rows_out (rs := rs') hf]; exact h
+    | .str r, hf, hw, C', ⟨n, h⟩, hc => by
+        obtain ⟨r', rfl⟩ := SubH.str_left h
+        obtain ⟨m, g, ht⟩ := SubH.str_inv h
+        have hnd : (r.subst (Subst2.inst k 0 ts rs)).labels.Nodup := hw.1.1
+        have hndr : r.labels.Nodup := by
+          rw [Row2.subst_labels] at hnd; exact (List.nodup_append.mp hnd).1
+        have comps := Row2.cod_FO r hf
+        refine Sub2.of_fields (fun p hp => ?_) ?_
+        · obtain ⟨c₀, hc₀, hsub⟩ := FSubH.mem g hp
+          rw [Row2.subst_fields] at hc₀
+          rcases List.mem_append.mp hc₀ with hc₀ | hc₀
+          · obtain ⟨⟨l, c⟩, hlc, e⟩ := List.mem_map.mp hc₀
+            simp only [Prod.mk.injEq] at e
+            obtain ⟨rfl, rfl⟩ := e
+            have hwc : (c.subst (Subst2.inst k 0 ts rs)).WF Δ :=
+              Row2.WF_of_fields hw.2.2 _ (Row2.mem_subst_fields hlc)
+            refine ⟨c.subst (Subst2.inst k 0 ts rs'), Row2.mem_subst_fields hlc,
+              comps _ _ hlc hwc p.2 ⟨m, hsub⟩ fun r₁ r₁' hr j hj hjk => hc r₁ r₁' ?_ j hj hjk⟩
+            exact Reach.field (lookup_of_mem_nodupL hndr hlc) hp hr
+          · cases htv : r.tailVar with
+            | none => rw [htv] at hc₀; cases hc₀
+            | some j =>
+              rw [htv] at hc₀
+              by_cases hjk : j < k
+              · simp only [Subst2.inst, hjk, ite_true] at hc₀
+                have hnot : p.1 ∉ r.labels := by
+                  intro hin
+                  rw [Row2.subst_labels, htv] at hnd
+                  simp only [Subst2.inst, hjk, ite_true] at hnd
+                  exact (List.nodup_append.mp hnd).2.2 _ hin _
+                    (List.mem_map.mpr ⟨_, hc₀, rfl⟩) rfl
+                obtain ⟨G, hG, hGs⟩ := (hc r r' .here j htv hjk).1 p hp hnot
+                refine ⟨G, ?_, hGs⟩
+                rw [Row2.subst_fields, htv]
+                simp only [Subst2.inst, hjk, ite_true]
+                exact List.mem_append_right _ hG
+              · simp [Subst2.inst, hjk, Tail2.fields] at hc₀
+        · cases hπ : r'.tailVar with
+          | none => exact Or.inl hπ
+          | some π =>
+            right
+            rcases ht with ht | ht
+            · rw [hπ] at ht; cases ht
+            rw [hπ, Row2.subst_tailVar] at ht
+            rw [Row2.subst_tailVar]
+            cases htv : r.tailVar with
+            | none => rw [htv] at ht; cases ht
+            | some j =>
+              rw [htv] at ht
+              simp only [Option.bind_some] at ht ⊢
+              by_cases hjk : j < k
+              · simp only [Subst2.inst, hjk, ite_true]
+                rw [hπ, (hc r r' .here j htv hjk).2 π hπ]
+              · simp only [Subst2.inst, hjk, ite_false] at ht ⊢; rw [hπ]; exact ht
+  /-- The components of a first-order row, one by one. -/
+  theorem Row2.cod_FO :
+      ∀ r : Row2, r.RowFO k → ∀ l c, (l, c) ∈ r.fields →
+        (c.subst (Subst2.inst k 0 ts rs)).WF Δ →
+        ∀ C', Sub2 Δ (c.subst (Subst2.inst k 0 ts rs)) C' →
+          (∀ r₁ r₁', Reach c C' r₁ r₁' → ∀ j, r₁.tailVar = some j → j < k → CodOk Δ rs' j r₁ r₁') →
+          Sub2 Δ (c.subst (Subst2.inst k 0 ts rs')) C'
+    | .nil, _, _, _, h => by simp [Row2.fields] at h
+    | .cons l₀ s r, ⟨hs, hr⟩, l, c, h => by
+        simp only [Row2.fields, List.mem_cons, Prod.mk.injEq] at h
+        rcases h with ⟨rfl, rfl⟩ | h
+        · exact Sig2.cod_FO c hs
+        · exact Row2.cod_FO r hr l c h
+    | .tail (.var _), _, _, _, h => by simp [Row2.fields, Tail2.fields] at h
+    | .tail (.nest r), hr, l, c, h => Row2.cod_FO r hr l c h
+end
+
+end Cod
+
+end RowModules
