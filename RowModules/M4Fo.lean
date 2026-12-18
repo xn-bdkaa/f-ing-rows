@@ -610,4 +610,166 @@ theorem collectS_pos_complete (k : Nat) : ∀ {a b : Sig2} {r r' : Row2}, Reach 
         (g := fun ca b => collectS k f' 0 0 true ca b) r₀'.fields _ (p := (l, b)) hb hl
       exact ⟨fun p hp hn => c₁ _ (ih₁ p hp hn), fun π hπ => c₂ _ (ih₂ π hπ)⟩
 
+/-! ## The given witnesses at the reached pairs -/
+
+section Given
+
+variable {Δ : Ctx2} {k : Nat} {ts : Nat → Ty} {rs : Nat → Tail2}
+
+/-- A derivation of the codomain, walked to a reached pair. -/
+theorem reach_sub : ∀ {a b : Sig2} {r r' : Row2}, Reach a b r r' →
+    Sub2 Δ (a.subst (Subst2.inst k 0 ts rs)) b → (a.subst (Subst2.inst k 0 ts rs)).WF Δ →
+    Sub2 Δ (.str (r.subst (Subst2.inst k 0 ts rs))) (.str r')
+  | _, _, _, _, .here, h, _ => h
+  | _, _, r, r', .field (r₀ := r₀) (r₀' := r₀') (l := l) (a := a) (b := b) hl hb hr, ⟨n, h⟩,
+      hw => by
+      obtain ⟨m, g, -⟩ := SubH.str_inv h
+      obtain ⟨c₀, hc₀, hsub⟩ := FSubH.mem g hb
+      have hnd : (r₀.subst (Subst2.inst k 0 ts rs)).labels.Nodup := hw.1.1
+      have hm : (l, a.subst (Subst2.inst k 0 ts rs)) ∈ (r₀.subst (Subst2.inst k 0 ts rs)).fields :=
+        Row2.mem_subst_fields (List.mem_of_lookup hl)
+      have e : c₀ = a.subst (Subst2.inst k 0 ts rs) := by
+        have h₁ := Row2.lookup_of_mem hnd hc₀
+        have h₂ := Row2.lookup_of_mem hnd hm
+        simp only at h₁
+        rw [h₁] at h₂; exact Option.some.inj h₂
+      subst e
+      exact reach_sub hr ⟨m, hsub⟩ (Row2.WF_of_fields hw.2.2 _ hm)
+
+/-- At a reached pair whose source ends in row `j`, the given row has each demanded label, below
+its bound, and the demanded tail. -/
+theorem given_at_pair {r r' : Row2} {j : Nat} (hjk : j < k) (ht : r.tailVar = some j)
+    (h : Sub2 Δ (.str (r.subst (Subst2.inst k 0 ts rs))) (.str r'))
+    (hw : (Sig2.str (r.subst (Subst2.inst k 0 ts rs))).WF Δ) :
+    (∀ p ∈ r'.fields, p.1 ∉ r.labels → ∃ c, (p.1, c) ∈ (rs j).fields ∧ Sub2 Δ c p.2) ∧
+      ∀ π, r'.tailVar = some π → (rs j).tailVar = some π := by
+  obtain ⟨n, h⟩ := h
+  obtain ⟨m, g, htl⟩ := SubH.str_inv h
+  refine ⟨fun p hp hn => ?_, fun π hπ => ?_⟩
+  · obtain ⟨c₀, hc₀, hsub⟩ := FSubH.mem g hp
+    rw [Row2.subst_fields, ht] at hc₀
+    simp only [Subst2.inst, hjk, ite_true] at hc₀
+    rcases List.mem_append.mp hc₀ with hc₀ | hc₀
+    · obtain ⟨q, hq, e⟩ := List.mem_map.mp hc₀
+      exact absurd (by rw [← congrArg Prod.fst e]; exact List.mem_map.mpr ⟨q, hq, rfl⟩) hn
+    · exact ⟨c₀, hc₀, m, hsub⟩
+  · rcases htl with e | e
+    · rw [hπ] at e; cases e
+    · rw [hπ, Row2.subst_tailVar, ht] at e
+      simp only [Option.bind_some, Subst2.inst, hjk, ite_true] at e
+      exact e.symm
+
+end Given
+
+/-! ## The solved row of one binder -/
+
+theorem List.eraseDups_nodup' {α : Type} [BEq α] [LawfulBEq α] (l : List α) : l.eraseDups.Nodup := by
+  suffices h : ∀ (as acc : List α), acc.Nodup → (List.eraseDupsBy.loop (· == ·) as acc).Nodup from
+    h l [] List.nodup_nil
+  intro as
+  induction as with
+  | nil => intro acc h; simp only [List.eraseDupsBy.loop]; exact (List.reverse_perm acc).symm.nodup_iff.mp h
+  | cons a as ih =>
+    intro acc h
+    simp only [List.eraseDupsBy.loop]
+    split
+    · exact ih acc h
+    · rename_i hn
+      apply ih
+      refine List.nodup_cons.mpr ⟨fun hm => ?_, h⟩
+      have : (acc.any fun x2 => a == x2) = true := by
+        simp only [List.any_eq_true, beq_iff_eq]; exact ⟨a, hm, rfl⟩
+      rw [this] at hn; cases hn
+
+theorem mapM_pairs {h : Label → Option Sig2} : ∀ (ls : List Label), (∀ l ∈ ls, ∃ G, h l = some G) →
+    ∃ fs, ls.mapM (fun l => (h l).map (l, ·)) = some fs ∧ fs.map Prod.fst = ls ∧
+      ∀ p ∈ fs, h p.1 = some p.2
+  | [], _ => ⟨[], rfl, rfl, fun _ h => by simp at h⟩
+  | l :: ls, hh => by
+      obtain ⟨G, hG⟩ := hh l List.mem_cons_self
+      obtain ⟨fs, h₁, h₂, h₃⟩ := mapM_pairs ls (fun l' hl' => hh l' (List.mem_cons_of_mem _ hl'))
+      refine ⟨(l, G) :: fs, by simp [List.mapM_cons, hG, h₁], by simp [h₂], fun p hp => ?_⟩
+      rcases List.mem_cons.mp hp with rfl | hp
+      · exact hG
+      · exact h₃ p hp
+
+/-- The bounds of row `j` at label `l`. -/
+def boundsOf (b : Bounds) (j : Nat) (l : Label) : List Sig2 :=
+  ((b.1.filter (·.1 == j)).filter (·.2.1 == l)).map (·.2.2)
+
+theorem mem_boundsOf {b : Bounds} {j : Nat} {l : Label} {U : Sig2} :
+    U ∈ boundsOf b j l ↔ (j, l, U) ∈ b.1 := by
+  simp only [boundsOf, List.mem_map, List.mem_filter, beq_iff_eq]
+  constructor
+  · rintro ⟨⟨j', l', U'⟩, ⟨⟨h, rfl⟩, rfl⟩, rfl⟩; exact h
+  · intro h; exact ⟨(j, l, U), ⟨⟨h, rfl⟩, rfl⟩, rfl⟩
+
+/-- **The semantic proviso** (user decision 2026-12-19): at every label of row `j`, the glb of its
+bounds exists, is below each bound, and is greatest among the components below them all. -/
+def GlbOk (f : Nat) (Δ : Ctx2) (b : Bounds) (j : Nat) : Prop :=
+  ∀ l U, (j, l, U) ∈ b.1 → ∃ G, glbList f Δ (boundsOf b j l) = some G ∧
+    (∀ U ∈ boundsOf b j l, Sub2 Δ G U) ∧ ∀ c, (∀ U ∈ boundsOf b j l, Sub2 Δ c U) → Sub2 Δ c G
+
+theorem solveRow_spec {f : Nat} {Δ : Ctx2} {b : Bounds} {j : Nat} (hg : GlbOk f Δ b j)
+    (htail : ∀ π π', (j, π) ∈ b.2 → (j, π') ∈ b.2 → π = π') :
+    ∃ fs t, solveRow f Δ j b = some (.nest (Row2.ofFlat fs t)) ∧ (fs.map Prod.fst).Nodup ∧
+      (∀ p ∈ fs, (∃ U, (j, p.1, U) ∈ b.1) ∧ glbList f Δ (boundsOf b j p.1) = some p.2) ∧
+      (∀ l U, (j, l, U) ∈ b.1 → ∃ G, (l, G) ∈ fs) ∧ (∀ π, t = some π ↔ (j, π) ∈ b.2) := by
+  let mine := b.1.filter (·.1 == j)
+  let labels := (mine.map (·.2.1)).eraseDups
+  have hlab : ∀ l, l ∈ labels ↔ ∃ U, (j, l, U) ∈ b.1 := fun l => by
+    simp only [labels, mine, List.mem_eraseDups, List.mem_map, List.mem_filter, beq_iff_eq]
+    constructor
+    · rintro ⟨⟨j', l', U⟩, ⟨h, rfl⟩, rfl⟩; exact ⟨U, h⟩
+    · rintro ⟨U, h⟩; exact ⟨(j, l, U), ⟨h, rfl⟩, rfl⟩
+  have hbo : ∀ l, (mine.filter (·.2.1 == l)).map (·.2.2) = boundsOf b j l := fun _ => rfl
+  obtain ⟨fs, hfs, hkeys, hval⟩ := mapM_pairs (h := fun l => glbList f Δ (boundsOf b j l)) labels
+    (fun l hl => by
+      obtain ⟨U, hU⟩ := (hlab l).mp hl
+      obtain ⟨G, hG, -⟩ := hg l U hU
+      exact ⟨G, hG⟩)
+  have hsolve0 : solveRow f Δ j b = (match ((b.2.filter (·.1 == j)).map (·.2)).eraseDups with
+      | [] => some (.nest (Row2.ofFlat fs none))
+      | [π] => some (.nest (Row2.ofFlat fs (some π)))
+      | _ => none) := by
+    simp only [solveRow, Option.bind_eq_bind]
+    rw [show (labels.mapM fun l => (glbList f Δ ((mine.filter (·.2.1 == l)).map (·.2.2))).map
+      (l, ·)) = some fs from hfs]
+    rfl
+  have htl₀ : ∀ π, π ∈ ((b.2.filter (·.1 == j)).map (·.2)).eraseDups ↔ (j, π) ∈ b.2 := fun π => by
+    simp only [List.mem_eraseDups, List.mem_map, List.mem_filter, beq_iff_eq]
+    constructor
+    · rintro ⟨⟨j', π'⟩, ⟨h, rfl⟩, rfl⟩; exact h
+    · intro h; exact ⟨(j, π), ⟨h, rfl⟩, rfl⟩
+  have nd₀ := List.eraseDups_nodup' ((b.2.filter (·.1 == j)).map (·.2))
+  generalize ((b.2.filter (·.1 == j)).map (·.2)).eraseDups = tails at hsolve0 htl₀ nd₀
+  have common : (fs.map Prod.fst).Nodup ∧
+      (∀ p ∈ fs, (∃ U, (j, p.1, U) ∈ b.1) ∧ glbList f Δ (boundsOf b j p.1) = some p.2) ∧
+      (∀ l U, (j, l, U) ∈ b.1 → ∃ G, (l, G) ∈ fs) := by
+    refine ⟨by rw [hkeys]; exact List.eraseDups_nodup' _,
+      fun p hp => ⟨(hlab p.1).mp ?_, hval p hp⟩, fun l U hU => ?_⟩
+    · rw [← hkeys]; exact List.mem_map.mpr ⟨p, hp, rfl⟩
+    · have : l ∈ fs.map Prod.fst := by rw [hkeys]; exact (hlab l).mpr ⟨U, hU⟩
+      obtain ⟨p, hp, e⟩ := List.mem_map.mp this
+      exact ⟨p.2, by rw [← e]; exact hp⟩
+  cases tails with
+  | nil =>
+    refine ⟨fs, none, hsolve0, common.1, common.2.1, common.2.2, fun π => ?_⟩
+    simp only [reduceCtorEq, false_iff]
+    intro hπ; have := (htl₀ π).mpr hπ; simp at this
+  | cons π rest =>
+    cases rest with
+    | nil =>
+      refine ⟨fs, some π, hsolve0, common.1, common.2.1, common.2.2, fun π' => ?_⟩
+      simp only [Option.some.injEq]
+      constructor
+      · rintro rfl; exact (htl₀ π).mp (by simp)
+      · intro hπ'; have := (htl₀ π').mpr hπ'; simpa [eq_comm] using this
+    | cons π' rest' =>
+      have h₁ := (htl₀ π).mp (by simp)
+      have h₂ := (htl₀ π').mp (by simp)
+      have e := htail π π' h₁ h₂
+      subst e
+      simp at nd₀
+
 end RowModules
