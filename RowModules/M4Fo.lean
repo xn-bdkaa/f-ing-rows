@@ -337,4 +337,212 @@ mutual
           omega
 end
 
+/-! ### Folds over fields -/
+
+theorem foldl_lookup_mem {ra : Row2} {g : Sig2 → Sig2 → Bounds} :
+    ∀ (l : List (Label × Sig2)) (init : Bounds) {e : Nat × Label × Sig2},
+      e ∈ (l.foldl (fun acc p => match ra.lookup p.1 with
+        | some ca => (acc.1 ++ (g ca p.2).1, acc.2 ++ (g ca p.2).2)
+        | none => acc) init).1 →
+      e ∈ init.1 ∨ ∃ p ∈ l, ∃ ca, ra.lookup p.1 = some ca ∧ e ∈ (g ca p.2).1
+  | [], _, _, h => .inl h
+  | p :: l, init, e, h => by
+      simp only [List.foldl_cons] at h
+      rcases foldl_lookup_mem l _ h with h | ⟨q, hq, ca, hl, he⟩
+      · cases hl : ra.lookup p.1 with
+        | none => rw [hl] at h; exact .inl h
+        | some ca =>
+          rw [hl] at h
+          rcases List.mem_append.mp h with h | h
+          · exact .inl h
+          · exact .inr ⟨p, List.mem_cons_self, ca, hl, h⟩
+      · exact .inr ⟨q, List.mem_cons_of_mem _ hq, ca, hl, he⟩
+
+theorem foldl_lookup_mem₂ {ra : Row2} {g : Sig2 → Sig2 → Bounds} :
+    ∀ (l : List (Label × Sig2)) (init : Bounds) {e : Nat × Nat},
+      e ∈ (l.foldl (fun acc p => match ra.lookup p.1 with
+        | some ca => (acc.1 ++ (g ca p.2).1, acc.2 ++ (g ca p.2).2)
+        | none => acc) init).2 →
+      e ∈ init.2 ∨ ∃ p ∈ l, ∃ ca, ra.lookup p.1 = some ca ∧ e ∈ (g ca p.2).2
+  | [], _, _, h => .inl h
+  | p :: l, init, e, h => by
+      simp only [List.foldl_cons] at h
+      rcases foldl_lookup_mem₂ l _ h with h | ⟨q, hq, ca, hl, he⟩
+      · cases hl : ra.lookup p.1 with
+        | none => rw [hl] at h; exact .inl h
+        | some ca =>
+          rw [hl] at h
+          rcases List.mem_append.mp h with h | h
+          · exact .inl h
+          · exact .inr ⟨p, List.mem_cons_self, ca, hl, h⟩
+      · exact .inr ⟨q, List.mem_cons_of_mem _ hq, ca, hl, he⟩
+
+theorem foldl_lookup_init {ra : Row2} {g : Sig2 → Sig2 → Bounds} :
+    ∀ (l : List (Label × Sig2)) (init : Bounds),
+      (∀ e ∈ init.1, e ∈ (l.foldl (fun acc p => match ra.lookup p.1 with
+        | some ca => (acc.1 ++ (g ca p.2).1, acc.2 ++ (g ca p.2).2)
+        | none => acc) init).1) ∧
+      (∀ e ∈ init.2, e ∈ (l.foldl (fun acc p => match ra.lookup p.1 with
+        | some ca => (acc.1 ++ (g ca p.2).1, acc.2 ++ (g ca p.2).2)
+        | none => acc) init).2)
+  | [], _ => ⟨fun _ h => h, fun _ h => h⟩
+  | p :: l, init => by
+      simp only [List.foldl_cons]
+      obtain ⟨a, b⟩ := foldl_lookup_init (ra := ra) (g := g) l (match ra.lookup p.1 with
+        | some ca => (init.1 ++ (g ca p.2).1, init.2 ++ (g ca p.2).2)
+        | none => init)
+      refine ⟨fun e he => a e ?_, fun e he => b e ?_⟩
+      · cases ra.lookup p.1 with
+        | none => exact he
+        | some ca => exact List.mem_append_left _ he
+      · cases ra.lookup p.1 with
+        | none => exact he
+        | some ca => exact List.mem_append_left _ he
+
+theorem foldl_lookup_comp {ra : Row2} {g : Sig2 → Sig2 → Bounds} :
+    ∀ (l : List (Label × Sig2)) (init : Bounds) {p : Label × Sig2} {ca : Sig2}, p ∈ l →
+      ra.lookup p.1 = some ca →
+      (∀ e ∈ (g ca p.2).1, e ∈ (l.foldl (fun acc p => match ra.lookup p.1 with
+        | some ca => (acc.1 ++ (g ca p.2).1, acc.2 ++ (g ca p.2).2)
+        | none => acc) init).1) ∧
+      (∀ e ∈ (g ca p.2).2, e ∈ (l.foldl (fun acc p => match ra.lookup p.1 with
+        | some ca => (acc.1 ++ (g ca p.2).1, acc.2 ++ (g ca p.2).2)
+        | none => acc) init).2)
+  | [], _, _, _, h, _ => by simp at h
+  | q :: l, init, p, ca, h, hl => by
+      simp only [List.foldl_cons]
+      rcases List.mem_cons.mp h with rfl | h
+      · obtain ⟨a, b⟩ := foldl_lookup_init (ra := ra) (g := g) l (match ra.lookup p.1 with
+          | some ca => (init.1 ++ (g ca p.2).1, init.2 ++ (g ca p.2).2)
+          | none => init)
+        refine ⟨fun e he => a e ?_, fun e he => b e ?_⟩
+        · rw [hl]; exact List.mem_append_right _ he
+        · rw [hl]; exact List.mem_append_right _ he
+      · exact foldl_lookup_comp l _ h hl
+
+/-! ### The domain contributes nothing -/
+
+theorem Row2.RowFO_of_mem {k : Nat} : ∀ {r : Row2}, r.RowFO k → ∀ {p}, p ∈ r.fields → p.2.RowFO k
+  | .nil, _, _, h => by simp [Row2.fields] at h
+  | .cons _ s r, ⟨hs, hr⟩, _, h => by
+      simp only [Row2.fields, List.mem_cons] at h
+      rcases h with rfl | h
+      · exact hs
+      · exact Row2.RowFO_of_mem hr h
+  | .tail (.var _), _, _, h => by simp [Row2.fields, Tail2.fields] at h
+  | .tail (.nest r), hr, _, h => Row2.RowFO_of_mem (r := r) hr h
+
+theorem collectS_neg (k : Nat) : ∀ (f db : Nat) (a b : Sig2), a.RowFO k →
+    collectS k f 0 db false a b = ([], [])
+  | 0, _, _, _, _ => rfl
+  | f + 1, db, a, b, h => by
+    cases a <;> cases b <;> simp only [collectS]
+    case fct.fct ka sa xa kb sb xb =>
+      have := collectS_noflex k (f + 1) 0 db false (.fct ka sa xa) (.fct kb sb xb)
+        (fun j hj => .inr (by have := h j hj; omega))
+      simp only [collectS] at this; exact this
+    case sig.sig xa xb =>
+      have := collectS_noflex k (f + 1) 0 db false (.sig xa) (.sig xb)
+        (fun j hj => .inr (by have := h j hj; omega))
+      simp only [collectS] at this; exact this
+    case rcomp.rcomp ra rb =>
+      have := collectS_noflex k (f + 1) 0 db false (.rcomp ra) (.rcomp rb)
+        (fun j hj => .inr (by have := h j hj; omega))
+      simp only [collectS] at this; exact this
+    case str.str ra rb =>
+      refine (foldl_lookup_nil (g := fun ca b => collectS k f 0 db false ca b) _ _
+        fun p _ ca hl => collectS_neg k f db ca p.2
+          (Row2.RowFO_of_mem (r := ra) h (List.mem_of_lookup hl))).trans ?_
+      cases ra.tailVar <;> simp
+
+/-! ### The codomain: exactly the pairs' demands -/
+
+theorem Sig2.unshift_zero (s : Sig2) : s.unshift? 0 = some s := by
+  simp only [Sig2.unshift?, Nat.zero_le, decide_true, List.all_eq_true, implies_true, ite_true]
+  congr 1
+  rw [Sig2.rename_eq_subst]
+  exact (Sig2.subst_ext ⟨fun i => by simp [Subst2.ofRen, Subst2.id],
+    fun i => by simp [Subst2.ofRen, Subst2.id]⟩ s).trans (Sig2.subst_id s)
+
+theorem collectS_pos_sound (k : Nat) : ∀ (f : Nat) (a b : Sig2), a.RowFO k →
+    (∀ e ∈ (collectS k f 0 0 true a b).1, ∃ r r', Reach a b r r' ∧ r.tailVar = some e.1 ∧
+      e.1 < k ∧ (e.2.1, e.2.2) ∈ r'.fields ∧ e.2.1 ∉ r.labels) ∧
+    (∀ e ∈ (collectS k f 0 0 true a b).2, ∃ r r', Reach a b r r' ∧ r.tailVar = some e.1 ∧
+      e.1 < k ∧ r'.tailVar = some e.2)
+  | 0, _, _, _ => ⟨fun _ h => by simp [collectS] at h, fun _ h => by simp [collectS] at h⟩
+  | f + 1, a, b, h => by
+    have empty : collectS k (f + 1) 0 0 true a b = ([], []) →
+        (∀ e ∈ (collectS k (f + 1) 0 0 true a b).1, ∃ r r', Reach a b r r' ∧
+          r.tailVar = some e.1 ∧ e.1 < k ∧ (e.2.1, e.2.2) ∈ r'.fields ∧ e.2.1 ∉ r.labels) ∧
+        (∀ e ∈ (collectS k (f + 1) 0 0 true a b).2, ∃ r r', Reach a b r r' ∧
+          r.tailVar = some e.1 ∧ e.1 < k ∧ r'.tailVar = some e.2) := fun he => by
+      rw [he]; exact ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩
+    cases a with
+    | str ra =>
+      cases b with
+      | str rb =>
+        have hfo : ∀ ca l, ra.lookup l = some ca → ca.RowFO k := fun ca l hl =>
+          Row2.RowFO_of_mem (r := ra) h (List.mem_of_lookup hl)
+        simp only [collectS]
+        refine ⟨fun e he => ?_, fun e he => ?_⟩
+        · rcases foldl_lookup_mem (g := fun ca b => collectS k f 0 0 true ca b) _ _ he with
+            he | ⟨p, hp, ca, hl, he⟩
+          · cases ht : ra.tailVar with
+            | none => rw [ht] at he; cases he
+            | some j =>
+              rw [ht] at he
+              by_cases hj : j < k
+              · simp only [Bool.true_and, Nat.zero_le, decide_true, Nat.zero_add, hj,
+                  ite_true] at he
+                obtain ⟨q, hq, hq'⟩ := List.mem_filterMap.mp he
+                rw [Sig2.unshift_zero, Option.map_some, Option.some.injEq] at hq'
+                subst hq'
+                simp only [fieldsNotIn, List.mem_filter, decide_eq_true_eq] at hq
+                exact ⟨ra, rb, .here, by simp [ht], by simpa using hj, hq.1, hq.2⟩
+              · simp [hj] at he
+          · obtain ⟨r, r', hr, h₁, h₂, h₃, h₄⟩ :=
+              (collectS_pos_sound k f ca p.2 (hfo ca p.1 hl)).1 e he
+            exact ⟨r, r', .field hl hp hr, h₁, h₂, h₃, h₄⟩
+        · rcases foldl_lookup_mem₂ (g := fun ca b => collectS k f 0 0 true ca b) _ _ he with
+            he | ⟨p, hp, ca, hl, he⟩
+          · cases ht : ra.tailVar with
+            | none => rw [ht] at he; cases he
+            | some j =>
+              rw [ht] at he
+              by_cases hj : j < k
+              · simp only [Bool.true_and, Nat.zero_le, decide_true, Nat.zero_add, hj,
+                  ite_true] at he
+                cases hπ : rb.tailVar with
+                | none => rw [hπ] at he; cases he
+                | some π =>
+                  rw [hπ] at he
+                  simp only [Nat.zero_le, ite_true, Nat.sub_zero, List.mem_singleton] at he
+                  subst he
+                  exact ⟨ra, rb, .here, ht, hj, hπ⟩
+              · simp [hj] at he
+          · obtain ⟨r, r', hr, h₁, h₂, h₃⟩ :=
+              (collectS_pos_sound k f ca p.2 (hfo ca p.1 hl)).2 e he
+            exact ⟨r, r', .field hl hp hr, h₁, h₂, h₃⟩
+      | _ => exact empty (by simp [collectS])
+    | fct ka sa xa =>
+      cases b with
+      | fct kb sb xb =>
+        exact empty (collectS_noflex k (f + 1) 0 0 true _ _
+          (fun j hj => .inr (by have := h j hj; omega)))
+      | _ => exact empty (by simp [collectS])
+    | sig xa =>
+      cases b with
+      | sig xb =>
+        exact empty (collectS_noflex k (f + 1) 0 0 true _ _
+          (fun j hj => .inr (by have := h j hj; omega)))
+      | _ => exact empty (by simp [collectS])
+    | rcomp ra =>
+      cases b with
+      | rcomp rb =>
+        exact empty (collectS_noflex k (f + 1) 0 0 true _ _
+          (fun j hj => .inr (by have := h j hj; omega)))
+      | _ => exact empty (by simp [collectS])
+    | val _ => exact empty (by cases b <;> simp [collectS])
+    | typ _ => exact empty (by cases b <;> simp [collectS])
+
 end RowModules
