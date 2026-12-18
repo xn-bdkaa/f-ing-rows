@@ -1590,3 +1590,11 @@ all have roots, `wits` succeeds and the rooted argument (`subA_rooted`) applies 
   lookups for fields).
 * **G5**: `matchFctG2` completeness (as `matchG2_complete`).
 * **G4/G6**: assemble `subA`/`asubA` completeness by induction on height; `matchApp`.
+*Refinement (2026-12-19).* `SubXH` asks type witnesses to be well-kinded at every level; the
+generator's nested witnesses are not known to be, and its completeness needs them to be. So:
+`SubXW` (`SubXHErase.lean`) drops that requirement and the normal-form condition at `[= Ξ]`
+(the checker uses neither); reheight is for `SubXW`; the generator is sound for `SubXW` (G2);
+and **W**: a `SubXW` derivation between well-kinded signatures gives a `SubXH` one, by applying
+a kind-cleaning map (ill-kinded type variables to `int`) to the derivation, which fixes both
+sides and makes every witness well-kinded. The main induction runs on `SubXW`; at a solver step
+W gives the `SubXH` derivation that matcher completeness needs.

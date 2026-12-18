@@ -87,3 +87,4 @@ import RowModules.ProtoRowsAbsTests
 import RowModules.ExamplesTests
 import RowModules.Join2bWFJ4
 import RowModules.SubXHErase
+import RowModules.Match2GenExact
