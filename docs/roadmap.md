@@ -16,9 +16,8 @@ deliverables (D-Lean, D-Spec, D-Doc) are complete. The results are weaker than f
   tested only;
 * the join with row sharing is principal among sharing lower bounds, not the glb, for
   well-formed witnesses, with definedness weakened at shared functor components;
-* elaboration is complete for declarative rules (M1.3) where every type parameter is rooted
-  (F-ing's condition); with unrooted parameters, completeness is conditional on two matcher
-  statements (`CheckerComplete`, `MatchAppComplete`). The 2b join checks that its result is
+* elaboration is complete for the exact declarative rules (M1.3), rooted or not
+  (`elab_complete`, no hypotheses; 2026-12-19). The 2b join checks that its result is
   well-formed; under J4's hypotheses (operands rooting their row binders) the check provably
   always passes (`joinResult_wfB`), so J4 2b definedness needs no extra conjunct;
 * conservativity over F-ing (M1.4) is a theorem against F-ing's rules for the row-free core
@@ -129,7 +128,11 @@ Each is self-contained and can be done before or alongside M2.
    **Recorded as open** (user decision 2026-12-18) after a paper analysis (`notes.md`;
    `layer2-spec.md` §9): natural measures fail, no diverging example is known, and small
    (functor-free) row witnesses would make it terminate. Next: unrooted completeness.
-3. *Unrooted completeness*: `CheckerComplete` and `MatchAppComplete` for exact subtyping.
+3. *Unrooted completeness*. **Done 2026-12-19** (`checkerComplete`, `matchAppComplete`,
+   `elab_complete`; `SubXHErase.lean`, `Match2GenExact.lean`, `SubXWKind.lean`,
+   `Match2GenFctComplete.lean`, `CheckerExact.lean`). On the way: the generator's `[= Ξ]` case is
+   mutual exact subtyping (no normal-form equations; `SubXH.sig` lost its unused nf condition),
+   and `genSolver`'s guard kind-cleans proposed type witnesses. About 2,300 lines.
 4. *D8's solver*: reopens "tested, not proved"; needs a design step first.
 
 1. **Target type safety.** Small-step semantics for `Tm`, term substitution, progress and
@@ -147,8 +150,8 @@ Each is self-contained and can be done before or alongside M2.
    the rooted fragment, `m1-declarative.md`: `Decl2.lean` (rules, determinacy),
    `Decl2Sound.lean` (elaborator ⇒ rules with `Sub2`), `ElabWF.lean` (WF preservation),
    `Decl2Complete.lean` + `CheckerRooted.lean` (`elab_complete_rooted'`: rooted rules ⇒ the
-   elaborator returns the same Ξ). Unrooted parameters: conditional on `CheckerComplete`,
-   `MatchAppComplete`. Bugs fixed on the way: shadowing kept the earlier value; unrooted binders
+   elaborator returns the same Ξ). Unrooted parameters: done 2026-12-19 (`CheckerExact.lean`,
+   `elab_complete`, no hypotheses). Bugs fixed on the way: shadowing kept the earlier value; unrooted binders
    left by shadowing; the reserved label `•`; solver problems mis-scoped. About 3,500 lines.)*
 4. **Conservativity over F-ing.** On sources without row operations, Layer 1's rules are F-ing's
    rules, and elaboration gives F-ing's signatures and terms. This is what makes "an extension of

@@ -24,7 +24,7 @@ Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.
 The stated gaps are being closed, in this order: the join's well-formedness check (_done_: it
 provably always passes below a sharing lower bound), termination of the checker (_open_: no
 simple measure works and no diverging example is known; see Results), completeness with
-unrooted type parameters, and D8's solver.
+unrooted type parameters (_done_), and D8's solver.
 
 1. *Target type safety.* A small-step semantics for the target, term substitution, progress and
    preservation. This removes the caveat on the representation theorem: values produced by
@@ -35,9 +35,8 @@ unrooted type parameters, and D8's solver.
    programs mention no free type variable.
 
 3. *Declarative module judgement and elaboration completeness.* If the declarative rules give a
-   module a signature, the elaborator succeeds. _Done_ where every type parameter is rooted (F-ing's
-   condition); with unrooted parameters it rests on two open statements about the matcher. Four
-   elaborator bugs were found and fixed on the way.
+   module a signature, the elaborator succeeds. _Done_, with unrooted type parameters too (an
+   extension of F-ing). Four elaborator bugs were found and fixed on the way.
 
 4. *Conservativity over F-ing.* Without row operations, the rules and the elaboration are
    F-ing's. This is what makes "an extension of F-ing" a result rather than a claim. _Done_ for

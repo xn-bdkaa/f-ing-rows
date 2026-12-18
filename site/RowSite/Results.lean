@@ -38,10 +38,9 @@ Read these before the list.
   The join is proved principal among lower bounds that share rows as it does, for lower bounds
   whose witnesses are well-formed. It is defined exactly when the components it pairs agree,
   with shared functor components checked rather than unified (as in Layer 1).
-- *Elaboration is complete on the rooted fragment.* Declarative module rules exist, and the
-  elaborator returns exactly their signature whenever every type parameter is rooted (F-ing's
-  condition). With unrooted parameters (an extension of F-ing), completeness rests on two
-  statements about the matcher that are not yet proved.
+- *Elaboration is complete for the exact rules.* Declarative module rules exist, and the
+  elaborator returns exactly their signature, also when type parameters are unrooted (an
+  extension of F-ing). The rules use exact subtyping: every row witness is the exact remainder.
 - *Conservativity over F-ing is a theorem for the row-free core.* On row-free programs (generative
   functors; no applicative functors), the elaborator accepts exactly F-ing's programs, with
   F-ing's signatures.
@@ -130,9 +129,9 @@ fields and a tail whose type is the row's witness.
   (witnesses at application, subtyping premises), a determined application (every parameter the
   codomain uses is found in the domain), and a parameter for the subtyping relation. A module has
   at most one signature; whatever the elaborator returns, the rules give with the spec's
-  subtyping; on the rooted fragment, whatever the rules give, the elaborator returns, for enough
-  fuel. Elaborated signatures are well-formed. `DeclM.det`, `elabM2_decl`,
-  `elab_complete_rooted'`, `elab_wf`.
+  subtyping; whatever the exact rules give, the elaborator returns, for enough fuel. Elaborated
+  signatures are well-formed. `DeclM.det`, `elabM2_decl`, `elab_complete`, `checkerComplete`,
+  `matchAppComplete`, `elab_wf`.
 
 - *Conservativity over F-ing.* F-ing's subtyping coincides with exact subtyping on row-free
   signatures; F-ing's signature rules agree with our signature elaboration; F-ing's module rules

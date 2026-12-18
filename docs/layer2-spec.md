@@ -650,6 +650,17 @@ O2 is a counterexample, written as `#guard` tests.
 
 ## 9. Formalization status (Lean, `RowModules/`)
 
+**Elaboration is complete for the exact rules** (2026-12-19; `CheckerExact.lean`,
+`elab_complete`, no hypotheses): `checkerComplete` (the checker accepts exact subtyping,
+`SubXH`, between well-kinded, well-formed signatures, rooted or not) and `matchAppComplete`.
+Proof by induction on the height of a derivation in `SubXW` (`SubXH` without kinding type
+witnesses, `SubXHErase.lean`): rooted levels use the lookup witnesses; unrooted ones the
+generator, complete (`matchFctG2_complete`, `matchG2_complete`) and sound for exact subtyping
+(`Match2GenExact.lean`), whose derivation is kind-cleaned (`SubXWKind.lean`, `SubXW.toH`) and
+re-heighted (heights depend only on the type-erased skeleton, `SubXW.reheight`). Changes: the
+generator's `[= Ξ]` case is mutual exact subtyping (no normal-form equations), `SubXH.sig` has no
+normal-form condition, and `genSolver`'s guard kind-cleans proposed type witnesses.
+
 **Termination of the checker is open** (analysis 2026-12-18, `notes.md`, "Termination of the
 checker: paper analysis"; user decision: recorded as open). The checker and the coercions run on
 fuel; soundness holds for any fuel and completeness for enough fuel. Natural measures fail: a

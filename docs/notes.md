@@ -1605,3 +1605,10 @@ and `SubXH.sig` lost its nf condition, which only the generator used), G2 (`Matc
 (`Match2GenFctComplete.lean`, `matchFctG2_complete`). Next: G4, `subA`/`asubA` complete by
 induction on `SubXW` height (local case split: all type binders rooted → lookup witnesses; else
 the solver, then reheight), and G6 `matchApp`.
+
+**Gap 3 closed (2026-12-19).** `CheckerExact.lean`: `checker_exact` (induction on `SubXW`
+height), `checkerComplete : CheckerComplete`, `matchAppComplete : MatchAppComplete`,
+`elab_complete` (no hypotheses). Design changes made on the way (internal, behaviour-preserving
+for accepted programs): the generator's `[= Ξ]` case is mutual exact subtyping only; `SubXH.sig`
+lost its nf condition; `Solver.guard` kind-cleans proposed type witnesses (only proposals that
+were rejected before change). Remaining gap: D8's solver (design step first).

@@ -126,7 +126,7 @@ to be up to βη. The Lean statement covers signatures, the spec check covers th
 | 1b | elaborator rejects undetermined applications (decisions 4, 6) — **done** | 150 lines |
 | 2 | soundness w.r.t. the rules (`Decl2Sound.lean`, `elabM2_decl`, for the rules with `Sub2`) — **done** | 250 lines |
 | 3 | WF preservation (gap 2) — **done except the 2b join** (`ElabWF.lean`, `elab_wf_of`; the 2b join's WF is the named hypothesis `JoinFlexWF`, proved last, decision 8) | 900 lines so far |
-| 3b | the checker is complete and matching for application is complete — **done on the rooted fragment** (`CheckerRooted.lean`: `rootedRel`, `checkerComplete_rooted`, `matchAppComplete_rooted`, `elab_complete_rooted`); the unrooted matcher path stays the hypotheses `CheckerComplete`/`MatchAppComplete` (decision 10) | 600 lines |
+| 3b | the checker is complete and matching for application is complete — **done on the rooted fragment** (`CheckerRooted.lean`: `rootedRel`, `checkerComplete_rooted`, `matchAppComplete_rooted`, `elab_complete_rooted`); the unrooted matcher path: **done 2026-12-19** (`CheckerExact.lean`: `checkerComplete`, `matchAppComplete`, `elab_complete`) | 600 + 2,300 lines |
 | 4 | completeness — **done** given 3b's two statements and `JoinFlexWF` (`Decl2Complete.lean`, `elab_complete_of`; record builders, `removePath2`, fuel independence, `finishM` now repacks directly) | 700 lines |
 | 5 | `Fing.lean`: fragment, `FSub`, `FingM`; `FSub ↔ Sub2` | 400–600 |
 | 6 | conservativity theorem; spec rule-by-rule term check | 300–500 |

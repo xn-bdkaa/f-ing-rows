@@ -53,12 +53,12 @@ axioms.
   operations, the normal form, the join with row sharing and the elaborator are proved sound,
   and complete on stated fragments.
 - *Declarative rules* describe what the elaborator computes. Elaboration is sound for them, and
-  complete where every type parameter is rooted. On programs without rows, the elaborator accepts
+  complete for the exact rules, rooted or not. On programs without rows, the elaborator accepts
   exactly F-ing's programs, with F-ing's signatures.
 - *The worked examples* run on the Lean elaborator as tests.
 
-Open: completeness when type parameters are unrooted, and the solver for row witnesses in
-functor subtyping (tested, not proved). See [Results](results/), which lists the caveats first,
+Open: termination of the checker, and the solver for row witnesses in functor subtyping (tested,
+not proved). See [Results](results/), which lists the caveats first,
 and [Roadmap](roadmap/).
 
 # On this site
