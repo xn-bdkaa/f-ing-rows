@@ -43,6 +43,7 @@ import RowModules.FingChecker
 import RowModules.Fing
 import RowModules.FingRules
 import RowModules.FingConserv
+import RowModules.FingConservM
 import RowModules.Source2Tests
 import RowModules.ElabSound2
 import RowModules.TargetSafety
