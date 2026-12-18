@@ -121,7 +121,7 @@ components, a monomorphic core, generative functors and a kernel syntax. The fra
 deliberate boundary.</p><p><em>Core scope:</em> M0–M2, which the work stands on. <em>Later:</em> M3–M4, widening the fragment toward full
 F-ing and porting to 1ML.</p><section><h2>M0. Layer 1 — done</h2><p>Row operations on signatures and modules, join, normal form, matching, coercions, elaboration
 soundness and the representation invariant. Since generalized into Layer 2. See
-<a href="results/">Results</a>.</p></section><section><h2>M1. Close the formal gaps (core) — in progress</h2><p>Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.</p><ol start="1"><li><p><strong>Target type safety.</strong> A small-step semantics for the target, term substitution, progress and
+<a href="results/">Results</a>.</p></section><section><h2>M1. Close the formal gaps (core) — done, with stated gaps</h2><p>Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.</p><ol start="1"><li><p><strong>Target type safety.</strong> A small-step semantics for the target, term substitution, progress and
 preservation. This removes the caveat on the representation theorem: values produced by
 evaluation have exactly their signature's fields. <em>Done.</em></p></li><li><p><strong>Kinding in the target.</strong> Check type-variable scoping, and prove that the witnesses the matcher
 returns are in scope. <em>Done,</em> as a separate scoping judgement: elaborated terms of closed
@@ -129,7 +129,9 @@ programs mention no free type variable.</p></li><li><p><strong>Declarative modul
 module a signature, the elaborator succeeds. <em>Done</em> where every type parameter is rooted (F-ing's
 condition); with unrooted parameters it rests on two open statements about the matcher. Four
 elaborator bugs were found and fixed on the way.</p></li><li><p><strong>Conservativity over F-ing.</strong> Without row operations, the rules and the elaboration are
-F-ing's. This is what makes "an extension of F-ing" a result rather than a claim.</p></li></ol></section><section><h2>M2. Layer 2: row-polymorphic functors and abstract rows (core)</h2><p>The decisions are of three kinds, and only the first narrows the calculus. Layer 2 is
+F-ing's. This is what makes "an extension of F-ing" a result rather than a claim. <em>Done</em> for
+the row-free core with generative functors: the rules agree, and every F-ing program
+elaborates with F-ing's signature; the converse for the elaborator is open.</p></li></ol></section><section><h2>M2. Layer 2: row-polymorphic functors and abstract rows (core)</h2><p>The decisions are of three kinds, and only the first narrows the calculus. Layer 2 is
 formalized as one concrete instance (simple rows), with its generalisation points stated.</p><ol start="1"><li><p><strong>Decide the calculus.</strong> Decided: at application, the row variable is the <em>exact remainder</em>
 of the argument. This is the ML choice: as in OCaml, row variables are solved by unification
 and subtyping is an explicit coercion. Application is then non-monotone when <code>ρ</code> occurs

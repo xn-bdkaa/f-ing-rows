@@ -40,8 +40,11 @@ Read these before the list.
   condition). With unrooted parameters (an extension of F-ing), completeness rests on two
   statements about the matcher that are not yet proved. The join with row sharing checks that
   its result is well-formed, rather than this being proved.
-- *Conservativity over F-ing is by construction, not a theorem.* Layer 1 is the row-free part of
-  Layer 2, but nothing yet relates it to F-ing's own rules.
+- *Conservativity over F-ing is a theorem for the row-free core, in one direction for the
+  elaborator.* F-ing's rules (generative functors; no applicative functors) and ours give the
+  same signatures on row-free programs, and every F-ing program of the fragment elaborates with
+  F-ing's signature. That everything the elaborator accepts there is F-ing-typable is not yet
+  proved.
 
 # Signatures
 
@@ -130,6 +133,11 @@ fields and a tail whose type is the row's witness.
   subtyping; on the rooted fragment, whatever the rules give, the elaborator returns, for enough
   fuel. Elaborated signatures are well-formed. `DeclM.det`, `elabM2_decl`,
   `elab_complete_rooted'`, `elab_wf`.
+
+- *Conservativity over F-ing.* F-ing's subtyping coincides with exact subtyping on row-free
+  signatures; F-ing's signature rules agree with our signature elaboration; F-ing's module rules
+  agree with our row-free rules (rootedness by polarity: targets' and functors' binders rooted).
+  `FSub.exact`, `SubXH.fing`, `fingS_iff`, `fingM_iff`, `elab_of_fing`.
 
 - *Layer 1 as the row-free instance.* `Sig.emb_subst`, `Sig.tr_emb`.
 

@@ -17,7 +17,7 @@ Row operations on signatures and modules, join, normal form, matching, coercions
 soundness and the representation invariant. Since generalized into Layer 2. See
 [Results](results/).
 
-# M1. Close the formal gaps (core) — in progress
+# M1. Close the formal gaps (core) — done, with stated gaps
 
 Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.
 
@@ -35,7 +35,9 @@ Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.
    elaborator bugs were found and fixed on the way.
 
 4. *Conservativity over F-ing.* Without row operations, the rules and the elaboration are
-   F-ing's. This is what makes "an extension of F-ing" a result rather than a claim.
+   F-ing's. This is what makes "an extension of F-ing" a result rather than a claim. _Done_ for
+   the row-free core with generative functors: the rules agree, and every F-ing program
+   elaborates with F-ing's signature; the converse for the elaborator is open.
 
 # M2. Layer 2: row-polymorphic functors and abstract rows (core)
 

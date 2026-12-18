@@ -1467,3 +1467,16 @@ ours; row-free sources (`RFS`/`RFM`…); invariants: F-ing signature outputs ful
 module outputs `RtP`, environment entries `RF ∧ RtP`; WK/WF of outputs via our elaborator
 (completeness + `elab_wf`). Theorems: `FingS ↔ elabS2 = some`, `FingM ↔ DeclM rfRel` (same
 signature, syntactically), corollary: the elaborator accepts exactly F-ing's row-free programs.
+
+**M1.4 done (2026-12-18): conservativity over F-ing.** `FingRules.lean`: F-ing's rules for the
+row-free fragment (JFP 2014; signatures, declarations with distinct labels, structures with
+shadowing, generative functors, application with type witnesses and `FSub`, sealing with
+`FASub`), represented as ours. `FingConserv.lean`: `fingS_iff` (F-ing's signature rules ⇔ our
+signature elaboration, row-free signatures, row-free context). `FingConservM.lean`: invariants
+(F-ing signature outputs rooted in both polarities, `FingS.rt`, via `tyRooted_seq` and
+`tyRooted_where`; module outputs rooted as sources), `fingM_iff` (F-ing's module rules ⇔ our
+row-free rules `rfRel`, same signature syntactically), and `elab_of_fing` (every F-ing-typable
+row-free program elaborates, with F-ing's signature). Not yet proved: the converse corollary
+(whatever the elaborator accepts in the fragment is F-ing-typable); it needs the elaborator's
+subtyping (`Sub2`, from `elabM2_decl`) converted to F-ing's on row-free signatures (witnesses
+may be ill-kinded for unused binders), or the elaborator shown sound for `rfRel` directly.

@@ -136,8 +136,11 @@ with shared functor components checked rather than unified (as in Layer 1).</p><
 elaborator returns exactly their signature whenever every type parameter is rooted (F-ing's
 condition). With unrooted parameters (an extension of F-ing), completeness rests on two
 statements about the matcher that are not yet proved. The join with row sharing checks that
-its result is well-formed, rather than this being proved.</p></li><li><p><strong>Conservativity over F-ing is by construction, not a theorem.</strong> Layer 1 is the row-free part of
-Layer 2, but nothing yet relates it to F-ing's own rules.</p></li></ul></section><section><h2>Signatures</h2><ul><li><p><strong>Substitution.</strong> Translation to the target commutes with substitution, and substitution
+its result is well-formed, rather than this being proved.</p></li><li><p><strong>Conservativity over F-ing is a theorem for the row-free core, in one direction for the
+elaborator.</strong> F-ing's rules (generative functors; no applicative functors) and ours give the
+same signatures on row-free programs, and every F-ing program of the fragment elaborates with
+F-ing's signature. That everything the elaborator accepts there is F-ing-typable is not yet
+proved.</p></li></ul></section><section><h2>Signatures</h2><ul><li><p><strong>Substitution.</strong> Translation to the target commutes with substitution, and substitution
 preserves well-formedness when the rows fit their lacks constraints.
 <code>Sig2.tr_subst</code>, <code>Sig2.WF_subst</code>.</p></li><li><p><strong>Subtyping metatheory.</strong> The declarative relation, with explicit type and row witnesses, is
 reflexive, transitive and stable under substitution; equal instances of a signature have
@@ -183,7 +186,10 @@ codomain uses is found in the domain), and a parameter for the subtyping relatio
 at most one signature; whatever the elaborator returns, the rules give with the spec's
 subtyping; on the rooted fragment, whatever the rules give, the elaborator returns, for enough
 fuel. Elaborated signatures are well-formed. <code>DeclM.det</code>, <code>elabM2_decl</code>,
-<code>elab_complete_rooted'</code>, <code>elab_wf</code>.</p></li><li><p><strong>Layer 1 as the row-free instance.</strong> <code>Sig.emb_subst</code>, <code>Sig.tr_emb</code>.</p></li></ul></section><section><h2>Lessons</h2><ul><li><p><strong>The exact remainder is not transitive for functor subtyping.</strong> Found by law checks on a
+<code>elab_complete_rooted'</code>, <code>elab_wf</code>.</p></li><li><p><strong>Conservativity over F-ing.</strong> F-ing's subtyping coincides with exact subtyping on row-free
+signatures; F-ing's signature rules agree with our signature elaboration; F-ing's module rules
+agree with our row-free rules (rootedness by polarity: targets' and functors' binders rooted).
+<code>FSub.exact</code>, <code>SubXH.fing</code>, <code>fingS_iff</code>, <code>fingM_iff</code>, <code>elab_of_fing</code>.</p></li><li><p><strong>Layer 1 as the row-free instance.</strong> <code>Sig.emb_subst</code>, <code>Sig.tr_emb</code>.</p></li></ul></section><section><h2>Lessons</h2><ul><li><p><strong>The exact remainder is not transitive for functor subtyping.</strong> Found by law checks on a
 prototype before any proof; functor subtyping and sealing solve the row witness from its
 bounds instead, and application keeps the exact remainder.</p></li><li><p><strong>Application is non-monotone</strong> when the row variable occurs contravariantly in the result: a
 wider argument can give an incomparable result. A stated property of the exact rule.</p></li><li><p><strong>Sharing must include absorption.</strong> A join statement over lower bounds that merely satisfy the

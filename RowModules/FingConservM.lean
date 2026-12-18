@@ -446,4 +446,215 @@ theorem declB_ok {C : Cx} {B : BindE2} {kb : List Kind2} {rB : Row2}
   exact ⟨(elabB2_ws (C.withFuel f₀) _ _ _ hC.1 he).1,
     elabB2_wf joinFlexWF (C.withFuel f₀) _ _ _ hC he kb rB rfl hn⟩
 
+/-! ## Modules: F-ing's rules give our row-free rules' signatures -/
+
+/-- The invariant of contexts for module derivations. -/
+def MInv (C : Cx) : Prop := CxOk C ∧ EnvRF C ∧ ∀ e ∈ C.env, e.sig.RtP
+
+theorem MInv.finv {C : Cx} (h : MInv C) : FInv C := ⟨h.1.1, h.2.1, h.2.2⟩
+
+theorem MInv.bind {C : Cx} (h : MInv C) (ks : List Kind2) (ns : List (Option String)) :
+    MInv (C.bind ks ns) :=
+  ⟨h.1.bind ks ns, (h.finv.bind ks ns).2.1, (h.finv.bind ks ns).2.2⟩
+
+theorem MInv.push {C : Cx} (h : MInv C) {e : Entry2} (hk : e.sig.WK C.kinds)
+    (hw : e.sig.WF C.kinds) (hf : e.sig.RF) (hr : e.sig.RtP) : MInv (C.push e) :=
+  ⟨h.1.push hk hw, (h.finv.push hk hf hr).2.1, (h.finv.push hk hf hr).2.2⟩
+
+mutual
+  theorem FingM.decl : ∀ {C : Cx} {M : ModE2} {x : ASig2}, FingM C M x → MInv C →
+      DeclM rfRel C M x ∧ x.RtP
+    | _, _, _, .path h, hC => ⟨.path h, Env2.resolve_rtp hC.finv h⟩
+    | _, _, _, .struct (Bs := Bs) (y := y) d, hC => by
+        have hrf := FingBs.rf d hC.2.1 rfl trivial
+        obtain ⟨d', hr⟩ := FingBs.decl d hC trivial
+          (Sig2.WF_str_ofFlat (fs := []) (t := none) (by simp) (by simp) (fun _ h => by cases h)
+            (fun _ h => by cases h)) trivial trivial
+        obtain ⟨ks, s⟩ := y
+        exact ⟨.struct d' (close_true_allTy s hrf.1), hr⟩
+    | C, _, _, .fct (X := X) (S := S) (M := M) (ks := ks) (s := s) (x := x) d₁ d₂, hC => by
+        have hC₁ := hC.bind [] []
+        have hS := FingS.elab d₁ hC₁.2.1
+        have r₁ := FingS.rf d₁ hC₁.2.1
+        have t₁ := FingS.rt d₁ hC₁.finv
+        have k₁ := elabS2_wk _ _ _ hC₁.1.1 hS
+        have w₁ := elabS2_wf joinFlexWF _ _ _ hC₁.1 hS
+        have hC₂ := (hC₁.bind ks (anon ks.length)).push (e := { name := some X, sig := s }) k₁
+          w₁.2 r₁.2 t₁.1
+        obtain ⟨d₂', hx⟩ := FingM.decl d₂ hC₂
+        refine ⟨.fct hS d₂' (Sig2.rootsAllB_sound (rootsAllB_allTy
+            (by simp only [rowKinds, List.map_nil, List.append_nil]; exact r₁.1) _)),
+          by simpa using t₁.2.1, t₁.2.2, hx⟩
+    | C, _, _, .app (ks := ks) (s := s) (x := x) (s₂ := s₂) ts h₁ h₂ hw hsub, hC => by
+        have fk := Env2.resolve_wk (k := 0) hC.1.1 h₁
+        have fw := Env2.resolve_wf hC.1.2 h₁
+        have ff := Env2.resolve_rf hC.2.1 h₁
+        have fr := Env2.resolve_rtp hC.finv h₁
+        have k₂ := (Env2.resolve_wk (k := 0) hC.1.1 h₂).2
+        have w₂ := Env2.resolve_wf hC.1.2 h₂
+        have f₂ := Env2.resolve_rf hC.2.1 h₂
+        have r₂ := Env2.resolve_rtp hC.finv h₂
+        have hok := inst_ok_ty (Γ := C.kinds) (ks' := []) ff.1 hw
+        have sk := Sig2.WK_subst hok s fk.2.1
+        have sw := Sig2.WF_subst hok s fk.2.1 fw.2.1
+        have sf := Sig2.RF_subst (Subst2.inst ks.length 0 ts noRows) s ff.2.1
+        obtain ⟨n, hx⟩ := FSub.exact hsub k₂ w₂ f₂ sk sw sf
+        refine ⟨.app ts noRows h₁ h₂ k₂ fk.2.1 fk.2.2 ⟨ff, fr⟩
+          ⟨fun i hi => ?_, ⟨n, hx⟩, f₂, sf, r₂, Sig2.RtN_subst _ s ff.2.1 fr.2.1⟩
+          (appDet_of_rooted ff.2.1 fr.1 ff.1), ASig2.RtP_subst _ x ff.2.2 fr.2.2⟩
+        rw [Kind2.allTy_spec ff.1 i hi]; exact hw i hi
+    | C, _, _, .seal (M := M) (S := S) (x := x) (y := y) d hS hsub, hC => by
+        obtain ⟨d', hxr⟩ := FingM.decl d hC
+        have hS' := FingS.elab hS hC.2.1
+        obtain ⟨xk, xw⟩ := declM_ok d' hC.1
+        have yk := elabS2_wk _ _ _ hC.1.1 hS'
+        have yw := elabS2_wf joinFlexWF _ _ _ hC.1 hS'
+        have xf := FingM.rf d hC.2.1
+        have yf := FingS.rf hS hC.2.1
+        have yr := FingS.rt hS hC.finv
+        obtain ⟨n, h⟩ := FASub.exact hsub xk xw xf yk yw yf
+        exact ⟨.seal d' hS' ⟨⟨n, h⟩, xf, yf, hxr, yr.2⟩, yr.1⟩
+  theorem FingB.decl : ∀ {C : Cx} {B : BindE2} {x : ASig2}, FingB C B x → MInv C →
+      DeclB rfRel C B x ∧ x.RtP
+    | _, _, _, .val h, _ => ⟨.val h, closedRec_RtP trivial⟩
+    | _, _, _, .typ h, _ => ⟨.typ h, closedRec_RtP trivial⟩
+    | _, _, _, .module d, hC => by
+        obtain ⟨d', hr⟩ := FingM.decl d hC
+        exact ⟨.module d', closedRec_RtP hr⟩
+    | _, _, _, .sig hS, hC =>
+        ⟨.sig (FingS.elab hS hC.2.1), closedRec_RtP (s := .sig _) (FingS.rt hS hC.finv)⟩
+    | _, _, _, .include d, hC => by
+        obtain ⟨d', hr⟩ := FingM.decl d hC
+        exact ⟨.include d', hr⟩
+  theorem FingBs.decl : ∀ {C : Cx} {ks : List Kind2} {cur : Row2} {Bs : Binds2} {x : ASig2},
+      FingBs C ks cur Bs x → MInv C → (Sig2.str cur).WK (ks ++ C.kinds) →
+      (Sig2.str cur).WF (ks ++ C.kinds) → (Sig2.str cur).RF → (Sig2.str cur).RtP →
+      DeclBs rfRel C ks cur Bs x ∧ x.RtP
+    | _, _, _, _, _, .nil, _, _, _, _, hp => ⟨.nil, hp⟩
+    | C, ks, cur, _, _, .cons (B := B) (kb := kb) (rB := rB) d hn ds, hC, hk, hw, hf, hp => by
+        have hC' : MInv (C.seqCx ks cur) :=
+          (hC.bind ks (anon ks.length)).push (e := { name := none, sig := .str cur }) hk hw hf hp
+        obtain ⟨dB, hbr⟩ := FingB.decl d hC'
+        have rb := FingB.rf d hC'.2.1
+        obtain ⟨bk, bw⟩ := declB_ok dB hC'.1 hn
+        simp only [Cx.seqCx, Cx.push, Cx.bind] at bk bw
+        have hcS : (cur.rename (· + kb.length)).RF := Row2.RF_rename _ _ hf
+        have e₂ := (seqRow_true_rf (Γc := kb ++ ks ++ C.kinds) hcS rb.2).mpr ⟨hn, rfl⟩
+        have hren := Ctx2.RenOk.shift (ks ++ C.kinds) kb
+        have hRk := seqRow_wk (Γc := kb ++ ks ++ C.kinds)
+          (by simpa [List.append_assoc] using Row2.WK_rename hren cur hk)
+          (by simpa [ASig2.WK, Sig2.WK, List.append_assoc] using bk) e₂
+        have hRw := seqRow_wf (Γc := kb ++ ks ++ C.kinds)
+          (by simpa [Sig2.rename, List.append_assoc] using Sig2.WF_rename hren (.str cur) hw)
+          (by simpa [ASig2.WF, List.append_assoc] using bw.2) e₂
+        have hcP : (Sig2.str (cur.rename (· + kb.length))).RtP := Sig2.RtP_rename _ (.str cur) hf hp
+        obtain ⟨dBs, hr⟩ := FingBs.decl ds hC hRk (by simpa [List.append_assoc] using hRw)
+          (Row2.RF_ofFlat _ (fun p hp' => by
+            rcases List.mem_append.mp hp' with hp' | hp'
+            · exact Row2.RF_of_mem hcS (List.mem_filter.mp hp').1
+            · exact Row2.RF_of_mem rb.2 hp'))
+          (Row2.RtP_ofFlat _ (fun p hp' => by
+            rcases List.mem_append.mp hp' with hp' | hp'
+            · exact Row2.RtP_of_mem hcS hcP (List.mem_filter.mp hp').1
+            · exact Row2.RtP_of_mem rb.2 hbr hp'))
+        exact ⟨.cons dB e₂ dBs, hr⟩
+end
+
+/-! ## Modules: our row-free rules give F-ing's -/
+
+mutual
+  theorem Sig2.rowFv_RF : ∀ s : Sig2, s.RF → s.rowFv = []
+    | .val _, _ => rfl
+    | .typ _, _ => rfl
+    | .sig x, h => ASig2.rowFv_RF x h
+    | .str r, h => Row2.rowFv_RF r h
+    | .rcomp _, h => h.elim
+    | .fct _ s x, ⟨_, h₁, h₂⟩ => by
+        simp only [Sig2.rowFv, Sig2.rowFv_RF s h₁, ASig2.rowFv_RF x h₂, List.append_nil]; rfl
+  theorem ASig2.rowFv_RF : ∀ x : ASig2, x.RF → x.rowFv = []
+    | .ex _ s, ⟨_, h⟩ => by simp only [ASig2.rowFv, Sig2.rowFv_RF s h]; rfl
+  theorem Row2.rowFv_RF : ∀ r : Row2, r.RF → r.rowFv = []
+    | .nil, _ => rfl
+    | .cons _ s r, ⟨h₁, h₂⟩ => by simp [Row2.rowFv, Sig2.rowFv_RF s h₁, Row2.rowFv_RF r h₂]
+    | .tail _, h => h.elim
+end
+
+theorem RF_subst_rows {ks : List Kind2} {m : Nat} {ts : Nat → Ty} {rs rs' : Nat → Tail2} :
+    (∀ s : Sig2, s.RF →
+      s.subst (Subst2.inst ks.length m ts rs) = s.subst (Subst2.inst ks.length m ts rs')) ∧
+    (∀ x : ASig2, x.RF →
+      x.subst (Subst2.inst ks.length m ts rs) = x.subst (Subst2.inst ks.length m ts rs')) :=
+  ⟨fun s h => Sig2.subst_ext_fv s (fun _ _ => rfl) (fun i hi => by simp [Sig2.rowFv_RF s h] at hi),
+   fun x h => ASig2.subst_ext_fv x (fun _ _ => rfl) (fun i hi => by simp [ASig2.rowFv_RF x h] at hi)⟩
+
+mutual
+  theorem DeclM.fing : ∀ {C : Cx} {M : ModE2} {x : ASig2}, DeclM rfRel C M x → ModE2.RF M →
+      EnvRF C → FingM C M x
+    | _, _, _, .path h, _, _ => .path h
+    | _, _, _, .struct (ks := ks) (s := s) d hc, hM, hE => by
+        have d' := DeclBs.fing d hM hE trivial
+        have hrf := FingBs.rf d' hE rfl trivial
+        rw [close_true_allTy s hrf.1] at hc
+        cases hc
+        exact .struct d'
+    | C, _, _, .fct (rows := rows) (X := X) (ks := ks) (s := s) hS d _, ⟨hrows, hSR, hMR⟩, hE => by
+        subst hrows
+        have dS := elabS2_fing _ _ _ hSR (hE.bind _ _) hS
+        have r₁ := FingS.rf dS (hE.bind _ _)
+        exact .fct dS (DeclM.fing d hMR (((hE.bind _ _).bind _ _).push
+          (e := { name := some X, sig := s }) r₁.2))
+    | C, _, _, .app (ks := ks) (s := s) (x := x) (s₂ := s₂) ts rs h₁ h₂ _ _ _ happ
+        ⟨wo, ⟨n, hsub⟩, s₂f, sσf, _, _⟩ _, _, hE => by
+        have ff := happ.1
+        obtain ⟨e₁, e₂⟩ := RF_subst_rows (ks := ks) (m := 0) (ts := ts) (rs := rs) (rs' := noRows)
+        rw [e₁ s ff.2.1] at hsub sσf
+        rw [e₂ x ff.2.2]
+        exact .app ts h₁ h₂ (fun i hi => by
+          have := wo i hi; rw [Kind2.allTy_spec ff.1 i hi] at this; exact this)
+          (SubXH.fing hsub s₂f sσf)
+    | _, _, _, .seal d hS ⟨⟨_, h⟩, xf, yf, _, _⟩, ⟨hMR, hSR⟩, hE =>
+        .seal (DeclM.fing d hMR hE) (elabS2_fing _ _ _ hSR hE hS) (ASubXH.fing h xf yf)
+    | _, _, _, .ext _ _ _, hM, _ | _, _, _, .over _ _ _, hM, _ | _, _, _, .remove _ _, hM, _
+    | _, _, _, .with_ _ _ _, hM, _ => hM.elim
+  theorem DeclB.fing : ∀ {C : Cx} {B : BindE2} {x : ASig2}, DeclB rfRel C B x → BindE2.RF B →
+      EnvRF C → FingB C B x
+    | _, _, _, .val h, _, _ => .val h
+    | _, _, _, .typ h, _, _ => .typ h
+    | _, _, _, .module d, hB, hE => .module (DeclM.fing d hB hE)
+    | _, _, _, .sig hS, hB, hE => .sig (elabS2_fing _ _ _ hB hE hS)
+    | _, _, _, .include d, hB, hE => .include (DeclM.fing d hB hE)
+    | _, _, _, .row _, hB, _ => hB.elim
+  theorem DeclBs.fing : ∀ {C : Cx} {ks : List Kind2} {cur : Row2} {Bs : Binds2} {x : ASig2},
+      DeclBs rfRel C ks cur Bs x → Binds2.RF Bs → EnvRF C → (Sig2.str cur).RF →
+      FingBs C ks cur Bs x
+    | _, _, _, _, _, .nil, _, _, _ => .nil
+    | C, ks, cur, _, _, .cons (kb := kb) (rB := rB) d hR b, ⟨hBR, hBsR⟩, hE, hc => by
+        have dB := DeclB.fing d hBR (hE.seqCx hc)
+        have rb := FingB.rf dB (hE.seqCx hc)
+        have hcS : (cur.rename (· + kb.length)).RF := Row2.RF_rename _ _ hc
+        obtain ⟨hn, rfl⟩ := (seqRow_true_rf hcS rb.2).mp hR
+        exact .cons dB hn (DeclBs.fing b hBsR hE (Row2.RF_ofFlat _ (fun p hp => by
+          rcases List.mem_append.mp hp with hp | hp
+          · exact Row2.RF_of_mem hcS (List.mem_filter.mp hp).1
+          · exact Row2.RF_of_mem rb.2 hp)))
+end
+
+/-- **Conservativity over F-ing (M1.4)**: on a row-free module in a row-free context whose
+signatures are rooted as sources, F-ing's rules give `Ξ` exactly when our row-free rules do. -/
+theorem fingM_iff {C : Cx} {M : ModE2} {x : ASig2} (hM : ModE2.RF M) (hC : MInv C) :
+    FingM C M x ↔ DeclM rfRel C M x :=
+  ⟨fun d => (FingM.decl d hC).1, fun d => DeclM.fing d hM hC.2.1⟩
+
+/-- **Every F-ing program of the fragment elaborates, with F-ing's signature**: if F-ing's rules
+give a closed row-free module `M : Ξ`, the elaborator returns `Ξ` for all large enough fuel. -/
+theorem elab_of_fing {f : Nat} {M : ModE2} (hM : ModE2.RF M) {x : ASig2}
+    (d : FingM ⟨[], [], [], f⟩ M x) :
+    ∃ f₀, ∀ f' ≥ f₀, ∃ e, elabM2 ⟨[], [], [], f'⟩ M = some (x, e) := by
+  have hC : MInv ⟨[], [], [], f⟩ := by
+    refine ⟨?_, ?_, ?_⟩
+    · constructor <;> intro _ h <;> cases h
+    · intro _ h; cases h
+    · intro _ h; cases h
+  exact elab_complete_rf ((fingM_iff hM hC).mp d)
+
 end RowModules
