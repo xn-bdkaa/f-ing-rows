@@ -84,3 +84,4 @@ import RowModules.ProtoRowsCoverage
 import RowModules.ProtoRowsLaws
 import RowModules.ProtoRowsAbs
 import RowModules.ProtoRowsAbsTests
+import RowModules.ExamplesTests

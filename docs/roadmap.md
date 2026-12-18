@@ -1,14 +1,15 @@
 # Roadmap
 
-Written 2026-12-11; statuses updated 2026-12-17. Current state: `notes.md`. Settled and open
+Written 2026-12-11; statuses updated 2026-12-18. Current state: `notes.md`. Settled and open
 design questions: `design.md` §8.
 
-## Status and caveats (2026-12-17)
+## Status and caveats (2026-12-18)
 
 M0 and M2 are done: Layers 1 and 2 are one Lean development (about 30k lines, no `sorry`,
-standard axioms only); Layer 1 has been generalized into Layer 2 and retired. **M1 (core) is in
-progress: target type safety (M1.1), kinding (M1.2) and elaboration completeness on the rooted
-fragment (M1.3) and conservativity over F-ing (M1.4) are done.** The results are weaker than first stated in these ways:
+standard axioms only); Layer 1 has been generalized into Layer 2 and retired. **M1 (core) is done,
+with the gaps below: target type safety (M1.1), kinding (M1.2), elaboration completeness on the
+rooted fragment (M1.3), conservativity over F-ing (M1.4).** The core scope (M0–M2) is complete;
+D-Doc remains in progress. The results are weaker than first stated in these ways:
 * completeness is proved on fragments only (exact rule: first-order linear targets; unrooted
   types: given exact row witnesses), and the checker runs on fuel (termination open);
 * D8's row-witness solver is tested, not proved (M4, as decided); lacks implication (M3) is
@@ -100,7 +101,7 @@ proved for it, and widening it is later work (M3).
 * **D-Doc.** A self-contained account of the design: motivation (the Handle pattern), the
   semantics, worked examples (weather providers, `AddLogging`, `Cached`), the theorems with their
   Lean names, and comparison with prior art. *(In progress: `layer2.md`, `design.md`,
-  `prior-art.md`, the site; the weather and `AddLogging` examples run on the prototype only.)*
+  `prior-art.md`, the site; the worked examples run on the Lean elaborator, `ExamplesTests.lean`.)*
 
 ## Milestones
 
@@ -113,7 +114,7 @@ required for the core claims.
 
 W1–W3, O1, subtyping metatheory, J1–J3, N1, M1, C1, E1, I1. See `layer1-spec.md` §9.
 
-### M1. Close the formal gaps *(core; in progress; now stated for Layer 2)*
+### M1. Close the formal gaps *(core; done, with stated gaps; stated for Layer 2)*
 
 Each is self-contained and can be done before or alongside M2.
 
@@ -196,7 +197,9 @@ approach is one concrete instance (simple rows), with its generalisation points 
    results all have Layer 2 counterparts; the row-free syntax, the target and the shared
    cores `Unify.lean` and `ElabCore.lean` remain.)*
 9. **Examples.** `AddLogging`, `Cached` on the weather providers, as `#guard` tests. *(Started
-   2026-12-11: `ProtoRowsTests.lean` checks Examples 1–5 on a named-variable prototype.)*
+   2026-12-11: `ProtoRowsTests.lean` checks Examples 1–5 on a named-variable prototype. Done
+   2026-12-18 on the Lean elaborator: `ExamplesTests.lean` (Examples 1, 2, 3, 5, `AddLogging`);
+   Example 6 in `Source2Tests.lean`.)*
 10. **Abstract rows (`∃ρ`).** *(Prototyped and law-checked 2026-12-11, `ProtoRowsAbs.lean`.)* Row variables in the existential prefix with packed lacks
     constraints; row components and `where row` (D7); sealing; row sharing in the join;
     generative abstract rows from functors (in Lean: tested, 2026-12-17); I1 with opaque tails; `nf`/N1 extended (`layer2.md`

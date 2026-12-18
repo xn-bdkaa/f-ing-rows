@@ -1488,3 +1488,10 @@ direction avoids `Sub2`: the checker's acceptance gives F-ing's subtyping direct
 well-kinded source, `int`, or the guarded solver's); with F-ing's reflexivity (`FSub.refl`) for
 the checker's equality shortcut, and `coeA2_fing` for sealing. M1.4 has no remaining gap for
 the chosen fragment.
+
+**D-Doc: the worked examples run on the Lean elaborator (2026-12-18).** `ExamplesTests.lean`:
+`layer2.md` §7 Examples 1 (`Cached` on `WEATHER`: extra components kept through ρ, sharing
+`C.wind = W.wind`, `C` matches `WEATHER` again, `Cached C` rejected, `Cached (C − flush)`
+accepted), 2 (an argument already having `flush` is rejected), 3 (sealing again packs fresh
+types), 5 (`G₁ ≤ G₂`, not `G₂ ≤ G₁`), and `design.md`'s `AddLogging`; Example 6 (`SERVER`) was
+already in `Source2Tests.lean`. All as the design says; nothing needed changing.
