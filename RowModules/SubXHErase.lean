@@ -200,10 +200,11 @@ end
 the checker never uses it (the checker substitutes its own, well-kinded witnesses), and the
 generator's derivations (`Match2GenExact.lean`) do not provide it at nested levels. -/
 
-def ExactWitsW (ks : List Kind2) (src tgt : Sig2) (rs : Nat → Tail2) (Δ : Ctx2) : Prop :=
+def ExactWitsW (ks : List Kind2) (src tgt : Sig2) (ts : Nat → Ty) (rs : Nat → Tail2) (Δ : Ctx2) :
+    Prop :=
   ∀ i (hi : i < ks.length), match ks[i] with
     | .ty => rs i = .nest .nil
-    | .row L => rowWit src tgt i = some (rs i) ∧ (rs i).Fits Δ L
+    | .row L => rowWit src tgt i = some (rs i) ∧ ts i = .int ∧ (rs i).Fits Δ L
 
 mutual
   inductive SubXW : Ctx2 → Nat → Sig2 → Sig2 → Prop
@@ -215,13 +216,13 @@ mutual
         SubXW Δ (n + 1) (.rcomp r) (.rcomp r')
     | sig {Δ n x y} : ASubXW Δ n x y → ASubXW Δ n y x → SubXW Δ (n + 1) (.sig x) (.sig y)
     | fct {Δ n ks s x ks' s' x'} (ts : Nat → Ty) (rs : Nat → Tail2) :
-        ExactWitsW ks s' s rs (ks' ++ Δ) →
+        ExactWitsW ks s' s ts rs (ks' ++ Δ) →
         SubXW (ks' ++ Δ) n s' (s.subst (Subst2.inst ks.length ks'.length ts rs)) →
         ASubXW (ks' ++ Δ) n (x.subst (Subst2.inst ks.length ks'.length ts rs)) x' →
         SubXW Δ (n + 1) (.fct ks s x) (.fct ks' s' x')
   inductive ASubXW : Ctx2 → Nat → ASig2 → ASig2 → Prop
     | ex {Δ n ks s ks' s'} (ts : Nat → Ty) (rs : Nat → Tail2) :
-        ExactWitsW ks' s s' rs (ks ++ Δ) →
+        ExactWitsW ks' s s' ts rs (ks ++ Δ) →
         SubXW (ks ++ Δ) n s (s'.subst (Subst2.inst ks'.length ks.length ts rs)) →
         ASubXW Δ (n + 1) (.ex ks s) (.ex ks' s')
   inductive FSubXW : Ctx2 → Nat → Row2 → List (Label × Sig2) → Prop
@@ -231,12 +232,12 @@ mutual
 end
 
 theorem ExactWits.weak {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {ts : Nat → Ty}
-    {rs : Nat → Tail2} (h : ExactWits Δ ks src tgt ts rs) : ExactWitsW ks src tgt rs Δ := by
+    {rs : Nat → Tail2} (h : ExactWits Δ ks src tgt ts rs) : ExactWitsW ks src tgt ts rs Δ := by
   intro i hi
   have := h i hi
   cases hk : ks[i] with
   | ty => rw [hk] at this; exact this.2
-  | row L => rw [hk] at this; exact ⟨this.1, this.2.2⟩
+  | row L => rw [hk] at this; exact this
 
 mutual
   theorem SubXH.weak : ∀ {Δ : Ctx2} {n : Nat} {a b : Sig2}, SubXH Δ n a b → SubXW Δ n a b
@@ -281,8 +282,8 @@ end
 /-! ## Exact witnesses of erase-equal signatures -/
 
 theorem ExactWitsW.er_agree {Δ Δ' : Ctx2} {ks : List Kind2} {src tgt src' tgt' : Sig2}
-    {rs rs' : Nat → Tail2} (h : ExactWitsW ks src tgt rs Δ)
-    (h' : ExactWitsW ks src' tgt' rs' Δ') (es : src'.er = src.er) (et : tgt'.er = tgt.er) :
+    {ts ts' : Nat → Ty} {rs rs' : Nat → Tail2} (h : ExactWitsW ks src tgt ts rs Δ)
+    (h' : ExactWitsW ks src' tgt' ts' rs' Δ') (es : src'.er = src.er) (et : tgt'.er = tgt.er) :
     ∀ i < ks.length, (rs' i).er = (rs i).er := by
   intro i hi
   have a := h i hi

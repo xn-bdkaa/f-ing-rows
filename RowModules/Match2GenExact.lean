@@ -40,13 +40,16 @@ theorem Subst2.RowVar.lift_hits {A : Subst2} (hA : A.RowVar) {k i : Nat} (hi : i
 theorem exactW_of_wits {ks : List Kind2} {src tgt : Sig2} {σw J A : Subst2} {Δ : Ctx2}
     (hrw : ∀ i (hi : i < ks.length) L, ks[i] = .row L → rowWit src tgt i = some (σw.row i))
     (hty : ∀ i (hi : i < ks.length), ks[i] = .ty → σw.row i = .nest .nil)
+    (hint : ∀ i (hi : i < ks.length), ks[i] ≠ .ty → σw.ty i = .int)
     (hJ : J.RowVar) (hA : A.RowVar) (fits : WitFits Δ ks (fun i => (σw.row i).subst J)) :
-    ExactWitsW ks (src.subst J) (tgt.subst (A.lift ks.length)) (fun i => (σw.row i).subst J) Δ := by
+    ExactWitsW ks (src.subst J) (tgt.subst (A.lift ks.length)) (fun i => (σw.ty i).subst J.ty)
+      (fun i => (σw.row i).subst J) Δ := by
   intro i hi
   cases hk : ks[i] with
   | ty => show (σw.row i).subst J = _; rw [hty i hi hk]; rfl
   | row L =>
-    refine ⟨?_, fits i hi L hk⟩
+    refine ⟨?_, by show (σw.ty i).subst J.ty = _; rw [hint i hi (by rw [hk]; simp)]; rfl,
+      fits i hi L hk⟩
     rw [rowWit_subst_rowVar hJ (hA.lift _) (hA.lift_hits hi) src tgt, hrw i hi L hk]; rfl
 
 section Main
@@ -98,7 +101,7 @@ mutual
           have e₃ := gSub2_ext f _ _ _ st₂ st₃ h₃
           have he₂ : G2.Ext st₂ F := e₃.trans (e₄.trans he)
           have hp' := hp.step hw he₂
-          obtain ⟨-, -, -, -, -, hout, hrw, hty8, hrout⟩ := G2.wits_spec hw
+          obtain ⟨-, -, -, -, hint, hout, hrw, hty8, hrout⟩ := G2.wits_spec hw
           -- the four instantiated signatures are in scope
           have t₁ : TyOkG θ ((st.consts ks').1 ++ sc) (s'.subst (st.consts ks').2.2).tyFv :=
             fun g hg => step_tyOk_const hp' hF (TyOkG.unbind_left tt) (Sig2.mem_tyFv_subst _ _ _ hg)
@@ -129,7 +132,7 @@ mutual
               (OldRow.of_ok hp (RowOkG.unbind_right rt)),
             wit_asig hout hrout x (OldTy.of_ok hp (TyOkG.unbind_right ts))
               (OldRow.of_ok hp (RowOkG.unbind_right rs))] at c
-          have ex := exactW_of_wits (fun i hi L hk => (hrw i hi L hk).1) hty8
+          have ex := exactW_of_wits (fun i hi L hk => (hrw i hi L hk).1) hty8 hint
             (Jg_rowVar (extR ρ st.next ks'.length) θ) (Jg_rowVar ρ θ) (step_fits hp' hw)
           rw [G2.consts_subst, const_sig fix s' (OldTy.of_ok hp (TyOkG.unbind_left tt))
               (OldRow.of_ok hp (RowOkG.unbind_left rt))] at ex
@@ -147,7 +150,7 @@ mutual
       · rename_i st₂ σw hw
         have he₂ : G2.Ext st₂ F := (gSub2_ext f _ _ _ _ _ h).trans he
         have hp' := hp.step hw he₂
-        obtain ⟨-, -, -, -, -, hout, hrw, hty8, hrout⟩ := G2.wits_spec hw
+        obtain ⟨-, -, -, -, hint, hout, hrw, hty8, hrout⟩ := G2.wits_spec hw
         have t₁ : TyOkG θ ((st.consts ks).1 ++ sc) (s.subst (st.consts ks).2.2).tyFv :=
           fun g hg => step_tyOk_const hp' hF ts (Sig2.mem_tyFv_subst _ _ _ hg)
         have r₁ : RowOkG ((st.consts ks).1 ++ sc) (s.subst (st.consts ks).2.2).rowFv :=
@@ -159,7 +162,7 @@ mutual
         obtain ⟨n, d⟩ := gSub2_soundX hF f _ _ _ st₂ st' _ _ h he hp' t₁ t₂ r₁ r₂
         rw [G2.consts_subst, const_sig (step_fix hp' hF) s (OldTy.of_ok hp ts) (OldRow.of_ok hp rs),
           wit_sig hout hrout s' (OldTy.of_ok hp tt) (OldRow.of_ok hp rt)] at d
-        have ex := exactW_of_wits (fun i hi L hk => (hrw i hi L hk).1) hty8
+        have ex := exactW_of_wits (fun i hi L hk => (hrw i hi L hk).1) hty8 hint
           (Jg_rowVar (extR ρ st.next ks.length) θ) (Jg_rowVar ρ θ) (step_fits hp' hw)
         rw [G2.consts_subst, const_sig (step_fix hp' hF) s (OldTy.of_ok hp ts)
           (OldRow.of_ok hp rs)] at ex
@@ -210,7 +213,7 @@ end Main
 theorem matchG2_soundX {f : Nat} {Γ : Ctx2} {ks ks' : List Kind2} {s s' : Sig2}
     {ts : Nat → Ty} {rs : Nat → Tail2}
     (h : matchG2 f Γ (.ex ks s) (.ex ks' s') = some (ts, rs)) :
-    ExactWitsW ks' s s' rs (ks ++ Γ) ∧
+    ExactWitsW ks' s s' ts rs (ks ++ Γ) ∧
       ∃ n, SubXW (ks ++ Γ) n s (s'.subst (Subst2.inst ks'.length ks.length ts rs)) := by
   simp only [matchG2] at h
   let st₀ : G2 := { next := 0, flex := [], eqs := [] }
@@ -264,7 +267,7 @@ theorem matchG2_soundX {f : Nat} {Γ : Ctx2} {ks ks' : List Kind2} {s s' : Sig2}
             · simp at hK
           rw [← List.append_nil (st₀.consts ks).1] at hw hg
           have hp := hp₀.step hw e₂
-          obtain ⟨-, -, -, -, -, hout, hrw, hty8, hrout⟩ := G2.wits_spec hw
+          obtain ⟨-, -, -, -, hint, hout, hrw, hty8, hrout⟩ := G2.wits_spec hw
           have hfix := step_fix hp hF
           -- in scope
           have ok₀ : TyOkG θ' [] (unbind2 ks.length (s.subst (outG.lift ks.length)).tyFv) :=
@@ -303,7 +306,7 @@ theorem matchG2_soundX {f : Nat} {Γ : Ctx2} {ks ks' : List Kind2} {s s' : Sig2}
                 (fun i => (σw.row i).subst (Jg (extR (· / 2) st₀.next ks.length) θ'))) := by
             rw [wit_sig hout hrout tgt (OldTy.of_ok hp₀ ok₁) (OldRow.of_ok hp₀ rok₁), ← htgt,
               Sig2.subst_comp (outG.lift _), Sig2.subst_ext (outG_read hodd _), Sig2.subst_id]
-          have ex := exactW_of_wits (fun i hi L hk => (hrw i hi L hk).1) hty8
+          have ex := exactW_of_wits (fun i hi L hk => (hrw i hi L hk).1) hty8 hint
             (Jg_rowVar (extR (· / 2) st₀.next ks.length) θ') (Jg_rowVar (· / 2) θ')
             (step_fits (θ := θ') hp hw)
           have eT' : tgt.subst ((Jg (· / 2) θ').lift ks'.length) = s' := by
@@ -370,7 +373,7 @@ theorem outG_read0 {θ : Subst} (hodd : ∀ i, θ (gOuter i) = .var (gOuter i)) 
 of functor subtyping. -/
 theorem matchFctG2_soundX {f : Nat} {Γ : Ctx2} {ks : List Kind2} {s s' : Sig2} {x x' : ASig2}
     {ts : Nat → Ty} {rs : Nat → Tail2} (h : matchFctG2 f Γ ks s x s' x' = some (ts, rs)) :
-    ExactWitsW ks s' s rs Γ ∧
+    ExactWitsW ks s' s ts rs Γ ∧
       (∃ n, SubXW Γ n s' (s.subst (Subst2.inst ks.length 0 ts rs))) ∧
       ∃ n, ASubXW Γ n (x.subst (Subst2.inst ks.length 0 ts rs)) x' := by
   simp only [matchFctG2] at h
@@ -429,7 +432,7 @@ theorem matchFctG2_soundX {f : Nat} {Γ : Ctx2} {ks : List Kind2} {s s' : Sig2} 
                 some (st₂, σw) := hw
             have hp := hp₀.step hw' (e₂.trans e₃)
             have hp' : Pt Γ st [] st₂ Γ (extR (· / 2) 0 0) := hp
-            obtain ⟨-, -, -, -, -, hout, hrw, hty8, hrout⟩ := G2.wits_spec hw
+            obtain ⟨-, -, -, -, hint, hout, hrw, hty8, hrout⟩ := G2.wits_spec hw
             -- in scope
             have tS : TyOkG θ' [] src.tyFv := fun g hg' h' hh => by
               rw [← hsrc] at hg'
@@ -467,7 +470,7 @@ theorem matchFctG2_soundX {f : Nat} {Γ : Ctx2} {ks : List Kind2} {s s' : Sig2} 
             have main₁ := gSub2_soundX hF f [] src (tgt.subst σw) st₂ st₃ Γ _ hg e₃ hp' tS tT rS rT
             have main₂ := gASub2_soundX hF f [] _ _ st₃ st Γ _ hc (.refl _) (hp'.mono e₂ e₃)
               tX tX' rX rX'
-            have ex := exactW_of_wits (fun i hi L hk => (hrw i hi L hk).1) hty8
+            have ex := exactW_of_wits (fun i hi L hk => (hrw i hi L hk).1) hty8 hint
               (Jg_rowVar (extR (· / 2) 0 0) θ') (Jg_rowVar (· / 2) θ') (step_fits (θ := θ') hp hw')
             -- read back
             have eS : src.subst (Jg (extR (· / 2) 0 0) θ') = s' := by
