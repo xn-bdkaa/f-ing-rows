@@ -204,6 +204,11 @@ A record lub always exists, since unshared labels are dropped. ⊓ differs from 
 (§5.2): the meet only *checks* shared functor components, because unifying through them would
 break J2. Here there are no flexible type variables, so a real glb is safe.
 
+**Not a true glb** (found 2026-12-19). ⊓ of monomorphic functors is greatest only among
+*monomorphic* lower bounds: `c = ∀ρ'. {..ρ'} → {..ρ'}` is below `{a} → {a}` and `{b} → {b}`
+(instantiating ρ' differently) but not below their ⊓ `{} → {a, b}`. So the solved witness can
+miss one that exists (`D8ProbeTests.lean`, the counterexample to M4 below).
+
 **Stated gap.** ⊓ of two *polymorphic* functors exists here only when they are equivalent.
 So a row field whose upper bounds are different polymorphic functors gets no witness, even
 when one exists. This is the same kind of limit as Layer 1's J3 caveat; M3.1 (polymorphic core)
@@ -550,7 +555,9 @@ marks statements or parts that belong to stage 2b.
   * **Exact:** at its first root, `Σ'[r̄/ρ̄]` and Σ have the same flat label set.
   * **[2b]** Lookup at component roots.
 * **(M4) Witnesses in functor subtyping (D8).** If some r̄ satisfies the premises of (fct),
-  then the solved r̄ does, provided every glb it needs exists. (It takes the fewest labels, no
+  then the solved r̄ does, provided every glb it needs exists *and is greatest among the lower
+  bounds that occur* (2026-12-19: the glb of §3 is not greatest in general, see the
+  counterexample there; user decision: semantic proviso). (It takes the fewest labels, no
   tail unless one is required, and for each label the greatest component below its upper bounds.)
   Tested, not proved; the polymorphic-functor gap of §3 is where the proviso fails. A second
   proviso (user decision 2026-12-19): no needed upper bound mentions a variable bound inside

@@ -140,3 +140,34 @@ end Probe2
 
 -- the proviso: bounds mentioning a variable bound inside are dropped
 #guard Probe2.run.any fun x => (x.1, x.2.1) == (1, 2) && !x.2.2
+
+/-! ## The limit of the glb (2026-12-19)
+
+`c = ∀ρ'. {..ρ'} → {..ρ'}` is below `{a} → {a}` and `{b} → {b}` but not below their ⊓
+`{} → {a, b}`; so `F ≤ G` below has the witness `ρ := {l : c}`, yet the solver proposes
+`ρ := {l : {} → {a, b}}` and the checker rejects. M4 holds only where the glbs are greatest. -/
+
+namespace GlbLimit
+open Probe
+def c : Sig2 := .fct [.row []] (rec [] (some 0)) (.ex [] (rec [] (some 0)))
+def U₁ : Sig2 := .fct [] (rec [("a", vI)]) (.ex [] (rec [("a", vI)]))
+def U₂ : Sig2 := .fct [] (rec [("b", vI)]) (.ex [] (rec [("b", vI)]))
+def C : Sig2 := rec [("u", rec [] (some 0)), ("v", rec [] (some 0))]
+def D' : Sig2 := rec [("l", c), ("m", vI)]
+def C' : Sig2 := rec [("u", rec [("l", U₁)]), ("v", rec [("l", U₂)])]
+def w : Tail2 := .nest (Row2.ofFlat [("l", c)] none)
+def σ : Subst2 := Subst2.inst 1 0 (fun _ => .int) (fun _ => w)
+end GlbLimit
+
+open Probe GlbLimit in
+#guard subA genSolver fuel [] c U₁ && subA genSolver fuel [] c U₂
+
+-- the witness passes the premises
+open Probe GlbLimit in
+#guard witFitsB [] [.row ["m"]] (fun _ => w) &&
+  subA genSolver fuel [] D' ((rec [] (some 0)).subst σ) &&
+  asubA genSolver fuel [] ((ASig2.ex [] C).subst σ) (.ex [] C')
+
+-- but the checker rejects F ≤ G
+open Probe GlbLimit in
+#guard !subA genSolver fuel [] (.fct [.row ["m"]] (rec [] (some 0)) (.ex [] C)) (.fct [] D' (.ex [] C'))

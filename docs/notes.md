@@ -1648,3 +1648,25 @@ tails, bounds under binders that do not mention them (about 7,700 problems).
 cases pass); bounds under binders stay a proviso of M4. Probe kept as `D8ProbeTests.lean`
 (sampled, about 3 s). Proof scope: asked; recommended the first-order fragment (ρ only in record
 tails outside functors and invariant components), 1,000–1,500 lines.
+
+**M4 counterexample: glbs are not greatest (2026-12-19).** With `c = ∀ρ'. {..ρ'} → {..ρ'}`,
+`U₁ = {a} → {a}`, `U₂ = {b} → {b}`: `c ≤ U₁` and `c ≤ U₂` (ρ' instantiated differently), but
+`c ≰ U₁ ⊓ U₂ = {} → {a, b}`. So for
+`F = ∀ρ # {m}. {..ρ} → {u : {..ρ}, v : {..ρ}}` and
+`G = {l : c, m : int} → {u : {l : U₁}, v : {l : U₂}}`, the witness `ρ := {l : c}` passes all
+premises (the exact remainder fails the lacks check), the solver proposes `ρ := {l : {} → {a, b}}`,
+and the checker rejects `F ≤ G`. The glb exists, so the spec's proviso does not cover this: §3's
+`⊓` is greatest only among monomorphic lower bounds. M4 (even first-order) needs a stronger
+proviso. Reproduction: scratch file, to be added to `D8ProbeTests.lean`.
+*Decision (2026-12-19): semantic proviso.* Plan for M4, first-order fragment, in spec terms
+(`Sub2` premises, as M4 is stated): left functor `∀ks. Σ → ∃[]. C`, right `∀ks'. Σ' → ∃[]. C'`;
+type binders rooted in Σ (genSolver's D8 branch); every row binder occurs in Σ and C only as
+record tails reachable through record fields (no functor, no `[= Ξ]`, no row component on the
+way). Then bounds are collected at depth 0 (no binder proviso needed) and only from C (Σ's
+record pairs are compared the other way). Steps: P2 the fragment predicate and a declarative
+description of the bounds (by paths); P3 `collectS` computes them (enough fuel); P4 the domain:
+`Σ[r] ≤ Σ[r*]` when r* has fewer labels and larger components (`r ≥ r*`), then transitivity;
+P5 the codomain: `C[r*] ≤ C'` field by field (labels from bounds, components by the glbs being
+below every bound, `glbS`/`lubS` soundness); P6 lacks for r*; P7 type witnesses (lookup agrees
+with the given ones, `Sub2` paths); P8 assembly. Proviso as a hypothesis: for each bound set,
+every component below all bounds is below the computed glb.
