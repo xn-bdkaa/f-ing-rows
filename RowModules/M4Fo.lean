@@ -1156,4 +1156,116 @@ theorem m4_shared {Δ : Ctx2} {ks : List Kind2} {s₁ C₁ s' C' : Sig2} {ts : N
   · rw [e₁ s₁ hs₁k]; exact hd'
   · rw [e₁ C₁ hC₁k]; exact hc'
 
+/-! ## M4 in the form of rule (fct) -/
+
+theorem renOk_shift (ks' Γ : Ctx2) : Ctx2.RenOk (· + ks'.length) Γ (ks' ++ Γ) := fun i k hi => by
+  show (ks' ++ Γ)[i + ks'.length]? = some k
+  rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel]; exact hi
+
+theorem Sig2.rowFv_rename_ge {k m : Nat} {s : Sig2} (h : ∀ j ∈ s.rowFv, k ≤ j) :
+    ∀ j ∈ (s.rename (Ren.lift (· + m) k)).rowFv, k ≤ j := fun j hj => by
+  rw [Sig2.rename_eq_subst] at hj
+  obtain ⟨i, hi, hj⟩ := Sig2.mem_rowFv_subst _ _ _ hj
+  have := h i hi
+  simp only [Subst2.ofRen, Tail2.rowFv, List.mem_singleton, Ren.lift] at hj
+  split at hj <;> omega
+
+mutual
+  theorem Sig2.RowFO_rename {k m : Nat} : ∀ {s : Sig2}, s.RowFO k →
+      (s.rename (Ren.lift (· + m) k)).RowFO k
+    | .val _, _ | .typ _, _ => trivial
+    | .str r, h => Row2.RowFO_rename (r := r) h
+    | .sig x, h => Sig2.rowFv_rename_ge (s := .sig x) h
+    | .rcomp r, h => Sig2.rowFv_rename_ge (s := .rcomp r) h
+    | .fct ks s x, h => Sig2.rowFv_rename_ge (s := .fct ks s x) h
+  theorem Row2.RowFO_rename {k m : Nat} : ∀ {r : Row2}, r.RowFO k →
+      (r.rename (Ren.lift (· + m) k)).RowFO k
+    | .nil, _ => trivial
+    | .cons _ s r, ⟨hs, hr⟩ => ⟨Sig2.RowFO_rename hs, Row2.RowFO_rename hr⟩
+    | .tail (.var _), _ => trivial
+    | .tail (.nest r), h => Row2.RowFO_rename (r := r) h
+end
+
+mutual
+  theorem Sig2.recDepth_rename (g : Nat → Nat) : ∀ s : Sig2, (s.rename g).recDepth = s.recDepth
+    | .str r => by simp [Sig2.rename, Sig2.recDepth, Row2.recDepth_rename g r]
+    | .val _ | .typ _ | .sig _ | .rcomp _ | .fct _ _ _ => rfl
+  theorem Row2.recDepth_rename (g : Nat → Nat) : ∀ r : Row2, (r.rename g).recDepth = r.recDepth
+    | .nil => rfl
+    | .cons _ s r => by
+        simp [Row2.rename, Row2.recDepth, Sig2.recDepth_rename g s, Row2.recDepth_rename g r]
+    | .tail (.var _) => rfl
+    | .tail (.nest r) => by simp [Row2.rename, Tail2.rename, Row2.recDepth, Row2.recDepth_rename g r]
+end
+
+theorem TyRooted.rename_lift {ks : List Kind2} {s : Sig2} (m : Nat) (h : TyRooted ks s) :
+    TyRooted ks (s.rename (Ren.lift (· + m) ks.length)) := by
+  intro i hi hk
+  obtain ⟨p, hp⟩ := h i hi hk
+  refine ⟨p, ?_⟩
+  rw [Sig2.rename_eq_subst]
+  have := Sig2.lookupPath_subst (Subst2.ofRen (Ren.lift (· + m) ks.length)) p hp
+  simp only [Sig2.subst, Ty.subst, Subst2.ofRen, Ren.lift, hi, ite_true] at this
+  exact this
+
+theorem Ren.lift_zero_fun (g : Nat → Nat) : Ren.lift g 0 = g := by
+  funext i; simp [Ren.lift]
+
+/-- **M4, first-order** (spec §7, user decisions 2026-12-19): for
+`∀ks. Σ → ∃[]. C ≤ ∀ks'. Σ' → ∃[]. C'`, if witnesses `ts, rs` pass the premises of (fct) and
+D8's glbs are greatest (`GlbOk`), the witnesses D8's solver returns (on the problem `fctProbs`
+builds) pass them too. First-order: the row binders occur in `Σ` and `C` only as record tails
+reached through record fields; the type binders are rooted in `Σ`. -/
+theorem m4 {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2} {ts : Nat → Ty}
+    {rs : Nat → Tail2} {f : Nat}
+    (fk : (Sig2.fct ks s (.ex [] C)).WK Γ) (fw : (Sig2.fct ks s (.ex [] C)).WF Γ)
+    (gw : (Sig2.fct ks' s' (.ex [] C')).WF Γ)
+    (hty : TyRooted ks s) (hfo : s.RowFO ks.length) (hfoC : C.RowFO ks.length)
+    (hok : (Subst2.inst ks.length ks'.length ts rs).Ok (ks ++ Γ) (ks' ++ Γ))
+    (hd : Sub2 (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts rs)))
+    (hc : Sub2 (ks' ++ Γ) (C.subst (Subst2.inst ks.length ks'.length ts rs)) C')
+    (hf : C.recDepth < f)
+    (hg : ∀ j (hj : j < ks.length) L, ks[j] = .row L → GlbOk (f + 1) (ks' ++ Γ)
+      (collectS ks.length f 0 0 true (C.rename (Ren.lift (· + ks'.length) ks.length)) C') j) :
+    ∃ ts' rs', d8Solver (f + 1) (ks' ++ Γ) ks (fctProbs ks ks' s (.ex [] C) s' (.ex [] C'))
+        = some (ts', rs') ∧ WitFits (ks' ++ Γ) ks rs' ∧
+      Sub2 (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts' rs')) ∧
+      Sub2 (ks' ++ Γ) (C.subst (Subst2.inst ks.length ks'.length ts' rs')) C' := by
+  let g := Ren.lift (· + ks'.length) ks.length
+  have hR : Ctx2.RenOk g (ks ++ Γ) (ks ++ (ks' ++ Γ)) := (renOk_shift ks' Γ).lift ks
+  -- the witnesses as a substitution into the shared context
+  have hok' : (Subst2.inst ks.length 0 ts rs).Ok (ks ++ (ks' ++ Γ)) (ks' ++ Γ) := by
+    have hwk : witWKB ([] ++ (ks' ++ Γ)) ks ts rs = true := witWKB_of
+      (fun i hi hk => by
+        have := hok.1 i (by rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, hk])
+        simpa [Subst2.inst, hi] using this)
+      (fun i hi L hk => by
+        have := hok.2 i L (by rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, hk])
+        simp only [Subst2.inst, hi, ite_true] at this
+        exact this.1)
+    have hfit : witFitsB ([] ++ (ks' ++ Γ)) ks rs = true := witFitsB_complete fun i hi L hk => by
+      have := hok.2 i L (by rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, hk])
+      simp only [Subst2.inst, hi, ite_true] at this
+      exact this.2.2
+    exact Subst2.inst_ok' (ks' := []) hwk hfit (fun i hi L hk => by
+      have := hok.2 i L (by rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, hk])
+      simp only [Subst2.inst, hi, ite_true] at this
+      exact this.2.1)
+  have hprobs : fctProbs ks ks' s (.ex [] C) s' (.ex [] C') =
+      [(.ex [] (C.rename g), .ex [] C', true), (.ex [] (s.rename g), .ex [] s', false)] := by
+    simp only [fctProbs, ASig2.rename, List.length_nil, Ren.lift_zero_fun]
+    rfl
+  have hroot : (s.rename g).RootsAll ks := fun i hi hr => by
+    have := Sig2.Rooted_rename g i s (fw.1 i hi hr)
+    simpa [g, Ren.lift, hi] using this
+  obtain ⟨ts', rs', hsol, hfit, hd', hc'⟩ := m4_shared (Δ := ks' ++ Γ) hok'
+    (Sig2.WK_rename hR s fk.1) (Sig2.WF_rename hR s fw.2.1) (Sig2.WK_rename hR C fk.2)
+    (Sig2.WF_rename hR C fw.2.2.2) gw.2.1 hroot (hty.rename_lift _)
+    (Sig2.RowFO_rename hfo) (Sig2.RowFO_rename hfoC)
+    (by rw [Sig2.rename_lift_inst]; exact hd) (by rw [Sig2.rename_lift_inst]; exact hc)
+    (by rw [Sig2.recDepth_rename]; exact hf) hg
+  refine ⟨ts', rs', by rw [hprobs]; exact hsol, hfit, ?_, ?_⟩
+  · rw [← Sig2.rename_lift_inst]; exact hd'
+  · rw [← Sig2.rename_lift_inst]; exact hc'
+
 end RowModules
