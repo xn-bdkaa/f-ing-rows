@@ -148,8 +148,11 @@ mutual
         | (subst h; exact G2.Ext.addEq _ _)
         | skip
       · rename_i x y
-        obtain ⟨E, -, rfl⟩ := Option.map_eq_some_iff.mp h
-        exact G2.Ext.addDEqs _ _
+        obtain ⟨st₁, h₁, h₂⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨E, -, rfl⟩ := Option.map_eq_some_iff.mp h₁
+        obtain ⟨st₂, h₃, h₄⟩ := Option.bind_eq_some_iff.mp h₂
+        exact (G2.Ext.addDEqs _ _).trans
+          ((gASub2_ext f _ _ _ _ _ h₃).trans (gASub2_ext f _ _ _ _ _ h₄))
       · exact gRec2_ext _ _ _ _ _ _ h
       · rename_i r r'
         obtain ⟨st₁, h₁, h₂⟩ := Option.bind_eq_some_iff.mp h
@@ -1068,7 +1071,10 @@ mutual
         have e := hF.eqs _ (he.eqs _ List.mem_cons_self)
         show Sub2 Δ (.typ (a.subst (Jg ρ θ).ty)) (.typ (b.subst (Jg ρ θ).ty))
         rw [Jg_tysubst, Jg_tysubst, e]; exact Sub2.refl _ _
-      · exact sig_sound hF hp he h ts tt
+      · obtain ⟨st₁, h₁, h₂⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨st₂, h₃, h₄⟩ := Option.bind_eq_some_iff.mp h₂
+        exact sig_sound hF hp
+          (((gASub2_ext f _ _ _ _ _ h₃).trans (gASub2_ext f _ _ _ _ _ h₄)).trans he) h₁ ts tt
       · exact gRec2_sound hF f sc _ _ st st' Δ ρ h he hp ts tt rs rt
       · rename_i r r'
         obtain ⟨st₁, h₁, h₂⟩ := Option.bind_eq_some_iff.mp h
