@@ -408,4 +408,179 @@ theorem checkerComplete : CheckerComplete := by
   obtain ⟨n, d⟩ := h
   exact ⟨n, fun f hf => (checker_exact n).2 Γ x y d.weak xk xw yk yw f hf⟩
 
+/-! ## Matching for application (G6) -/
+
+mutual
+  theorem Sig2.tyFv_fvs : ∀ s : Sig2, ∀ i ∈ s.tyFv, i ∈ s.fvs
+    | .val _, _, h | .typ _, _, h => h
+    | .sig x, i, h => ASig2.tyFv_fvs x i h
+    | .str r, i, h => Row2.tyFv_fvs r i h
+    | .rcomp r, i, h => Row2.tyFv_fvs r i h
+    | .fct ks s x, i, h => by
+        simp only [Sig2.tyFv, Sig2.fvs] at h ⊢
+        refine mem_unbind2_iff.mpr ?_
+        rcases List.mem_append.mp (mem_unbind2_iff.mp h) with h | h
+        · exact List.mem_append_left _ (Sig2.tyFv_fvs s _ h)
+        · exact List.mem_append_right _ (ASig2.tyFv_fvs x _ h)
+  theorem ASig2.tyFv_fvs : ∀ x : ASig2, ∀ i ∈ x.tyFv, i ∈ x.fvs
+    | .ex ks s, i, h => by
+        simp only [ASig2.tyFv, ASig2.fvs] at h ⊢
+        exact mem_unbind2_iff.mpr (Sig2.tyFv_fvs s _ (mem_unbind2_iff.mp h))
+  theorem Row2.tyFv_fvs : ∀ r : Row2, ∀ i ∈ r.tyFv, i ∈ r.fvs
+    | .nil, _, h => h
+    | .cons _ s r, i, h => by
+        simp only [Row2.tyFv, Row2.fvs, List.mem_append] at h ⊢
+        exact h.imp (Sig2.tyFv_fvs s i) (Row2.tyFv_fvs r i)
+    | .tail (.var _), _, h => by simp [Row2.tyFv, Tail2.tyFv] at h
+    | .tail (.nest r), i, h => Row2.tyFv_fvs r i h
+end
+
+/-- A lookup witness of a type parameter that the target uses is the derivation's. -/
+theorem tyWit_occ {Γt Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {ts : Nat → Ty}
+    {rs : Nat → Tail2} {n m : Nat} (hw : tgt.WF Γt)
+    (hsub : SubXW Δ n src (tgt.subst (Subst2.inst ks.length m ts rs))) {i : Nat}
+    (hi : i < ks.length) (hocc : i ∈ tgt.tyFv) {τ : Ty} (h : tyWit src tgt i = some τ) :
+    τ = ts i := by
+  cases hp : tgt.typeRoot i with
+  | none =>
+    simp only [tyWit, hp] at h
+    split at h
+    · cases h
+    · rename_i hn; exact absurd (Sig2.tyFv_fvs tgt i hocc) hn
+  | some p =>
+    have hl := Sig2.typeRoot_lookup hw hp
+    have hl' := Sig2.lookupPath_subst (Subst2.inst ks.length m ts rs) p hl
+    simp only [Sig2.subst, Ty.subst, Subst2.inst, hi, ite_true] at hl'
+    obtain ⟨n', u', hu', hsu⟩ := SubXW.path p hsub hl'
+    have e : u' = .typ (ts i) := by cases hsu; rfl
+    subst e
+    simp only [tyWit, hp, hu', Option.some.injEq] at h
+    exact h.symm
+
+/-- Witnesses agreeing on the variables a well-kinded signature uses give the same instance. -/
+theorem inst_agree_occ {Γ : Ctx2} {ks : List Kind2} {m : Nat} {ts ts' : Nat → Ty}
+    {rs rs' : Nat → Tail2} {s : Sig2} (hk : s.WK (ks ++ Γ))
+    (ht : ∀ i (hi : i < ks.length), i ∈ s.tyFv → ts' i = ts i)
+    (hr : ∀ i (hi : i < ks.length) L, ks[i] = .row L → rs' i = rs i) :
+    s.subst (Subst2.inst ks.length m ts' rs') = s.subst (Subst2.inst ks.length m ts rs) := by
+  have hfv := Sig2.WK_fv s hk
+  refine Sig2.subst_ext_fv s (fun i h => ?_) (fun i h => ?_)
+  · simp only [Subst2.inst]
+    split
+    · rename_i hlt; exact ht i hlt h
+    · rfl
+  · simp only [Subst2.inst]
+    split
+    · rename_i hlt
+      obtain ⟨L, hL⟩ := hfv.2 i h
+      rw [List.getElem?_append_left hlt, List.getElem?_eq_getElem hlt, Option.some.injEq] at hL
+      exact hr i hlt L hL
+    · rfl
+
+/-- **Step 3b, unrooted: matching for application is complete.** -/
+theorem matchAppComplete : MatchAppComplete := by
+  intro Γ s₂ ks s x ts rs s₂k s₂w fk fw _ ⟨wo, n, hsub⟩ hd
+  have hrow : ∀ i (hi : i < ks.length) L, ks[i] = .row L → rowWit s₂ s i = some (rs i) :=
+    fun i hi L hk => by have := wo i hi; rw [hk] at this; exact this.1
+  have hok : Subst2.WitOk Γ ks ts rs := by
+    intro i hi
+    have := wo i hi
+    split
+    · rename_i hk; rw [hk] at this; exact this
+    · rename_i L hk; rw [hk] at this
+      exact ⟨(rowWit_ok this.1 s₂k s₂w).1, (rowWit_ok this.1 s₂k s₂w).2, this.2⟩
+  obtain ⟨sσw, sσk⟩ := Sig2.WF_inst hok fk.1 fw.2.1
+  have hfv := Sig2.WK_fv s fk.1
+  -- the derivation's witnesses, padded as exact witnesses
+  let tsP : Nat → Ty := fun i => if ks[i]? = some .ty then ts i else .int
+  let rsP : Nat → Tail2 := fun i => if ks[i]? = some .ty then .nest .nil else rs i
+  have heP : ExactWits Γ ks s₂ s tsP rsP := by
+    intro i hi
+    have := wo i hi
+    cases hk : ks[i] with
+    | ty => rw [hk] at this; simp [tsP, rsP, List.getElem?_eq_getElem hi, hk, this]
+    | row L => rw [hk] at this; simp [tsP, rsP, List.getElem?_eq_getElem hi, hk, this]
+  have e₀ : s.subst (Subst2.inst ks.length 0 tsP rsP) = s.subst (Subst2.inst ks.length 0 ts rs) :=
+    (inst_agree (Γ := Γ) (m := 0)
+      (fun i hi hk => by simp [tsP, List.getElem?_eq_getElem hi, hk])
+      (fun i hi L hk => by simp [rsP, List.getElem?_eq_getElem hi, hk])).1 s fk.1
+  have hsubP : SubXH Γ n s₂ (s.subst (Subst2.inst ks.length 0 tsP rsP)) := by rw [e₀]; exact hsub
+  have appW : AppWits exactRel Γ s₂ ks s ts rs := ⟨wo, n, hsub⟩
+  refine ⟨n, fun f hf => ?_⟩
+  cases hw : wits ks s₂ s with
+  | some p =>
+    obtain ⟨ts₀, rs₀⟩ := p
+    have hrs : ∀ i (hi : i < ks.length) L, ks[i] = .row L → rs₀ i = rs i := fun i hi L hk => by
+      have := wits_rows hw i hi L hk; rw [hrow i hi L hk] at this; exact (Option.some.inj this).symm
+    have hts : ∀ i (hi : i < ks.length), i ∈ s.tyFv → ts₀ i = ts i := fun i hi hocc => by
+      have hty : ks[i] = .ty := by
+        have := hfv.1 i hocc
+        rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, Option.some.injEq] at this
+        exact this
+      exact tyWit_occ fw.2.1 hsub.weak hi hocc (wits_tys hw i hi hty)
+    have e₁ := inst_agree_occ (m := 0) fk.1 hts hrs
+    have hc := (checker_exact n).1 Γ s₂ _ hsub.weak s₂k s₂w sσk sσw f hf
+    rw [← e₁] at hc
+    have hfit : witFitsB Γ ks rs₀ = true := witFitsB_complete fun i hi L hk => by
+      rw [hrs i hi L hk]; have := wo i hi; rw [hk] at this; exact this.2
+    have wo₀ : WitsOk Γ s₂ ks s ts₀ rs₀ := by
+      intro i hi
+      have := wo i hi
+      cases hk : ks[i] with
+      | ty => exact tyWit_wk (wits_tys hw i hi hk) s₂k
+      | row L => rw [hk] at this; rw [hrs i hi L hk]; exact this
+    refine ⟨ts₀, rs₀, by simp [matchApp, hw, hfit, hc], ?_, ?_,
+      AppWits.unique fk.2 appW ⟨wo₀, n, by rw [e₁]; exact hsub⟩ hd⟩
+    · refine witWKB_of (fun i hi hk => ?_) (fun i hi L hk => ?_)
+      · exact tyWit_wk (wits_tys hw i hi hk) s₂k
+      · rw [hrs i hi L hk]; exact (rowWit_ok (hrow i hi L hk) s₂k s₂w).1
+    · exact exactRowsB_complete (fun i hi L hk => by rw [hrs i hi L hk]; exact hrow i hi L hk)
+  | none =>
+    have hall' : allTyRooted ks s = false := by
+      cases hall : allTyRooted ks s with
+      | false => rfl
+      | true =>
+        obtain ⟨ts₀, rs₀, hw', -⟩ := wits_agreeW fw.2.1 (tyRooted_of_all fw.2.1 hall) hrow hsub.weak
+        rw [hw] at hw'; cases hw'
+    have hex : ASubXH Γ (n + 1) (.ex [] s₂) (.ex ks s) := .ex tsP rsP heP hsubP
+    obtain ⟨⟨ts', rs'⟩, hm⟩ := Option.isSome_iff_exists.mp (matchG2_complete (f := f) hex (by omega))
+    obtain ⟨he', n₁, d'⟩ := matchG2_soundX hm
+    simp only [List.nil_append, List.length_nil] at he' d'
+    have rsC := he'.rows_clean s₂k s₂w
+    have hK := kcSub_inst (Δ := Γ) (ks := ks) (ks' := []) (rs := rs') he'.int
+    have dC := SubXW.kcH d'
+    simp only [List.nil_append, List.length_nil] at hK
+    rw [Sig2.kc_subst hK, Sig2.kc_of_WK s₂k, Sig2.kc_of_WK fk.1, inst_rows_eq rsC] at dC
+    have ag := ExactWitsW.er_agree heP.weak he' rfl rfl
+    have dR := SubXW.reheight hsubP.weak dC.weak rfl (inst_er_eq ag rfl)
+    have rowsOk' : ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs' i).WK Γ ∧ (rs' i).WF Γ :=
+      fun i hi L hk => by have := he' i hi; rw [hk] at this; exact rowWit_ok this.1 s₂k s₂w
+    have hfit : witFitsB Γ ks rs' = true := witFitsB_complete fun i hi L hk => by
+      have := he' i hi; rw [hk] at this; exact this.2.2
+    have hwk : witWKB Γ ks (fun i => (ts' i).kc Γ) rs' = true :=
+      witWKB_of (fun i _ _ => Ty.kc_WK _ _) (fun i hi L hk => (rowsOk' i hi L hk).1)
+    have hokC := Subst2.inst_ok' (Γ := Γ) (ks' := []) hwk hfit (fun i hi L hk => (rowsOk' i hi L hk).2)
+    have hc := (checker_exact n).1 Γ s₂ _ dR s₂k s₂w (Sig2.WK_subst hokC s fk.1)
+      (Sig2.WF_subst hokC s fk.1 fw.2.1) f hf
+    have hokB : witOkB Γ ks (fun i => (ts' i).kc Γ) rs' = true :=
+      witOkB_of (fun i _ _ => Ty.kc_WK _ _) rowsOk'
+    have hsv : genSolver f Γ ks [(.ex [] s, .ex [] s₂, false)] = some (fun i => (ts' i).kc Γ, rs') := by
+      simp only [genSolver, Solver.guard, rawGenSolver, hall', Bool.false_eq_true, ite_false, hm,
+        hokB, ite_true]
+    have wo' : WitsOk Γ s₂ ks s (fun i => (ts' i).kc Γ) rs' := by
+      intro i hi
+      have := he' i hi
+      cases hk : ks[i] with
+      | ty => exact Ty.kc_WK _ _
+      | row L => rw [hk] at this; exact ⟨this.1, this.2.2⟩
+    refine ⟨fun i => (ts' i).kc Γ, rs', by simp [matchApp, hw, hsv, hfit, hc], hwk, ?_,
+      AppWits.unique fk.2 appW ⟨wo', n₁, dC⟩ hd⟩
+    exact exactRowsB_complete (fun i hi L hk => by have := he' i hi; rw [hk] at this; exact this.1)
+
+/-- **Completeness of elaboration (M1.3), without rootedness**: if the exact declarative rules
+give a closed `M : Ξ`, the elaborator returns `Ξ` for all large enough fuel. No hypotheses. -/
+theorem elab_complete {f : Nat} {M : ModE2} {x : ASig2} (d : DeclM exactRel ⟨[], [], [], f⟩ M x) :
+    ∃ f₀, ∀ f' ≥ f₀, ∃ e, elabM2 ⟨[], [], [], f'⟩ M = some (x, e) :=
+  elab_complete_exact checkerComplete matchAppComplete d
+
 end RowModules
