@@ -772,4 +772,166 @@ theorem solveRow_spec {f : Nat} {Δ : Ctx2} {b : Bounds} {j : Nat} (hg : GlbOk f
       subst e
       simp at nd₀
 
+/-! ## The core of M4 -/
+
+theorem reach_wf {Δ : Ctx2} {σ : Subst2} : ∀ {a b : Sig2} {r r' : Row2}, Reach a b r r' →
+    (a.subst σ).WF Δ → (Sig2.str (r.subst σ)).WF Δ
+  | _, _, _, _, .here, h => h
+  | _, _, _, _, .field hl _ hr, h =>
+      reach_wf hr (Row2.WF_of_fields h.2.2 _ (Row2.mem_subst_fields (List.mem_of_lookup hl)))
+
+theorem RowGe.refl (Δ : Ctx2) (t : Tail2) : RowGe Δ t t :=
+  ⟨fun p hp => ⟨p.2, hp, Sub2.refl _ _⟩, Or.inr rfl⟩
+
+theorem reach_tail_mem : ∀ {a b : Sig2} {r r' : Row2} {j : Nat}, Reach a b r r' →
+    r.tailVar = some j → j ∈ a.rowFv
+  | _, _, r, _, _, .here, h => Row2.tailVar_rowFv r _ h
+  | _, _, _, _, _, .field hl _ hr, h => by
+      simp only [Sig2.rowFv]
+      exact Row2.mem_rowFv_of_lookup hl _ (reach_tail_mem hr h)
+
+theorem Tail2.mem_unique {t : Tail2} {l : Label} {c c' : Sig2} (hn : t.labels.Nodup)
+    (h : (l, c) ∈ t.fields) (h' : (l, c') ∈ t.fields) : c = c' := by
+  have a := List.lookup_of_mem_nodup hn h
+  have b := List.lookup_of_mem_nodup hn h'
+  rw [a] at b; exact Option.some.inj b
+
+theorem Tail2.ofFlat_fields (fs : List (Label × Sig2)) (t : Option Nat) :
+    (Tail2.nest (Row2.ofFlat fs t)).fields = fs := Row2.ofFlat_fields fs t
+
+theorem Tail2.ofFlat_tailVar (fs : List (Label × Sig2)) (t : Option Nat) :
+    (Tail2.nest (Row2.ofFlat fs t)).tailVar = t := Row2.ofFlat_tailVar fs t
+
+section Core
+
+variable {Δ : Ctx2} {ks : List Kind2} {s₁ C₁ s' C' : Sig2} {ts : Nat → Ty} {rs : Nat → Tail2}
+  {f : Nat}
+
+/-- **M4, first-order core**: if the witnesses `rs` pass the premises of (fct), in the shared
+context, then so do the solved rows (kept as `rs` at type binders). -/
+theorem m4_core (hok : (Subst2.inst ks.length 0 ts rs).Ok (ks ++ Δ) Δ)
+    (hs₁k : s₁.WK (ks ++ Δ)) (hC₁k : C₁.WK (ks ++ Δ)) (hC₁w : C₁.WF (ks ++ Δ))
+    (hfo₁ : s₁.RowFO ks.length) (hfoC : C₁.RowFO ks.length)
+    (hd : Sub2 Δ s' (s₁.subst (Subst2.inst ks.length 0 ts rs)))
+    (hc : Sub2 Δ (C₁.subst (Subst2.inst ks.length 0 ts rs)) C')
+    (hf : C₁.recDepth < f)
+    (hg : ∀ j (hj : j < ks.length) L, ks[j] = .row L →
+      GlbOk f Δ (collectS ks.length f 0 0 true C₁ C') j) :
+    ∃ rs' : Nat → Tail2,
+      (∀ j (hj : j < ks.length) L, ks[j] = .row L →
+        solveRow f Δ j (collectS ks.length f 0 0 true C₁ C') = some (rs' j)) ∧
+      WitFits Δ ks rs' ∧
+      Sub2 Δ s' (s₁.subst (Subst2.inst ks.length 0 ts rs')) ∧
+      Sub2 Δ (C₁.subst (Subst2.inst ks.length 0 ts rs')) C' := by
+  let k := ks.length
+  let σ := Subst2.inst k 0 ts rs
+  let B := collectS k f 0 0 true C₁ C'
+  have hCw : (C₁.subst σ).WF Δ := Sig2.WF_subst hok C₁ hC₁k hC₁w
+  have hfitR : ∀ j (hj : j < k) L, ks[j] = .row L → (rs j).Fits Δ L := fun j hj L hk => by
+    have := (hok.2 j L (by rw [List.getElem?_append_left hj, List.getElem?_eq_getElem hj, hk]))
+    simp only [Subst2.inst, show j < ks.length from hj, ite_true] at this
+    exact this.2.2
+  -- every collected demand is met by the given rows, at a reached pair
+  have atPair : ∀ r r' j, Reach C₁ C' r r' → r.tailVar = some j → j < k →
+      (∀ p ∈ r'.fields, p.1 ∉ r.labels → ∃ c, (p.1, c) ∈ (rs j).fields ∧ Sub2 Δ c p.2) ∧
+        ∀ π, r'.tailVar = some π → (rs j).tailVar = some π := fun r r' j hr ht hjk =>
+    given_at_pair hjk ht (reach_sub hr hc hCw) (reach_wf hr hCw)
+  have snd := collectS_pos_sound k f C₁ C' hfoC
+  -- the solved rows
+  have solved : ∀ j (hj : j < k) L, ks[j] = .row L → ∃ fs t,
+      solveRow f Δ j B = some (.nest (Row2.ofFlat fs t)) ∧ (fs.map Prod.fst).Nodup ∧
+      (∀ p ∈ fs, (∃ U, (j, p.1, U) ∈ B.1) ∧ glbList f Δ (boundsOf B j p.1) = some p.2) ∧
+      (∀ l U, (j, l, U) ∈ B.1 → ∃ G, (l, G) ∈ fs) ∧ (∀ π, t = some π ↔ (j, π) ∈ B.2) :=
+    fun j hj L hk => solveRow_spec (hg j hj L hk) (fun π π' h₁ h₂ => by
+      obtain ⟨r₁, r₁', hr₁, ht₁, hjk₁, hπ₁⟩ := snd.2 (j, π) h₁
+      obtain ⟨r₂, r₂', hr₂, ht₂, hjk₂, hπ₂⟩ := snd.2 (j, π') h₂
+      have a := (atPair r₁ r₁' j hr₁ ht₁ hjk₁).2 π hπ₁
+      have b := (atPair r₂ r₂' j hr₂ ht₂ hjk₂).2 π' hπ₂
+      rw [a] at b; exact Option.some.inj b)
+  -- the witnesses: solved at row binders, given elsewhere
+  let rs' : Nat → Tail2 := fun j => match ks[j]? with
+    | some (.row _) => (solveRow f Δ j B).getD (rs j)
+    | _ => rs j
+  have rs'_row : ∀ j (hj : j < k) L, ks[j] = .row L → ∀ fs t,
+      solveRow f Δ j B = some (.nest (Row2.ofFlat fs t)) → rs' j = .nest (Row2.ofFlat fs t) :=
+    fun j hj L hk fs t h => by
+      simp only [rs', List.getElem?_eq_getElem (show j < ks.length from hj), hk, h, Option.getD_some]
+  have rs'_ty : ∀ j (hj : j < k), ks[j] = .ty → rs' j = rs j := fun j hj hk => by
+    simp only [rs', List.getElem?_eq_getElem (show j < ks.length from hj), hk]
+  -- each solved row is above the given one
+  have hge : ∀ j < k, RowGe Δ (rs j) (rs' j) := by
+    intro j hj
+    cases hk : ks[j] with
+    | ty => rw [rs'_ty j hj hk]; exact RowGe.refl Δ _
+    | row L =>
+      obtain ⟨fs, t, hsol, -, hfs, -, ht⟩ := solved j hj L hk
+      rw [rs'_row j hj L hk fs t hsol]
+      refine ⟨fun p hp => ?_, ?_⟩
+      · rw [Tail2.ofFlat_fields] at hp
+        obtain ⟨⟨U, hU⟩, hglb⟩ := hfs p hp
+        obtain ⟨r, r', hr, hrt, hjk, hpU, hpn⟩ := snd.1 (j, p.1, U) hU
+        obtain ⟨c, hc, -⟩ := (atPair r r' j hr hrt hjk).1 (p.1, U) hpU hpn
+        have below : ∀ U' ∈ boundsOf B j p.1, Sub2 Δ c U' := fun U' hU' => by
+          have hU'm := mem_boundsOf.mp hU'
+          obtain ⟨r₂, r₂', hr₂, hrt₂, hjk₂, hpU₂, hpn₂⟩ := snd.1 (j, p.1, U') hU'm
+          obtain ⟨c', hc', hsub⟩ := (atPair r₂ r₂' j hr₂ hrt₂ hjk₂).1 (p.1, U') hpU₂ hpn₂
+          rw [Tail2.mem_unique (hfitR j hj L hk).1 hc hc']
+          exact hsub
+        obtain ⟨G, hG, -, greatest⟩ := hg j hj L hk p.1 U hU
+        rw [hglb, Option.some.injEq] at hG
+        exact ⟨c, hc, hG ▸ greatest c below⟩
+      · rw [Tail2.ofFlat_tailVar]
+        cases e : t with
+        | none => exact Or.inl rfl
+        | some π =>
+          right
+          obtain ⟨r, r', hr, hrt, hjk, hπ⟩ := snd.2 (j, π) ((ht π).mp e)
+          exact ((atPair r r' j hr hrt hjk).2 π hπ).symm
+  -- every codomain demand is met by the solved rows
+  have hcod : ∀ r r', Reach C₁ C' r r' → ∀ j, r.tailVar = some j → j < k →
+      CodOk Δ rs' j r r' := by
+    intro r r' hr j hrt hjk
+    obtain ⟨L, hL⟩ := (Sig2.WK_fv C₁ hC₁k).2 j (reach_tail_mem hr hrt)
+    rw [List.getElem?_append_left hjk, List.getElem?_eq_getElem hjk, Option.some.injEq] at hL
+    obtain ⟨fs, t, hsol, -, hfs, hlab, ht⟩ := solved j hjk L hL
+    have cpl := collectS_pos_complete k hr hfoC f hf j hrt hjk
+    unfold CodOk
+    rw [rs'_row j hjk L hL fs t hsol]
+    refine ⟨fun p hp hn => ?_, fun π hπ => ?_⟩
+    · have hB := cpl.1 p hp hn
+      obtain ⟨G, hG⟩ := hlab p.1 p.2 hB
+      rw [Tail2.ofFlat_fields]
+      refine ⟨G, hG, ?_⟩
+      obtain ⟨-, hglb⟩ := hfs (p.1, G) hG
+      obtain ⟨G', hG', lower, -⟩ := hg j hjk L hL p.1 p.2 hB
+      rw [hglb, Option.some.injEq] at hG'
+      have e : G = G' := hG'
+      rw [e]; exact lower p.2 (mem_boundsOf.mpr hB)
+    · rw [Tail2.ofFlat_tailVar]; exact (ht π).mpr (cpl.2 π hπ)
+  refine ⟨rs', fun j hj L hk => ?_, ?_, ?_, ?_⟩
+  · obtain ⟨fs, t, hsol, -⟩ := solved j hj L hk
+    rw [rs'_row j hj L hk fs t hsol]; exact hsol
+  · intro j hj L hk
+    obtain ⟨fs, t, hsol, hnd, -, -, ht⟩ := solved j hj L hk
+    have hR := hfitR j hj L hk
+    have hgj := hge j hj
+    rw [rs'_row j hj L hk fs t hsol] at hgj ⊢
+    have sub : ∀ l ∈ (Tail2.nest (Row2.ofFlat fs t)).labels, l ∈ (rs j).labels := fun l hl => by
+      simp only [Tail2.labels, Tail2.ofFlat_fields, List.mem_map] at hl
+      obtain ⟨p, hp, rfl⟩ := hl
+      obtain ⟨c, hc, -⟩ := hgj.1 p (by rw [Tail2.ofFlat_fields]; exact hp)
+      exact List.mem_map.mpr ⟨_, hc, rfl⟩
+    refine ⟨by simp only [Tail2.labels, Tail2.ofFlat_fields]; exact hnd,
+      fun h => hR.2.1 (sub _ h), fun l hl => hR.2.2.1 l (sub l hl), fun π hπ => ?_⟩
+    rw [Tail2.ofFlat_tailVar] at hπ
+    rcases hgj.2 with e | e
+    · rw [Tail2.ofFlat_tailVar, hπ] at e; cases e
+    · rw [Tail2.ofFlat_tailVar, hπ] at e
+      obtain ⟨h₁, h₂⟩ := hR.2.2.2 π e.symm
+      exact ⟨h₁, h₂.mono sub⟩
+  · exact Sub2.trans hd (Sig2.mono_FO hge s₁ hfo₁)
+  · exact Sig2.cod_FO C₁ hfoC hCw C' hc hcod
+
+end Core
+
 end RowModules
