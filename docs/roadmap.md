@@ -8,8 +8,8 @@ design questions: `design.md` §8.
 M0 and M2 are done: Layers 1 and 2 are one Lean development (about 30k lines, no `sorry`,
 standard axioms only); Layer 1 has been generalized into Layer 2 and retired. **M1 (core) is done,
 with the gaps below: target type safety (M1.1), kinding (M1.2), elaboration completeness on the
-rooted fragment (M1.3), conservativity over F-ing (M1.4).** The core scope (M0–M2) is complete;
-D-Doc remains in progress. The results are weaker than first stated in these ways:
+rooted fragment (M1.3), conservativity over F-ing (M1.4).** The core scope (M0–M2) and its
+deliverables (D-Lean, D-Spec, D-Doc) are complete. The results are weaker than first stated in these ways:
 * completeness is proved on fragments only (exact rule: first-order linear targets; unrooted
   types: given exact row witnesses), and the checker runs on fuel (termination open);
 * D8's row-witness solver is tested, not proved (M4, as decided); lacks implication (M3) is
@@ -100,8 +100,10 @@ proved for it, and widening it is later work (M3).
 * **D-Spec.** A precise specification: `layer1-spec.md` and `layer2-spec.md` (draft). *(Done.)*
 * **D-Doc.** A self-contained account of the design: motivation (the Handle pattern), the
   semantics, worked examples (weather providers, `AddLogging`, `Cached`), the theorems with their
-  Lean names, and comparison with prior art. *(In progress: `layer2.md`, `design.md`,
-  `prior-art.md`, the site; the worked examples run on the Lean elaborator, `ExamplesTests.lean`.)*
+  Lean names, and comparison with prior art. *(Done 2026-12-18 as the site (user decision):
+  Front, Idea, Semantics (new), Examples (new, each example checked by `ExamplesTests.lean`),
+  Goals, Results, Roadmap, Related; with `layer2.md`, `design.md`, `prior-art.md` as the long
+  form.)*
 
 ## Milestones
 

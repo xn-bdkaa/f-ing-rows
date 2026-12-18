@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="script-src 'self'; base-uri 'self'"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>Semantics — F-ing Rows</title><base href=".././"/><style>:root {
+    /** Typography **/
+    /* The font family used for headers, ToC entries, etc */
+    --verso-structure-font-family: "Helvetica Neue", "Segoe UI", "Roboto", Arial, sans-serif;
+    /* The font family used for body text */
+    --verso-text-font-family: "Helvetica Neue", "Segoe UI", "Roboto", Arial, sans-serif;
+    /* The font family used for code */
+    --verso-code-font-family: monospace;
+
+    /** Text colors **/
+    --verso-text-color: black;
+    --verso-code-color: black;
+    --verso-structure-color: black;
+
+    /** Selected items (e.g. search results) */
+    --verso-selected-color: #def;
+
+    /** Tooltips **/
+    /*
+    These colors are used for the tooltips that display documentation and messages for code,
+    and for the equivalent popups that are shown when scripts are unavailable. The
+    severity-specific tooltip colors below default to the foreground and background given
+    here. The separator color draws the rule between sections of a tooltip's content.
+    */
+    --verso-tooltip-color: black;
+    --verso-tooltip-bg-color: #e5e5e5;
+    --verso-tooltip-border-color: black;
+    --verso-tooltip-separator-color: #ccc;
+
+    /** Message colors **/
+    /*
+    These colors are used to render Lean's feedback. Each severity (info, warning, error)
+    has four sets of related styles:
+
+    - The affected code itself: foreground and background, both at rest and while hovered,
+      plus the indicator color, which draws the wavy underline marking that a message is
+      present.
+    - The text of the message, via the message color. This color is also used for embedded
+      code.
+    - The tooltip that displays the message: foreground, background, and border. The border
+      color also draws the accent bar next to a message when it is shown without scripts,
+      and the background also colors the tooltip's arrow.
+    - The marker bar in the margin of output blocks, via the output color.
+    */
+    --verso-code-info-color: currentcolor;
+    --verso-code-info-bg-color: transparent;
+    --verso-code-info-hover-color: currentcolor;
+    --verso-code-info-hover-bg-color: #4777ff;
+    --verso-info-indicator-color: #4777ff;
+    --verso-message-info-color: currentcolor;
+    --verso-tooltip-info-color: var(--verso-tooltip-color);
+    --verso-tooltip-info-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-info-border-color: #4777ff;
+    --verso-output-info-color: var(--verso-info-indicator-color);
+
+    --verso-code-warning-color: currentcolor;
+    --verso-code-warning-bg-color: transparent;
+    --verso-code-warning-hover-color: currentcolor;
+    --verso-code-warning-hover-bg-color: #ffd580;
+    --verso-warning-indicator-color: #e7a71d; /* 2.11 contrast ratio for white, 9.94 for black */
+    --verso-message-warning-color: currentcolor;
+    --verso-tooltip-warning-color: var(--verso-tooltip-color);
+    --verso-tooltip-warning-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-warning-border-color: #ffd580;
+    --verso-output-warning-color: var(--verso-warning-indicator-color);
+
+    --verso-code-error-color: currentcolor;
+    --verso-code-error-bg-color: transparent;
+    --verso-code-error-hover-color: currentcolor;
+    --verso-code-error-hover-bg-color: #ffb3b3;
+    --verso-error-indicator-color: #ff0000;
+    --verso-message-error-color: #cc0000;
+    --verso-tooltip-error-color: var(--verso-tooltip-color);
+    --verso-tooltip-error-bg-color: var(--verso-tooltip-bg-color);
+    --verso-tooltip-error-border-color: #ffb3b3;
+    --verso-output-error-color: var(--verso-error-indicator-color);
+
+    /** Proof states **/
+    /*
+    These colors are used for the proof state displays that can be expanded inside of proofs
+    and shown in tooltips. The toggle colors are used for the control that expands and
+    collapses a proof state.
+    */
+    --verso-tactic-state-color: black;
+    --verso-tactic-state-bg-color: white;
+    --verso-tactic-state-border-color: #888888;
+    --verso-tactic-toggle-color: #bbbbbb;
+    --verso-tactic-toggle-checked-color: #999999;
+
+    /** Code Highlighting **/
+    /*
+    These variables control the rendering of Lean code emitted by Verso. Each category that can be
+    highlighted supports the customization of color, weight, style, and family.
+    */
+    /* Constants (e.g. `List` or `id` or `none`) */
+    --verso-code-const-color: var(--verso-code-color);
+    --verso-code-const-weight: normal;
+    --verso-code-const-style: normal;
+    --verso-code-const-font-family: var(--verso-code-font-family);
+
+    /* Keywords/atoms (e.g. `for` or `def` or `induction`) */
+    --verso-code-keyword-color: var(--verso-code-color);
+    --verso-code-keyword-weight: bold;
+    --verso-code-keyword-style: normal;
+    --verso-code-keyword-font-family: var(--verso-code-font-family);
+
+    /* Local bindings (e.g. `x` in `let x := 5`) */
+    --verso-code-var-color: var(--verso-code-color);
+    --verso-code-var-weight: normal;
+    --verso-code-var-style: italic;
+    --verso-code-var-font-family: var(--verso-code-font-family);
+
+    /* The background of interactive code while hovered (hoverable tokens, occurrences of a
+       hovered binding, and the tactics that expand to a proof state) */
+    --verso-code-hover-bg-color: #eeeeee;
+}
+</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"F-ing Rows"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="semantics/">Semantics</a></li><li><a href="examples/">Examples</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>Semantics</h1><p>This page sketches the calculus: its semantic signatures, operations, subtyping and matching,
+the join, the normal form, and the elaboration into System Fω. The full rules are in
+<code>layer2-spec.md</code>; the theorems, with their Lean names, are on <a href="../results/">Results</a>.</p><section><h2>Semantic signatures with rows</h2><p>As in F-ing, every signature denotes a <em>semantic signature</em> whose abstract parts are hoisted into
+an outer existential. Layer 2 adds rows, which are record bodies that may end in a row variable:</p><pre>Ξ ::= ∃κ̄. Σ                         abstract signatures
+Σ ::= [τ] | [= τ] | [= Ξ]           values, type components, signature components
+    | { r }                         records (structures)
+    | [= r]                         row components
+    | ∀κ̄. Σ → Ξ                     functors
+r ::= ∅ | l : Σ, r | ..ρ            rows, optionally ending in a row variable
+κ ::= type | row # L                binders: types, and rows lacking the labels L
+</pre><p>A binder is either a type or a row with a <em>lacks constraint</em> <code>ρ # L</code>, meaning that <code>ρ</code> has none of
+the labels in <code>L</code>. Binders sit in one de Bruijn index space.</p><p>A signature is <em>well-formed</em> when:</p><ul><li><p>every record has distinct labels;</p></li><li><p>a record's tail lacks the record's own labels;</p></li><li><p>every row binder is <em>rooted</em>, that is, it is the tail of some record or row component reached
+through records.</p></li></ul><p>Rooting is what lets matching find row witnesses.</p></section><section><h2>Operations</h2><p>The record part of a semantic signature has no dependencies between fields, so the row
+operations act on it directly and handle the existential prefix by bookkeeping:</p><pre>S₁ + S₂     disjoint extension; at most one operand may have a tail, which must lack the other's labels
+S − p       removal of a component, at any path
+S₁ \ S₂    difference: remove S₂'s labels
+S₁ // S₂    left-biased override
+S with D    dependent extension and override
+S where type p = T     substitute for an abstract type, drop its binder
+S where row p = S'     substitute for an abstract row
+S₁ \/ S₂    join (signatures only)
+</pre><p>After an operation, binders that no longer occur are collected, and a row binder that still
+occurs must still be rooted. Structures and <code>with</code> collect only unused row binders, and keep
+unused type binders as F-ing does.</p></section><section><h2>Subtyping and matching</h2><p>Subtyping is F-ing's, with rows:</p><ul><li><p><strong>Records:</strong> width and depth subtyping on the named fields. A tail on the right must be the
+same row variable as on the left.</p></li><li><p><strong>Row components:</strong> related both ways.</p></li><li><p><strong>Functors:</strong> contravariant in the domain, covariant in the codomain. The left functor's binders
+are instantiated with witnesses under the right functor's binders.</p></li><li><p><strong>Existentials:</strong> the right signature's binders are instantiated with witnesses under the left
+signature's binders.</p></li></ul><p>Declaratively the witnesses are existential. Algorithmically, <em>matching</em> finds them:</p><ol start="1"><li><p><strong>Rows</strong> use the <em>exact remainder</em>: the source's fields that the target does not name, plus
+the source's tail. This keeps matching deterministic and predictable (decision D1). A
+functor's row parameter keeps exactly the components it did not name.</p></li><li><p><strong>Types</strong> are looked up at their type component. A type that is no longer named by a
+component (<em>unrooted</em>, after removing its field) is found by first-order unification on value
+types instead.</p></li><li><p><strong>Lacks constraints</strong> are checked on the chosen witnesses.</p></li></ol><p>For nested functor subtyping, where the exact remainder is not transitive, an untrusted solver
+proposes row witnesses from their bounds, and the checker re-checks them (decision D8).</p><p>Application also requires that every type parameter the result uses is determined by the
+argument: it must occur in the domain at a value or type component reached through records.</p></section><section><h2>The join</h2><p>The join <code>S₁ \/ S₂</code> is the semantic counterpart of SML's <code>sharing</code>. For records, it takes the
+union of the fields and unifies the abstract types of fields the two sides share.</p><p>With abstract rows, the two operands may describe the same hidden row with different visible
+fields. A Rémy-style row solver equates them: each view's row absorbs the fields that only the
+other view shows, and fresh rows stand for what remains hidden. The join is <em>principal</em> among the
+lower bounds that share rows the same way, but not the greatest lower bound. For abstract rows
+the greatest lower bound fails, for the same variance reason that makes application
+non-monotone. The join checks that its result is well-formed.</p></section><section><h2>The normal form</h2><p><code>nf</code> puts a signature into a canonical form:</p><ul><li><p>unused binders dropped;</p></li><li><p>binders ordered by first occurrence;</p></li><li><p>record fields sorted;</p></li><li><p>nested tails flattened.</p></li></ul><p>On well-formed signatures, two signatures are equivalent (subtypes of each other) exactly when
+their normal forms are equal. The join compares shared components by normal form.</p></section><section><h2>Elaboration into System Fω</h2><p>Signatures translate to Fω types: records become record types, and a record's tail becomes a
+nested record under a reserved label <code>•</code>, whose type is the row variable. A row binder becomes
+an ordinary type variable.</p><p>Modules elaborate to terms of these types:</p><ul><li><p><strong>Structures</strong> pack their components, with later bindings shadowing earlier ones.</p></li><li><p><strong>Functors</strong> abstract over their type and row parameters, then over the argument.</p></li><li><p><strong>Application</strong> passes the witnesses found by matching as type arguments, after coercing the
+argument to the instantiated domain.</p></li><li><p><strong>Sealing</strong> coerces and packs the abstract parts fresh.</p></li></ul><p>Coercions are generated from subtyping and <em>rebuild</em> records with exactly the target's fields.
+So a module's run-time fields are exactly its static fields (the representation invariant). This
+is what makes rows sound next to width subtyping, unlike Typed Racket, where the combination
+is unsound.</p></section><section><h2>Declarative rules</h2><p>The elaborator implements a declarative judgement <code>C ⊢ M : Ξ</code>. Its rules have the elaborator's
+shape, with existential witnesses at application and subtyping premises at sealing.</p><ul><li><p><strong>Sound:</strong> whatever the elaborator returns, the rules give.</p></li><li><p><strong>Deterministic:</strong> the rules give a module at most one signature.</p></li><li><p><strong>Complete:</strong> where every type parameter is rooted, whatever the rules give, the elaborator
+returns.</p></li><li><p><strong>Conservative:</strong> on programs without rows, the elaborator accepts exactly F-ing's programs,
+with F-ing's signatures. The comparison is against F-ing's rules for the core fragment with
+generative functors.</p></li></ul></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>

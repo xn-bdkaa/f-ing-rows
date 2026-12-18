@@ -1495,3 +1495,10 @@ the chosen fragment.
 accepted), 2 (an argument already having `flush` is rejected), 3 (sealing again packs fresh
 types), 5 (`G₁ ≤ G₂`, not `G₂ ≤ G₁`), and `design.md`'s `AddLogging`; Example 6 (`SERVER`) was
 already in `Source2Tests.lean`. All as the design says; nothing needed changing.
+
+**D-Doc done (2026-12-18).** User decision: extend the site. New pages Semantics (the calculus:
+signatures with rows, operations, subtyping and matching, the join, `nf`, elaboration into Fω,
+declarative rules) and Examples (Cached on WEATHER, lacks of codomain labels, sealing again,
+functor subtyping with rigid rows, AddLogging, SERVER, override vs `where type`, each checked in
+`ExamplesTests.lean`/`Source2Tests.lean`); Front's status refreshed; a backslash-rendering bug
+(`\\` in code blocks) fixed on Idea.

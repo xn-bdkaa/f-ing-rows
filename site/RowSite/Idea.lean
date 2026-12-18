@@ -23,7 +23,7 @@ The source language gains these operations on signatures:
 ```
 S₁ + S₂      disjoint extension
 S − l        remove a component
-S₁ \\ S₂     difference: remove S₂'s labels
+S₁ \ S₂     difference: remove S₂'s labels
 S₁ // S₂     left-biased override
 S₁ \/ S₂     join: union, where shared components must agree
 S with D     dependent extension and override

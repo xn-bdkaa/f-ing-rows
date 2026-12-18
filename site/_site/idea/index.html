@@ -115,13 +115,13 @@
        hovered binding, and the tactics that expand to a proof state) */
     --verso-code-hover-bg-color: #eeeeee;
 }
-</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"F-ing Rows"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>The Idea</h1><section><h2>Semantic signatures</h2><p>F-ing gives every signature a <em>semantic signature</em>, which is an ordinary System Fω type:</p><pre>Ξ ::= ∃α.Σ
+</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"F-ing Rows"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="semantics/">Semantics</a></li><li><a href="examples/">Examples</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>The Idea</h1><section><h2>Semantic signatures</h2><p>F-ing gives every signature a <em>semantic signature</em>, which is an ordinary System Fω type:</p><pre>Ξ ::= ∃α.Σ
 Σ ::= [τ] | [= τ : κ] | [= Ξ] | { l : Σ, … } | ∀α.Σ → Ξ
 </pre><p>Abstract types are hoisted into the outer <code>∃</code>, and each type field records its identity
 transparently. The record part is a plain, non-dependent row: fields never refer to each other
 by label, only to bound variables. This is the observation the whole design rests on.</p></section><section><h2>Layer 1: an algebra of signatures</h2><p>The source language gains these operations on signatures:</p><pre>S₁ + S₂      disjoint extension
 S − l        remove a component
-S₁ \\ S₂     difference: remove S₂'s labels
+S₁ \ S₂     difference: remove S₂'s labels
 S₁ // S₂     left-biased override
 S₁ \/ S₂     join: union, where shared components must agree
 S with D     dependent extension and override

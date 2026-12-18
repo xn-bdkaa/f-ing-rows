@@ -38,6 +38,8 @@ def theme : Theme := { Theme.default with
 def rowSite : Site := site RowSite.Front /
   static "static" ← "static"
   "idea" RowSite.Idea
+  "semantics" RowSite.Semantics
+  "examples" RowSite.Examples
   "goals" RowSite.Goals
   "results" RowSite.Results
   "roadmap" RowSite.Roadmap

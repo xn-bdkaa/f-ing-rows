@@ -44,22 +44,28 @@ existential prefixes. Everything elaborates into plain Fω, so F-ing's soundness
 
 # Status
 
-Both layers are formalized in one Lean development: about 30,000 lines, with no `sorry` and only
-the standard axioms.
+Both layers are formalized in one Lean development, with no `sorry` and only the standard
+axioms.
 
 - *Layer 1* (row operations on signatures and modules) was formalized first and then generalized
   into Layer 2; each of its results is the row-free instance of a Layer 2 theorem.
 - *Layer 2* (row-polymorphic functors and abstract rows) is formalized: the checker, the
   operations, the normal form, the join with row sharing and the elaborator are proved sound,
   and complete on stated fragments.
+- *Declarative rules* describe what the elaborator computes. Elaboration is sound for them, and
+  complete where every type parameter is rooted. On programs without rows, the elaborator accepts
+  exactly F-ing's programs, with F-ing's signatures.
+- *The worked examples* run on the Lean elaborator as tests.
 
-Open: elaboration completeness and conservativity over F-ing as
-theorems, and the solver for row witnesses in functor subtyping (tested, not proved). See
-[Results](results/), which lists the caveats first, and [Roadmap](roadmap/).
+Open: completeness when type parameters are unrooted, and the solver for row witnesses in
+functor subtyping (tested, not proved). See [Results](results/), which lists the caveats first,
+and [Roadmap](roadmap/).
 
 # On this site
 
 - [The idea](idea/): the operations, their semantics, and the subtle cases.
+- [Semantics](semantics/): the calculus, from signatures with rows to elaboration into Fω.
+- [Examples](examples/): the worked examples, each checked by the Lean elaborator.
 - [Goals](goals/): aims, research targets and deliverables.
 - [Results](results/): what is proved, with the Lean names of the theorems.
 - [Roadmap](roadmap/): milestones and their order.
