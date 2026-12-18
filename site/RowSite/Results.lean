@@ -25,7 +25,10 @@ Read these before the list.
 - *Soundness is unconditional; completeness is partial.* Whatever the checker, the join and the
   elaborator accept is correct, with no hypotheses (the laws of the row operations assume
   well-formed operands). Completeness is proved for
-  stated fragments only (below), and the checker runs on fuel: its termination is open.
+  stated fragments only (below), and the checker runs on fuel: its termination is open. A
+  functor comparison copies pieces of one side, functors included, into the other, much as a
+  β-reduction copies its argument, so no simple measure decreases. No diverging example is
+  known, and witnesses without functor fields would make the checker terminate.
 - *Row witnesses in functor subtyping are tested, not proved.* The exact remainder is not
   transitive for functor subtyping, so functor subtyping and sealing solve the row witness from
   its bounds (decision D8). That solver is untrusted: its proposals are re-checked, and it is

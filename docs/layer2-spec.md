@@ -650,6 +650,16 @@ O2 is a counterexample, written as `#guard` tests.
 
 ## 9. Formalization status (Lean, `RowModules/`)
 
+**Termination of the checker is open** (analysis 2026-12-18, `notes.md`, "Termination of the
+checker: paper analysis"; user decision: recorded as open). The checker and the coercions run on
+fuel; soundness holds for any fuel and completeness for enough fuel. Natural measures fail: a
+functor comparison instantiates one side's binders with pieces of the other, which may contain
+functors, much as a β-redex copies its argument, so a semantic (reducibility-style) argument
+would be needed. The known loops of OCaml's abstract signatures and of impredicative 1ML need
+instantiation to add binders to a functor's prefix, which row substitution never does; no
+diverging example is known. Restricting row witnesses to *small* rows (no functor, `[= Ξ]` or
+`∃` among their fields) would give termination by a simple measure (binder nodes, then size).
+
 **Lean syntax (2026-12-11).** `Syntax2.lean`, `Subst2.lean` and `Translate2.lean` define the
 objects of §1 (both stages), well-formedness (§2), substitution and the translation (§6), with
 T1 proved. Layer 1 embeds via `Sig.emb`. Representation: type and row variables share one

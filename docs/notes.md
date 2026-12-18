@@ -1547,3 +1547,31 @@ is either renamed by `W` to one of the same kind or has a constraint covering it
 `ReflOk`; result rows occurring in the body are unsolved, `joinSol_vars`, so `joinKinds` gives
 them `body.adj`), `wfB_complete`. `joinFlex_J4_defined` restated without the conjunct (with the
 `RootsAll` hypotheses); the old statement is `joinFlex_J4_defined_wf`. Next gap: fuel.
+
+**Gap 2 (user decision 2026-12-18): prove termination** of the checker (not only an explicit
+fuel bound). The elaborator recurses on syntax; only `subA`/`asubA`/`matchApp` and the
+coercions use fuel. Risk: no size decreases at (fct)/(ex), since row witnesses carry whole
+fields (functors included) to the other side.
+
+**Termination of the checker: paper analysis (2026-12-18, user: research first).**
+*Model.* At (fct), `(∀ks.s → x) ≤ (∀ks'.s' → x')` instantiates the left binders with pieces of
+`s'` (exact remainders at root paths) and recurses on `s' ≤ s[σ]` and `x[σ] ≤ x'`; at (ex) the
+pieces flow from left to right; `[= Ξ]` and row components are compared both ways.
+*Measures that fail.* (1) Heights, functor depth or binder counts of the actual terms:
+`s[σ]` can be deeper than both functors (a deep piece of `s'` planted under a functor of `s`).
+(2) The multiset of origin heights of all nodes (Dershowitz–Manna): fine for the first (fct)
+step, but at a nested comparison `s'.h ≤ h[σ]` the left binders are instantiated with pieces
+of `dom(h[σ])` that came from `s'` and can be higher than both roots being removed; the copies
+duplicate elements that stay in the problem, so the multiset grows. (3) Path orderings on
+closures `u[θ]` (raw head + environment of closures): the new closure `dom(u)[θ ∪ σ]` absorbs
+pieces of the other side and is dominated by neither operand.
+*Diagnosis.* A functor comparison behaves like a β-redex whose argument is a piece of the other
+side, and the pieces may contain further functors (redexes). Cascading copies are what makes
+System F's normalization need reducibility candidates rather than a measure. OCaml's
+abstract-signature loop and full 1ML's undecidability need instantiation to add binders to a
+functor's prefix; row substitution never does (rows carry no prefix), so those loops do not
+transfer and no diverging example was found. Status: open either way.
+*What does work.* If row witnesses carry no functor, `[= Ξ]` or `∃` (a *predicative* or
+"small" row, as 1ML's small types), copies add no binder nodes, and the lexicographic measure
+(number of `fct`/`ex`/`sig` nodes of both sides, then total size) decreases at every call:
+(fct)/(ex)/(sig) remove binder nodes and add none; records and row components descend.

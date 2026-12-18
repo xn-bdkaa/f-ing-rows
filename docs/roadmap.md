@@ -125,7 +125,10 @@ Each is self-contained and can be done before or alongside M2.
 1. *J4 2b well-formedness conjunct.* **Done 2026-12-18** (`Join2bWFJ4.lean`,
    `joinResult_wfB`): below a sharing lower bound the join's `wfB` check always passes, so
    `joinFlex_J4_defined` is again "iff the shared components agree". About 1,000 lines.
-2. *Fuel and termination* of the elaborator and the checker. Next.
+2. *Fuel and termination.* The elaborator recurses on syntax; the checker runs on fuel.
+   **Recorded as open** (user decision 2026-12-18) after a paper analysis (`notes.md`;
+   `layer2-spec.md` §9): natural measures fail, no diverging example is known, and small
+   (functor-free) row witnesses would make it terminate. Next: unrooted completeness.
 3. *Unrooted completeness*: `CheckerComplete` and `MatchAppComplete` for exact subtyping.
 4. *D8's solver*: reopens "tested, not proved"; needs a design step first.
 

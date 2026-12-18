@@ -125,7 +125,10 @@ variables). Rows: one tail per record, lacks constraints on row variables, both 
 (row-polymorphic functors <code>∀ρ</code> and abstract rows <code>∃ρ</code>), row components <code>row r</code>.</p></section><section><h2>What the results do and do not say</h2><p>Read these before the list.</p><ul><li><p><strong>Soundness is unconditional; completeness is partial.</strong> Whatever the checker, the join and the
 elaborator accept is correct, with no hypotheses (the laws of the row operations assume
 well-formed operands). Completeness is proved for
-stated fragments only (below), and the checker runs on fuel: its termination is open.</p></li><li><p><strong>Row witnesses in functor subtyping are tested, not proved.</strong> The exact remainder is not
+stated fragments only (below), and the checker runs on fuel: its termination is open. A
+functor comparison copies pieces of one side, functors included, into the other, much as a
+β-reduction copies its argument, so no simple measure decreases. No diverging example is
+known, and witnesses without functor fields would make the checker terminate.</p></li><li><p><strong>Row witnesses in functor subtyping are tested, not proved.</strong> The exact remainder is not
 transitive for functor subtyping, so functor subtyping and sealing solve the row witness from
 its bounds (decision D8). That solver is untrusted: its proposals are re-checked, and it is
 tested on the design's examples, but there is no completeness theorem for it.</p></li><li><p><strong>The join with row sharing is principal, not the greatest lower bound.</strong> For abstract rows the

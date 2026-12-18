@@ -122,7 +122,8 @@ deliberate boundary.</p><p><em>Core scope:</em> M0–M2, which the work stands o
 F-ing and porting to 1ML.</p><section><h2>M0. Layer 1 — done</h2><p>Row operations on signatures and modules, join, normal form, matching, coercions, elaboration
 soundness and the representation invariant. Since generalized into Layer 2. See
 <a href="results/">Results</a>.</p></section><section><h2>M1. Close the formal gaps (core) — done, with stated gaps</h2><p>Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.</p><p>The stated gaps are being closed, in this order: the join's well-formedness check (<em>done</em>: it
-provably always passes below a sharing lower bound), fuel and termination, completeness with
+provably always passes below a sharing lower bound), termination of the checker (<em>open</em>: no
+simple measure works and no diverging example is known; see Results), completeness with
 unrooted type parameters, and D8's solver.</p><ol start="1"><li><p><strong>Target type safety.</strong> A small-step semantics for the target, term substitution, progress and
 preservation. This removes the caveat on the representation theorem: values produced by
 evaluation have exactly their signature's fields. <em>Done.</em></p></li><li><p><strong>Kinding in the target.</strong> Check type-variable scoping, and prove that the witnesses the matcher
