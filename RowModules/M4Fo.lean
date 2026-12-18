@@ -545,4 +545,69 @@ theorem collectS_pos_sound (k : Nat) : ∀ (f : Nat) (a b : Sig2), a.RowFO k →
     | val _ => exact empty (by cases b <;> simp [collectS])
     | typ _ => exact empty (by cases b <;> simp [collectS])
 
+mutual
+  /-- Depth of records (fuel the collection needs). -/
+  def Sig2.recDepth : Sig2 → Nat
+    | .str r => r.recDepth + 1
+    | .val _ | .typ _ | .sig _ | .rcomp _ | .fct _ _ _ => 0
+  def Row2.recDepth : Row2 → Nat
+    | .nil => 0
+    | .cons _ s r => max s.recDepth r.recDepth
+    | .tail (.var _) => 0
+    | .tail (.nest r) => r.recDepth
+end
+
+theorem Row2.recDepth_mem : ∀ {r : Row2} {p : Label × Sig2}, p ∈ r.fields →
+    p.2.recDepth ≤ r.recDepth
+  | .nil, _, h => by simp [Row2.fields] at h
+  | .cons _ s r, _, h => by
+      simp only [Row2.fields, List.mem_cons] at h
+      simp only [Row2.recDepth]
+      rcases h with rfl | h
+      · exact Nat.le_max_left _ _
+      · exact Nat.le_trans (Row2.recDepth_mem h) (Nat.le_max_right _ _)
+  | .tail (.var _), _, h => by simp [Row2.fields, Tail2.fields] at h
+  | .tail (.nest r), _, h => Row2.recDepth_mem (r := r) h
+
+theorem collectS_pos_complete (k : Nat) : ∀ {a b : Sig2} {r r' : Row2}, Reach a b r r' →
+    a.RowFO k → ∀ f, a.recDepth < f → ∀ j, r.tailVar = some j → j < k →
+      (∀ p ∈ r'.fields, p.1 ∉ r.labels → (j, p.1, p.2) ∈ (collectS k f 0 0 true a b).1) ∧
+      (∀ π, r'.tailVar = some π → (j, π) ∈ (collectS k f 0 0 true a b).2)
+  | _, _, r, r', .here, _, f, hf, j, hj, hjk => by
+      obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by simp [Sig2.recDepth] at hf; omega⟩
+      simp only [collectS]
+      obtain ⟨a, b⟩ := foldl_lookup_init (ra := r) (g := fun ca b => collectS k f' 0 0 true ca b)
+        r'.fields (match r.tailVar with
+          | some j =>
+            if (true && decide (0 ≤ j) && decide (j < 0 + k)) = true then
+              ((fieldsNotIn r'.fields r.labels).filterMap fun p =>
+                  (p.2.unshift? 0).map fun u => (j - 0, p.1, u),
+               match r'.tailVar with
+               | some k => if 0 ≤ k then [(j - 0, k - 0)] else []
+               | none => [])
+            else ([], [])
+          | none => ([], []))
+      refine ⟨fun p hp hn => a _ ?_, fun π hπ => b _ ?_⟩
+      · rw [hj]
+        simp only [Bool.true_and, Nat.zero_le, decide_true, Nat.zero_add, hjk, ite_true]
+        refine List.mem_filterMap.mpr ⟨p, ?_, by simp [Sig2.unshift_zero]⟩
+        simp only [fieldsNotIn, List.mem_filter, decide_eq_true_eq]
+        exact ⟨hp, hn⟩
+      · rw [hj, hπ]
+        simp [hjk]
+  | _, _, r, r', .field (r₀ := r₀) (r₀' := r₀') (l := l) (a := a) (b := b) hl hb hr, h, f, hf,
+      j, hj, hjk => by
+      obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by simp [Sig2.recDepth] at hf; omega⟩
+      have hfa : a.RowFO k := Row2.RowFO_of_mem (r := r₀) h (List.mem_of_lookup hl)
+      have hda : a.recDepth < f' := by
+        have := Row2.recDepth_mem (r := r₀) (List.mem_of_lookup hl)
+        simp only [Sig2.recDepth] at hf
+        simp only at this
+        omega
+      obtain ⟨ih₁, ih₂⟩ := collectS_pos_complete k hr hfa f' hda j hj hjk
+      simp only [collectS]
+      obtain ⟨c₁, c₂⟩ := foldl_lookup_comp (ra := r₀)
+        (g := fun ca b => collectS k f' 0 0 true ca b) r₀'.fields _ (p := (l, b)) hb hl
+      exact ⟨fun p hp hn => c₁ _ (ih₁ p hp hn), fun π hπ => c₂ _ (ih₂ π hπ)⟩
+
 end RowModules
