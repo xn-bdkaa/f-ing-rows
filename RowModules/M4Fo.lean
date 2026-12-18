@@ -236,4 +236,105 @@ end
 
 end Cod
 
+/-! ## What the solver collects (P3) -/
+
+/-- A fold that only ever adds empty bounds leaves its start. -/
+theorem foldl_bounds_nil {α : Type} {g : α → Bounds} :
+    ∀ (l : List α) (init : Bounds), (∀ x ∈ l, g x = ([], [])) →
+      l.foldl (fun acc x => (acc.1 ++ (g x).1, acc.2 ++ (g x).2)) init = init
+  | [], _, _ => rfl
+  | x :: l, init, h => by
+      simp only [List.foldl_cons, h x List.mem_cons_self, List.append_nil]
+      exact foldl_bounds_nil l init (fun y hy => h y (List.mem_cons_of_mem _ hy))
+
+theorem foldl_lookup_nil {ra : Row2} {g : Sig2 → Sig2 → Bounds} :
+    ∀ (l : List (Label × Sig2)) (init : Bounds),
+      (∀ p ∈ l, ∀ ca, ra.lookup p.1 = some ca → g ca p.2 = ([], [])) →
+      l.foldl (fun acc p => match ra.lookup p.1 with
+        | some ca => (acc.1 ++ (g ca p.2).1, acc.2 ++ (g ca p.2).2)
+        | none => acc) init = init
+  | [], _, _ => rfl
+  | p :: l, init, h => by
+      simp only [List.foldl_cons]
+      have e : (match ra.lookup p.1 with
+          | some ca => (init.1 ++ (g ca p.2).1, init.2 ++ (g ca p.2).2)
+          | none => init) = init := by
+        cases hl : ra.lookup p.1 with
+        | none => rfl
+        | some ca => simp [h p List.mem_cons_self ca hl]
+      rw [e]
+      exact foldl_lookup_nil l init (fun q hq => h q (List.mem_cons_of_mem _ hq))
+
+theorem Row2.mem_rowFv_of_lookup {r : Row2} {l : Label} {c : Sig2} (h : r.lookup l = some c) :
+    ∀ j ∈ c.rowFv, j ∈ r.rowFv := fun j hj =>
+  Row2.rowFv_fields r (l, c) (List.mem_of_lookup h) j hj
+
+mutual
+  /-- Without flexible rows on the source side, nothing is collected. -/
+  theorem collectS_noflex (n : Nat) : ∀ (f da db : Nat) (pos : Bool) (a b : Sig2),
+      (∀ j ∈ a.rowFv, j < da ∨ da + n ≤ j) → collectS n f da db pos a b = ([], [])
+    | 0, _, _, _, _, _, _ => rfl
+    | f + 1, da, db, pos, a, b, h => by
+      cases a <;> cases b <;> simp only [collectS]
+      case fct.fct ka sa xa kb sb xb =>
+        have h' : ∀ j ∈ sa.rowFv, j < da + ka.length ∨ da + ka.length + n ≤ j := fun j hj => by
+          by_cases hj' : j < ka.length
+          · left; omega
+          · have := h (j - ka.length) (by
+              simp only [Sig2.rowFv]
+              exact mem_unbind2_iff.mpr (by rw [Nat.sub_add_cancel (by omega)]
+                                            exact List.mem_append_left _ hj))
+            omega
+        have h'' : ∀ j ∈ xa.rowFv, j < da + ka.length ∨ da + ka.length + n ≤ j := fun j hj => by
+          by_cases hj' : j < ka.length
+          · left; omega
+          · have := h (j - ka.length) (by
+              simp only [Sig2.rowFv]
+              exact mem_unbind2_iff.mpr (by rw [Nat.sub_add_cancel (by omega)]
+                                            exact List.mem_append_right _ hj))
+            omega
+        rw [collectS_noflex n f _ _ _ sa sb h', collectA_noflex n f _ _ _ xa xb h'']
+        rfl
+      case str.str ra rb =>
+        refine (foldl_lookup_nil (g := fun ca b => collectS n f da db pos ca b) _ _
+          fun p _ ca hl => collectS_noflex n f da db pos ca p.2 fun j hj =>
+            h j (Row2.mem_rowFv_of_lookup hl j hj)).trans ?_
+        have hhere : (match ra.tailVar with
+            | some j =>
+              if (pos && decide (da ≤ j) && decide (j < da + n)) = true then
+                ((fieldsNotIn rb.fields ra.labels).filterMap fun p =>
+                    (p.2.unshift? db).map fun u => (j - da, p.1, u),
+                 match rb.tailVar with
+                 | some k => if db ≤ k then [(j - da, k - db)] else []
+                 | none => [])
+              else ([], [])
+            | none => ([], []) : Bounds) = ([], []) := by
+          cases ht : ra.tailVar with
+          | none => rfl
+          | some j =>
+            have := h j (Row2.tailVar_rowFv ra j ht)
+            simp only
+            rw [if_neg (by simp; omega)]
+        exact hhere
+      case sig.sig xa xb =>
+        rw [collectA_noflex n f da db pos xa xb h, collectA_noflex n f da db (!pos) xa xb h]
+        rfl
+      case rcomp.rcomp ra rb =>
+        rw [collectS_noflex n f da db pos (.str ra) (.str rb) h,
+          collectS_noflex n f da db (!pos) (.str ra) (.str rb) h]
+        rfl
+  theorem collectA_noflex (n : Nat) : ∀ (f da db : Nat) (pos : Bool) (x y : ASig2),
+      (∀ j ∈ x.rowFv, j < da ∨ da + n ≤ j) → collectA n f da db pos x y = ([], [])
+    | 0, _, _, _, _, _, _ => rfl
+    | f + 1, da, db, pos, .ex ka sa, .ex kb sb, h => by
+        simp only [collectA]
+        refine collectS_noflex n f _ _ _ sa sb fun j hj => ?_
+        by_cases hj' : j < ka.length
+        · left; omega
+        · have := h (j - ka.length) (by
+            simp only [ASig2.rowFv]
+            exact mem_unbind2_iff.mpr (by rw [Nat.sub_add_cancel (by omega)]; exact hj))
+          omega
+end
+
 end RowModules
