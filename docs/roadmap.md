@@ -21,8 +21,8 @@ fragment (M1.3) and conservativity over F-ing (M1.4) are done.** The results are
   well-formed, rather than this being proved, so J4 2b definedness carries that conjunct;
 * conservativity over F-ing (M1.4) is a theorem against F-ing's rules for the row-free core
   (generative functors; no applicative functors): F-ing's rules and ours give the same
-  signatures, and every F-ing program of the fragment elaborates with F-ing's signature; the
-  converse corollary (everything the elaborator accepts there is F-ing-typable) is open.
+  signatures, and the elaborator accepts exactly F-ing's programs of the fragment, with
+  F-ing's signatures (`elab_iff_fing`).
 The full list is in `layer2-spec.md` §9; the site's Results page leads with these caveats.
 
 ## Aim
@@ -144,7 +144,8 @@ Each is self-contained and can be done before or alongside M2.
    (row-free rules with polarity-aware rootedness, complete), `FingConserv.lean` /
    `FingConservM.lean` (`fingS_iff`, `fingM_iff`, `elab_of_fing`). User decisions: structures
    keep unused type binders and `where type` drops its binder without normalising, as F-ing does.
-   Open: the converse corollary, see notes.)*
+   `FingSound.lean`: `elab_iff_fing`, the elaborator accepts exactly F-ing's programs of the
+   fragment, with F-ing's signatures.)*
 
 ### M2. Layer 2: row-polymorphic functors and abstract rows *(core; done)*
 

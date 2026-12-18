@@ -36,8 +36,8 @@ Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.
 
 4. *Conservativity over F-ing.* Without row operations, the rules and the elaboration are
    F-ing's. This is what makes "an extension of F-ing" a result rather than a claim. _Done_ for
-   the row-free core with generative functors: the rules agree, and every F-ing program
-   elaborates with F-ing's signature; the converse for the elaborator is open.
+   the row-free core with generative functors: the elaborator accepts exactly F-ing's programs,
+   with F-ing's signatures.
 
 # M2. Layer 2: row-polymorphic functors and abstract rows (core)
 

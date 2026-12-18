@@ -1,6 +1,6 @@
 # M1.3 and M1.4: declarative rules, completeness, conservativity (design proposal)
 
-Status: **M1.3 done on the rooted fragment (2026-12-17); M1.4 done (2026-12-18)**, converse corollary open. User decisions (§5): rules mirroring the elaborator; fuel as a
+Status: **M1.3 done on the rooted fragment (2026-12-17); M1.4 done (2026-12-18)**, including the converse (`elab_iff_fing`). User decisions (§5): rules mirroring the elaborator; fuel as a
 parameter; M1.4 as a Lean theorem on signatures plus a spec check on terms.
 
 ## 1. What the two items have to say

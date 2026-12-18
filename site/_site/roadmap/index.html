@@ -130,8 +130,8 @@ module a signature, the elaborator succeeds. <em>Done</em> where every type para
 condition); with unrooted parameters it rests on two open statements about the matcher. Four
 elaborator bugs were found and fixed on the way.</p></li><li><p><strong>Conservativity over F-ing.</strong> Without row operations, the rules and the elaboration are
 F-ing's. This is what makes "an extension of F-ing" a result rather than a claim. <em>Done</em> for
-the row-free core with generative functors: the rules agree, and every F-ing program
-elaborates with F-ing's signature; the converse for the elaborator is open.</p></li></ol></section><section><h2>M2. Layer 2: row-polymorphic functors and abstract rows (core)</h2><p>The decisions are of three kinds, and only the first narrows the calculus. Layer 2 is
+the row-free core with generative functors: the elaborator accepts exactly F-ing's programs,
+with F-ing's signatures.</p></li></ol></section><section><h2>M2. Layer 2: row-polymorphic functors and abstract rows (core)</h2><p>The decisions are of three kinds, and only the first narrows the calculus. Layer 2 is
 formalized as one concrete instance (simple rows), with its generalisation points stated.</p><ol start="1"><li><p><strong>Decide the calculus.</strong> Decided: at application, the row variable is the <em>exact remainder</em>
 of the argument. This is the ML choice: as in OCaml, row variables are solved by unification
 and subtyping is an explicit coercion. Application is then non-monotone when <code>ρ</code> occurs

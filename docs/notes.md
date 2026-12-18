@@ -1480,3 +1480,11 @@ row-free program elaborates, with F-ing's signature). Not yet proved: the conver
 (whatever the elaborator accepts in the fragment is F-ing-typable); it needs the elaborator's
 subtyping (`Sub2`, from `elabM2_decl`) converted to F-ing's on row-free signatures (witnesses
 may be ill-kinded for unused binders), or the elaborator shown sound for `rfRel` directly.
+
+**M1.4 converse done (2026-12-18): `FingSound.lean`, `elab_iff_fing`.** A closed row-free
+program elaborates with signature Ξ (for enough fuel) iff F-ing's rules give it Ξ. The converse
+direction avoids `Sub2`: the checker's acceptance gives F-ing's subtyping directly
+(`subA_fing`/`asubA_fing`), since every witness it uses is well-kinded (lookups in a
+well-kinded source, `int`, or the guarded solver's); with F-ing's reflexivity (`FSub.refl`) for
+the checker's equality shortcut, and `coeA2_fing` for sealing. M1.4 has no remaining gap for
+the chosen fragment.
