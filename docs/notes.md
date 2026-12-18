@@ -1575,3 +1575,18 @@ transfer and no diverging example was found. Status: open either way.
 "small" row, as 1ML's small types), copies add no binder nodes, and the lexicographic measure
 (number of `fct`/`ex`/`sig` nodes of both sides, then total size) decreases at every call:
 (fct)/(ex)/(sig) remove binder nodes and add none; records and row components descend.
+
+**Plan: unrooted completeness (gap 3, 2026-12-18).** Prove `CheckerComplete` and
+`MatchAppComplete` (exact rules, no rootedness). At a functor or `∃` level whose type binders
+all have roots, `wits` succeeds and the rooted argument (`subA_rooted`) applies locally. Otherwise
+`genSolver` calls `matchFctG2` / `matchG2`, and we need:
+* **G3 reheight**: `SubXH` heights depend only on the type-erased skeleton (`Sig2.er`): a second
+  derivation between erase-equal signatures can be given the first one's height. Needed because
+  the solver's type witnesses differ from the derivation's.
+* **G1**: the generator's `[= Ξ]` case also recurses both ways (it now only adds the normal
+  forms' structural equations), so that its soundness can build `SubXH.sig` without a separate
+  "equal normal forms ⇒ exact subtyping" theory.
+* **G2**: generator soundness in `SubXH` form (exact rows by `rowWit` under the back-renaming,
+  lookups for fields).
+* **G5**: `matchFctG2` completeness (as `matchG2_complete`).
+* **G4/G6**: assemble `subA`/`asubA` completeness by induction on height; `matchApp`.

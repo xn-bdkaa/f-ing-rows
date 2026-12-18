@@ -86,3 +86,4 @@ import RowModules.ProtoRowsAbs
 import RowModules.ProtoRowsAbsTests
 import RowModules.ExamplesTests
 import RowModules.Join2bWFJ4
+import RowModules.SubXHErase
