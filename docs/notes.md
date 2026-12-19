@@ -1781,3 +1781,23 @@ an existing copy, and copies are never stacked inside themselves.
 *New target.* Stabilisation from fuel `size F + size G` (each node of either input charged at
 most once along a recursion path), or the weaker `O(depth²)`. Both still give termination.
 `elabFuel = 256` stays fine for the examples, but it is not a depth guarantee.
+
+**Termination: toward the size bound (2026-12-19).**
+*Gap in the paper argument.* "A piece never contains a variable instantiated later" holds by
+scoping: pieces come from the other side, in the context `ks' ++ Γ`, where the left binders
+`ks` are not in scope. That rules out a copy being stacked inside *itself*. It does not rule out
+a recursion path passing through two different copies of the same input region, for example a
+copy of `X` on the left path whose functor is instantiated with a right-side piece that holds
+another copy of `X`. That pattern is what the classical F<: loop exploits, so the size bound
+needs the stronger invariant: along any path of any term in the call tree, input nodes do not
+repeat.
+*Evidence.* New generator `genE` with `∃` row binders in codomains and `rcomp` records. The
+earlier generators produced neither, and the copy-swap pattern needs both. Results:
+* 4,500 random problems at depths 4–5: needed fuel exceeds the max depth by at most 3 (so copies
+  of copies do occur), and never exceeds `size F + size G`.
+* 30 hill-climbs on `stab − max depth`, with size capped at 120: excess at most 3.
+*Hand attempt at a loop.* I tried to encode self-application: A's binder is filled with a piece
+of B's domain that contains `A`, and the right codomain's `∃` re-copies it. It fails: a functor's
+codomain is never a row variable, so a self-reproducing right side would have to contain its own
+codomain, which no finite term does. The functor spine of the right side seems to come from
+original material, and that spine is what can be traced.

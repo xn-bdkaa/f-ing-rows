@@ -497,4 +497,138 @@ def copySwapK (m : Nat) (ks : List Nat) : List (Nat × Option Nat × Nat × Nat)
   ks.map fun k => (k + 1, firstTrue ((k + 3) * (m + 10)) (ckA m (k + 1)) (ckTop m m k),
     sdp (ckA m (k + 1)), sdp (ckTop m m k))
 
+/-! ## Generator with `∃` row binders in codomains and `rcomp` records (2026-12-19)
+
+The earlier generators never produced either, and copies of copies need both: `rcomp` forces
+the row witnesses, and a codomain's `∃` re-copies pieces from a substituted codomain. -/
+
+mutual
+  partial def sz : Sig2 → Nat
+    | .val _ | .typ _ => 1
+    | .sig x => asz x + 1
+    | .str r | .rcomp r => rsz r + 1
+    | .fct _ s x => sz s + asz x + 1
+  partial def asz : ASig2 → Nat
+    | .ex _ s => sz s + 1
+  partial def rsz : Row2 → Nat
+    | .nil => 0
+    | .cons _ s r => sz s + rsz r
+    | .tail (.var _) => 1
+    | .tail (.nest r) => rsz r
+end
+
+mutual
+  /-- `rows`: row variables in scope. -/
+  partial def genE : Nat → Nat → Nat → Sig2 × Nat
+    | 0, rows, s =>
+      let (k, s) := pick s 3
+      if k = 0 ∨ rows = 0 then (.val .int, s)
+      else let (t, s) := pick s rows; let (rc, s) := pick s 2
+        (if rc = 0 then .rcomp (.tail (.var t)) else .str (.tail (.var t)), s)
+    | d + 1, rows, s =>
+      let (k, s) := pick s 7
+      if k ≤ 2 then genRecE d rows s
+      else if k = 3 then genE 0 rows s
+      else
+        let (nb, s) := pick s 3
+        let (fs₁, s) := genFieldsE d (rows + nb) ["a", "b"] s
+        let (nx, s) := pick s 3
+        let (bits, s) := pick s 4
+        let (fs₂, s) := genFieldsE d (rows + nb + nx) (subsetOf bits) s
+        let (rc, s) := pick s 2
+        let (tk, s) := pick s (rows + nb + nx + 1)
+        let tail : Option Nat := if tk = rows + nb + nx then none else some tk
+        (.fct (List.replicate nb (.row [])) (.str (Row2.ofFlat fs₁ none))
+          (.ex (List.replicate nx (.row []))
+            (if rc = 0 then .rcomp (Row2.ofFlat fs₂ tail) else .str (Row2.ofFlat fs₂ tail))), s)
+  partial def genRecE : Nat → Nat → Nat → Sig2 × Nat
+    | d, rows, s =>
+      let (bits, s) := pick s 8
+      let (fs, s) := genFieldsE d rows (subsetOf bits) s
+      let (tk, s) := pick s (rows + 1)
+      let tail : Option Nat := if rows = 0 ∨ tk = rows then none else some tk
+      let (rc, s) := pick s 3
+      (if rc = 0 then .rcomp (Row2.ofFlat fs tail) else .str (Row2.ofFlat fs tail), s)
+  partial def genFieldsE : Nat → Nat → List Label → Nat → List (Label × Sig2) × Nat
+    | _, _, [], s => ([], s)
+    | d, rows, l :: ls, s =>
+      let (c, s) := genE d rows s
+      let (fs, s) := genFieldsE d rows ls s
+      ((l, c) :: fs, s)
+end
+
+/-- A random pair: `G` fresh; `F` a fresh signature of the same shape class, or a mutation of `G`. -/
+def pairE (d s : Nat) : (Sig2 × Sig2) × Nat :=
+  let (g, s) := genE d 0 s
+  let (k, s) := pick s 2
+  if k = 0 then let (f, s) := genE d 0 s; ((f, g), s)
+  else let (f, s) := mutate d 0 g s; ((f, g), s)
+
+/-- (answers true, max stab, max (stab − max depth), max (stab − (size F + size G)), flips). -/
+def surveyE (n d s cap : Nat) : Nat × Nat × Int × Int × Nat := Id.run do
+  let mut t := 0
+  let mut mx := 0
+  let mut exD : Int := -1000
+  let mut exS : Int := -1000
+  let mut flips := 0
+  let mut st := s
+  for _ in List.range n do
+    let ((f, g), s') := pairE d st
+    st := s'
+    let (last, flip) := stab cap f g
+    if subA genSolver cap [] f g then t := t + 1
+    mx := max mx last
+    exD := max exD ((last : Int) - (max (sdp f) (sdp g) : Nat))
+    exS := max exS ((last : Int) - (sz f + sz g : Nat))
+    if flip then flips := flips + 1
+  return (t, mx, exD, exS, flips)
+
+mutual
+  /-- Replace a random subterm by a fresh `genE` one. -/
+  partial def mutE : Nat → Nat → Sig2 → Nat → Sig2 × Nat
+    | d, rows, t, s =>
+      let (k, s) := pick s 5
+      if k = 0 then genE d rows s else
+      match t with
+      | .str r => let (fs, s) := mutFE d rows r.fields s; (.str (Row2.ofFlat fs r.tailVar), s)
+      | .rcomp r => let (fs, s) := mutFE d rows r.fields s; (.rcomp (Row2.ofFlat fs r.tailVar), s)
+      | .fct ks dom (.ex ks₂ cod) =>
+        let (j, s) := pick s 2
+        if j = 0 then let (dom', s) := mutE d (rows + ks.length) dom s; (.fct ks dom' (.ex ks₂ cod), s)
+        else let (cod', s) := mutE d (rows + ks.length + ks₂.length) cod s; (.fct ks dom (.ex ks₂ cod'), s)
+      | t => (t, s)
+  partial def mutFE : Nat → Nat → List (Label × Sig2) → Nat → List (Label × Sig2) × Nat
+    | _, _, [], s => ([], s)
+    | d, rows, (l, c) :: fs, s =>
+      let (i, s) := pick s (fs.length + 1)
+      if i = 0 then let (c', s) := mutE d rows c s; ((l, c') :: fs, s)
+      else let (fs', s) := mutFE d rows fs s; ((l, c) :: fs', s)
+end
+
+/-- Hill-climb on `stab − w·(max depth)` (score), from `starts` random pairs. Returns the best
+(stab, max depth, size F + size G) per start, sorted by stab − max depth. -/
+def climbE (starts steps d s cap : Nat) : List (Nat × Nat × Nat) := Id.run do
+  let mut out := []
+  let mut st := s
+  for _ in List.range starts do
+    let ((f, g), s₁) := pairE d st
+    st := s₁
+    let mut cf := f
+    let mut cg := g
+    let score := fun (f g : Sig2) => ((stab cap f g).1 : Int) - (max (sdp f) (sdp g) : Nat)
+    let mut ce := score f g
+    for _ in List.range steps do
+      let (k, s₂) := pick st 3
+      st := s₂
+      let (nf, ng, s₃) := match k with
+        | 0 => let (x, s') := mutE 2 0 cf st; (x, cg, s')
+        | 1 => let (x, s') := mutE 2 0 cg st; (cf, x, s')
+        | _ => let (x, s') := mutE 2 0 cg st; (x, cg, s')
+      st := s₃
+      if sz nf + sz ng ≤ 120 then
+        let ne := score nf ng
+        if ne ≥ ce then cf := nf; cg := ng; ce := ne
+    out := ((stab cap cf cg).1, max (sdp cf) (sdp cg), sz cf + sz cg) :: out
+  return out.mergeSort fun a b => (a.1 : Int) - a.2.1 ≥ (b.1 : Int) - b.2.1
+
 end RowModules.TermProbe
