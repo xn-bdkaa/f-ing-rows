@@ -695,7 +695,11 @@ that tries a witness only when its rows are *small*, with no binder node (functo
 among their fields at any depth, as in 1ML's small types. It is sound (`subS_sound`), and its answer no longer changes from some fuel on
 (`subS_stable`), so a fuel-free version halts. That holds for the exact rule and for any solver
 whose proposals stabilise in fuel (`SolverStable`). The solver need not propose small rows,
-since `subS` checks that itself. The measure is (binder nodes, size): small substitutions add no binder node
+since `subS` checks that itself. The checker's own solver does stabilise (`genSolver_stable`,
+`SolverStable.lean`), so `subS genSolver` terminates (`subS_stable_gen`). D8 saturates once the
+fuel exceeds its first argument's depth. The generator is a chain of `Option` binds, so a
+successful run is unchanged by more fuel, and its output stabilises even if it loops (it is then
+`none` at every fuel). The measure is (binder nodes, size): small substitutions add no binder node
 (`Sig2.bn_subst`). It rejects the loop's witness at once. On 3,000 random problems it agreed
 with `subA` (exact rule) on every one. The checker's real solver and the elaborator still use
 `subA`; switching the language to small rows is a design option, not done.

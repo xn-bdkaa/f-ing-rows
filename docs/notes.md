@@ -1871,7 +1871,16 @@ tails (`bn = 0`). `subS` is `subA` with `smallWitsB` added to every witness chec
 *Generalised (same day).* `subS_stable` holds for any solver satisfying `SolverStable` (its
 proposals are eventually constant in fuel); the exact rule is `subS_stable_exact`. Small
 proposals are not needed as a hypothesis, because `subS` checks them.
-*Open.* Proving `SolverStable genSolver`, which means showing that D8's and the generator's own
-fuel use stabilises. Completeness of `subS` for an exact
+*The real solver (same day).* `SolverStable.lean`, `genSolver_stable`, gives
+`subS_stable_gen`: the small-row checker with `genSolver` terminates.
+* D8: `glbS_sat`, `lubS_sat`, `collectS_sat`: results are equal at any two fuels above the first
+  argument's depth `Sig2.cd`, which counts `rcomp` twice. Folds and maps of eventually constant
+  steps are eventually constant (`EvC`, `EvC.forall_list`). `d8Core` restates D8 with its
+  fuel-dependent steps as parameters, which avoids match-auxiliary mismatches.
+* The generator: `gSub2_mono`, `gASub2_mono`, `gRec2_mono`: a successful run is unchanged by
+  more fuel. With `EvC.of_mono` (classical: either some fuel succeeds, or none ever does), its
+  output is eventually constant even where it may loop.
+*Open.* Completeness of `subS` (for exact subtyping with small witnesses), and whether the
+language should adopt small rows. Completeness of `subS` for an exact
 relation restricted to small witnesses. Whether the language should adopt small rows (kinds
 `row L` ranging over small rows).

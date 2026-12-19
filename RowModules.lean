@@ -97,3 +97,4 @@ import RowModules.M4Glb
 import RowModules.TermLoop
 import RowModules.SmallRows
 import RowModules.SmallRowsStable
+import RowModules.SolverStable
