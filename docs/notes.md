@@ -1748,3 +1748,20 @@ polymorphic functors; `plant` adds one small difference at a random depth.
   they meet a variable or an equal copy.
 *Sharpened conjecture.* `stab ≤ max(depth F, depth G)`. No counterexample found, including under
 hill-climbing and the copy-biased and chain generators.
+
+**Termination, proof start: the max bound is false (2026-12-19).** On paper, copies of copies do
+arise: (fct) copies pieces of the right domain into the left codomain, and the codomain's `∃`
+witnesses are then taken from that substituted codomain. The probes missed this for two reasons:
+a copy compared with its own source is cut short by the equality check, and when rows are only
+in covariant positions the solver legitimately picks empty rows, which are cheap. The copy-swap
+family (`TermProbe.lean`, `copySwap`) forces the rows with `rcomp` and gives each row binder its
+own deep piece, so the codomain compares one copy against another:
+`stab = 2m + 6` while `depth A = m + 4` and `depth B = m + 5`. So `stab ≤ max(depth F, depth G)`
+is **refuted**. The original bound `stab ≤ depth F + depth G` still holds there (2m + 6 ≤ 2m + 9).
+*Consequence for the proof.* "No copies of copies" is false, so a proof cannot just charge
+every step to one side's original material. A traversal can run through a copy of the right side
+placed inside the left, so a proof of the sum bound must charge each traversal segment to
+original material from either input. A segment can occur after several alternations (copies
+placed inside copies), and the open question is whether those segments come from *disjoint*
+regions of the inputs (sum bound) or can reuse one region (no polynomial bound in the depth, but
+perhaps one in the size).

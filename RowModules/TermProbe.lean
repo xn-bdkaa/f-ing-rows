@@ -430,4 +430,35 @@ def surveyMax (n d s cap : Nat) : Nat × Int × Nat := Id.run do
     dmax := max dmax (max (sdp f) (sdp g))
   return (mx, ex, dmax)
 
+/-! ## Copy-swap: a family refuting `stab ≤ max(depth F, depth G)` (2026-12-19)
+
+`A = ∀ρ₁ρ₂. {d1 : ⟨..ρ₁⟩, d2 : ⟨..ρ₂⟩} → Chain_n[{p : ⟨..ρ₂⟩, q : ⟨..ρ₁⟩}]` and
+`B = {d1 : ⟨w : D₁⟩, d2 : ⟨w : D₂⟩} → ∃ν. Chain_n[{p : ⟨..ν⟩, q : ⟨..ν⟩}]` (`⟨⟩` = `rcomp`, so
+the rows are forced), with `D₁`, `D₂` depth-`m` chains equal up to field order at the bottom.
+The domain copies `D₁`, `D₂` into `A`'s codomain; the codomain's `ν` copies `D₂` onto `D₁`'s
+place, so two copies are compared at depth `n + m`. Measured: `stab = 2m + 6` for `n = m`,
+while the depths are `m + 4` and `m + 5`. -/
+
+def csRec (fs : List (Label × Sig2)) (t : Option Nat := none) : Sig2 := .str (Row2.ofFlat fs t)
+def csRc (fs : List (Label × Sig2)) (t : Option Nat := none) : Sig2 := .rcomp (Row2.ofFlat fs t)
+def csWrap : Nat → Sig2 → Sig2
+  | 0, x => x
+  | n + 1, x => csRec [("x", csWrap n x)]
+def csDeep (m : Nat) (o : Bool) : Sig2 :=
+  csWrap m (csRec (if o then [("e", .val .int), ("z", .val .int)]
+    else [("z", .val .int), ("e", .val .int)]))
+def csA (n : Nat) : Sig2 :=
+  .fct [.row [], .row []] (csRec [("d1", csRc [] (some 0)), ("d2", csRc [] (some 1))])
+    (.ex [] (csWrap n (csRec [("p", csRc [] (some 1)), ("q", csRc [] (some 0))])))
+def csB (n m : Nat) : Sig2 :=
+  .fct [] (csRec [("d1", csRc [("w", csDeep m true)]), ("d2", csRc [("w", csDeep m false)])])
+    (.ex [.row []] (csWrap n (csRec [("p", csRc [] (some 0)), ("q", csRc [] (some 0))])))
+
+/-- `(m, answer, stab, depth A, depth B)` along the family. -/
+def copySwap (ms : List Nat) : List (Nat × Bool × Nat × Nat × Nat) :=
+  ms.map fun m =>
+    let cap := 5 * m + 40
+    (m, subA genSolver cap [] (csA m) (csB m m), (stab cap (csA m) (csB m m)).1, sdp (csA m),
+      sdp (csB m m))
+
 end RowModules.TermProbe
