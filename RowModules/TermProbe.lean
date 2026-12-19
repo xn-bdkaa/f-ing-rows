@@ -631,4 +631,253 @@ def climbE (starts steps d s cap : Nat) : List (Nat × Nat × Nat) := Id.run do
     out := ((stab cap cf cg).1, max (sdp cf) (sdp cg), sz cf + sz cg) :: out
   return out.mergeSort fun a b => (a.1 : Int) - a.2.1 ≥ (b.1 : Int) - b.2.1
 
+/-! ## Origin tracking (2026-12-19)
+
+Every record node of the input gets a tag field `§n` (`tagS`), which the instrumented checker
+`subL` ignores: it decides with the erased terms (`eraseS`), but substitutes on tagged terms, so
+copied pieces keep their tags (a spliced record node carries both its own tag and the piece's).
+Witnesses proposed by the solver are untagged (fresh material). `subL` counts
+* `inTerm`: calls where some root-to-leaf path of an argument meets a tag twice;
+* `onPath`: record steps consuming a tag already consumed earlier on the recursion path. -/
+
+def isTag (l : Label) : Bool := l.startsWith "§"
+
+mutual
+  partial def tagS : Sig2 → Nat → Sig2 × Nat
+    | .str r, n => let (r', n') := tagR r (n + 1); (.str (.cons ("§" ++ toString n) (.val .int) r'), n')
+    | .rcomp r, n => let (r', n') := tagR r (n + 1); (.rcomp (.cons ("§" ++ toString n) (.val .int) r'), n')
+    | .sig x, n => let (x', n') := tagA x n; (.sig x', n')
+    | .fct ks d x, n => let (d', n) := tagS d n; let (x', n) := tagA x n; (.fct ks d' x', n)
+    | t, n => (t, n)
+  partial def tagA : ASig2 → Nat → ASig2 × Nat
+    | .ex ks b, n => let (b', n') := tagS b n; (.ex ks b', n')
+  partial def tagR : Row2 → Nat → Row2 × Nat
+    | .cons l s r, n => let (s', n) := tagS s n; let (r', n) := tagR r n; (.cons l s' r', n)
+    | .tail (.nest r), n => let (r', n') := tagR r n; (.tail (.nest r'), n')
+    | r, n => (r, n)
+end
+
+mutual
+  partial def eraseS : Sig2 → Sig2
+    | .str r => .str (eraseR r)
+    | .rcomp r => .rcomp (eraseR r)
+    | .sig x => .sig (eraseA x)
+    | .fct ks d x => .fct ks (eraseS d) (eraseA x)
+    | t => t
+  partial def eraseA : ASig2 → ASig2
+    | .ex ks b => .ex ks (eraseS b)
+  partial def eraseR : Row2 → Row2
+    | .cons l s r => if isTag l then eraseR r else .cons l (eraseS s) (eraseR r)
+    | .tail (.nest r) => .tail (.nest (eraseR r))
+    | r => r
+end
+
+def tagsOf (r : Row2) : List Label := r.labels.filter isTag
+
+mutual
+  /-- Some root-to-leaf path meets a tag twice. -/
+  partial def repS (seen : List Label) : Sig2 → Bool
+    | .str r | .rcomp r =>
+      let ts := tagsOf r
+      ts.any (· ∈ seen) || !(decide ts.Nodup) || r.fields.any fun (l, c) => !isTag l && repS (seen ++ ts) c
+    | .sig (.ex _ b) => repS seen b
+    | .fct _ d (.ex _ b) => repS seen d || repS seen b
+    | _ => false
+end
+
+def remL (rs rt : Row2) : Option Tail2 :=
+  let lt := (eraseR rt).labels
+  if lt.all (· ∈ rs.labels) then
+    some (.nest (Row2.ofFlat (rs.fields.filter fun p => p.1 ∉ lt) rs.tailVar))
+  else none
+
+/-- Tagged exact witnesses: decided on the erased terms, pieces cut from the tagged source. -/
+def witsL (ks : List Kind2) (src tgt : Sig2) : Option ((Nat → Ty) × (Nat → Tail2)) := do
+  let (ts, _) ← wits ks (eraseS src) (eraseS tgt)
+  let rsL ← (List.range ks.length).mapM fun i =>
+    match (ks[i]? : Option Kind2) with
+    | some (Kind2.row _) => do
+      let p ← (eraseS tgt).rowRoot i
+      let st ← tgt.lookupPath p
+      let ss ← src.lookupPath p
+      match st, ss with
+      | .str rt, .str rs => remL rs rt
+      | .rcomp rt, .rcomp rs => remL rs rt
+      | _, _ => none
+    | _ => some (.var 0)
+  pure (ts, fun i => rsL.getD i (.var 0))
+
+def eraseT : Tail2 → Tail2
+  | .nest r => .nest (eraseR r)
+  | t => t
+
+structure Viol where
+  inTerm : Nat := 0
+  onPath : Nat := 0
+  calls : Nat := 0
+  /-- The largest number of times one tag is consumed (per side) on one recursion path. -/
+  mult : Nat := 0
+deriving Inhabited
+
+def Viol.add (a b : Viol) : Viol :=
+  ⟨a.inTerm + b.inTerm, a.onPath + b.onPath, a.calls + b.calls, max a.mult b.mult⟩
+
+mutual
+  partial def subL : Nat → Ctx2 → List Label → Sig2 → Sig2 → Bool × Viol
+    | 0, _, _, _, _ => (false, {})
+    | f + 1, Γ, path, s, t =>
+      let v₀ : Viol := { inTerm := if repS [] s || repS [] t then 1 else 0, calls := 1 }
+      if eraseS s = eraseS t then (true, v₀) else
+      let (b, v) : Bool × Viol := match s, t with
+        | .str r, .str r' => recL f Γ path r r'
+        | .rcomp r, .rcomp r' =>
+          let (b₁, v₁) := recL f Γ path r r'
+          if b₁ then let (b₂, v₂) := recL f Γ path r' r; (b₂, v₁.add v₂) else (false, v₁)
+        | .sig x, .sig y =>
+          let (b₁, v₁) := asubL f Γ path x y
+          if b₁ then let (b₂, v₂) := asubL f Γ path y x; (b₂, v₁.add v₂) else (false, v₁)
+        | .fct ks s₀ x, .fct ks' s' x' =>
+          let try_ := fun (ts : Nat → Ty) (rs : Nat → Tail2) =>
+            let σ := Subst2.inst ks.length ks'.length ts rs
+            if witFitsB (ks' ++ Γ) ks (fun i => eraseT (rs i)) then
+              let (b₁, v₁) := subL f (ks' ++ Γ) path s' (s₀.subst σ)
+              if b₁ then let (b₂, v₂) := asubL f (ks' ++ Γ) path (x.subst σ) x'; (b₂, v₁.add v₂)
+              else (false, v₁)
+            else (false, {})
+          let viaSolver := fun (_ : Unit) =>
+            match genSolver f (ks' ++ Γ) ks
+                (fctProbs ks ks' (eraseS s₀) (eraseA x) (eraseS s') (eraseA x')) with
+            | some (ts', rs') => try_ ts' rs'
+            | none => (false, {})
+          match witsL ks s' s₀ with
+          | some (ts, rs) =>
+            let (b₁, v₁) := try_ ts rs
+            if b₁ then (true, v₁) else let (b₂, v₂) := viaSolver (); (b₂, v₁.add v₂)
+          | none => viaSolver ()
+        | _, _ => (false, {})
+      (b, v₀.add v)
+  partial def recL : Nat → Ctx2 → List Label → Row2 → Row2 → Bool × Viol
+    | f, Γ, path, r, r' =>
+      let tl := (tagsOf r).map ("L" ++ ·)
+      let tr := (tagsOf r').map ("R" ++ ·)
+      let ts := tl ++ tr
+      let path' := path ++ ts
+      let v₀ : Viol := { onPath := if ts.any (· ∈ path) then 1 else 0,
+                         mult := ts.foldl (fun m t => max m (path'.count t)) 0 }
+      if !(eraseR r).tailLeB (eraseR r') then (false, v₀) else
+      (r'.fields.filter fun (l, _) => !isTag l).foldl (init := (true, v₀)) fun (acc, v) (l, s₂) =>
+        if !acc then (false, v) else
+        match r.lookup l with
+        | some s₁ => let (b, v') := subL f Γ path' s₁ s₂; (b, v.add v')
+        | none => (false, v)
+  partial def asubL : Nat → Ctx2 → List Label → ASig2 → ASig2 → Bool × Viol
+    | 0, _, _, _, _ => (false, {})
+    | f + 1, Γ, path, .ex ks s, .ex ks' s' =>
+      let try_ := fun (ts : Nat → Ty) (rs : Nat → Tail2) =>
+        if witFitsB (ks ++ Γ) ks' (fun i => eraseT (rs i)) then
+          subL f (ks ++ Γ) path s (s'.subst (Subst2.inst ks'.length ks.length ts rs))
+        else (false, {})
+      let viaSolver := fun (_ : Unit) =>
+        match genSolver f (ks ++ Γ) ks' (exProbs ks ks' (eraseS s) (eraseS s')) with
+        | some (ts', rs') => try_ ts' rs'
+        | none => (false, {})
+      match witsL ks' s s' with
+      | some (ts, rs) =>
+        let (b₁, v₁) := try_ ts rs
+        if b₁ then (true, v₁) else let (b₂, v₂) := viaSolver (); (b₂, v₁.add v₂)
+      | none => viaSolver ()
+end
+
+/-- The smallest (by size) violating problems among `n` random ones. -/
+def worstL (n d s f : Nat) : List (Nat × Viol × Sig2 × Sig2) := Id.run do
+  let mut out := []
+  let mut st := s
+  for _ in List.range n do
+    let ((F, G), s') := pairE d st
+    st := s'
+    let (F', k) := tagS F 0
+    let (G', _) := tagS G k
+    let (_, v) := subL f [] [] F' G'
+    if v.inTerm + v.onPath > 0 then out := (sz F + sz G, v, F, G) :: out
+  return (out.mergeSort fun a b => a.1 ≤ b.1).take 2
+
+def multOf (f : Nat) (F G : Sig2) : Nat :=
+  let (F', k) := tagS F 0
+  let (G', _) := tagS G k
+  (subL f [] [] F' G').2.mult
+
+/-- Hill-climb on the multiplicity; returns (mult, stab, size) per start, best first. -/
+def climbMult (starts steps d s f : Nat) : List (Nat × Nat × Nat) := Id.run do
+  let mut out := []
+  let mut st := s
+  for _ in List.range starts do
+    let ((F, G), s₁) := pairE d st
+    st := s₁
+    let mut cf := F
+    let mut cg := G
+    let mut ce := multOf f F G
+    for _ in List.range steps do
+      let (k, s₂) := pick st 3
+      st := s₂
+      let (nf, ng, s₃) := match k with
+        | 0 => let (x, s') := mutE 2 0 cf st; (x, cg, s')
+        | 1 => let (x, s') := mutE 2 0 cg st; (cf, x, s')
+        | _ => let (x, s') := mutE 2 0 cg st; (x, cg, s')
+      st := s₃
+      if sz nf + sz ng ≤ 150 then
+        let ne := multOf f nf ng
+        if ne ≥ ce then cf := nf; cg := ng; ce := ne
+    out := (ce, (stab f cf cg).1, sz cf + sz cg) :: out
+  return out.mergeSort fun a b => a.1 ≥ b.1
+
+/-- Like `climbMult`, returning the problems themselves. -/
+def climbMultP (starts steps d s f : Nat) : List (Nat × Sig2 × Sig2) := Id.run do
+  let mut out := []
+  let mut st := s
+  for _ in List.range starts do
+    let ((F, G), s₁) := pairE d st
+    st := s₁
+    let mut cf := F
+    let mut cg := G
+    let mut ce := multOf f F G
+    for _ in List.range steps do
+      let (k, s₂) := pick st 3
+      st := s₂
+      let (nf, ng, s₃) := match k with
+        | 0 => let (x, s') := mutE 2 0 cf st; (x, cg, s')
+        | 1 => let (x, s') := mutE 2 0 cg st; (cf, x, s')
+        | _ => let (x, s') := mutE 2 0 cg st; (x, cg, s')
+      st := s₃
+      if sz nf + sz ng ≤ 150 then
+        let ne := multOf f nf ng
+        if ne ≥ ce then cf := nf; cg := ng; ce := ne
+    out := (ce, cf, cg) :: out
+  return out.mergeSort fun a b => a.1 ≥ b.1
+
+/-- Tag both sides (disjoint tags) and run `subL`; also the real answer, for comparison. -/
+def runL (f : Nat) (F G : Sig2) : Bool × Bool × Viol :=
+  let (F', n) := tagS F 0
+  let (G', _) := tagS G n
+  let (b, v) := subL f [] [] F' G'
+  (b, subA genSolver f [] F G, v)
+
+/-- Over random `genE` pairs: (disagreements with `subA`, calls, inTerm, onPath, problems with any). -/
+def surveyL (n d s f : Nat) : Nat × Nat × Nat × Nat × Nat := Id.run do
+  let mut dis := 0
+  let mut calls := 0
+  let mut it := 0
+  let mut op := 0
+  let mut bad := 0
+  let mut st := s
+  for _ in List.range n do
+    let ((F, G), s') := pairE d st
+    st := s'
+    let (b, b', v) := runL f F G
+    if b != b' then dis := dis + 1
+    calls := calls + v.calls
+    it := it + v.inTerm
+    op := op + v.onPath
+    if v.inTerm + v.onPath > 0 then bad := bad + 1
+  return (dis, calls, it, op, bad)
+
 end RowModules.TermProbe

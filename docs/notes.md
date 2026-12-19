@@ -1801,3 +1801,24 @@ of B's domain that contains `A`, and the right codomain's `∃` re-copies it. It
 codomain is never a row variable, so a self-reproducing right side would have to contain its own
 codomain, which no finite term does. The functor spine of the right side seems to come from
 original material, and that spine is what can be traced.
+
+**Termination: origin tracking (2026-12-19).** `TermProbe.lean`, `subL`: every record node of
+the inputs gets a tag field `§n`, ignored by the comparisons. The instrumented checker decides on
+erased terms but substitutes on tagged ones, so copied pieces keep their origins. It agrees with
+`subA` on all problems tried.
+* *No repeats is false.* 42 of 2,000 random `genE` problems consume some input node twice on a
+  recursion path. The copy-swap families have no repeats.
+* *Cause: nested occurrences.* In every case inspected, a row variable occurs again below its
+  own root, e.g. `{a:⟨..ρ⟩, b:{a:{b:⟨b:⟨..ρ⟩⟩, ..ρ}, ..ρ}}`. The piece is spliced at each
+  occurrence, so a path through the nested occurrences meets the piece's root once per
+  occurrence. That costs only the skeleton distance between occurrences, not extra copies.
+* *Bounded, and saturating.* Hill-climbing on the multiplicity (largest number of times one tag
+  is consumed per side on one path) reaches 4 at size ≤ 150. On the climbed problems both the
+  multiplicity and the total number of calls stop changing from fuel 20 on (checked up to 160).
+  There is no sign of a loop.
+*Revised invariant.* Along any path, an input node's multiplicity is bounded by the number of
+nested occurrences of the row variables whose pieces carry it. Over the levels of copying this
+should be additive, not multiplicative: a level-2 piece holding k₁ nested copies, spliced at k₂
+nested sites, gives k₁ + k₂ along one path. If so, terms stay within depth O(size × occurrences)
+and the answer stabilises. A proof needs (i) this additivity and (ii) a bound on the number of
+copying levels along a recursion path.
