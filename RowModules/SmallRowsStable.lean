@@ -59,7 +59,8 @@ mutual
     | .var _, p, h => by simp [Tail2.fields] at h
     | .nest r, p, h => by
         have := Row2.fields_bound r p h
-        simpa [Tail2.bn, Tail2.ssz] using this
+        simp only [Tail2.fields] at h
+        simp only [Tail2.bn, Tail2.ssz]; omega
 end
 
 /-- `g` agrees with `g'` from some fuel on. -/

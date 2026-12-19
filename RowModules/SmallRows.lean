@@ -56,7 +56,7 @@ mutual
     | .tail t => t.ssz
   def Tail2.ssz : Tail2 → Nat
     | .var _ => 0
-    | .nest r => r.ssz
+    | .nest r => r.ssz + 1
 end
 
 /-- A small row: no binder node anywhere among its fields. -/

@@ -727,8 +727,17 @@ generator (unification for unrooted types) is involved. Its stabilisation is cla
 is not level-checked, so it may loop. With exact witnesses (any fuel-free solver), subtyping is decided by
 `subTD` (`StratRowsW.lean`, `StratRowsWEq.lean`). It is a total function defined by well-founded
 recursion, sound (`subTD_sound`), and complete on rooted signatures for exact subtyping with
-level-respecting witnesses (`subTD_complete`). The generator still needs a level check before it
-can join.
+level-respecting witnesses (`subTD_complete`). Any fuel-free solver may be plugged in, since the checker
+re-checks its proposals. `stdSolver` runs the checker's solver at a fuel computed from the
+problem's size, a heuristic bound with no theorem that it suffices.
+
+**A decidable elaborator** (2026-12-23; `CoeTW.lean`, `CoeTWEq.lean`, `ElabD.lean`).
+`elabMD lvl sv` has no fuel: coercions (`coeD`, `coeAD`) are defined by well-founded recursion,
+application by `matchAppTW`, and modules by recursion on syntax. It is a total function, sound
+for typing (`elabMD_sound`) and for the declarative rules (`elabMD_decl`). With
+`lvl = List.length` and `stdSolver` it agrees with `elabM2` on all 83 checks of the test suite
+(`ElabDTests.lean`). It stands beside `elabM2`, which is unchanged. Not proved: completeness of
+`elabMD`, and of `subTD` on unrooted signatures.
 * The measure is the multiset of levels: per-level counts from the top, then binder nodes,
   size and a tag, compared lexicographically (`LexF`, `lexF_wf`).
 * `lvl = 0` gives medium rows.

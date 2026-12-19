@@ -32,14 +32,13 @@ Read these before the list.
   `N ≤ M` has no exact derivation). So the checker is a
   semi-decision procedure: derivable subtypings are accepted with enough fuel, others may only
   run out of it. Restricting witnesses to *small* rows (no functor, `[= Ξ]` or `∃` among
-  their fields, as in 1ML) gives a checker that is sound and terminates, with the checker's own
-  solver, and is complete for that restriction on rooted signatures. The same holds for
-  *medium* rows, which may carry functors and module-type components as long as they bind no
-  row variable (`MediumRows*.lean`). Further, with *stratified* rows each row-polymorphic functor
-  has a level, and a witness may carry row-polymorphic functors of lower levels only. That
-  checker is sound, terminating and complete on rooted signatures for every level assignment
-  (`StratRows*.lean`). Only impredicative self-application, such as the loop, is excluded by
-  every assignment.
+  their fields, as in 1ML) gives a sound checker. *Medium* rows may also carry functors and
+  module-type components that bind no row variable, and *stratified* rows may carry
+  row-polymorphic functors of lower levels. For stratified rows there is a decision procedure
+  without fuel (`subTD`), sound, and complete on rooted signatures for exact subtyping with such
+  witnesses; and an elaborator without fuel (`elabMD`), total and sound. Its completeness is not
+  proved. Impredicative self-application, such as the loop, is excluded by every level
+  assignment.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
   is not transitive for functor subtyping, so functor subtyping and sealing solve the row
   witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
@@ -174,8 +173,8 @@ fields and a tail whose type is the row's witness.
 # Known gaps
 
 - A declarative module judgement, elaboration completeness, and conservativity over F-ing.
-- Decidability of subtyping (the checker loops on some inputs); the small-row checker beyond
-  rooted signatures, and in the elaborator; completeness of the row solver for functor subtyping; lacks
+- Decidability of subtyping (the checker loops on some inputs); completeness of the decidable
+  checker beyond rooted signatures, and of the decidable elaborator; completeness of the row solver for functor subtyping; lacks
   implication for functor subtyping (tested only).
 - `with` among the proved row operations; stage 2b conservative over 2a beyond the join.
 - Unrooted rows are excluded by design: a hidden row must have a component or tail to be found.

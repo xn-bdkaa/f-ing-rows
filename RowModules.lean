@@ -110,3 +110,7 @@ import RowModules.StratRowsWEq
 import RowModules.StratRowsTests
 import RowModules.ElabT
 import RowModules.ElabTSound
+import RowModules.CoeTW
+import RowModules.CoeTWEq
+import RowModules.ElabD
+import RowModules.ElabDTests

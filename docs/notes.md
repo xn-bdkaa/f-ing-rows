@@ -1964,6 +1964,21 @@ parametric in a fuel-free solver `SolverW`. `subTD` sets `K` to the inputs' top 
 level-2 one and rejects the loop. A non-occurring row binder needs a solver (D8), and the exact
 rule alone rejects such problems.
 *Next.* Fuel-free D8 (computed fuel) as a `SolverW`; the level-checked generator; fuel-free
-coercions and elaborator. Completeness of `subS` for an exact
+coercions and elaborator.
+
+**The decidable elaborator (2026-12-23), step (a) done.**
+* `CoeTW.lean`: `coe2TW`, `coeRTW`, `coeA2TW` by well-founded recursion, pickers `pickFctTW` and
+  `pickExTW`, and `matchAppTW` on `subTD`. Guards are `if h : ...` with non-dependent matches, so
+  proofs can rewrite the discriminants. `Tail2.ssz` now counts `nest`, because the record
+  coercion recurses through nested tails.
+* `CoeTWEq.lean`: `eqC`, the limit theorem, gives `coeD_typed`, `coeAD_typed`, `coeAD_asub`.
+* `ElabD.lean`: `elabMD`, `elabMD_sound`, `elabMD_decl`, and `stdSolver`.
+* The level-checked generator turned out not to be needed for decidability: any solver run at a
+  computed fuel is total, and the checker re-checks it. It matters for unrooted completeness,
+  where the fuel must be shown sufficient.
+* `ElabDTests.lean`: the 83 checks of the suite pass with `stdSolver`. With exact witnesses only,
+  some fail: sealing at an unrooted type parameter (`∃t. {x : t, ..}`) needs the generator.
+* Whether the generator really loops on an unrooted variant of N/M is not established. The
+  variant tried returns `none` at once at the computed fuel. Completeness of `subS` for an exact
 relation restricted to small witnesses. Whether the language should adopt small rows (kinds
 `row L` ranging over small rows).
