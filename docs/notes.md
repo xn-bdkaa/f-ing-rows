@@ -1765,3 +1765,19 @@ original material from either input. A segment can occur after several alternati
 placed inside copies), and the open question is whether those segments come from *disjoint*
 regions of the inputs (sum bound) or can reuse one region (no polynomial bound in the depth, but
 perhaps one in the size).
+
+**Termination: the sum bound is false too (2026-12-19).** The k-level copy-swap family
+(`TermProbe.lean`, `copySwapK`) takes the copies further: each level extends the previous
+level's copies by a chain of length `n`, inside a functor domain where those copies are bare row
+variables, so the syntax stays shallow. It then compares two extended copies. With `n = m = 8`
+the least deciding fuel is 35, 47, 59, 71 for 2–5 levels (+ `m + 4` per level), while each
+side's depth grows by only 3 per level (16, 19, 22, 25). Needed fuel is therefore **not bounded
+by any linear function of the depths**: the number of levels and the chain length can both grow
+with the depth, so the fuel grows like depth².
+*Why growth stays additive (paper argument, to be proved).* A witness piece is taken from the
+other side, whose free variables are rigid in the current frame, so a piece never contains a
+variable that a later step instantiates. A level can therefore add only one original chain to
+an existing copy, and copies are never stacked inside themselves.
+*New target.* Stabilisation from fuel `size F + size G` (each node of either input charged at
+most once along a recursion path), or the weaker `O(depth²)`. Both still give termination.
+`elabFuel = 256` stays fine for the examples, but it is not a depth guarantee.

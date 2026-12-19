@@ -461,4 +461,40 @@ def copySwap (ms : List Nat) : List (Nat × Bool × Nat × Nat × Nat) :=
     (m, subA genSolver cap [] (csA m) (csB m m), (stab cap (csA m) (csB m m)).1, sdp (csA m),
       sdp (csB m m))
 
+/-! ## k-level copy-swap: refutes `stab ≤ depth F + depth G` (2026-12-19)
+
+Level 1 only copies `D₁`, `D₂` (depth `m`) into the right codomain; every further level extends
+the previous copies by a chain of length `n` in a functor domain (shallow in the syntax: the
+copies are bare row variables there) and compares two extended copies under a further chain.
+Measured with `n = m = 8`: the least fuel deciding (`true`) is 35, 47, 59, 71 for 2–5 levels
+(+12 = m + 4 per level), while each side's depth grows by 3 per level (16, 19, 22, 25). -/
+
+/-- A side, k levels: ∀ρa ρb. {e1:⟨..ρa⟩, e2:⟨..ρb⟩} → {cmp: Chain[{p:⟨..ρb⟩, q:⟨..ρa⟩}], p:⟨..ρb⟩, q:⟨..ρa⟩, h: next} -/
+def ckA (n : Nat) : Nat → Sig2
+  | 0 => .val .int
+  | k + 1 => .fct [(.row []), (.row [])] (csRec [("e1", csRc [] (some 0)), ("e2", csRc [] (some 1))])
+      (.ex [] (csRec [("cmp", csWrap n (csRec [("p", csRc [] (some 1)), ("q", csRc [] (some 0))])),
+        ("p", csRc [] (some 1)), ("q", csRc [] (some 0)), ("h", ckA n k)]))
+/-- B side codomain, under the p-copy (var 0) and the q-copy (var 1) of the previous level. -/
+def ckCod (n : Nat) (next : Sig2) : ASig2 :=
+  .ex [(.row []), (.row []), (.row [])] (csRec [("cmp", csWrap n (csRec [("p", csRc [] (some 2)), ("q", csRc [] (some 2))])),
+    ("p", csRc [] (some 0)), ("q", csRc [] (some 1)), ("h", next)])
+/-- B side, inner level: domain pieces extend the previous copies by a chain. -/
+def ckB (n : Nat) : Nat → Sig2
+  | 0 => .val .int
+  | k + 1 => .fct [] (csRec [("e1", csRc [("w", csWrap n (csRc [] (some 1)))]), ("e2", csRc [("w", csWrap n (csRc [] (some 0)))])])
+      (ckCod n (ckB n k))
+def ckTop (n m k : Nat) : Sig2 :=
+  .fct [] (csRec [("e1", csRc [("w", csDeep m true)]), ("e2", csRc [("w", csDeep m false)])]) (ckCod n (ckB n k))
+
+
+/-- The least fuel at which the checker answers `true`, below `cap`. -/
+def firstTrue (cap : Nat) (F G : Sig2) : Option Nat :=
+  (List.range cap).find? fun f => subA genSolver f [] F G
+
+/-- `(levels, least fuel, depth A, depth B)` for `m = n`, `k + 1` levels. -/
+def copySwapK (m : Nat) (ks : List Nat) : List (Nat × Option Nat × Nat × Nat) :=
+  ks.map fun k => (k + 1, firstTrue ((k + 3) * (m + 10)) (ckA m (k + 1)) (ckTop m m k),
+    sdp (ckA m (k + 1)), sdp (ckTop m m k))
+
 end RowModules.TermProbe
