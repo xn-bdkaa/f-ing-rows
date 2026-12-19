@@ -132,8 +132,9 @@ Each is self-contained and can be done before or alongside M2.
    depth (copy-swap families). **Resolved negatively 2026-12-19** (`TermLoop.lean`,
    `loop_false`): a two-line loop, Rossberg's OCaml loop adapted to rows, on which the exact
    checker reaches the same problem again three fuel units deeper; `not_subXH`: the problem has
-   no exact derivation, so the checker cannot refute a genuine non-subtyping. Small
-   (functor-free) row witnesses still look sufficient for termination.
+   no exact derivation, so the checker cannot refute a genuine non-subtyping. *Small rows
+   terminate* (`SmallRowsStable.lean`, `subS_stable`): the variant that accepts only witnesses
+   without binder nodes is sound and, with the exact rule, stabilises in fuel.
 3. *Unrooted completeness*. **Done 2026-12-19** (`checkerComplete`, `matchAppComplete`,
    `elab_complete`; `SubXHErase.lean`, `Match2GenExact.lean`, `SubXWKind.lean`,
    `Match2GenFctComplete.lean`, `CheckerExact.lean`). On the way: the generator's `[= Ξ]` case is

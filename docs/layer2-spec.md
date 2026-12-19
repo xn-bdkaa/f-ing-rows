@@ -690,9 +690,14 @@ solver, in particular the exact rule), so it is a genuine non-subtyping that the
 refute. Non-derivability in the spec relation `Sub2`, which has transitivity, is not proved. The earlier claim that such loops need instantiation to add binders to a functor's
 prefix was wrong: copying a functor that mentions the binder being instantiated suffices. Fuel
 needed by *terminating* problems is also not bounded by any linear function of the depth
-(copy-swap families, `TermProbe.lean`). Restricting row witnesses to *small* rows (no functor,
-`[= Ξ]` or `∃` among their fields) still looks sufficient for termination; the loop needs a
-functor in the witness.
+(copy-swap families, `TermProbe.lean`). **Small rows terminate** (`SmallRows.lean`, `SmallRowsStable.lean`): `subS` is the checker
+that tries a witness only when its rows are *small*, with no binder node (functor, `[= Ξ]`, `∃`)
+among their fields at any depth, as in 1ML's small types. It is sound (`subS_sound`), and with the
+exact rule its answer no longer changes from some fuel on (`subS_stable`), so a fuel-free
+version halts. The measure is (binder nodes, size): small substitutions add no binder node
+(`Sig2.bn_subst`). It rejects the loop's witness at once. On 3,000 random problems it agreed
+with `subA` (exact rule) on every one. The checker's real solver and the elaborator still use
+`subA`; switching the language to small rows is a design option, not done.
 
 **Lean syntax (2026-12-11).** `Syntax2.lean`, `Subst2.lean` and `Translate2.lean` define the
 objects of §1 (both stages), well-formedness (§2), substitution and the translation (§6), with

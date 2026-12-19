@@ -1855,3 +1855,20 @@ relation the elaborator is complete for. N and M are kinded, well-formed and roo
 `N_rt`, `M_wk`, `M_rt`). So the checker cannot refute a problem that fails exact subtyping.
 Non-derivability in `Sub2`, which has transitivity, is not proved, and neither is decidability of
 either relation by some other algorithm.
+
+**Termination with small rows (2026-12-19; user decisions: a checker variant, exact rule
+first).**
+`SmallRows.lean` defines binder nodes `bn` (functors, `[= Ξ]`, `∃`), the size `ssz`, and small
+tails (`bn = 0`). `subS` is `subA` with `smallWitsB` added to every witness check. Results:
+* `subS_sound`: `subS` is sound for `Sub2`.
+* `Sig2.bn_subst`: substituting small rows adds no binder node.
+* `subS_stable` (`SmallRowsStable.lean`): with `Solver.none`, every problem's answer is
+  eventually constant in fuel. The proof is by induction on binder nodes, then size (`StabAt`):
+  binder steps remove a node on each side, and record steps descend into strictly smaller
+  fields.
+* On 3,000 random `genE` problems, `subS` and `subA` (exact rule) agree on every one. `subS`
+  rejects `N ≤ M` at once.
+*Open.* `subS` with a solver: it needs a solver that stabilises in fuel and proposes small rows,
+and D8's own fuel use would have to be shown to stabilise. Completeness of `subS` for an exact
+relation restricted to small witnesses. Whether the language should adopt small rows (kinds
+`row L` ranging over small rows).

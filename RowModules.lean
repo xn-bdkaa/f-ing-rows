@@ -95,3 +95,5 @@ import RowModules.D8ProbeTests
 import RowModules.M4Fo
 import RowModules.M4Glb
 import RowModules.TermLoop
+import RowModules.SmallRows
+import RowModules.SmallRowsStable
