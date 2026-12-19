@@ -11,7 +11,8 @@ with the gaps below: target type safety (M1.1), kinding (M1.2), elaboration comp
 rooted fragment (M1.3), conservativity over F-ing (M1.4).** The core scope (M0–M2) and its
 deliverables (D-Lean, D-Spec, D-Doc) are complete. The results are weaker than first stated in these ways:
 * completeness is proved on fragments only (exact rule: first-order linear targets; unrooted
-  types: given exact row witnesses), and the checker runs on fuel (termination open);
+  types: given exact row witnesses), and the checker runs on fuel: it does **not** terminate on all inputs
+  (two-line loop, `TermLoop.lean`, 2026-12-19), so it is a semi-decision procedure;
 * D8's row-witness solver is proved best (M4) on the first-order fragment when its glbs are
   greatest, and tested elsewhere; ⊓ is not always greatest (counterexample, 2026-12-19);
   lacks implication (M3) is tested only;
@@ -126,9 +127,12 @@ Each is self-contained and can be done before or alongside M2.
    `joinResult_wfB`): below a sharing lower bound the join's `wfB` check always passes, so
    `joinFlex_J4_defined` is again "iff the shared components agree". About 1,000 lines.
 2. *Fuel and termination.* The elaborator recurses on syntax; the checker runs on fuel.
-   **Recorded as open** (user decision 2026-12-18) after a paper analysis (`notes.md`;
-   `layer2-spec.md` §9): natural measures fail, no diverging example is known, and small
-   (functor-free) row witnesses would make it terminate. Next: unrooted completeness.
+   Recorded as open (user decision 2026-12-18) after a paper analysis, then explored
+   (2026-12-19, `TermProbe.lean`): needed fuel is not bounded by any linear function of the
+   depth (copy-swap families). **Resolved negatively 2026-12-19** (`TermLoop.lean`,
+   `loop_false`): a two-line loop, Rossberg's OCaml loop adapted to rows, on which the exact
+   checker reaches the same problem again three fuel units deeper. Small (functor-free) row
+   witnesses still look sufficient for termination.
 3. *Unrooted completeness*. **Done 2026-12-19** (`checkerComplete`, `matchAppComplete`,
    `elab_complete`; `SubXHErase.lean`, `Match2GenExact.lean`, `SubXWKind.lean`,
    `Match2GenFctComplete.lean`, `CheckerExact.lean`). On the way: the generator's `[= Ξ]` case is

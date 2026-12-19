@@ -57,7 +57,8 @@ axioms.
   exactly F-ing's programs, with F-ing's signatures.
 - *The worked examples* run on the Lean elaborator as tests.
 
-Open: termination of the checker, and the solver for row witnesses in functor subtyping beyond
+The checker does not terminate on all inputs: a two-line loop, adapted from Rossberg's OCaml
+loop, runs forever, so the checker is a semi-decision procedure. Open: the solver for row witnesses in functor subtyping beyond
 first-order uses (proved on that fragment, tested elsewhere). See [Results](results/), which lists the caveats first,
 and [Roadmap](roadmap/).
 

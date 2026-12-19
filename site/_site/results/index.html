@@ -125,10 +125,12 @@ variables). Rows: one tail per record, lacks constraints on row variables, both 
 (row-polymorphic functors <code>∀ρ</code> and abstract rows <code>∃ρ</code>), row components <code>row r</code>.</p></section><section><h2>What the results do and do not say</h2><p>Read these before the list.</p><ul><li><p><strong>Soundness is unconditional; completeness is partial.</strong> Whatever the checker, the join and the
 elaborator accept is correct, with no hypotheses (the laws of the row operations assume
 well-formed operands). Completeness is proved for
-stated fragments only (below), and the checker runs on fuel: its termination is open. A
-functor comparison copies pieces of one side, functors included, into the other, much as a
-β-reduction copies its argument, so no simple measure decreases. No diverging example is
-known, and witnesses without functor fields would make the checker terminate.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
+stated fragments only (below), and the checker runs on fuel. It does <strong>not</strong> terminate on all inputs: with
+<code>N = ∀ρ. {p : ⟨..ρ⟩, q : {n : K}} → {}</code>, <code>K = {p : ⟨..ρ⟩, q : {..ρ}} → {}</code> and
+<code>M = K[ρ := n : N]</code>, checking <code>N ≤ M</code> forces <code>ρ := (n : N)</code> and its domain check is <code>N ≤ M</code>
+again (Rossberg's OCaml loop, adapted; proved in <code>TermLoop.lean</code>). So the checker is a
+semi-decision procedure: derivable subtypings are accepted with enough fuel, others may only
+run out of it. Witnesses without functor fields look sufficient for termination.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
 is not transitive for functor subtyping, so functor subtyping and sealing solve the row
 witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
 It is proved to find a witness whenever one exists where the solved rows occur only as record
@@ -199,5 +201,6 @@ bounds instead, and application keeps the exact remainder.</p></li><li><p><stron
 wider argument can give an incomparable result. A stated property of the exact rule.</p></li><li><p><strong>Sharing must include absorption.</strong> A join statement over lower bounds that merely satisfy the
 meet's inclusions is false; principality holds over lower bounds that share as the join does.</p></li><li><p><strong>Sharing must be exact.</strong> A laxer rule made the join depend on the order of fields.</p></li><li><p><strong>Functor witnesses need the codomain.</strong> The domain alone can leave a quantified variable
 unconstrained that the codomain needs; both are solved together.</p></li><li><p><strong>Normal form is a coercion.</strong> It reorders fields and quantifiers, so at the term level it is
-not a no-op.</p></li></ul></section><section><h2>Known gaps</h2><ul><li><p>A declarative module judgement, elaboration completeness, and conservativity over F-ing.</p></li><li><p>Termination of the checker; completeness of the row solver for functor subtyping; lacks
+not a no-op.</p></li></ul></section><section><h2>Known gaps</h2><ul><li><p>A declarative module judgement, elaboration completeness, and conservativity over F-ing.</p></li><li><p>Decidability of subtyping (the checker loops on some inputs); termination for small row
+witnesses; completeness of the row solver for functor subtyping; lacks
 implication for functor subtyping (tested only).</p></li><li><p><code>with</code> among the proved row operations; stage 2b conservative over 2a beyond the join.</p></li><li><p>Unrooted rows are excluded by design: a hidden row must have a component or tail to be found.</p></li></ul></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>

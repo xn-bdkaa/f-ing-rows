@@ -1822,3 +1822,27 @@ should be additive, not multiplicative: a level-2 piece holding k₁ nested copi
 nested sites, gives k₁ + k₂ along one path. If so, terms stay within depth O(size × occurrences)
 and the answer stabilises. A proof needs (i) this additivity and (ii) a bound on the number of
 copying levels along a recursion path.
+
+**Termination: the checker does not terminate (2026-12-19).** Before attempting piece (ii), I
+checked whether the classical loops can be expressed here. Rossberg's OCaml loop can, with a
+two-line pair (`TermLoop.lean`):
+`N = ∀ρ. {p : ⟨..ρ⟩, q : {n : K}} → {}`, `K = {p : ⟨..ρ⟩, q : {..ρ}} → {}`, `M = K[ρ := n : N]`.
+Checking `N ≤ M`: the `rcomp` field `p` forces `ρ := (n : N)`, so N's domain becomes
+`{p : ⟨n : N⟩, q : {n : M}}`, and the contravariant domain check compares `M`'s `q = {n : N}`
+with `{n : M}`, which is `N ≤ M` again. Both signatures are well-formed (`N_wf`, `M_wf`) and
+closed.
+* `top`, `dom_step`: the exact checker's run at fuel `f + 4` equals its run at `f + 1`.
+* `loop_false`: hence `subA Solver.none f [] N M = false` for every `f`. A fuel-free checker
+  would run forever.
+* With `genSolver` (probe `subO`): undecided at every fuel tried. Calls grow with fuel
+  (7, 33, 97, 217 at fuel 4–16), and so does the origin multiplicity (1, 1, 3, 4), the growth
+  that piece (ii) would have had to rule out.
+*What this means.* The fuelled checker is a semi-decision procedure: soundness at any fuel,
+completeness with enough fuel, but a non-derivable problem may only be refuted by running out
+of fuel. Whether `Sub2 [] N M` is derivable is not proved. The argument that it is not: `p` forces
+`ρ ≡ (n : N)` up to equivalence, and every derivation then needs a strictly smaller derivation
+of `N ≤ M`. Whether `Sub2` is decidable at all, by another algorithm, is open. The 2026-12-18
+claim that such loops need instantiation to add binders to a functor's prefix was wrong: copying
+a functor that mentions the binder being instantiated is enough (self-application through the
+witness). *Small rows* (witnesses without functor, `[= Ξ]` or `∃` fields) still look sufficient
+for termination, since the loop needs a functor in the witness.

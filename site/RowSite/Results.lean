@@ -25,10 +25,12 @@ Read these before the list.
 - *Soundness is unconditional; completeness is partial.* Whatever the checker, the join and the
   elaborator accept is correct, with no hypotheses (the laws of the row operations assume
   well-formed operands). Completeness is proved for
-  stated fragments only (below), and the checker runs on fuel: its termination is open. A
-  functor comparison copies pieces of one side, functors included, into the other, much as a
-  β-reduction copies its argument, so no simple measure decreases. No diverging example is
-  known, and witnesses without functor fields would make the checker terminate.
+  stated fragments only (below), and the checker runs on fuel. It does *not* terminate on all inputs: with
+  `N = ∀ρ. {p : ⟨..ρ⟩, q : {n : K}} → {}`, `K = {p : ⟨..ρ⟩, q : {..ρ}} → {}` and
+  `M = K[ρ := n : N]`, checking `N ≤ M` forces `ρ := (n : N)` and its domain check is `N ≤ M`
+  again (Rossberg's OCaml loop, adapted; proved in `TermLoop.lean`). So the checker is a
+  semi-decision procedure: derivable subtypings are accepted with enough fuel, others may only
+  run out of it. Witnesses without functor fields look sufficient for termination.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
   is not transitive for functor subtyping, so functor subtyping and sealing solve the row
   witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
@@ -163,7 +165,8 @@ fields and a tail whose type is the row's witness.
 # Known gaps
 
 - A declarative module judgement, elaboration completeness, and conservativity over F-ing.
-- Termination of the checker; completeness of the row solver for functor subtyping; lacks
+- Decidability of subtyping (the checker loops on some inputs); termination for small row
+  witnesses; completeness of the row solver for functor subtyping; lacks
   implication for functor subtyping (tested only).
 - `with` among the proved row operations; stage 2b conservative over 2a beyond the join.
 - Unrooted rows are excluded by design: a hidden row must have a component or tail to be found.

@@ -94,3 +94,4 @@ import RowModules.CheckerExact
 import RowModules.D8ProbeTests
 import RowModules.M4Fo
 import RowModules.M4Glb
+import RowModules.TermLoop

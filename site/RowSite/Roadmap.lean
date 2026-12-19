@@ -22,8 +22,8 @@ soundness and the representation invariant. Since generalized into Layer 2. See
 Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.
 
 The stated gaps are being closed, in this order: the join's well-formedness check (_done_: it
-provably always passes below a sharing lower bound), termination of the checker (_open_: no
-simple measure works and no diverging example is known; see Results), completeness with
+provably always passes below a sharing lower bound), termination of the checker (_resolved
+negatively_: a two-line loop, see Results), completeness with
 unrooted type parameters (_done_), and D8's solver (_done_ on the first-order fragment; its glb is
 not always greatest, see Results).
 
@@ -110,7 +110,7 @@ formalized as one concrete instance (simple rows), with its generalisation point
 5. *Matching with a tail variable.* Deterministic and decidable; the exact remainder is sound.
    _Done:_ sound and exact, complete for the usual functor domains, and with unrooted type
    variables solved by unification (complete given exact row witnesses). The checker runs on
-   fuel; its termination is open.
+   fuel and does not terminate on all inputs (a two-line loop).
 
 6. *Subtyping with tails.* Reflexive and transitive; functor subtyping corresponds to lacks
    implication. _Done_ for the declarative relation; lacks implication is tested, not proved.

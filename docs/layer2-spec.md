@@ -675,15 +675,22 @@ re-heighted (heights depend only on the type-erased skeleton, `SubXW.reheight`).
 generator's `[= Ξ]` case is mutual exact subtyping (no normal-form equations), `SubXH.sig` has no
 normal-form condition, and `genSolver`'s guard kind-cleans proposed type witnesses.
 
-**Termination of the checker is open** (analysis 2026-12-18, `notes.md`, "Termination of the
-checker: paper analysis"; user decision: recorded as open). The checker and the coercions run on
-fuel; soundness holds for any fuel and completeness for enough fuel. Natural measures fail: a
-functor comparison instantiates one side's binders with pieces of the other, which may contain
-functors, much as a β-redex copies its argument, so a semantic (reducibility-style) argument
-would be needed. The known loops of OCaml's abstract signatures and of impredicative 1ML need
-instantiation to add binders to a functor's prefix, which row substitution never does; no
-diverging example is known. Restricting row witnesses to *small* rows (no functor, `[= Ξ]` or
-`∃` among their fields) would give termination by a simple measure (binder nodes, then size).
+**The checker does not terminate** (2026-12-19, `TermLoop.lean`; `notes.md`, "Termination").
+The checker and the coercions run on fuel; soundness holds for any fuel and completeness for
+enough fuel, so the fuelled checker is a semi-decision procedure: a derivable `Σ ≤ Σ'` is
+accepted at some fuel, but a non-derivable one may be refuted only by running out of fuel. A
+two-line loop, Rossberg's OCaml loop adapted to rows, shows this happens:
+`N = ∀ρ. {p : ⟨..ρ⟩, q : {n : K}} → {}` with `K = {p : ⟨..ρ⟩, q : {..ρ}} → {}`, and
+`M = K[ρ := n : N]`. Both are well-formed and closed. The `rcomp` component forces `ρ := (n : N)`,
+so the contravariant domain check compares `{n : N}` with `{n : M}`, which is `N ≤ M` again.
+`loop_false` proves that the exact checker reaches `N ≤ M` again three fuel units deeper, so it
+answers `false` at every fuel; the solver proposes the same row, and it is not decided at any
+fuel tried. The earlier claim that such loops need instantiation to add binders to a functor's
+prefix was wrong: copying a functor that mentions the binder being instantiated suffices. Fuel
+needed by *terminating* problems is also not bounded by any linear function of the depth
+(copy-swap families, `TermProbe.lean`). Restricting row witnesses to *small* rows (no functor,
+`[= Ξ]` or `∃` among their fields) still looks sufficient for termination; the loop needs a
+functor in the witness.
 
 **Lean syntax (2026-12-11).** `Syntax2.lean`, `Subst2.lean` and `Translate2.lean` define the
 objects of §1 (both stages), well-formedness (§2), substitution and the translation (§6), with
