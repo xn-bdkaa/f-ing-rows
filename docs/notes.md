@@ -1949,6 +1949,21 @@ So with `genSolver` the checkers are not yet shown decidable. With `Solver.none`
 on the same measure. That is not done yet.
 *Fix.* Level-check the generator's witnesses too (`G2.wits`), so that it terminates by the same
 measure. Then state decidability as: a fuel-free definition by well-founded recursion, or a
-computable fuel bound. Completeness of `subS` for an exact
+computable fuel bound.
+
+**A decision procedure for subtyping (2026-12-19).** `StratRowsW.lean`: `subTW lvl sv K` is
+`subT` without fuel, defined by well-founded recursion on the measure. `LV K` wraps measure
+vectors with the order `LexF`, and there is one decrease lemma `dec_*` per recursive call. It is
+parametric in a fuel-free solver `SolverW`. `subTD` sets `K` to the inputs' top level.
+`StratRowsWEq.lean`:
+* `subTW_lim`: with the solver used at every fuel, `subT` equals `subTW` from some fuel on.
+* Hence `subTD_sound` (spec relation) and `subTD_complete` (rooted, `SubXHT`, any solver).
+* `#print axioms`: every stabilisation proof uses `Classical.choice` through tactics, so the
+  fuel-free definition, not a constructivity argument, is what establishes decidability.
+`StratRowsTests.lean`: with exact witnesses only, `subTD` passes a level-1 functor through a
+level-2 one and rejects the loop. A non-occurring row binder needs a solver (D8), and the exact
+rule alone rejects such problems.
+*Next.* Fuel-free D8 (computed fuel) as a `SolverW`; the level-checked generator; fuel-free
+coercions and elaborator. Completeness of `subS` for an exact
 relation restricted to small witnesses. Whether the language should adopt small rows (kinds
 `row L` ranging over small rows).

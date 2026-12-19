@@ -724,8 +724,11 @@ row-binding nodes of lower levels only. For **every** assignment, `subT lvl` is 
 is complete on the rooted fragment for exact subtyping whose witnesses respect the levels
 (`subT_complete`). *Caveat (2026-12-19):* stabilisation gives no computable fuel bound when the
 generator (unification for unrooted types) is involved. Its stabilisation is classical, and it
-is not level-checked, so it may loop. Decidability is established in principle for the exact
-rule only; the generator still needs a level check.
+is not level-checked, so it may loop. With exact witnesses (any fuel-free solver), subtyping is decided by
+`subTD` (`StratRowsW.lean`, `StratRowsWEq.lean`). It is a total function defined by well-founded
+recursion, sound (`subTD_sound`), and complete on rooted signatures for exact subtyping with
+level-respecting witnesses (`subTD_complete`). The generator still needs a level check before it
+can join.
 * The measure is the multiset of levels: per-level counts from the top, then binder nodes,
   size and a tag, compared lexicographically (`LexF`, `lexF_wf`).
 * `lvl = 0` gives medium rows.

@@ -105,6 +105,8 @@ import RowModules.MediumRowsComplete
 import RowModules.StratRows
 import RowModules.StratRowsStable
 import RowModules.StratRowsComplete
+import RowModules.StratRowsW
+import RowModules.StratRowsWEq
 import RowModules.StratRowsTests
 import RowModules.ElabT
 import RowModules.ElabTSound
