@@ -135,8 +135,11 @@ run out of it. Restricting witnesses to <strong>small</strong> rows (no functor,
 their fields, as in 1ML) gives a checker that is sound and terminates, with the checker's own
 solver, and is complete for that restriction on rooted signatures. The same holds for
 <strong>medium</strong> rows, which may carry functors and module-type components as long as they bind no
-row variable (<code>MediumRows*.lean</code>). Only witnesses carrying row-polymorphic functors remain
-outside the decidable fragment.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
+row variable (<code>MediumRows*.lean</code>). Further, with <strong>stratified</strong> rows each row-polymorphic functor
+has a level, and a witness may carry row-polymorphic functors of lower levels only. That
+checker is sound, terminating and complete on rooted signatures for every level assignment
+(<code>StratRows*.lean</code>). Only impredicative self-application, such as the loop, is excluded by
+every assignment.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
 is not transitive for functor subtyping, so functor subtyping and sealing solve the row
 witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
 It is proved to find a witness whenever one exists where the solved rows occur only as record

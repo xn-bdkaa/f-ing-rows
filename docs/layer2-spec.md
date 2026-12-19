@@ -713,7 +713,24 @@ the checker's solver (`subM_stable_gen`), and is complete for exact subtyping wi
 witnesses on the rooted fragment (`subM_complete`). The termination measure is (row-binding
 nodes, binder nodes, size), compared lexicographically. Small rows are medium. `MediumTest`
 shows a functor field that `subM` and `subA` accept and `subS` rejects. Only witnesses that
-carry row-polymorphic functors or row-binding `[= Ξ]` are left to the fuel-bounded `subA`. The measure is (binder nodes, size): small substitutions add no binder node
+carry row-polymorphic functors or row-binding `[= Ξ]` are left to the fuel-bounded `subA`.
+
+**Stratified rows terminate** (user decision 2026-12-19; `StratRows.lean`,
+`StratRowsStable.lean`, `StratRowsComplete.lean`, `StratRowsTests.lean`). Every row-binding node
+gets a level `lvl ks`, an arbitrary function of its binder list. Substitution never changes
+binder lists, so copies keep their levels. A witness for the row binders of `ks` may carry
+row-binding nodes of lower levels only. For **every** assignment, `subT lvl` is sound
+(`subT_sound`), terminates with the checker's solver (`subT_stable_gen`), and is complete on the
+rooted fragment for exact subtyping whose witnesses respect the levels (`subT_complete`).
+* The measure is the multiset of levels: per-level counts from the top, then binder nodes,
+  size and a tag, compared lexicographically (`LexF`, `lexF_wf`).
+* `lvl = 0` gives medium rows.
+* Every assignment excludes the loop, whose witness contains its own binding node.
+* The annotation-free assignment `lvl ks = ks.length` already lets a one-binder row-polymorphic
+  functor pass through a two-binder one (`StratTest`).
+* Not covered by any assignment that depends only on binder lists: passing a functor through one
+  with the same binder list. Declared levels on row binders would cover that. They need a level
+  in `Kind2`, and the theorems already hold for them. The measure is (binder nodes, size): small substitutions add no binder node
 (`Sig2.bn_subst`). It rejects the loop's witness at once. On 3,000 random problems it agreed
 with `subA` (exact rule) on every one. The checker's real solver and the elaborator still use
 `subA`; switching the language to small rows is a design option, not done.

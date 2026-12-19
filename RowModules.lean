@@ -102,3 +102,7 @@ import RowModules.SmallRowsComplete
 import RowModules.MediumRows
 import RowModules.MediumRowsStable
 import RowModules.MediumRowsComplete
+import RowModules.StratRows
+import RowModules.StratRowsStable
+import RowModules.StratRowsComplete
+import RowModules.StratRowsTests

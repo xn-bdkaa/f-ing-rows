@@ -138,7 +138,10 @@ Each is self-contained and can be done before or alongside M2.
    checker's own solver (`genSolver_stable`, `subS_stable_gen`), and complete for exact
    subtyping with small witnesses on the rooted fragment (`subS_complete`). *Medium rows*
    (witnesses may carry functors and `[= Ξ]` that bind no row) are sound, terminating and
-   complete on the rooted fragment too (`subM_sound`, `subM_stable_gen`, `subM_complete`).
+   complete on the rooted fragment too (`subM_sound`, `subM_stable_gen`, `subM_complete`). So
+   are *stratified rows*, for every level assignment on binder lists (`subT_sound`,
+   `subT_stable_gen`, `subT_complete`). Next for this line: declared levels in `Kind2` and the
+   source language, `subT` in the elaborator, and unrooted completeness.
 3. *Unrooted completeness*. **Done 2026-12-19** (`checkerComplete`, `matchAppComplete`,
    `elab_complete`; `SubXHErase.lean`, `Match2GenExact.lean`, `SubXWKind.lean`,
    `Match2GenFctComplete.lean`, `CheckerExact.lean`). On the way: the generator's `[= Ξ]` case is

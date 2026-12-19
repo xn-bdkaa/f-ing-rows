@@ -1902,6 +1902,29 @@ and `subM_complete`, on the rooted fragment, for any solver. On 3,000 random `ge
 witness for a level-ℓ binder carry row-binding nodes of level below ℓ only. The measure would be
 the multiset of levels, which is lexicographic on counts per level and bounded by the input's
 maximum level. That covers everything except impredicative self-application such as the loop.
-It needs levels in `Kind2` (a syntax change), so it is a design decision. Completeness of `subS` for an exact
+It needs levels in `Kind2` (a syntax change), so it is a design decision.
+
+**Stratified rows (2026-12-19; user: "Stratified levels").** I avoided the `Kind2` refactor (652
+occurrences in 78 files) by making everything parametric in `lvl : List Kind2 → Nat`. Binder
+lists are unchanged by substitution, so the level of every copy is fixed.
+`StratRows.lean`:
+* `Sig2.tl` is the top level plus one, and `Sig2.cn lvl j` counts the nodes of level `j`.
+* Lemmas: `tl_subst` (bounded by the maximum with the pieces), `cn_subst` (unchanged when the
+  pieces have no level-`j` node), `cn_of_tl`.
+* `lvlWitsB` is the witness check, `subT` the checker, and `subT_sound` its soundness.
+`StratRowsStable.lean`:
+* `LexF N` is the lexicographic order on positions `0…N`, well-founded by `lexF_wf` (via
+  `Prod.lex`). `LexF.of_prefix` gives a decrease when one position is smaller and no earlier one
+  is larger.
+* `mvec` is the measure vector, with four decrease lemmas (`mvec_level`, `mvec_bn`,
+  `mvec_size`, `mvec_tag`).
+* `stabT` is a single well-founded induction over all three problem kinds; it gives
+  `subT_stable` and `subT_stable_gen`.
+`StratRowsComplete.lean`: `SubXHT` and `subT_complete`, generated from the medium-row file.
+`StratRowsTests.lean` has the `#guard`s.
+*Gap.* Passing a functor through one with the same binder list is impossible under any `lvl`
+that depends only on binder lists. Declared levels close it.
+*Idea, not done.* Several assignments can be combined into one checker with `||`, which stays
+sound and terminating. Completeness of `subS` for an exact
 relation restricted to small witnesses. Whether the language should adopt small rows (kinds
 `row L` ranging over small rows).
