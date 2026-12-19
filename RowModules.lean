@@ -99,3 +99,6 @@ import RowModules.SmallRows
 import RowModules.SmallRowsStable
 import RowModules.SolverStable
 import RowModules.SmallRowsComplete
+import RowModules.MediumRows
+import RowModules.MediumRowsStable
+import RowModules.MediumRowsComplete

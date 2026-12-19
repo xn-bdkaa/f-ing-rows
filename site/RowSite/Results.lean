@@ -33,8 +33,10 @@ Read these before the list.
   semi-decision procedure: derivable subtypings are accepted with enough fuel, others may only
   run out of it. Restricting witnesses to *small* rows (no functor, `[= Ξ]` or `∃` among
   their fields, as in 1ML) gives a checker that is sound and terminates, with the checker's own
-  solver, and is complete for that restriction on rooted signatures (`SmallRowsStable.lean`,
-  `SolverStable.lean`, `SmallRowsComplete.lean`).
+  solver, and is complete for that restriction on rooted signatures. The same holds for
+  *medium* rows, which may carry functors and module-type components as long as they bind no
+  row variable (`MediumRows*.lean`). Only witnesses carrying row-polymorphic functors remain
+  outside the decidable fragment.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
   is not transitive for functor subtyping, so functor subtyping and sealing solve the row
   witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.

@@ -136,7 +136,9 @@ Each is self-contained and can be done before or alongside M2.
    terminate* (`SmallRowsStable.lean`, `subS_stable`): the variant that accepts only witnesses
    without binder nodes is sound and stabilises in fuel, with the exact rule and with the
    checker's own solver (`genSolver_stable`, `subS_stable_gen`), and complete for exact
-   subtyping with small witnesses on the rooted fragment (`subS_complete`).
+   subtyping with small witnesses on the rooted fragment (`subS_complete`). *Medium rows*
+   (witnesses may carry functors and `[= Ξ]` that bind no row) are sound, terminating and
+   complete on the rooted fragment too (`subM_sound`, `subM_stable_gen`, `subM_complete`).
 3. *Unrooted completeness*. **Done 2026-12-19** (`checkerComplete`, `matchAppComplete`,
    `elab_complete`; `SubXHErase.lean`, `Match2GenExact.lean`, `SubXWKind.lean`,
    `Match2GenFctComplete.lean`, `CheckerExact.lean`). On the way: the generator's `[= Ξ]` case is

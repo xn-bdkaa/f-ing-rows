@@ -1886,6 +1886,22 @@ rooted, kinded, well-formed signatures; its proof mirrors `subA_rooted` and adds
 `smallWitsB_of`, which shows the computed witnesses are small. `wits_rows_ty` covers the type
 positions.
 *Open.* The unrooted case (mirroring `checker_exact`). Wiring `subS` into the elaborator. The
-language decision on small rows. Completeness of `subS` for an exact
+language decision on small rows.
+
+**Medium rows (2026-12-19; user: "cover as much as possible to be decidable").**
+`MediumRows.lean`: `Sig2.rbn` counts the row-binding nodes (functors or `∃` with a row binder).
+`mediumWitsB` requires rows for row binders to have `rbn = 0`, and the unused witnesses at type
+binders to be small. `subM` is the checker with that check, and `subM_sound` holds.
+`MediumRowsStable.lean`: `stabAtM` is a triple induction on (rbn, bn, size). Instantiating row
+binders drops `rbn` (`Sig2.rbn_subst`), even when it adds type-only functors. Type-only
+instantiation substitutes small rows (`mediumWitsB_small`), so `bn` drops. This gives
+`subM_stable` for any stable solver, and `subM_stable_gen`. `MediumRowsComplete.lean`: `SubXHM`
+and `subM_complete`, on the rooted fragment, for any solver. On 3,000 random `genE` problems,
+`subA`, `subM` and `subS` all agree. The `MediumTest` example separates `subM` from `subS`.
+*Beyond medium (not done).* Stratified row variables: give each row binder a level, and let a
+witness for a level-ℓ binder carry row-binding nodes of level below ℓ only. The measure would be
+the multiset of levels, which is lexicographic on counts per level and bounded by the input's
+maximum level. That covers everything except impredicative self-application such as the loop.
+It needs levels in `Kind2` (a syntax change), so it is a design decision. Completeness of `subS` for an exact
 relation restricted to small witnesses. Whether the language should adopt small rows (kinds
 `row L` ranging over small rows).

@@ -702,7 +702,18 @@ successful run is unchanged by more fuel, and its output stabilises even if it l
 `none` at every fuel). It is also complete (`subS_complete`, `SmallRowsComplete.lean`, any
 solver): on rooted, kinded, well-formed signatures it accepts every exact subtyping whose
 functor and `∃` witnesses are small (`SubXHS`). So `subS genSolver` is sound, terminating, and
-complete for exact subtyping with small witnesses on the rooted fragment. The measure is (binder nodes, size): small substitutions add no binder node
+complete for exact subtyping with small witnesses on the rooted fragment.
+
+**Medium rows terminate too** (user goal 2026-12-19: make as much as possible decidable;
+`MediumRows.lean`, `MediumRowsStable.lean`, `MediumRowsComplete.lean`). A *medium* row witness
+may contain functors and `[= Ξ]` components, as long as none of them binds a row variable
+(`Sig2.rbn = 0`). This is exactly what the loop needs excluded: its witness holds the
+row-polymorphic `N`. `subM` checks medium witnesses. It is sound (`subM_sound`), terminates with
+the checker's solver (`subM_stable_gen`), and is complete for exact subtyping with medium
+witnesses on the rooted fragment (`subM_complete`). The termination measure is (row-binding
+nodes, binder nodes, size), compared lexicographically. Small rows are medium. `MediumTest`
+shows a functor field that `subM` and `subA` accept and `subS` rejects. Only witnesses that
+carry row-polymorphic functors or row-binding `[= Ξ]` are left to the fuel-bounded `subA`. The measure is (binder nodes, size): small substitutions add no binder node
 (`Sig2.bn_subst`). It rejects the loop's witness at once. On 3,000 random problems it agreed
 with `subA` (exact rule) on every one. The checker's real solver and the elaborator still use
 `subA`; switching the language to small rows is a design option, not done.
