@@ -1678,3 +1678,35 @@ every component below all bounds is below the computed glb.
 falls back to domain `{}` when domains have no lub), `m4_greatest` (proviso: glbs greatest).
 All four gaps handled: J4 WF closed, termination recorded open, unrooted completeness closed,
 D8 closed on the first-order fragment with the glb limit recorded.
+
+**Termination: exploration plan (2026-12-19).** Builds on the paper analysis above.
+*Questions, kept apart.* Q1: does the checker (`subA`/`asubA` with `genSolver`, and `coe2`)
+stabilise, i.e. is there for each input a fuel beyond which the answer no longer changes? Q2:
+is the declarative relation (`SubXH`; `Sub2` with D8) decidable at all? Q3: what does the
+elaborator lose with its fixed `elabFuel = 256`? A no to Q1 with a yes to Q2 means a better
+algorithm; a no to Q2 is a result in itself (as OCaml's abstract signatures).
+*Sources of growth, to isolate.* (a) exact witnesses copying functor-bearing rows into the other
+side (β-like); (b) solver proposals building new nodes (D8's ⊔/⊓, `matchG2`'s unification);
+(c) `[= Ξ]` and row components compared both ways; (d) `nf` inside checks (terminates).
+*Phase 1, probe (≈ 1 step).* An instrumented checker returning `none` on fuel exhaustion
+(`subO`); for each problem, the least fuel that decides it. Small-scope enumeration of functor
+pairs whose row witnesses carry functor fields, plus targeted families: a self-similar
+"copy-and-compare" pattern (a functor whose codomain compares the instantiated rows against
+another functor of the same shape), and adaptations of Pierce's F<: encoding and Rossberg's
+OCaml loop. Watch for needed fuel growing without bound along a family, and log a candidate
+potential per call (origin-height multiset, closure nesting depth) to test measures on real runs.
+*Phase 2, by outcome.*
+* Divergence found: minimise it, prove non-termination in Lean (a run that revisits a state, or
+  a family needing unbounded fuel), then ask whether the relation itself is undecidable (encode
+  F<: subtyping or a two-counter machine). Decide with the user: restrict the language (below)
+  or keep the fuel.
+* No divergence: (i) prove termination for **stratified rows** (row binders carry a level; a
+  level-n row's fields contain only functors quantifying rows of level < n; small rows are level
+  0); measure: lexicographic over levels of (binder nodes, size); covers the examples; a design
+  decision if it becomes a kind restriction. (ii) Attempt the full case by **simulation**: map
+  checker problems to terms of a calculus known to normalise (System F with records, or Fω),
+  each recursive call a reduction step, functor comparison a β-step; termination of the checker
+  then follows from strong normalisation. Fallback: a Tait/Girard reducibility argument directly
+  on comparison problems.
+*Also cheap, either way:* Q3 by the probe (smallest fuel each example needs vs 256), and an
+explicit fuel bound from a derivation's height (completeness already gives ∃ f₀).
