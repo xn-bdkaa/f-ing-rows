@@ -33,7 +33,8 @@ Read these before the list.
   semi-decision procedure: derivable subtypings are accepted with enough fuel, others may only
   run out of it. Restricting witnesses to *small* rows (no functor, `[= Ξ]` or `∃` among
   their fields, as in 1ML) gives a checker that is sound and terminates, with the checker's own
-  solver (`SmallRowsStable.lean`, `SolverStable.lean`).
+  solver, and is complete for that restriction on rooted signatures (`SmallRowsStable.lean`,
+  `SolverStable.lean`, `SmallRowsComplete.lean`).
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
   is not transitive for functor subtyping, so functor subtyping and sealing solve the row
   witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
@@ -168,8 +169,8 @@ fields and a tail whose type is the row's witness.
 # Known gaps
 
 - A declarative module judgement, elaboration completeness, and conservativity over F-ing.
-- Decidability of subtyping (the checker loops on some inputs); completeness of the small-row
-  checker; completeness of the row solver for functor subtyping; lacks
+- Decidability of subtyping (the checker loops on some inputs); the small-row checker beyond
+  rooted signatures, and in the elaborator; completeness of the row solver for functor subtyping; lacks
   implication for functor subtyping (tested only).
 - `with` among the proved row operations; stage 2b conservative over 2a beyond the join.
 - Unrooted rows are excluded by design: a hidden row must have a component or tail to be found.

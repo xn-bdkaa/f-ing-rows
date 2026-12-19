@@ -699,7 +699,10 @@ since `subS` checks that itself. The checker's own solver does stabilise (`genSo
 `SolverStable.lean`), so `subS genSolver` terminates (`subS_stable_gen`). D8 saturates once the
 fuel exceeds its first argument's depth. The generator is a chain of `Option` binds, so a
 successful run is unchanged by more fuel, and its output stabilises even if it loops (it is then
-`none` at every fuel). The measure is (binder nodes, size): small substitutions add no binder node
+`none` at every fuel). It is also complete (`subS_complete`, `SmallRowsComplete.lean`, any
+solver): on rooted, kinded, well-formed signatures it accepts every exact subtyping whose
+functor and `∃` witnesses are small (`SubXHS`). So `subS genSolver` is sound, terminating, and
+complete for exact subtyping with small witnesses on the rooted fragment. The measure is (binder nodes, size): small substitutions add no binder node
 (`Sig2.bn_subst`). It rejects the loop's witness at once. On 3,000 random problems it agreed
 with `subA` (exact rule) on every one. The checker's real solver and the elaborator still use
 `subA`; switching the language to small rows is a design option, not done.

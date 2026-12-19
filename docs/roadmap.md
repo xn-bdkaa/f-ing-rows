@@ -135,7 +135,8 @@ Each is self-contained and can be done before or alongside M2.
    no exact derivation, so the checker cannot refute a genuine non-subtyping. *Small rows
    terminate* (`SmallRowsStable.lean`, `subS_stable`): the variant that accepts only witnesses
    without binder nodes is sound and stabilises in fuel, with the exact rule and with the
-   checker's own solver (`genSolver_stable`, `subS_stable_gen`).
+   checker's own solver (`genSolver_stable`, `subS_stable_gen`), and complete for exact
+   subtyping with small witnesses on the rooted fragment (`subS_complete`).
 3. *Unrooted completeness*. **Done 2026-12-19** (`checkerComplete`, `matchAppComplete`,
    `elab_complete`; `SubXHErase.lean`, `Match2GenExact.lean`, `SubXWKind.lean`,
    `Match2GenFctComplete.lean`, `CheckerExact.lean`). On the way: the generator's `[= Ξ]` case is

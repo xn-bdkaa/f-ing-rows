@@ -1880,7 +1880,12 @@ proposals are not needed as a hypothesis, because `subS` checks them.
 * The generator: `gSub2_mono`, `gASub2_mono`, `gRec2_mono`: a successful run is unchanged by
   more fuel. With `EvC.of_mono` (classical: either some fuel succeeds, or none ever does), its
   output is eventually constant even where it may loop.
-*Open.* Completeness of `subS` (for exact subtyping with small witnesses), and whether the
-language should adopt small rows. Completeness of `subS` for an exact
+*Completeness (same day).* `SmallRowsComplete.lean`: `SubXHS` is `SubXH` with `SmallW` premises
+in the `fct` and `ex` rules (`SubXHS.toH` maps it back). `subS_complete` holds for any solver on
+rooted, kinded, well-formed signatures; its proof mirrors `subA_rooted` and adds
+`smallWitsB_of`, which shows the computed witnesses are small. `wits_rows_ty` covers the type
+positions.
+*Open.* The unrooted case (mirroring `checker_exact`). Wiring `subS` into the elaborator. The
+language decision on small rows. Completeness of `subS` for an exact
 relation restricted to small witnesses. Whether the language should adopt small rows (kinds
 `row L` ranging over small rows).
