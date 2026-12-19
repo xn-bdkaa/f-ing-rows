@@ -1733,3 +1733,18 @@ signatures of depth up to about 128.
 *Next.* (a) Hand-built alternation families (copies of copies through nested functors, both
 sides polymorphic) to attack the conjecture; (b) if they keep to the bound, attempt a proof
 (potential: a depth bounded per segment between functor swaps).
+
+**Termination, Phase 1b: attacking the conjecture (2026-12-19).** Equality shortcuts make naive
+copy families trivial (a copied piece meeting its own source is decided at once), so the attack
+needs *near-identical* deep pieces at a binder's second occurrence. `genC` builds those: thin
+deep record chains ending in row variables, binders used at several chain ends, nested
+polymorphic functors; `plant` adds one small difference at a random depth.
+* About 7,900 chain problems (generator depths 5–9, signatures up to depth 25): answers settle by
+  fuel 26; in every case `stab ≤ max(depth F, depth G)`, a sharper bound than the sum.
+* A hand-built three-level alternation family (row binders at each level, deep chains on both
+  sides, `m` = chain length up to 40) settles at fuel 7 for every `m`, answer `true` or `false`:
+  the solver instantiates the rows so that the long chains are compared with bare row variables
+  and never traversed. Copying in this checker appears to move deep pieces only to places where
+  they meet a variable or an equal copy.
+*Sharpened conjecture.* `stab ≤ max(depth F, depth G)`. No counterexample found, including under
+hill-climbing and the copy-biased and chain generators.

@@ -339,4 +339,95 @@ def climb (starts steps d s cap : Nat) : Int × Option (Sig2 × Sig2) := Id.run 
       best := ce; arg := some (cf, cg)
   return (best, arg)
 
+/-! ## Chains: thin deep records ending in row variables, binders used at several chain ends -/
+
+/-- `chain n t`: `{x : {x : … {..t}}}`, `n` records deep, the last ending in `t`. -/
+def chainR : Nat → Option Nat → Sig2
+  | 0, t => .str (Row2.ofFlat [] t)
+  | n + 1, t => .str (Row2.ofFlat [("x", chainR n t)] none)
+
+mutual
+  /-- Chain-shaped signatures: records have one or two fields (`x`, `y`), often a row tail;
+  functors bind one row used at the end of several chains. -/
+  partial def genC : Nat → Nat → Nat → Sig2 × Nat
+    | 0, rows, s =>
+      if rows = 0 then (.val .int, s) else
+      let (k, s) := pick s 3
+      if k = 0 then (.val .int, s) else let (t, s) := pick s rows; (chainR 0 (some t), s)
+    | d + 1, rows, s =>
+      let (k, s) := pick s 6
+      if k ≤ 2 then
+        let (c, s) := genC d rows s
+        let (two, s) := pick s 3
+        let (tk, s) := pick s (rows + 1)
+        let tail : Option Nat := if rows = 0 ∨ tk = rows then none else some tk
+        if two = 0 then
+          let (c₂, s) := genC d rows s
+          (.str (Row2.ofFlat [("x", c), ("y", c₂)] tail), s)
+        else (.str (Row2.ofFlat [("x", c)] tail), s)
+      else if k = 3 then (.val .int, s)
+      else
+        let (n₁, s) := pick s 3
+        let (n₂, s) := pick s 3
+        let (body, s) := genC d (rows + 1) s
+        let (cod, s) := genC d (rows + 1) s
+        (.fct [.row []] (.str (Row2.ofFlat [("x", chainR n₁ (some 0)), ("y", body)] (some 0)))
+          (.ex [] (.str (Row2.ofFlat [("x", chainR n₂ (some 0)), ("y", cod)] none))), s)
+end
+
+mutual
+  /-- Plant one difference (an extra field) at a random depth. -/
+  partial def plant : Nat → Sig2 → Nat → Sig2 × Nat
+    | 0, .str r, s => (.str (Row2.ofFlat (r.fields ++ [("z", .val .int)]) r.tailVar), s)
+    | _, .str r, s =>
+      match r.fields with
+      | [] => (.str (Row2.ofFlat [("z", .val .int)] r.tailVar), s)
+      | fs =>
+        let (i, s) := pick s fs.length
+        let (dd, s) := pick s 6
+        let (c, s) := plant dd (fs[i]!).2 s
+        (.str (Row2.ofFlat (fs.set i ((fs[i]!).1, c)) r.tailVar), s)
+    | d, .fct ks dom (.ex [] cod), s =>
+      let (k, s) := pick s 2
+      if k = 0 then let (dom', s) := plant d dom s; (.fct ks dom' (.ex [] cod), s)
+      else let (cod', s) := plant d cod s; (.fct ks dom (.ex [] cod'), s)
+    | _, t, s => (t, s)
+end
+
+/-- (max stabilisation fuel, max excess over the depth sum, a worst problem). -/
+def surveyC (n d s cap : Nat) : Nat × Int × Option (Sig2 × Sig2) := Id.run do
+  let mut mx := 0
+  let mut ex : Int := -1000
+  let mut arg := none
+  let mut st := s
+  for _ in List.range n do
+    let (g, s₁) := genC d 0 st
+    let (dd, s₂) := pick s₁ 8
+    let (f, s₃) := plant dd g s₂
+    st := s₃
+    let (last, _) := stab cap f g
+    mx := max mx last
+    let e : Int := (last : Int) - (sdp f + sdp g : Nat)
+    if e > ex then
+      ex := e; arg := some (f, g)
+  return (mx, ex, arg)
+
+/-- Max of `stab − max(depth)` and of `stab / max(depth)`-ish: (max stab, max (stab − max depth),
+max depth seen). -/
+def surveyMax (n d s cap : Nat) : Nat × Int × Nat := Id.run do
+  let mut mx := 0
+  let mut ex : Int := -1000
+  let mut dmax := 0
+  let mut st := s
+  for _ in List.range n do
+    let (g, s₁) := genC d 0 st
+    let (dd, s₂) := pick s₁ 8
+    let (f, s₃) := plant dd g s₂
+    st := s₃
+    let (last, _) := stab cap f g
+    mx := max mx last
+    ex := max ex ((last : Int) - (max (sdp f) (sdp g) : Nat))
+    dmax := max dmax (max (sdp f) (sdp g))
+  return (mx, ex, dmax)
+
 end RowModules.TermProbe
