@@ -1925,6 +1925,30 @@ lists are unchanged by substitution, so the level of every copy is fixed.
 *Gap.* Passing a functor through one with the same binder list is impossible under any `lvl`
 that depends only on binder lists. Declared levels close it.
 *Idea, not done.* Several assignments can be combined into one checker with `||`, which stays
-sound and terminating. Completeness of `subS` for an exact
+sound and terminating.
+
+**Decidable elaborator, step (a1) (2026-12-19; user: "(a) then (b)").** `ElabT.lean` holds the
+level-checked versions of everything the elaborator's module part calls:
+* witness checks `fctOkT`, `exOkT` (with `lvlWitsB`), and pickers `pickFctT`, `pickExT`;
+* coercions `coe2T`, `coeRT`, `coeA2T`, typed by `coe2T_typed` and `coeA2T_typed`;
+* application matching `matchAppT` (`matchAppT_sound`), and `coeA2T_asub`;
+* the elaborator `elabMT`, `elabBT`, `elabBsT`. Signature elaboration is shared, since it calls
+  no checker.
+`ElabTSound.lean`: `elabMT_sound` (typing) and `elabMT_decl` (declarative, `specRel`), generated
+from `ElabSound2.lean` and `Decl2Sound.lean`.
+*Correction: stabilisation is not decidability.* `subS_stable_gen`, `subM_stable_gen` and
+`subT_stable_gen` say that the answer is eventually constant in fuel. They do not give a
+computable fuel bound.
+* D8 saturates at a computable depth.
+* `EvC.of_mono` (the generator) is classical: either some fuel succeeds, or none ever does.
+* The generator copies witnesses like `subA` and is not level-checked, so it can presumably loop
+  on inputs like N/M with an extra unrooted type parameter. Its output is then `none` at every
+  fuel, but no algorithm can know that.
+So with `genSolver` the checkers are not yet shown decidable. With `Solver.none` (exact rule),
+`subT` is decidable in principle: a fuel-free version can be defined by well-founded recursion
+on the same measure. That is not done yet.
+*Fix.* Level-check the generator's witnesses too (`G2.wits`), so that it terminates by the same
+measure. Then state decidability as: a fuel-free definition by well-founded recursion, or a
+computable fuel bound. Completeness of `subS` for an exact
 relation restricted to small witnesses. Whether the language should adopt small rows (kinds
 `row L` ranging over small rows).

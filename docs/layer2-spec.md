@@ -720,8 +720,12 @@ carry row-polymorphic functors or row-binding `[= Ξ]` are left to the fuel-boun
 gets a level `lvl ks`, an arbitrary function of its binder list. Substitution never changes
 binder lists, so copies keep their levels. A witness for the row binders of `ks` may carry
 row-binding nodes of lower levels only. For **every** assignment, `subT lvl` is sound
-(`subT_sound`), terminates with the checker's solver (`subT_stable_gen`), and is complete on the
-rooted fragment for exact subtyping whose witnesses respect the levels (`subT_complete`).
+(`subT_sound`). Its answer stabilises in fuel with the checker's solver (`subT_stable_gen`). It
+is complete on the rooted fragment for exact subtyping whose witnesses respect the levels
+(`subT_complete`). *Caveat (2026-12-19):* stabilisation gives no computable fuel bound when the
+generator (unification for unrooted types) is involved. Its stabilisation is classical, and it
+is not level-checked, so it may loop. Decidability is established in principle for the exact
+rule only; the generator still needs a level check.
 * The measure is the multiset of levels: per-level counts from the top, then binder nodes,
   size and a tag, compared lexicographically (`LexF`, `lexF_wf`).
 * `lvl = 0` gives medium rows.
