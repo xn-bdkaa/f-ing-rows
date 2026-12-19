@@ -1846,3 +1846,12 @@ claim that such loops need instantiation to add binders to a functor's prefix wa
 a functor that mentions the binder being instantiated is enough (self-application through the
 witness). *Small rows* (witnesses without functor, `[= Ξ]` or `∃` fields) still look sufficient
 for termination, since the loop needs a functor in the witness.
+
+**`N ≤ M` is a genuine non-subtyping (2026-12-19).** `subA_rooted`, `asubA_rooted`,
+`fsub_rooted` and `recA_of` (`CheckerRooted.lean`) are now stated for any solver: their proofs
+only use the exact witnesses, which are tried first. With `Solver.none`, rooted completeness and
+`loop_false` give `not_subXH : ¬ ∃ n, SubXH [] n N M`, and so `not_exactRel` for `exactRel`, the
+relation the elaborator is complete for. N and M are kinded, well-formed and rooted (`N_wk`,
+`N_rt`, `M_wk`, `M_rt`). So the checker cannot refute a problem that fails exact subtyping.
+Non-derivability in `Sub2`, which has transitivity, is not proved, and neither is decidability of
+either relation by some other algorithm.

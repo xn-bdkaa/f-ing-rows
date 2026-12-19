@@ -128,7 +128,8 @@ well-formed operands). Completeness is proved for
 stated fragments only (below), and the checker runs on fuel. It does <strong>not</strong> terminate on all inputs: with
 <code>N = ∀ρ. {p : ⟨..ρ⟩, q : {n : K}} → {}</code>, <code>K = {p : ⟨..ρ⟩, q : {..ρ}} → {}</code> and
 <code>M = K[ρ := n : N]</code>, checking <code>N ≤ M</code> forces <code>ρ := (n : N)</code> and its domain check is <code>N ≤ M</code>
-again (Rossberg's OCaml loop, adapted; proved in <code>TermLoop.lean</code>). So the checker is a
+again (Rossberg's OCaml loop, adapted; proved in <code>TermLoop.lean</code>, which also proves that
+<code>N ≤ M</code> has no exact derivation). So the checker is a
 semi-decision procedure: derivable subtypings are accepted with enough fuel, others may only
 run out of it. Witnesses without functor fields look sufficient for termination.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
 is not transitive for functor subtyping, so functor subtyping and sealing solve the row

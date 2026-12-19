@@ -28,7 +28,8 @@ Read these before the list.
   stated fragments only (below), and the checker runs on fuel. It does *not* terminate on all inputs: with
   `N = ∀ρ. {p : ⟨..ρ⟩, q : {n : K}} → {}`, `K = {p : ⟨..ρ⟩, q : {..ρ}} → {}` and
   `M = K[ρ := n : N]`, checking `N ≤ M` forces `ρ := (n : N)` and its domain check is `N ≤ M`
-  again (Rossberg's OCaml loop, adapted; proved in `TermLoop.lean`). So the checker is a
+  again (Rossberg's OCaml loop, adapted; proved in `TermLoop.lean`, which also proves that
+  `N ≤ M` has no exact derivation). So the checker is a
   semi-decision procedure: derivable subtypings are accepted with enough fuel, others may only
   run out of it. Witnesses without functor fields look sufficient for termination.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder

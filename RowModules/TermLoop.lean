@@ -1,4 +1,6 @@
 import RowModules.Match2GenSolver
+import RowModules.Match2GenSolverOk
+import RowModules.CheckerRooted
 
 /-!
 # The checker does not terminate: a two-line loop (2026-12-19)
@@ -110,5 +112,46 @@ theorem loop_false : ∀ f, subA Solver.none f [] N M = false
   | 1 + 1 => by rw [top, dom_small 1 (by omega)]; rfl
   | 2 + 1 => by rw [top, dom_small 2 (by omega)]; rfl
   | g + 3 + 1 => by rw [top, dom_step, loop_false (g + 1)]; rfl
+
+/-! ## `N ≤ M` is not an exact subtyping -/
+
+theorem N_wk : N.WK [] := Sig2.wkB_sound _ (by decide)
+theorem M_wk : M.WK [] := Sig2.wkB_sound _ (by decide)
+
+theorem tyRooted_row (s : Sig2) : TyRooted [.row []] s := by
+  intro i hi h
+  have : i = 0 := by simpa using hi
+  subst this; simp at h
+
+theorem tyRooted_nil (s : Sig2) : TyRooted [] s := by
+  intro i hi; simp at hi
+
+theorem K_rt : K.Rt := by
+  simp only [K, unitA, Sig2.Rt, ASig2.Rt, Row2.Rt, Tail2.Rt, and_true, true_and]
+  exact ⟨tyRooted_nil _, tyRooted_nil _⟩
+
+theorem N_rt : N.Rt := by
+  simp only [N, unitA, Sig2.Rt, ASig2.Rt, Row2.Rt, Tail2.Rt, and_true, true_and]
+  exact ⟨tyRooted_row _, K_rt, tyRooted_nil _⟩
+
+theorem M_rt : M.Rt := by
+  rw [M_eq]
+  simp only [Md, piece, unitA, Sig2.Rt, ASig2.Rt, Row2.Rt, Tail2.Rt, and_true]
+  exact ⟨tyRooted_nil _, ⟨N_rt, N_rt⟩, tyRooted_nil _⟩
+
+/-- **`N ≤ M` has no exact derivation.** Rooted completeness holds for every solver
+(`subA_rooted`), in particular for the exact rule, which never accepts `N ≤ M`
+(`loop_false`). -/
+theorem not_subXH : ¬ ∃ n, SubXH [] n N M := by
+  rintro ⟨n, d⟩
+  have h := subA_rooted Solver.none d N_wk (Sig2.wfB_sound _ N_wf) N_rt M_wk
+    (Sig2.wfB_sound _ M_wf) M_rt n (Nat.le_refl n)
+  rw [loop_false] at h
+  exact Bool.false_ne_true h
+
+/-- The same, for the exact rules as a subtyping relation (`exactRel`, the relation the
+elaborator is complete for). So `N ≤ M` is a genuine non-subtyping that the exact checker
+cannot refute at any fuel. -/
+theorem not_exactRel : ¬ exactRel.sub [] N M := not_subXH
 
 end RowModules.TermLoop

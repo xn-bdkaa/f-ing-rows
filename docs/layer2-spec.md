@@ -684,8 +684,10 @@ two-line loop, Rossberg's OCaml loop adapted to rows, shows this happens:
 `M = K[ρ := n : N]`. Both are well-formed and closed. The `rcomp` component forces `ρ := (n : N)`,
 so the contravariant domain check compares `{n : N}` with `{n : M}`, which is `N ≤ M` again.
 `loop_false` proves that the exact checker reaches `N ≤ M` again three fuel units deeper, so it
-answers `false` at every fuel; the solver proposes the same row, and it is not decided at any
-fuel tried. The earlier claim that such loops need instantiation to add binders to a functor's
+answers `false` at every fuel; with the real solver it is not decided at any fuel tried.
+`not_subXH` proves that `N ≤ M` has no exact derivation (rooted completeness holds for every
+solver, in particular the exact rule), so it is a genuine non-subtyping that the checker cannot
+refute. Non-derivability in the spec relation `Sub2`, which has transitivity, is not proved. The earlier claim that such loops need instantiation to add binders to a functor's
 prefix was wrong: copying a functor that mentions the binder being instantiated suffices. Fuel
 needed by *terminating* problems is also not bounded by any linear function of the depth
 (copy-swap families, `TermProbe.lean`). Restricting row witnesses to *small* rows (no functor,

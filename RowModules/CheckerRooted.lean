@@ -424,18 +424,18 @@ theorem fields_ok' {Γ : Ctx2} {r : Row2} (hk : (Sig2.rcomp r).WK Γ) (hw : (Sig
   ⟨hk, hw, hr⟩
 
 /-- `recA` accepts when every field of the target is found, by lookup, above a subtype. -/
-theorem recA_of {Γ : Ctx2} {r r' : Row2} {f : Nat} (ht : r.tailLeB r' = true)
-    (key : ∀ p ∈ r'.fields, ∃ s₁, r.lookup p.1 = some s₁ ∧ subA genSolver f Γ s₁ p.2 = true) :
-    recA genSolver f Γ r r' = true := by
+theorem recA_of {sv : Solver} {Γ : Ctx2} {r r' : Row2} {f : Nat} (ht : r.tailLeB r' = true)
+    (key : ∀ p ∈ r'.fields, ∃ s₁, r.lookup p.1 = some s₁ ∧ subA sv f Γ s₁ p.2 = true) :
+    recA sv f Γ r r' = true := by
   simp only [recA, ht, Bool.true_and, List.all_eq_true]
   rintro ⟨⟨l, s₂⟩, hm⟩ -
   obtain ⟨s₁, hl, hs⟩ := key (l, s₂) hm
   simp only [hl, hs]
 
 mutual
-  theorem subA_rooted : ∀ {Γ : Ctx2} {n : Nat} {s t : Sig2}, SubXH Γ n s t →
+  theorem subA_rooted (sv : Solver) : ∀ {Γ : Ctx2} {n : Nat} {s t : Sig2}, SubXH Γ n s t →
       s.WK Γ → s.WF Γ → s.Rt → t.WK Γ → t.WF Γ → t.Rt →
-      ∀ f, n ≤ f → subA genSolver f Γ s t = true
+      ∀ f, n ≤ f → subA sv f Γ s t = true
     | _, _, _, _, .val, _, _, _, _, _, _, f, hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
         simp [subA]
@@ -444,7 +444,7 @@ mutual
         simp [subA]
     | Γ, _, .str r, .str r', .str (n := n) ht g, sk, sw, sr, tk, tw, tr, f, hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-        have hrec := recA_of ht (fsub_rooted g (fields_ok sk sw sr) (fields_ok tk tw tr) f' (by omega))
+        have hrec := recA_of ht (fsub_rooted sv g (fields_ok sk sw sr) (fields_ok tk tw tr) f' (by omega))
         simp only [subA]
         split <;> first | rfl | exact hrec
     | Γ, _, .rcomp r, .rcomp r', .rcomp (n := n) h₁ h₂, sk, sw, sr, tk, tw, tr, f, hf => by
@@ -453,16 +453,16 @@ mutual
         | str ht₁ g₁ =>
           cases h₂ with
           | str ht₂ g₂ =>
-            have a := recA_of ht₁ (fsub_rooted g₁ (fields_ok sk sw sr) (fields_ok tk tw tr) f' (by omega))
-            have b := recA_of ht₂ (fsub_rooted g₂ (fields_ok tk tw tr) (fields_ok sk sw sr) f' (by omega))
+            have a := recA_of ht₁ (fsub_rooted sv g₁ (fields_ok sk sw sr) (fields_ok tk tw tr) f' (by omega))
+            have b := recA_of ht₂ (fsub_rooted sv g₂ (fields_ok tk tw tr) (fields_ok sk sw sr) f' (by omega))
             simp only [subA]
             split
             · rfl
             · simp [a, b]
     | Γ, _, .sig x, .sig y, .sig (n := n) h₁ h₂, sk, sw, sr, tk, tw, tr, f, hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-        have a := asubA_rooted h₁ sk sw sr tk tw tr f' (by omega)
-        have b := asubA_rooted h₂ tk tw tr sk sw sr f' (by omega)
+        have a := asubA_rooted sv h₁ sk sw sr tk tw tr f' (by omega)
+        have b := asubA_rooted sv h₂ tk tw tr sk sw sr f' (by omega)
         simp only [subA]
         split
         · rfl
@@ -480,8 +480,8 @@ mutual
         have hxk := ASig2.WK_subst hok x sk.2
         have hxw := ASig2.WF_subst hok x sk.2 sw.2.2
         have hxr := ASig2.Rt_subst hrt x sr.2.2
-        have a := subA_rooted d tk.1 tw.2.1 tr.2.1 hs₀k hs₀w hs₀r f' (by omega)
-        have b := asubA_rooted c hxk hxw hxr tk.2 tw.2.2 tr.2.2 f' (by omega)
+        have a := subA_rooted sv d tk.1 tw.2.1 tr.2.1 hs₀k hs₀w hs₀r f' (by omega)
+        have b := asubA_rooted sv c hxk hxw hxr tk.2 tw.2.2 tr.2.2 f' (by omega)
         have hfit : witFitsB (ks' ++ Γ) ks rs₀ = true := by
           refine witFitsB_complete (fun i hi L hkd => ?_)
           rw [hrs i hi L hkd]; exact he.fits i hi L hkd
@@ -491,9 +491,9 @@ mutual
         split
         · rfl
         · simp [hwits, hfit, a, b]
-  theorem asubA_rooted : ∀ {Γ : Ctx2} {n : Nat} {x y : ASig2}, ASubXH Γ n x y →
+  theorem asubA_rooted (sv : Solver) : ∀ {Γ : Ctx2} {n : Nat} {x y : ASig2}, ASubXH Γ n x y →
       x.WK Γ → x.WF Γ → x.Rt → y.WK Γ → y.WF Γ → y.Rt →
-      ∀ f, n ≤ f → asubA genSolver f Γ x y = true
+      ∀ f, n ≤ f → asubA sv f Γ x y = true
     | Γ, _, .ex ks s, .ex ks' s', .ex (n := n) ts rs he d, xk, xw, xr, yk, yw, yr, f, hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
         obtain ⟨hok, hrt⟩ := ExactWits.inst he xk xw.2 xr.2
@@ -503,23 +503,23 @@ mutual
         have hs'k := Sig2.WK_subst hok s' yk
         have hs'w := Sig2.WF_subst hok s' yk yw.2
         have hs'r := Sig2.Rt_subst hrt s' yr.2
-        have a := subA_rooted d xk xw.2 xr.2 hs'k hs'w hs'r f' (by omega)
+        have a := subA_rooted sv d xk xw.2 xr.2 hs'k hs'w hs'r f' (by omega)
         have hfit : witFitsB (ks ++ Γ) ks' rs₀ = true := by
           refine witFitsB_complete (fun i hi L hkd => ?_)
           rw [hrs i hi L hkd]; exact he.fits i hi L hkd
         rw [← e₁ s' yk] at a
         simp [asubA, hwits, hfit, a]
-  theorem fsub_rooted : ∀ {Γ : Ctx2} {n : Nat} {r : Row2} {fs : List (Label × Sig2)},
+  theorem fsub_rooted (sv : Solver) : ∀ {Γ : Ctx2} {n : Nat} {r : Row2} {fs : List (Label × Sig2)},
       FSubXH Γ n r fs → (∀ p ∈ r.fields, p.2.WK Γ ∧ p.2.WF Γ ∧ p.2.Rt) →
       (∀ p ∈ fs, p.2.WK Γ ∧ p.2.WF Γ ∧ p.2.Rt) →
-      ∀ f, n ≤ f → ∀ p ∈ fs, ∃ s₁, r.lookup p.1 = some s₁ ∧ subA genSolver f Γ s₁ p.2 = true
+      ∀ f, n ≤ f → ∀ p ∈ fs, ∃ s₁, r.lookup p.1 = some s₁ ∧ subA sv f Γ s₁ p.2 = true
     | _, _, _, _, .nil, _, _, _, _, _, hp => by simp at hp
     | _, _, _, _, .cons (l := l) (s₁ := s₁) (s₂ := s₂) hl h g, hr, hfs, f, hf, p, hp => by
         rcases List.mem_cons.mp hp with rfl | hp
         · have o₁ := hr _ (List.mem_of_lookup hl)
           have o₂ := hfs _ List.mem_cons_self
-          exact ⟨s₁, hl, subA_rooted h o₁.1 o₁.2.1 o₁.2.2 o₂.1 o₂.2.1 o₂.2.2 f hf⟩
-        · exact fsub_rooted g hr (fun q hq => hfs q (List.mem_cons_of_mem _ hq)) f hf p hp
+          exact ⟨s₁, hl, subA_rooted sv h o₁.1 o₁.2.1 o₁.2.2 o₂.1 o₂.2.1 o₂.2.2 f hf⟩
+        · exact fsub_rooted sv g hr (fun q hq => hfs q (List.mem_cons_of_mem _ hq)) f hf p hp
 end
 
 
@@ -534,7 +534,7 @@ def rootedRel : SubRel where
 /-- **Step 3b, rooted: the checker is complete.** -/
 theorem checkerComplete_rooted : CheckerCompleteFor rootedRel := by
   intro Γ x y xk xw yk yw ⟨⟨n, h⟩, xr, yr⟩
-  exact ⟨n, fun f hf => asubA_rooted h xk xw xr yk yw yr f hf⟩
+  exact ⟨n, fun f hf => asubA_rooted genSolver h xk xw xr yk yw yr f hf⟩
 
 theorem exactRowsB_complete {s₂ s : Sig2} {ks : List Kind2} {rs : Nat → Tail2}
     (h : ∀ i (hi : i < ks.length) L, ks[i] = .row L → rowWit s₂ s i = some (rs i)) :
@@ -563,7 +563,7 @@ theorem matchAppComplete_rooted : MatchAppCompleteFor rootedRel := by
       exact ⟨(rowWit_ok this.1 s₂k s₂w).1, (rowWit_ok this.1 s₂k s₂w).2, this.2⟩
   obtain ⟨sσw, sσk⟩ := Sig2.WF_inst hok fk.1 fw.2.1
   refine ⟨n, fun f hf => ⟨ts₀, rs₀, ?_, ?_, ?_, e₂ x fk.2⟩⟩
-  · have hc := subA_rooted hsub s₂k s₂w s₂r sσk sσw sσr f hf
+  · have hc := subA_rooted genSolver hsub s₂k s₂w s₂r sσk sσw sσr f hf
     rw [← e₁ s fk.1] at hc
     have hfit : witFitsB Γ ks rs₀ = true := by
       refine witFitsB_complete (fun i hi L hk => ?_)
