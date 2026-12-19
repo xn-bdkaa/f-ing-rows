@@ -692,9 +692,10 @@ prefix was wrong: copying a functor that mentions the binder being instantiated 
 needed by *terminating* problems is also not bounded by any linear function of the depth
 (copy-swap families, `TermProbe.lean`). **Small rows terminate** (`SmallRows.lean`, `SmallRowsStable.lean`): `subS` is the checker
 that tries a witness only when its rows are *small*, with no binder node (functor, `[= Ξ]`, `∃`)
-among their fields at any depth, as in 1ML's small types. It is sound (`subS_sound`), and with the
-exact rule its answer no longer changes from some fuel on (`subS_stable`), so a fuel-free
-version halts. The measure is (binder nodes, size): small substitutions add no binder node
+among their fields at any depth, as in 1ML's small types. It is sound (`subS_sound`), and its answer no longer changes from some fuel on
+(`subS_stable`), so a fuel-free version halts. That holds for the exact rule and for any solver
+whose proposals stabilise in fuel (`SolverStable`). The solver need not propose small rows,
+since `subS` checks that itself. The measure is (binder nodes, size): small substitutions add no binder node
 (`Sig2.bn_subst`). It rejects the loop's witness at once. On 3,000 random problems it agreed
 with `subA` (exact rule) on every one. The checker's real solver and the elaborator still use
 `subA`; switching the language to small rows is a design option, not done.

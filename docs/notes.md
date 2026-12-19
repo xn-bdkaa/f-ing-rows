@@ -1868,7 +1868,10 @@ tails (`bn = 0`). `subS` is `subA` with `smallWitsB` added to every witness chec
   fields.
 * On 3,000 random `genE` problems, `subS` and `subA` (exact rule) agree on every one. `subS`
   rejects `N ≤ M` at once.
-*Open.* `subS` with a solver: it needs a solver that stabilises in fuel and proposes small rows,
-and D8's own fuel use would have to be shown to stabilise. Completeness of `subS` for an exact
+*Generalised (same day).* `subS_stable` holds for any solver satisfying `SolverStable` (its
+proposals are eventually constant in fuel); the exact rule is `subS_stable_exact`. Small
+proposals are not needed as a hypothesis, because `subS` checks them.
+*Open.* Proving `SolverStable genSolver`, which means showing that D8's and the generator's own
+fuel use stabilises. Completeness of `subS` for an exact
 relation restricted to small witnesses. Whether the language should adopt small rows (kinds
 `row L` ranging over small rows).
