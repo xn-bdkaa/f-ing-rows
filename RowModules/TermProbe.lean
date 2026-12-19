@@ -1,0 +1,342 @@
+import RowModules.Match2GenSolver
+
+/-!
+# Termination probe (exploration, 2026-12-19)
+
+`subO` is `subA` with three-valued results: `none` when the fuel runs out before the answer is
+decided. For a problem, `needFuel` is the least fuel at which `subO` decides it. A problem whose
+`subO` stays `none` at large fuel is a candidate for divergence. The solver keeps its own fuel
+(its failures still read as "no proposal").
+
+Plan: `docs/notes.md`, "Termination: exploration plan".
+-/
+
+namespace RowModules.TermProbe
+
+/-- Three-valued `&&`: a definite `false` wins over an undecided side. -/
+def andO : Option Bool → Option Bool → Option Bool
+  | some false, _ => some false
+  | _, some false => some false
+  | some true, some true => some true
+  | _, _ => none
+
+/-- Three-valued `||`. -/
+def orO : Option Bool → Option Bool → Option Bool
+  | some true, _ => some true
+  | _, some true => some true
+  | some false, some false => some false
+  | _, _ => none
+
+def allO : List (Option Bool) → Option Bool
+  | [] => some true
+  | x :: xs => andO x (allO xs)
+
+mutual
+  def subO (sv : Solver) : Nat → Ctx2 → Sig2 → Sig2 → Option Bool
+    | 0, _, _, _ => none
+    | f + 1, Γ, s, t =>
+      if s = t then some true else
+      match s, t with
+      | .str r, .str r' => recO sv f Γ r r'
+      | .rcomp r, .rcomp r' => andO (recO sv f Γ r r') (recO sv f Γ r' r)
+      | .sig x, .sig y => andO (asubO sv f Γ x y) (asubO sv f Γ y x)
+      | .fct ks s x, .fct ks' s' x' =>
+        let try_ := fun (ts : Nat → Ty) (rs : Nat → Tail2) =>
+          let σ := Subst2.inst ks.length ks'.length ts rs
+          andO (some (witFitsB (ks' ++ Γ) ks rs))
+            (andO (subO sv f (ks' ++ Γ) s' (s.subst σ)) (asubO sv f (ks' ++ Γ) (x.subst σ) x'))
+        let viaSolver := match sv f (ks' ++ Γ) ks (fctProbs ks ks' s x s' x') with
+          | some (ts', rs') => try_ ts' rs'
+          | none => some false
+        match wits ks s' s with
+        | some (ts, rs) => orO (try_ ts rs) viaSolver
+        | none => viaSolver
+      | _, _ => some false
+  def recO (sv : Solver) : Nat → Ctx2 → Row2 → Row2 → Option Bool
+    | f, Γ, r, r' => andO (some (r.tailLeB r')) (allO (r'.fields.attach.map fun ⟨(l, s₂), _⟩ =>
+        match r.lookup l with
+        | some s₁ => subO sv f Γ s₁ s₂
+        | none => some false))
+  def asubO (sv : Solver) : Nat → Ctx2 → ASig2 → ASig2 → Option Bool
+    | 0, _, _, _ => none
+    | f + 1, Γ, .ex ks s, .ex ks' s' =>
+      let try_ := fun (ts : Nat → Ty) (rs : Nat → Tail2) =>
+        andO (some (witFitsB (ks ++ Γ) ks' rs))
+          (subO sv f (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts rs)))
+      let viaSolver := match sv f (ks ++ Γ) ks' (exProbs ks ks' s s') with
+        | some (ts', rs') => try_ ts' rs'
+        | none => some false
+      match wits ks' s s' with
+      | some (ts, rs) => orO (try_ ts rs) viaSolver
+      | none => viaSolver
+end
+
+/-- The least fuel (up to `cap`) at which the problem is decided, with the answer. -/
+def needFuel (cap : Nat) (s t : Sig2) : Option (Nat × Bool) := Id.run do
+  for f in List.range (cap + 1) do
+    match subO genSolver f [] s t with
+    | some b => return some (f, b)
+    | none => pure ()
+  return none
+
+/-! ## Random small problems -/
+
+def nextR (s : Nat) : Nat := (s * 6364136223846793005 + 1442695040888963407) % 18446744073709551616
+
+/-- A number below `n` and the next state. -/
+def pick (s n : Nat) : Nat × Nat := let s' := nextR s; ((s' / 65536) % (max n 1), s')
+
+def labelsPool : List Label := ["a", "b", "c"]
+
+def subsetOf (bits : Nat) : List Label :=
+  (labelsPool.zipIdx.filter fun (_, i) => (bits / 2 ^ i) % 2 = 1).map (·.1)
+
+mutual
+  /-- A random signature at depth `d` with `rows` row variables in scope. -/
+  partial def gen : Nat → Nat → Nat → Sig2 × Nat
+    | 0, _, s => let (k, s) := pick s 2; (if k = 0 then .val .int else .val (.base "b"), s)
+    | d + 1, rows, s =>
+      let (k, s) := pick s 4
+      match k with
+      | 0 => (.val .int, s)
+      | 1 | 2 => genRec d rows s
+      | _ =>
+        let (bits, s) := pick s 8
+        let (fs₁, s) := genFields d (rows + 1) (subsetOf bits) s
+        let (bits₂, s) := pick s 8
+        let (fs₂, s) := genFields d (rows + 1) (subsetOf bits₂) s
+        let (tk, s) := pick s (rows + 2)
+        let tail : Option Nat := if tk = rows + 1 then none else some tk
+        let (lb, s) := pick s 8
+        (.fct [.row (subsetOf lb)] (.str (Row2.ofFlat fs₁ (some 0)))
+          (.ex [] (.str (Row2.ofFlat fs₂ tail))), s)
+  partial def genRec : Nat → Nat → Nat → Sig2 × Nat
+    | d, rows, s =>
+      let (bits, s) := pick s 8
+      let (fs, s) := genFields d rows (subsetOf bits) s
+      let (tk, s) := pick s (rows + 1)
+      let tail : Option Nat := if rows = 0 ∨ tk = rows then none else some tk
+      (.str (Row2.ofFlat fs tail), s)
+  partial def genFields : Nat → Nat → List Label → Nat → List (Label × Sig2) × Nat
+    | _, _, [], s => ([], s)
+    | d, rows, l :: ls, s =>
+      let (c, s) := gen d rows s
+      let (fs, s) := genFields d rows ls s
+      ((l, c) :: fs, s)
+end
+
+mutual
+  /-- Mutate towards a subtype candidate: sometimes add a field, sometimes regenerate. -/
+  partial def mutate : Nat → Nat → Sig2 → Nat → Sig2 × Nat
+    | 0, _, t, s => (t, s)
+    | d + 1, rows, t, s =>
+      let (k, s) := pick s 8
+      if k = 0 then gen (d + 1) rows s else
+      match t with
+      | .str r =>
+        let (fs, s) := mutateFields d rows r.fields s
+        let (k₂, s) := pick s 3
+        if k₂ = 0 then
+          let (c, s) := gen d rows s
+          (.str (Row2.ofFlat (fs ++ [("z", c)]) r.tailVar), s)
+        else (.str (Row2.ofFlat fs r.tailVar), s)
+      | .fct ks dom (.ex [] cod) =>
+        let (dom', s) := mutate d (rows + ks.length) dom s
+        let (cod', s) := mutate d (rows + ks.length) cod s
+        (.fct ks dom' (.ex [] cod'), s)
+      | t => (t, s)
+  partial def mutateFields : Nat → Nat → List (Label × Sig2) → Nat → List (Label × Sig2) × Nat
+    | _, _, [], s => ([], s)
+    | d, rows, (l, c) :: fs, s =>
+      let (c', s) := mutate d rows c s
+      let (fs', s) := mutateFields d rows fs s
+      ((l, c') :: fs', s)
+end
+
+/-- `n` random pairs at depth `d`, from seed `s`. -/
+def pairs (n d s : Nat) : List (Sig2 × Sig2) := Id.run do
+  let mut out := []
+  let mut st := s
+  for _ in List.range n do
+    let (g, s₁) := gen d 0 st
+    let (f, s₂) := mutate d 0 g s₁
+    out := (f, g) :: out
+    st := s₂
+  return out
+
+/-- Distribution of needed fuel, and the undecided problems at `cap`. -/
+def survey (n d s cap : Nat) : List (Nat × Nat) × List (Sig2 × Sig2) := Id.run do
+  let mut hist : List (Nat × Nat) := []
+  let mut stuck := []
+  for (f, g) in pairs n d s do
+    match needFuel cap f g with
+    | some (k, _) =>
+      hist := match hist.lookup k with
+        | some c => (k, c + 1) :: hist.filter (·.1 != k)
+        | none => (k, 1) :: hist
+    | none => stuck := (f, g) :: stuck
+  return (hist.mergeSort (fun a b => a.1 ≤ b.1), stuck)
+
+/-- Summary: (decided-true, decided-false, max fuel needed, disagreements with `subA`, stuck). -/
+def survey2 (n d s cap : Nat) : Nat × Nat × Nat × Nat × List (Sig2 × Sig2) := Id.run do
+  let mut t := 0
+  let mut fl := 0
+  let mut mx := 0
+  let mut dis := 0
+  let mut stuck := []
+  for (f, g) in pairs n d s do
+    match needFuel cap f g with
+    | some (k, b) =>
+      if b then t := t + 1 else fl := fl + 1
+      mx := max mx k
+      if subA genSolver cap [] f g != b then dis := dis + 1
+    | none => stuck := (f, g) :: stuck
+  return (t, fl, mx, dis, stuck)
+
+/-- For the real checker: the last fuel ≤ `cap` at which the answer changes, and whether it ever
+goes from `true` to `false` (fuel non-monotonicity). -/
+def stab (cap : Nat) (f g : Sig2) : Nat × Bool := Id.run do
+  let mut last := 0
+  let mut prev := subA genSolver 0 [] f g
+  let mut flip := false
+  for k in List.range cap do
+    let cur := subA genSolver (k + 1) [] f g
+    if cur != prev then
+      last := k + 1
+      if prev && !cur then flip := true
+    prev := cur
+  return (last, flip)
+
+/-- (true answers, max stabilisation fuel, flips, problems still changing in the top half). -/
+def survey3 (n d s cap : Nat) : Nat × Nat × Nat × List (Sig2 × Sig2) := Id.run do
+  let mut t := 0
+  let mut mx := 0
+  let mut flips := 0
+  let mut late := []
+  for (f, g) in pairs n d s do
+    let (last, flip) := stab cap f g
+    if subA genSolver cap [] f g then t := t + 1
+    mx := max mx last
+    if flip then flips := flips + 1
+    if 2 * last > cap then late := (f, g) :: late
+  return (t, mx, flips, late)
+
+mutual
+  /-- Nesting depth over all constructors. -/
+  def sdp : Sig2 → Nat
+    | .val _ | .typ _ => 1
+    | .sig x => adp x + 1
+    | .str r | .rcomp r => rdp r + 1
+    | .fct _ s x => max (sdp s) (adp x) + 1
+  def adp : ASig2 → Nat
+    | .ex _ s => sdp s + 1
+  def rdp : Row2 → Nat
+    | .nil => 0
+    | .cons _ s r => max (sdp s) (rdp r)
+    | .tail (.var _) => 0
+    | .tail (.nest r) => rdp r
+end
+
+/-- The largest excess of the stabilisation fuel over the two depths, with a witness. -/
+def excess (n d s cap : Nat) : Int × Option (Sig2 × Sig2) := Id.run do
+  let mut best : Int := -1000
+  let mut arg := none
+  for (f, g) in pairs n d s do
+    let (last, _) := stab cap f g
+    let e : Int := (last : Int) - (sdp f + sdp g : Nat)
+    if e > best then
+      best := e
+      arg := some (f, g)
+  return (best, arg)
+
+/-! ## A generator biased towards copying: binders reused inside nested functors -/
+
+mutual
+  /-- Like `gen`, but records end in a row variable whenever one is in scope, and functors are
+  likelier, so binders are reused in nested domains and codomains. -/
+  partial def genB : Nat → Nat → Nat → Sig2 × Nat
+    | 0, _, s => let (k, s) := pick s 2; (if k = 0 then .val .int else .val (.base "b"), s)
+    | d + 1, rows, s =>
+      let (k, s) := pick s 5
+      if k ≤ 1 then genRecB d rows s
+      else if k = 2 then (.val .int, s)
+      else
+        let (bits, s) := pick s 8
+        let (fs₁, s) := genFieldsB d (rows + 1) (subsetOf bits) s
+        let (bits₂, s) := pick s 8
+        let (fs₂, s) := genFieldsB d (rows + 1) (subsetOf bits₂) s
+        let (tk, s) := pick s (rows + 1)
+        (.fct [.row []] (.str (Row2.ofFlat fs₁ (some 0)))
+          (.ex [] (.str (Row2.ofFlat fs₂ (some tk)))), s)
+  partial def genRecB : Nat → Nat → Nat → Sig2 × Nat
+    | d, rows, s =>
+      let (bits, s) := pick s 8
+      let (fs, s) := genFieldsB d rows (subsetOf bits) s
+      let (tk, s) := pick s (rows + 1)
+      (.str (Row2.ofFlat fs (if rows = 0 then none else some (tk % rows))), s)
+  partial def genFieldsB : Nat → Nat → List Label → Nat → List (Label × Sig2) × Nat
+    | _, _, [], s => ([], s)
+    | d, rows, l :: ls, s =>
+      let (c, s) := genB d rows s
+      let (fs, s) := genFieldsB d rows ls s
+      ((l, c) :: fs, s)
+end
+
+def pairsB (n d s : Nat) : List (Sig2 × Sig2) := Id.run do
+  let mut out := []
+  let mut st := s
+  for _ in List.range n do
+    let (g, s₁) := genB d 0 st
+    let (f, s₂) := mutate d 0 g s₁
+    out := (f, g) :: out
+    st := s₂
+  return out
+
+/-- (max stabilisation fuel, max excess over the depth sum, flips, still changing late). -/
+def surveyB (n d s cap : Nat) : Nat × Int × Nat × Nat := Id.run do
+  let mut mx := 0
+  let mut ex : Int := -1000
+  let mut flips := 0
+  let mut late := 0
+  for (f, g) in pairsB n d s do
+    let (last, flip) := stab cap f g
+    mx := max mx last
+    ex := max ex ((last : Int) - (sdp f + sdp g : Nat))
+    if flip then flips := flips + 1
+    if 2 * last > cap then late := late + 1
+  return (mx, ex, flips, late)
+
+/-! ## Hill-climbing on the excess -/
+
+def excessOf (cap : Nat) (f g : Sig2) : Int :=
+  ((stab cap f g).1 : Int) - (sdp f + sdp g : Nat)
+
+/-- From `starts` random problems, `steps` mutations each (of either side, or a fresh deeper side),
+keeping a mutation when the excess does not drop. Returns the best excess and its problem. -/
+def climb (starts steps d s cap : Nat) : Int × Option (Sig2 × Sig2) := Id.run do
+  let mut best : Int := -1000
+  let mut arg := none
+  let mut st := s
+  for _ in List.range starts do
+    let (g, s₁) := genB d 0 st
+    let (f, s₂) := mutate d 0 g s₁
+    st := s₂
+    let mut cf := f
+    let mut cg := g
+    let mut ce := excessOf cap f g
+    for _ in List.range steps do
+      let (k, s₃) := pick st 3
+      st := s₃
+      let (nf, ng, s₄) := match k with
+        | 0 => let (x, s') := mutate (d + 1) 0 cf st; (x, cg, s')
+        | 1 => let (x, s') := mutate (d + 1) 0 cg st; (cf, x, s')
+        | _ => let (x, s') := mutate (d + 1) 0 cg st; let (y, s'') := mutate (d + 1) 0 x s'; (y, x, s'')
+      st := s₄
+      let ne := excessOf cap nf ng
+      if ne ≥ ce then
+        cf := nf; cg := ng; ce := ne
+    if ce > best then
+      best := ce; arg := some (cf, cg)
+  return (best, arg)
+
+end RowModules.TermProbe

@@ -1710,3 +1710,26 @@ potential per call (origin-height multiset, closure nesting depth) to test measu
   on comparison problems.
 *Also cheap, either way:* Q3 by the probe (smallest fuel each example needs vs 256), and an
 explicit fuel bound from a derivation's height (completeness already gives ∃ f₀).
+
+**Termination, Phase 1 results (2026-12-19).** `TermProbe.lean` (not imported by the root; build
+with `lake build RowModules.TermProbe`): an instrumented checker `subO` (none on fuel exhaustion;
+the solver's own fuel stays hidden, so "decided" is not final — use `stab`), random problems with
+nested row-polymorphic functors and functor-carrying fields (`gen`, `mutate`; a copy-biased
+`genB` reusing binders in nested domains and codomains), `stab` (the last fuel at which the real
+checker's answer changes), and hill-climbing on the excess `stab − (depth F + depth G)`.
+* About 15,000 random problems (depths 3–7) and 80 hill-climbs: every answer settles by fuel 18;
+  no `true → false` flips; nothing still changing in the top half of the fuel range.
+* In every case `stab ≤ depth F + depth G − 1` (all constructors counted in the depth).
+* The one apparent disagreement was the solver running out of its own fuel at low fuel and
+  proposing nothing (`false`), then succeeding at higher fuel (`true`): answers are monotone in
+  fuel here, but "the first decided answer" is not final.
+*Conjecture (depth bound).* The checker's answer is stable from fuel `depth F + depth G` on.
+Why it can hold despite the copying: fuel measures recursion *depth*, not work; record steps
+descend both sides, and a deep copied piece is only traversed against matching structure that the
+other side must already contain. It could fail through copies of copies across alternating
+functor comparisons (the left side becomes a substituted term after two swaps), which random
+problems rarely produce. If it holds, termination follows, and `elabFuel = 256` suffices for
+signatures of depth up to about 128.
+*Next.* (a) Hand-built alternation families (copies of copies through nested functors, both
+sides polymorphic) to attack the conjecture; (b) if they keep to the bound, attempt a proof
+(potential: a depth bounded per segment between functor swaps).
