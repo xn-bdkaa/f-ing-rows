@@ -91,17 +91,21 @@ interpolated row is not comparable to it. The two premises are proved from the b
 concrete result was accepted: transitivity failed. The first five test pools had no such functor. The
 hidden types are now looked up in the argument's own fields first (`solveF`).
 
-*Tested, not proved.* No broken chains among 89,634 in six pools of whole functor problems, where
-`subTD` breaks 702 of 88,455 (`Archive/InterpChecker.lean`). Single fields against brute force: all
-36,118 solvable problems solved; in 9,435 neither end works (`Archive/Interpolate.lean`).
+*Tested, not proved: polymorphic bounds.* `Archive/InterpBrute.lean` gives the checker every problem
+from fixed families that some member of the family solves. Two bounds on each side: 103,372 problems, in
+100,195 of which no bound itself works. The first run missed 1,414 (`notes.md`); none now. On a second
+family, run only after the fixes, with three upper bounds and levels up to 2: 55,808 problems, none
+missed. No broken chains among 107,336 in nine pools of whole functor problems, where `subTD` breaks
+1,340 of 105,494 (`Archive/InterpChecker.lean`).
 
 *Speed.* A candidate that repeats a refused one is skipped, and nothing is interpolated without a row
 to solve for. Refusing ten nested row-free functors takes milliseconds, where the checker without
 interpolation took 35 s; with a row at each level the time still grows exponentially (about 1.5 s at
 depth ten, against 54 s).
 
-*Open.* In general, completeness for `Sub2` and transitivity of `leT`; that no call is ever refused by the
-measure (totality compares measures at each call and refuses those that do not decrease); a
+*Open.* In general, completeness for `Sub2` and transitivity of `leT`; that no answer is lost
+because the measure refuses a call (totality compares measures at each call and refuses those that do
+not decrease, which does happen); a
 characterization of the interpolant. Two of its cases were added after misses, so the list of cases
 may be incomplete.
 

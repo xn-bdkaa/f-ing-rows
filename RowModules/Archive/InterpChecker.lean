@@ -4,14 +4,13 @@ import RowModules.TermLoop
 /-!
 # Transitivity test for the checker with interpolated rows (2026-12-23)
 
-`leT` (`RowModules/Interp.lean`) against `subTD` on six pools of whole functor problems: every
+`leT` (`RowModules/Interp.lean`) against `subTD` on nine pools of whole functor problems: every
 chain `A ≤ B ≤ C` is checked.
 
     lake env lean --run RowModules/Archive/InterpChecker.lean      (about 2 minutes)
 
-`subTD` breaks 702 of 88,455 chains; `leT` breaks none of 89,634 and accepts everything `subTD`
-does. The pool "abstract results" was added after a miss outside the first five. In an instrumented prototype no call was refused by the measure on these pools.
-A test, not a proof.
+`subTD` breaks 1,340 of 105,494 chains; `leT` breaks none of 107,336 and accepts everything `subTD`
+does. The pool "abstract results" was added after a miss outside the first five. A test, not a proof.
 -/
 open RowModules
 namespace Interp
@@ -131,6 +130,45 @@ def abst : List Sig2 :=
     ups.flatMap fun c => [.ex [] (R [("F", c)]), .ex [.ty] (R [("t", tA), ("F", c)]),
       .ex [.ty] (R [("t", tA), ("F", fn (R [("x", vA)]) E)]), .ex [] (R [("t", tI), ("F", c)])]
   left ++ args.flatMap fun a => res.map fun x => .fct [] (R (("p", vI) :: a)) x
+/-! binders inside the signatures -/
+def tI : Sig2 := .typ .int
+def ty0 : Sig2 := .typ (.var 0)
+/-- `∀ρ@i. {x : a, ..ρ} → {..ρ}` where `a` is a type of the context (shifted under ρ) -/
+def pf (i : Nat) (a : Ty) : Sig2 := .fct [.row ⟨["x"], i⟩] (.str (.cons "x" (.val (a.shift 1)) tl)) (.ex [] (.str tl))
+/-- `∀α. {t : [= α]} → {}` -/
+def pt : Sig2 := .fct [.ty] (R [("t", ty0)]) (.ex [] E)
+def lefts (is : List Nat) : List Sig2 := is.flatMap fun i =>
+  let k := [Kind2.row ⟨["p", "h"], i⟩]
+  [ .fct k (.str tl) (.ex [] (.str tl)), .fct k (.str (.cons "p" vI tl)) (.ex [] (.str tl)),
+    .fct k (.str tl) (.ex [] (R [("u", .str tl), ("v", .str tl)])),
+    .fct k (.str tl) (.ex [] (R [("u", .str tl), ("f", fn (.str tl) E)])),
+    .fct k (.str tl) (.ex [] (R [("u", .str tl), ("g", .rcomp tl)])),
+    .fct k (.str tl) (.ex [.ty] (.str (.cons "h" ty0 (.tail (.var 1))))) ]
+def P1 : List Sig2 := -- polymorphic functors that mention the hidden type
+  let args := [[("t", tI)], [("t", tI), ("F", pf 0 .int)], [("t", tI), ("F", fn (R [("x", vI)]) E)], [("t", tI), ("F", pf 1 .int)], [("t", tI), ("F", pt)]]
+  let res : List ASig2 := [ .ex [] (R [("t", tI)]), .ex [.ty] (R [("t", ty0)]) ] ++
+    ([fun a => pf 0 a, fun a => pf 1 a, fun a => fn (R [("x", .val a)]) E, fun a => fn (R [("x", .val a), ("y", vI)]) E,
+      fun a => fn (R [("x", .val a), ("G", pf 0 a)]) E, fun _ => pt, fun a => fn (R [("t", .typ a)]) E] : List (Ty → Sig2)).flatMap fun g =>
+        [.ex [] (R [("t", tI), ("F", g .int)]), .ex [.ty] (R [("t", ty0), ("F", g (.var 0))]), .ex [] (R [("F", g .int)])]
+  lefts [0, 1] ++ args.flatMap fun a => res.map fun x => .fct [] (R (("p", vI) :: a)) x
+def P2 : List Sig2 := -- signature components
+  let sg := fun x => Sig2.sig x
+  let e1 : ASig2 := .ex [] (R [("a", vI), ("b", vI)]); let e2 : ASig2 := .ex [] (.str (.cons "b" vI (.cons "a" vI .nil)))
+  let d1 : ASig2 := .ex [.ty] (R [("a", ty0)]); let d2 : ASig2 := .ex [.ty, .ty] (R [("a", .typ (.var 1))])
+  let o1 : ASig2 := .ex [] (Id 0); let o2 : ASig2 := .ex [] (.fct [.row ⟨[], 0⟩] (.str (.tail (.nest tl))) (.ex [] (.str tl)))
+  let hi : ASig2 := .ex [] (.fct [.row ⟨[], 0⟩, .row ⟨[], 1⟩] (R [("u", .str tl), ("w", .str (.tail (.var 1)))]) (.ex [] E))
+  let cs := [e1, e2, d1, d2, o1, o2, hi].map sg
+  let ty : List ASig2 := [.ex [] (R [("t", tI), ("S", sg (.ex [] (R [("x", vI)])))]), .ex [.ty] (R [("t", ty0), ("S", sg (.ex [] (R [("x", .val (.var 0))])))]),
+    .ex [.ty] (R [("t", ty0), ("S", sg (.ex [.ty] (R [("x", .val (.var 1)), ("y", ty0)])))])]
+  lefts [0, 1] ++ (cs.flatMap fun c => (cs.map fun d => fn (R [("p", vI), ("S", c)]) (R [("S", d)])) ++ [fn (R [("p", vI), ("S", c)]) E]) ++
+    [sg (.ex [] (R [("x", vI)])), sg (.ex [.ty] (R [("x", vI), ("y", ty0)]))].flatMap fun c => ty.map fun x => .fct [] (R [("p", vI), ("t", tI), ("S", c)]) x
+def P3 : List Sig2 := -- a row parameter on the right, fields mentioning it
+  let k := fun j => [Kind2.row ⟨["p", "h", "F", "x"], j⟩]
+  let fs : List Sig2 := [.str tl, fn (.str tl) E, fn E (.str tl), fn E E, .fct [.row ⟨[], 0⟩] (.str tl) (.ex [] (R [("m", .str (.tail (.var 1))), ("n", .str tl)])),
+    fn (R [("G", Id 0)]) (.str tl)]
+  lefts [0, 1, 2] ++ [0, 1].flatMap fun j => fs.flatMap fun a => (fs.flatMap fun b =>
+    [ .fct (k j) (.str (.cons "p" vI (.cons "F" a tl))) (.ex [] (R [("F", b)])) ]) ++
+    [ .fct (k j) (.str (.cons "p" vI (.cons "F" a tl))) (.ex [] (.str (.cons "F" a tl))), .fct (k j) (.str (.cons "p" vI (.cons "F" a tl))) (.ex [] (.str tl)) ]
 def prep (P : List Sig2) : Array Sig2 := (P.filter fun s => s.wfB [] && s.wkB []).eraseDups.toArray
 
 def broken (M : Array (Array Bool)) : Nat × Nat × List (Nat × Nat × Nat) := Id.run do
@@ -164,5 +202,8 @@ def main : IO Unit := do
   runW "opposite uses" (prep hard1)
   runW "polymorphic both sides" (prep hard2)
   runW "abstract results" (prep abst)
+  runW "hidden types in polymorphic functors" (prep P1)
+  runW "signature components" (prep P2)
+  runW "row parameter on the right" (prep P3)
 end Interp
 def main := Interp.main

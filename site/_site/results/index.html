@@ -145,7 +145,7 @@ a row of level <code>i</code>. Let <code>IdSig</code> be <code>(X : {..ρ}) → 
 of <code>(X : {F : IdSig}) → {F : IdSig}</code>; annotated with level 1, it is. <em>Applying</em> a functor does
 not check levels: the identity functor can be applied to a module that contains the identity
 functor. These cases are tests (<code>ElabDTests.lean</code>).</p></li><li><p><strong>Limit 4: the subtyping that is decided is proved transitive only on a fragment</strong> (below). The
-specification's is transitive. Elsewhere the checker is tested: none of about 90,000 chains <code>A ≤ B ≤ C</code>, in fixed families of functor
+specification's is transitive. Elsewhere the checker is tested: none of about 107,000 chains <code>A ≤ B ≤ C</code>, in fixed families of functor
 signatures, is broken. If one were, sealing in two steps could succeed where sealing in one step
 fails: a gap in completeness, not in soundness.</p></li><li><p><strong>Rows are interpolated between their bounds.</strong> When neither the exact remainder nor the largest row
 works, the checker looks for a type between the bounds on each field, of a low enough level
@@ -159,8 +159,10 @@ sealing, and for functors with row parameters and abstract results, it accepts e
 specification relates, and is transitive, when the signatures inside have no binders and what
 matching has to find occurs, if a row, only as tails of records reached through record fields, and,
 if a type, as a type component (<code>leT_fct_complete</code>, <code>leAT_ex_complete</code>, <code>leT_trans_fct</code>,
-<code>leAT_trans_ex</code>). Against brute force on
-single fields, all 36,118 solvable problems were solved.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
+<code>leAT_trans_ex</code>). With
+polymorphic functors inside it is tested only: against brute force on two families of
+signatures, all of about 159,000 solvable problems were solved. An earlier version missed some,
+so the list of cases the checker tries is found by search, not derived.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
 is not transitive for functor subtyping, so functor subtyping and sealing solve the row
 witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
 It is proved to find a witness whenever one exists where the solved rows occur only as record

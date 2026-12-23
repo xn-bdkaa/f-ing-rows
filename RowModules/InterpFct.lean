@@ -1013,6 +1013,37 @@ def old (C C' : ASig2) : Bool := subTD maxLv (complSolver maxLv) MidTest.Γ (.fc
   !new (.ex [] R) (tA (.cons "F" (.typ (.var 0)) .nil))
 -- abstract on both sides
 #guard okB (.ex [.ty] R₂') (.ex [.ty] R₃) && new (.ex [.ty] R₂') (.ex [.ty] R₃)
+
+/-! ### Polymorphic bounds: outside the theorems
+
+Shapes found by `Archive/InterpBrute.lean`. `∀ρ@n#p. {p, u : {..ρ}, v : {..ρ}} → {u : {..ρ}, v : {..ρ}}`
+against `{p, u : {F : x}, v : {F : y}} → {u : {F : z}, v : {F : z'}}`: the row needs a field above `x, y` and
+below `z, z'`. -/
+
+def rec1 (fs : List (Label × Sig2)) (t : Option Nat := none) : Sig2 := .str (Row2.ofFlat fs t)
+def mono (a b : Sig2) : Sig2 := .fct [] a (.ex [] b)
+def poly (i : Nat) (nm c : List (Label × Sig2)) (t : Option Nat) : Sig2 :=
+  .fct [.row ⟨["a", "b", "G"], i⟩] (rec1 nm (some 0)) (.ex [] (rec1 c t))
+def twice (n : Nat) (x y z z' : Sig2) : Bool :=
+  leT [] (.fct [.row ⟨["p"], n⟩] (rec1 [("p", .val .int), ("u", rec1 [] (some 0)), ("v", rec1 [] (some 0))])
+      (.ex [] (rec1 [("u", rec1 [] (some 0)), ("v", rec1 [] (some 0))])))
+    (mono (rec1 [("p", .val .int), ("u", rec1 [("F", x)]), ("v", rec1 [("F", y)])])
+      (rec1 [("u", rec1 [("F", z)]), ("v", rec1 [("F", z')])]))
+def int1 (l : Label) : List (Label × Sig2) := [(l, .val .int)]
+def Id₀ (i : Nat) : Sig2 := .fct [.row ⟨[], i⟩] (rec1 [] (some 0)) (.ex [] (rec1 [] (some 0)))
+
+-- a kept parameter that no longer occurs: the answer is `{} → {}`, not the ill-formed `∀ρ. {} → {}`
+#guard twice 1 (mono (rec1 []) (rec1 (int1 "a"))) (mono (rec1 []) (rec1 (int1 "b"))) (poly 0 (int1 "a") [] none)
+  (poly 0 [("G", Id₀ 0)] [] none)
+-- keeping a type parameter of an upper bound: `∀α. {t : [= α]} → {t : [= α]}`
+#guard twice 0 (Id₀ 0) (Id₀ 1) (.fct [.ty] (rec1 [("t", .typ (.var 0))]) (.ex [] (rec1 [])))
+  (mono (rec1 [("t", .typ .int)]) (rec1 [("t", .typ .int)]))
+-- a lower bound's parameter at a lower level, `Id@0`: `Id@1 ≤ Id@0` is refused by the measure
+#guard twice 1 (Id₀ 1) (Id₀ 1) (mono (rec1 []) (rec1 [])) (mono (rec1 (int1 "a")) (rec1 (int1 "a")))
+-- two polymorphic lower bounds with different fields
+#guard twice 1 (poly 0 (int1 "a") (int1 "a") (some 0)) (poly 1 [] [] (some 0)) (mono (rec1 (int1 "a")) (rec1 []))
+  (poly 0 (int1 "a" ++ [("G", Id₀ 0)]) [] (some 0))
+
 end FctTest
 
 end Interp

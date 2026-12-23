@@ -50,7 +50,7 @@ Read these before the list.
   not check levels: the identity functor can be applied to a module that contains the identity
   functor. These cases are tests (`ElabDTests.lean`).
 - *Limit 4: the subtyping that is decided is proved transitive only on a fragment* (below). The
-  specification's is transitive. Elsewhere the checker is tested: none of about 90,000 chains `A ≤ B ≤ C`, in fixed families of functor
+  specification's is transitive. Elsewhere the checker is tested: none of about 107,000 chains `A ≤ B ≤ C`, in fixed families of functor
   signatures, is broken. If one were, sealing in two steps could succeed where sealing in one step
   fails: a gap in completeness, not in soundness.
 - *Rows are interpolated between their bounds.* When neither the exact remainder nor the largest row
@@ -65,8 +65,10 @@ Read these before the list.
   specification relates, and is transitive, when the signatures inside have no binders and what
   matching has to find occurs, if a row, only as tails of records reached through record fields, and,
   if a type, as a type component (`leT_fct_complete`, `leAT_ex_complete`, `leT_trans_fct`,
-  `leAT_trans_ex`). Against brute force on
-  single fields, all 36,118 solvable problems were solved.
+  `leAT_trans_ex`). With
+  polymorphic functors inside it is tested only: against brute force on two families of
+  signatures, all of about 159,000 solvable problems were solved. An earlier version missed some,
+  so the list of cases the checker tries is found by search, not derived.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
   is not transitive for functor subtyping, so functor subtyping and sealing solve the row
   witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.

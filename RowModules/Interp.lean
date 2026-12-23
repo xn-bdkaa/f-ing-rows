@@ -12,9 +12,9 @@ remainder and D8's row fail, each field of the row is *interpolated*: built betw
 (`Fns`), and one definition, `fns`, ties the recursion. A function compares its own problem with its
 caller's measure: row-binding nodes per level from the top, then binder nodes, then size (`mvec`).
 A problem that is not smaller is refused, so the checker is total whatever the interpolant is.
-Refusals are not expected: a step removes a functor from a bound and adds only binders of lower
-levels. None occurred on the test pools; that none can occur is not proved, and completeness would
-need it.
+Refusals do happen: `Id@1 ≤ Id@0` has one more binder of level 0 than the interpolation problem it comes
+from. Such a check is skipped where the construction guarantees it, and the result is checked again by the
+caller. That no refusal ever loses an answer is not proved, and completeness would need it.
 
 **Soundness.** `le_sound`, `leA_sound`: what the checker accepts holds in `Sub2`. The interpolated
 rows need no proof, since every witness is checked.
@@ -209,6 +209,47 @@ def fctUnder (R : Fns) (n : Nat) (Δ Λ : Ctx2) (m : Nat) (as : List Sig2) (ub :
     let c ← R.interpA n Δ Λ (cb.map (·.2)) (ub.map (·.2))
     k d c
 
+/-- A functor with its row binders' levels lowered to fit under `n`. -/
+def lowered (n : Nat) : Sig2 → Option Sig2
+  | .fct ks s x => if n > 0 || Kind2.allTy ks then
+      some (.fct (ks.map fun k => match k with | .row K => .row ⟨K.lacks, min K.lv (n - 1)⟩ | k => k) s x)
+    else none
+  | _ => none
+
+/-- `∀k. d → c` for the binders and domain of the upper bound `b`, where `c` is the least upper bound
+of what the lower bounds `as` return at `d`. -/
+def resultsAt (R : Fns) (Γ : Ctx2) (as : List Sig2) (b : Sig2) : Option Sig2 :=
+  match b with
+  | .fct k d _ => do
+    let Δ := k ++ Γ
+    let cs : List ASig2 ← as.mapM fun
+      | .fct ks s x =>
+        let sΔ := s.rename (Ren.lift (· + k.length) ks.length)
+        let xΔ := x.rename (Ren.lift (· + k.length) ks.length)
+        (wits ks d sΔ).bind fun w =>
+          -- the largest rows that fit: the remainder without what the parameter lacks or is too high
+          let rs := fun i => match ks[i]? with
+            | some (.row K) => cutTail Δ K.lv (ownRows Δ ks w.2 i)
+            | _ => w.2 i
+          let σ := Subst2.inst ks.length 0 w.1 rs
+          if witFitsB Δ ks rs && R.le Δ d (sΔ.subst σ) then some (xΔ.subst σ) else none
+      | _ => none
+    match cs with
+    | [] => none
+    | [c] => some (.fct k d c)
+    | ASig2.ex [] c :: rest =>
+      (rest.foldlM (init := c) fun (acc : Sig2) (x : ASig2) => match x with
+        | ASig2.ex [] c' => lubS (acc.ssz + c'.ssz) acc c'
+        | _ => none).map fun c => .fct k d (.ex [] c)
+    | _ => none
+  | _ => none
+
+/-- `w ≤ b` for functors with the same binders and domain: the results are compared. -/
+def sameDomLe (R : Fns) (Γ : Ctx2) (w b : Sig2) : Bool :=
+  match w, b with
+  | .fct k _ c, .fct _ _ c' => R.leA (k ++ Γ) c c'
+  | _, _ => false
+
 /-- The checker, with rows by interpolation when the exact and D8 candidates fail. -/
 def leS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v → Fns) (Γ : Ctx2) (s t : Sig2) : Bool :=
   if s = t then true else
@@ -247,6 +288,11 @@ def monoMid (low : Sig2 → Bool) (as bs : List Sig2) : Option Sig2 :=
   if !as.isEmpty && !bs.isEmpty && as.all Sig2.monoB && bs.all Sig2.monoB && low (midL as bs) then
     some (midL as bs) else none
 
+/-- Drop each element that is `imp`lied by another one. -/
+def prune (imp : Sig2 → Sig2 → Bool) (l : List Sig2) : List Sig2 :=
+  l.foldl (init := []) fun kept a =>
+    if kept.any (imp a) then kept else kept.filter (fun k => !imp k a) ++ [a]
+
 /-- Something above all `as` and below all `bs`, of level at most `n` in Λ; `as` nonempty or `bs` nonempty. -/
 def interpS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v → Fns) (le₀ : Ctx2 → Sig2 → Sig2 → Bool) (n : Nat) (Γ Λ : Ctx2) (as bs : List Sig2) : Option Sig2 :=
   match monoMid (lv Λ n) as bs with
@@ -269,6 +315,10 @@ def interpS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀
   match ((bs ++ as).map Sig2.nf).find? ok with
   | some w => some w
   | none =>
+  -- a bound implied by another one is dropped
+  let as₁ := prune (R.le Γ) as
+  let bs₁ := prune (fun b b' => R.le Γ b' b) bs
+  if as₁.length + bs₁.length < as.length + bs.length then R.interp n Γ Λ as₁ bs₁ else
   match as, bs with
   | .str _ :: _, .str _ :: _ => do
       let ra ← as.mapM fun | .str r => some r | _ => none
@@ -287,7 +337,8 @@ def interpS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀
           let ub := (s', x') :: bs'.filterMap fun | .fct _ s x => some (s, x) | _ => none
           fctUnder R n Δ (ks' ++ Λ) ks'.length (.fct ks s x :: as') ub fun d c => some (.fct ks' d c)
         else none
-      match r1.filter (lv Λ n ·) with
+      -- a binder may no longer occur: then the result is ill-formed, and the next case is tried
+      match r1.filter (fun w => lv Λ n w && w.wfB Γ) with
       | some w => some w
       | none =>
       -- (2) eliminate them: all upper bounds in one joint context, a monomorphic result
@@ -296,14 +347,26 @@ def interpS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀
       let kall := blocks.flatMap (·.1)
       let r2 := fctUnder R n (kall ++ Γ) (raise n kall ++ Λ) tot (.fct ks s x :: as') (placeBlocks tot 0 blocks)
         fun d c => do return .fct [] (← d.unshift? tot) (← unshiftA? tot c)
-      match r2.filter (lv Λ n ·) with
+      match r2.filter (fun w => lv Λ n w && w.wfB Γ) with
+      | some w => some w
+      | none =>
+      -- (5) keep the binders and domain of one bound, a lower one's at lowered levels, and take the
+      -- lower bounds' results there. Such a `w` is above the lower bounds by construction. That is not
+      -- checked again: the measure would refuse (`Id@1 ≤ Id@0` has one more binder of level 0)
+      let low := fun w => lv Λ n w && w.wfB Γ
+      let five := (bs.zipIdx.findSome? fun (b, i) => (resultsAt R Γ as b).bind fun w =>
+          [w, coarsen n Λ w].find? fun w => low w && sameDomLe R Γ w b &&
+            bs.zipIdx.all fun (b', i') => i' == i || R.le Γ w b').orElse fun _ =>
+        (as.filterMap (lowered n)).findSome? fun a => (resultsAt R Γ as a).bind fun w =>
+          [w, coarsen n Λ w].find? fun w => low w && bs.all (R.le Γ w ·)
+      match five with
       | some w => some w
       | none =>
       -- (3) keep the lower bound's binder, its levels lowered to fit, and coarsen what is too high
       if as'.isEmpty && (n > 0 || Kind2.allTy ks) then
         let ks₀ := ks.map fun k => match k with | .row K => .row ⟨K.lacks, min K.lv (n - 1)⟩ | k => k
         let w := Sig2.fct ks₀ s (coarsenA n (ks₀ ++ Λ) x)
-        if ok w then some w else
+        if lv Λ n w && bs.all (R.le Γ w ·) then some w else
         -- (4) also name, in place of each row, the fields too high for it that every bound provides
         let insts := bs.filterMap fun
           | .fct k s' x' =>
@@ -333,7 +396,7 @@ def interpS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀
           .nest (Row2.ofFlat ((named i).map fun (p : Label × Sig2) => (p.1, p.2.rename (· + ks.length))) (some i))
         let σ : Subst2 := ⟨σ.ty, fun i => if i < ks.length ∧ (named i).isEmpty then .var i else σ.row i⟩
         let w := Sig2.fct ks₁ (s.subst σ) (coarsenA n (ks₁ ++ Λ) (x.subst σ))
-        if ok w && w.wfB Γ then some w else none
+        if lv Λ n w && w.wfB Γ && bs.all (R.le Γ w ·) then some w else none
       else none
   | _, _ => none
   else none

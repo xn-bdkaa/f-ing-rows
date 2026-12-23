@@ -2107,3 +2107,17 @@ official one none of 16,777.
 Proofs: `leAT_ex_complete` (nothing is demanded of hidden rows, `drop_rows`), `leT_fct_complete` with
 `∃` on both sides. `midL` mentions only variables that both sides mention (`Sig2.Free`), so the rows can
 be moved out.
+
+**Polymorphic bounds: 1,414 misses found and fixed (2026-12-23).** Brute force with two lower and two upper
+bounds (`Archive/InterpBrute.lean`). Causes:
+1. *Ill-formed answers.* Keeping the upper bounds' binders could give `∀ρ. {} → {}`, where `ρ` is no
+   longer rooted. The caller rejected it and the next case was never tried. Now each case's answer must
+   be well-formed.
+2. *A missing case.* Keep the binders and domain of **one** bound and take the lower bounds' results at
+   that domain (`resultsAt`), for upper bounds and for lower ones at lowered levels.
+3. *Results at a domain* must use the largest rows that fit, not only the exact remainder.
+4. *Bounds implied by others* are dropped (`prune`).
+5. *A refusal by the measure.* `Id@1 ≤ Id@0` was refused although `Id@0` was the answer: the earlier
+   remark that no refusal occurs held only for the pools of that time. The check is not needed, since
+   lowering a level goes up.
+A second family, not used for the fixes, has no misses. The list of cases is still found by search.
