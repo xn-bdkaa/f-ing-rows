@@ -1,5 +1,5 @@
 import RowModules.SubTDComplete
-import RowModules.InterpMono
+import RowModules.InterpRow
 
 /-!
 # A total checker with rows by interpolation (step 2 of `docs/levels.md`, 2026-12-23)
@@ -98,25 +98,12 @@ def leR (R : Fns) (Γ : Ctx2) (r r' : Row2) : Bool :=
 
 /-- Rows from lower and upper bounds, by interpolation. -/
 def solveI (R : Fns) (Δ : Ctx2) (ks : List Kind2) (probs : List Prob) (ts : Option (Nat → Ty)) :
-    Option ((Nat → Ty) × (Nat → Tail2)) := do
-  let n := ks.length
-  let B : Bounds := probs.foldl (init := ([], [])) fun acc (a, b, pos) =>
-    let (u, t) := collectA n 40 0 0 pos a b; (acc.1 ++ u, acc.2 ++ t)
-  let Lo : Bounds := probs.foldl (init := ([], [])) fun acc (a, b, pos) =>
-    let (u, t) := collectA n 40 0 0 (!pos) a b; (acc.1 ++ u, acc.2 ++ t)
-  let rs ← (List.range n).mapM fun i => match (ks[i]? : Option Kind2) with
-    | some (Kind2.row Kρ) => do
-      let up := B.1.filter (·.1 == i); let lo := Lo.1.filter (·.1 == i)
-      let ls := (up.map (·.2.1)).eraseDups
-      let fs ← ls.mapM fun l => do
-        let us := (up.filter (·.2.1 == l)).map (·.2.2); let os := (lo.filter (·.2.1 == l)).map (·.2.2)
-        return (l, ← R.interp Kρ.lv Δ Δ os us)
-      match ((B.2.filter (·.1 == i)).map (·.2)).eraseDups with
-      | [] => some (Tail2.nest (Row2.ofFlat fs none))
-      | [π] => some (.nest (Row2.ofFlat fs (some π)))
-      | _ => none
-    | _ => some (.nest .nil)
-  return (ts.getD fun _ => .int, fun i => rs.getD i (.nest .nil))
+    Option ((Nat → Ty) × (Nat → Tail2)) :=
+  let up := collectAll ks.length (probFuel probs) false probs
+  let lo := collectAll ks.length (probFuel probs) true probs
+  ((List.range ks.length).mapM fun i => match (ks[i]? : Option Kind2) with
+    | some (.row K) => rowOf (fun l => R.interp K.lv Δ Δ (boundsOf lo i l) (boundsOf up i l)) i up
+    | _ => some (.var 0)).map fun (rs : List Tail2) => (ts.getD fun _ => .int, fun i => rs.getD i (.var 0))
 
 /-- Witnesses for a binder list: its types and its rows. -/
 abbrev Wit := (Nat → Ty) × (Nat → Tail2)

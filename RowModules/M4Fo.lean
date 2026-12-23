@@ -1044,12 +1044,12 @@ theorem labels_of_fsub {Δ : Ctx2} {m : Nat} {ss rt : Row2} {σ : Subst2}
 
 /-- **P7**: lookup finds the given type witnesses, and every row binder has an exact remainder. -/
 theorem wits_of_sub {Γt Δ : Ctx2} {ks : List Kind2} {s' s₁ : Sig2} {ts : Nat → Ty}
-    {rs : Nat → Tail2} {n : Nat} (hw₁ : s₁.WF Γt) (hroot : s₁.RootsAll ks)
+    {rs : Nat → Tail2} {n m : Nat} (hw₁ : s₁.WF Γt) (hroot : s₁.RootsAll ks)
     (hty : TyRooted ks s₁) (hw' : s'.WF Δ)
-    (hsub : SubH Δ n s' (s₁.subst (Subst2.inst ks.length 0 ts rs))) :
+    (hsub : SubH Δ n s' (s₁.subst (Subst2.inst ks.length m ts rs))) :
     ∃ ts₀ rs₀, wits ks s' s₁ = some (ts₀, rs₀) ∧
       ∀ i (hi : i < ks.length), ks[i] = .ty → ts₀ i = ts i := by
-  let σ := Subst2.inst ks.length 0 ts rs
+  let σ := Subst2.inst ks.length m ts rs
   have tyOk : ∀ i (hi : i < ks.length), ks[i] = .ty → tyWit s' s₁ i = some (ts i) := by
     intro i hi hk
     obtain ⟨p₀, hp₀⟩ := hty i hi hk

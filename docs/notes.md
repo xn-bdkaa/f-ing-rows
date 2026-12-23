@@ -2082,3 +2082,11 @@ do not mention `W`'s binders (`fct_between`, `ex_between`). Neither end suffices
 row variable has a level (`MidTest`). The checker tries `mid` first (`monoMid`). It is not checked against the
 bounds at that point: the measure would refuse, as `mid A B` can be larger than either bound; the
 instantiated premises are checked anyway. `[= Ξ]` and `[= r]` are left out of the fragment.
+
+**Rule (fct) with row parameters is complete with one bound on each side (2026-12-23).** `rowI_core`,
+then `leT_fct_complete`. The given witnesses need only fit (lacks and level); their fields need not be
+well-formed, and the solved ones are. The domain is proved by a walk dual to P5 (`dom_new`), since P4's
+monotonicity needs the solved row above the given one. The solver's collection now runs on a fuel
+computed from the problem (`probFuel`), not on 40. `FctTest` has a pair that meets every
+hypothesis, that the checker without interpolation rejects. Open: several bounds on one field, abstract
+results, bounds with binders.

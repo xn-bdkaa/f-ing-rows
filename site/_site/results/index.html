@@ -154,7 +154,10 @@ correct and has a well-typed coercion (<code>leT_of_subTD</code>, <code>leT_soun
 <code>coeT_isSome</code>). It is not proved in general that a row is
 found whenever one exists. The core step is proved for bounds without binders: if any type of the
 required level lies between two bounds, the checker finds one (<code>mid_complete</code>, <code>interp_mono</code>), and
-for signatures without binders it decides the specification's subtyping (<code>leT_iff_mono</code>). Against brute force on
+for signatures without binders it decides the specification's subtyping (<code>leT_iff_mono</code>). For
+functors with row parameters, it accepts every pair the specification relates when the signatures
+inside have no binders, the parameters occur only as tails of records reached through record
+fields, and each field demanded of a row has one bound on each side (<code>leT_fct_complete</code>). Against brute force on
 single fields, all 36,118 solvable problems were solved.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
 is not transitive for functor subtyping, so functor subtyping and sealing solve the row
 witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.

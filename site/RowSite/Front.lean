@@ -66,8 +66,9 @@ loop for translucent sums.
 Four limits to keep in mind:
 
 1. *Soundness and completeness are for different relations.* Whatever is accepted is correct for
-   the specification's subtyping. Completeness is only for a smaller relation, exact subtyping: a
-   program that needs more may be rejected.
+   the specification's subtyping. Completeness is proved for a smaller relation, exact subtyping, and
+   for the specification's own only on a fragment of functor signatures: elsewhere a program that
+   needs more may be rejected.
 2. *The specification's own subtyping is not known to be decidable.*
 3. *A functor cannot receive its equals when signatures are compared.* In functor subtyping and
    sealing, a row variable can receive a row-polymorphic functor only of a lower level. A level

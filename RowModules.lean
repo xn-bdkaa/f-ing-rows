@@ -115,10 +115,12 @@ import RowModules.DeclOk
 import RowModules.ElabDComplete
 import RowModules.FingOfficial
 import RowModules.InterpMono
+import RowModules.InterpRow
 import RowModules.Interp
 import RowModules.InterpCoe
 import RowModules.InterpAlg
 import RowModules.InterpMonoComplete
+import RowModules.InterpFct
 import RowModules.Official
 import RowModules.LevelLemmas
 import RowModules.Join2bLevels

@@ -143,8 +143,9 @@ monomorphic core): on programs without rows, the elaborator accepts exactly the 
 F-ing's rules for that fragment accept, with F-ing's signatures.</p></li><li><p><strong>The worked examples</strong> run on the Lean elaborator as tests.</p></li></ul><p>Subtyping and elaboration are total functions, because rows have <em>levels</em>, like predicative
 universes. Without them the checker loops on a two-line example, a row version of Lillibridge's
 loop for translucent sums.</p><p>Four limits to keep in mind:</p><ol start="1"><li><p><strong>Soundness and completeness are for different relations.</strong> Whatever is accepted is correct for
-the specification's subtyping. Completeness is only for a smaller relation, exact subtyping: a
-program that needs more may be rejected.</p></li><li><p><strong>The specification's own subtyping is not known to be decidable.</strong></p></li><li><p><strong>A functor cannot receive its equals when signatures are compared.</strong> In functor subtyping and
+the specification's subtyping. Completeness is proved for a smaller relation, exact subtyping, and
+for the specification's own only on a fragment of functor signatures: elsewhere a program that
+needs more may be rejected.</p></li><li><p><strong>The specification's own subtyping is not known to be decidable.</strong></p></li><li><p><strong>A functor cannot receive its equals when signatures are compared.</strong> In functor subtyping and
 sealing, a row variable can receive a row-polymorphic functor only of a lower level. A level
 annotation raises the limit. Applying a functor is not restricted.</p></li><li><p><strong>The subtyping that is decided is not proved transitive.</strong> No case is known where <code>A ≤ B</code> and
 <code>B ≤ C</code> are accepted and <code>A ≤ C</code> is missed: tests cover about 73,000 such chains. The

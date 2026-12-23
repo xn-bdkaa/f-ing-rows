@@ -60,7 +60,10 @@ Read these before the list.
   `coeT_isSome`). It is not proved in general that a row is
   found whenever one exists. The core step is proved for bounds without binders: if any type of the
   required level lies between two bounds, the checker finds one (`mid_complete`, `interp_mono`), and
-  for signatures without binders it decides the specification's subtyping (`leT_iff_mono`). Against brute force on
+  for signatures without binders it decides the specification's subtyping (`leT_iff_mono`). For
+  functors with row parameters, it accepts every pair the specification relates when the signatures
+  inside have no binders, the parameters occur only as tails of records reached through record
+  fields, and each field demanded of a row has one bound on each side (`leT_fct_complete`). Against brute force on
   single fields, all 36,118 solvable problems were solved.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
   is not transitive for functor subtyping, so functor subtyping and sealing solve the row

@@ -74,6 +74,19 @@ any `W` of level at most `n` lies between `A` and `B`, polymorphic or not, `mid 
 there is one (`interp_mono`). The checker decides `Sub2` itself there (`leT_iff_mono`), and what it
 accepts is transitive (`leT_trans_mono`).
 
+*Proved for functors with row parameters* (`InterpRow.lean`, `InterpFct.lean`). `leT_fct_complete`: the
+checker accepts every pair `∀ks. Σ → C ≤ ∀ks'. Σ' → C'` of `Sub2`, whatever rows its derivation uses,
+when
+* `Σ, C, Σ', C'` have no binders inside, are well-kinded and well-formed;
+* the row parameters occur only as record tails reached through record fields, and the type parameters
+  are rooted in `Σ`;
+* each field demanded of a row has one upper and one lower bound, for example when the parameter occurs
+  once in the domain and once in the codomain.
+
+M4's proof does not carry over as it is: it uses that the solved row is above the given one, and an
+interpolated row is not comparable to it. The two premises are proved from the bounds instead
+(`dom_new`, `cod_new`).
+
 *Tested, not proved.* No broken chains among 72,857 in five pools of whole functor problems, where
 `subTD` breaks 212 of 72,522 (`Archive/InterpChecker.lean`). Single fields against brute force: all
 36,118 solvable problems solved; in 9,435 neither end works (`Archive/Interpolate.lean`).
@@ -89,9 +102,9 @@ characterization of the interpolant. Two of its cases were added after misses, s
 may be incomplete.
 
 ## Next
-2. *Completeness for `Sub2` of rule (fct) with a row binder*, when the bounds on the row's fields have no
-   binders. Interpolation is done (`interp_mono`); what remains is that the bounds collected from a
-   derivation are the ones interpolated, with one bound on each side. Then several bounds.
+2. *Several bounds on one field*, still without binders in them: the least upper bound of the lower ones
+   and the greatest lower bound of the upper ones, or an interpolant of several. Then rule (ex), then
+   bounds with binders.
 3. *Undecidability of `Sub2` without levels*, to justify them; decidability with them is open.
 4. *Determinism, normalisation, coherence, abstraction safety.*
 
