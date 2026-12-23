@@ -55,7 +55,7 @@ def cands (hasPi : Bool) : List Tail2 :=
 def bruteOk (L : List Label) (ks' : List Kind2) (D C D' C' : Sig2) : Bool :=
   (cands (!ks'.isEmpty)).any fun w =>
     let σ := Subst2.inst 1 ks'.length (fun _ => .int) (fun _ => w)
-    witFitsB ks' [.row L] (fun _ => w) &&
+    witFitsB ks' [.row ⟨L, 0⟩] (fun _ => w) &&
       subA genSolver fuel ks' D' (D.subst σ) &&
       asubA genSolver fuel ks' ((ASig2.ex [] C).subst σ) (.ex [] C')
 
@@ -82,8 +82,8 @@ def run (lo hi : Nat) : Nat × Nat × List Bad := Id.run do
   let mut bad : List Bad := []
   for ((L, L', D, C, D', C'), k) in ((problems.drop lo).take (hi - lo)).zipIdx do
     if k % 16 != 0 then continue
-    let ks' : List Kind2 := match L' with | some l => [.row l] | none => []
-    let F := Sig2.fct [.row L] D (.ex [] C)
+    let ks' : List Kind2 := match L' with | some l => [.row ⟨l, 0⟩] | none => []
+    let F := Sig2.fct [.row ⟨L, 0⟩] D (.ex [] C)
     let G := Sig2.fct ks' D' (.ex [] C')
     if bruteOk L ks' D C D' C' then
       n := n + 1
@@ -113,7 +113,7 @@ def rightCods (t : Option Nat) : List Sig2 :=
 def bruteOk (L : List Label) (ks' : List Kind2) (D C D' C' : Sig2) : Bool :=
   (cands2 (!ks'.isEmpty)).any fun w =>
     let σ := Subst2.inst 1 ks'.length (fun _ => .int) (fun _ => w)
-    witFitsB ks' [.row L] (fun _ => w) &&
+    witFitsB ks' [.row ⟨L, 0⟩] (fun _ => w) &&
       subA genSolver fuel ks' D' (D.subst σ) &&
       asubA genSolver fuel ks' ((ASig2.ex [] C).subst σ) (.ex [] C')
 def run : List (Nat × Nat × Bool) := Id.run do
@@ -121,13 +121,13 @@ def run : List (Nat × Nat × Bool) := Id.run do
   for L in [["a"], ["a", "b"]] do
     for L' in [none, some ["a"]] do
       let t : Option Nat := L'.map fun _ => 0
-      let ks' : List Kind2 := match L' with | some l => [.row l] | none => []
+      let ks' : List Kind2 := match L' with | some l => [.row ⟨l, 0⟩] | none => []
       for D in leftDoms do
         for (C, i) in leftCods.zipIdx do
           for D' in (rows ["a", "b", "l"] [vI, fE]).map (fun fs => rec fs t) do
             for (C', j) in (rightCods t).zipIdx do
               if bruteOk L ks' D C D' C' then
-                let ok := subA genSolver fuel [] (.fct [.row L] D (.ex [] C)) (.fct ks' D' (.ex [] C'))
+                let ok := subA genSolver fuel [] (.fct [.row ⟨L, 0⟩] D (.ex [] C)) (.fct ks' D' (.ex [] C'))
                 out := (i, j, ok) :: out
   return out
 end Probe2
@@ -149,7 +149,7 @@ end Probe2
 
 namespace GlbLimit
 open Probe
-def c : Sig2 := .fct [.row []] (rec [] (some 0)) (.ex [] (rec [] (some 0)))
+def c : Sig2 := .fct [.row ⟨[], 0⟩] (rec [] (some 0)) (.ex [] (rec [] (some 0)))
 def U₁ : Sig2 := .fct [] (rec [("a", vI)]) (.ex [] (rec [("a", vI)]))
 def U₂ : Sig2 := .fct [] (rec [("b", vI)]) (.ex [] (rec [("b", vI)]))
 def C : Sig2 := rec [("u", rec [] (some 0)), ("v", rec [] (some 0))]
@@ -164,10 +164,47 @@ open Probe GlbLimit in
 
 -- the witness passes the premises
 open Probe GlbLimit in
-#guard witFitsB [] [.row ["m"]] (fun _ => w) &&
+#guard witFitsB [] [.row ⟨["m"], 1⟩] (fun _ => w) &&
   subA genSolver fuel [] D' ((rec [] (some 0)).subst σ) &&
   asubA genSolver fuel [] ((ASig2.ex [] C).subst σ) (.ex [] C')
 
 -- but the checker rejects F ≤ G
 open Probe GlbLimit in
-#guard !subA genSolver fuel [] (.fct [.row ["m"]] (rec [] (some 0)) (.ex [] C)) (.fct [] D' (.ex [] C'))
+#guard !subA genSolver fuel [] (.fct [.row ⟨["m"], 1⟩] (rec [] (some 0)) (.ex [] C)) (.fct [] D' (.ex [] C'))
+
+/-! ## Levels: neither the largest nor the smallest row always works (2026-12-23)
+
+`F = ∀ρ@i # p. {..ρ} → {..ρ}` against `{p : int, F : X} → {F : U}` with `X ≤ U`. The exact
+remainder contains `p` and does not fit, so the solver is asked. Every row `{F : W}` with
+`X ≤ W ≤ U` passes the premises, but at level `i` only those of level at most `i` are allowed.
+D8's solver proposes the largest, `W = U`. -/
+
+namespace LevelLimit
+def fn (a b : Sig2) : Sig2 := .fct [] a (.ex [] b)
+def one (l : Label) (s : Sig2) : Sig2 := .str (.cons l s .nil)
+def IdL (i : Nat) : Sig2 := .fct [.row ⟨[], i⟩] (.str (.tail (.var 0))) (.ex [] (.str (.tail (.var 0))))
+def F (i : Nat) : Sig2 := .fct [.row ⟨["p"], i⟩] (.str (.tail (.var 0))) (.ex [] (.str (.tail (.var 0))))
+def G (x u : Sig2) : Sig2 := fn (.str (.cons "p" (.val .int) (.cons "F" x .nil))) (one "F" u)
+/-- `{F : w}` passes the premises of (fct) at level `i`. -/
+def works (i : Nat) (w x u : Sig2) : Bool :=
+  let rs := fun _ => Tail2.nest (.cons "F" w .nil)
+  let r := (Sig2.str (.tail (.var 0))).subst (Subst2.inst 1 0 (fun _ => .int) rs)
+  witFitsB [] [.row ⟨["p"], i⟩] rs &&
+    subA genSolver 40 [] (.str (.cons "p" (.val .int) (.cons "F" x .nil))) r &&
+    subA genSolver 40 [] r (one "F" u)
+
+/-- `X` has level 0, `U` level 1. -/
+def X : Sig2 := fn (.str .nil) (.str .nil)
+def U : Sig2 := fn (one "G" (IdL 0)) (.str .nil)
+-- the smallest row works at level 0, the largest does not, and the checker misses the pair
+#guard works 0 X X U && !works 0 U X U
+#guard !subA genSolver 40 [] (F 0) (G X U)
+-- raising the annotation helps
+#guard subA genSolver 40 [] (F 1) (G X U)
+
+/-- The other way round: `IdL 0` has level 1 and is below `M`, of level 0. -/
+def M : Sig2 := fn (one "a" (.val .int)) (one "a" (.val .int))
+-- here only the largest works
+#guard !works 0 (IdL 0) (IdL 0) M && works 0 M (IdL 0) M
+#guard subA genSolver 40 [] (F 0) (G (IdL 0) M)
+end LevelLimit

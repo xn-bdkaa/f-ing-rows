@@ -156,10 +156,10 @@ theorem ExactWits.ok {Γ : Ctx2} {ks ks' : List Kind2} {src tgt : Sig2} {ts : Na
   have hrow : ∀ i (hi : i < ks.length) L, ks[i] = .row L →
       rowWit src tgt i = some (rs i) := fun i hi L hk => by
     have := he i hi; rw [hk] at this; exact this.1
-  exact Subst2.inst_ok'
+  exact Subst2.inst_okL
     (witWKB_of (fun i hi hk => by have := he i hi; rw [hk] at this; exact this.1)
       (fun i hi L hkd => (rowWit_ok (hrow i hi L hkd) hk hw).1))
-    (witFitsB_complete he.fits)
+    he.fits
     (fun i hi L hkd => (rowWit_ok (hrow i hi L hkd) hk hw).2)
 
 theorem noRow {ks : List Kind2} (h : Kind2.allTy ks = true) :
@@ -208,7 +208,7 @@ mutual
     | Γ, _, .fct ks s₀ x, .fct ks' s' x', .fct (n := n) ts rs he d c, sk, sw, sf, sr, tk, tw, tf, tr,
         f, hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-        have hok := ExactWits.ok he tk.1 tw.2.1
+        have hok := ExactWits.ok he.wits tk.1 tw.2.1
         obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ := wits_agree (Γt := ks ++ Γ) sw.2.1 sr.1
           (fun i hi L hkd => (noRow sf.1 i hi L hkd).elim) d
         obtain ⟨e₁, e₂⟩ := inst_agree (Γ := Γ) (m := ks'.length) hts hrs
@@ -231,7 +231,7 @@ mutual
       ∀ f, n ≤ f → asubA genSolver f Γ x y = true
     | Γ, _, .ex ks s, .ex ks' s', .ex (n := n) ts rs he d, xk, xw, xf, xr, yk, yw, yf, yr, f, hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-        have hok := ExactWits.ok he xk xw.2
+        have hok := ExactWits.ok he.wits xk xw.2
         obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ := wits_agree (Γt := ks' ++ Γ) yw.2 yr.1
           (fun i hi L hkd => (noRow yf.1 i hi L hkd).elim) d
         obtain ⟨e₁, -⟩ := inst_agree (Γ := Γ) (m := ks.length) hts hrs
@@ -284,8 +284,8 @@ theorem matchAppComplete_rf : MatchAppCompleteFor rfRel := by
   refine ⟨n, fun f hf => ⟨ts₀, rs₀, ?_, ?_, ?_, e₂ x fk.2⟩⟩
   · have hc := subA_rf hsub s₂k s₂w s₂f s₂r sσk sσw sσf sσr f hf
     rw [← e₁ s fk.1] at hc
-    have hfit : witFitsB Γ ks rs₀ = true :=
-      witFitsB_complete (fun i hi L hk => (noRow hall i hi L hk).elim)
+    have hfit : witLacksB Γ ks rs₀ = true :=
+      witLacksB_complete (fun i hi L hk => (noRow hall i hi L hk).elim)
     simp [matchApp, hwits, hfit, hc]
   · refine witWKB_of (fun i hi hk => ?_) (fun i hi L hk => (noRow hall i hi L hk).elim)
     rw [hts i hi hk]; have := wo i hi; rw [hk] at this; exact this

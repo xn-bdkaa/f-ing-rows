@@ -85,17 +85,18 @@ def joinLacksOk (Γ : Ctx2) (ks₁ ks₂ : List Kind2) (φ : RBind) (σ : Subst2
   let ks := ks₂ ++ ks₁
   let n := ks.length
   let g := Γ.length
-  let ks' := joinKinds (List.replicate B (.row []) ++ ks) (φ.map fun e => joinOut n g B e.1)
-    (φ.map fun e => (Kind2.rowLabels ks[e.1]?, σ.row e.1)) (m.subst σ)
+  let ks' := joinKinds (List.replicate B (.row ⟨[], maxLv ks⟩) ++ ks) (φ.map fun e => joinOut n g B e.1)
+    (φ.map fun e => (Kind2.rowLabels ks[e.1]?, σ.row e.1)) (joinLvs ks φ σ) (m.subst σ)
   witFitsB (ks' ++ Γ) ks₁ (fun i => σ.row (joinLeft ks₂.length i)) &&
     witFitsB (ks' ++ Γ) ks₂ (fun i => σ.row (joinRight ks₁.length ks₂.length i))
 
 /-- The join's result before its well-formedness check. -/
 def joinResult (Γ : Ctx2) (ks₁ ks₂ : List Kind2) (φ : RBind) (τ : Subst2) (m : Sig2) (B : Nat) :
     ASig2 :=
-  (ASig2.ex (joinKinds (List.replicate B (.row []) ++ (ks₂ ++ ks₁))
+  (ASig2.ex (joinKinds (List.replicate B (.row ⟨[], maxLv (ks₂ ++ ks₁)⟩) ++ (ks₂ ++ ks₁))
     (φ.map fun e => joinOut (ks₂ ++ ks₁).length Γ.length B e.1)
-    (φ.map fun e => (Kind2.rowLabels (ks₂ ++ ks₁)[e.1]?, τ.row e.1)) (m.subst τ))
+    (φ.map fun e => (Kind2.rowLabels (ks₂ ++ ks₁)[e.1]?, τ.row e.1))
+    (joinLvs (ks₂ ++ ks₁) φ τ) (m.subst τ))
     (m.subst τ)).nf
 
 /-- **Definedness of the 2b join below a sharing σ** (spec J4, weakened as J3 in 2a): the meet,

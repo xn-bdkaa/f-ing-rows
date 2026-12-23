@@ -358,6 +358,11 @@ theorem ExactWitsW.kc {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {ts : Nat �
     refine ⟨?_, by show (ts i).kc Δ = _; rw [this.2.1]; rfl, Tail2.kc_fits this.2.2⟩
     rw [rowWit_kc, this.1]; rfl
 
+theorem ExactWitsW.kcW {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {ts : Nat → Ty}
+    {rs : Nat → Tail2} (Γt : Ctx2) (h : ExactWitsW ks src tgt ts rs Δ) :
+    ExactWitsW ks (src.kc Δ) (tgt.kc Γt) (fun i => (ts i).kc Δ) (fun i => (rs i).kc Δ) Δ :=
+  (h.kc Γt).weak
+
 theorem ExactWitsW.int {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {ts : Nat → Ty}
     {rs : Nat → Tail2} (h : ExactWitsW ks src tgt ts rs Δ) :
     ∀ i (hi : i < ks.length), ks[i] ≠ .ty → ts i = .int := by
@@ -368,47 +373,60 @@ theorem ExactWitsW.int {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {ts : Nat 
   | row L => rw [hk] at this; exact this.2.1
 
 mutual
-  /-- **Cleaning a `SubXW` derivation gives a `SubXH` derivation** of the cleaned signatures. -/
-  theorem SubXW.kcH : ∀ {Δ : Ctx2} {n : Nat} {a b : Sig2}, SubXW Δ n a b →
-      SubXH Δ n (a.kc Δ) (b.kc Δ)
+  /-- Cleaning a `SubXW` derivation. -/
+  theorem SubXW.kcW : ∀ {Δ : Ctx2} {n : Nat} {a b : Sig2}, SubXW Δ n a b →
+      SubXW Δ n (a.kc Δ) (b.kc Δ)
     | _, _, _, _, .val => .val
     | _, _, _, _, .typ => .typ
     | Δ, _, .str r, .str r', .str ht g => by
-        have g' := FSubXW.kcH g
+        have g' := FSubXW.kcW g
         rw [← Row2.kc_fields] at g'
         exact .str (by rw [Row2.kc_tailLeB]; exact ht) g'
-    | _, _, _, _, .rcomp h₁ h₂ => .rcomp (SubXW.kcH h₁) (SubXW.kcH h₂)
-    | _, _, _, _, .sig h₁ h₂ => .sig (ASubXW.kcH h₁) (ASubXW.kcH h₂)
+    | _, _, _, _, .rcomp h₁ h₂ => .rcomp (SubXW.kcW h₁) (SubXW.kcW h₂)
+    | _, _, _, _, .sig h₁ h₂ => .sig (ASubXW.kcW h₁) (ASubXW.kcW h₂)
     | Δ, _, .fct ks s x, .fct ks' s' x', .fct ts rs he d c => by
         have hK := kcSub_inst (Δ := Δ) (ks' := ks') (rs := rs) he.int
-        have d' := SubXW.kcH d
-        have c' := ASubXW.kcH c
+        have d' := SubXW.kcW d
+        have c' := ASubXW.kcW c
         rw [Sig2.kc_subst hK] at d'
         rw [ASig2.kc_subst hK] at c'
-        exact .fct _ _ (he.kc (ks ++ Δ)) d' c'
-  theorem ASubXW.kcH : ∀ {Δ : Ctx2} {n : Nat} {x y : ASig2}, ASubXW Δ n x y →
-      ASubXH Δ n (x.kc Δ) (y.kc Δ)
+        exact .fct _ _ (he.kcW (ks ++ Δ)) d' c'
+  theorem ASubXW.kcW : ∀ {Δ : Ctx2} {n : Nat} {x y : ASig2}, ASubXW Δ n x y →
+      ASubXW Δ n (x.kc Δ) (y.kc Δ)
     | Δ, _, .ex ks s, .ex ks' s', .ex ts rs he d => by
         have hK := kcSub_inst (Δ := Δ) (ks' := ks) (rs := rs) he.int
-        have d' := SubXW.kcH d
+        have d' := SubXW.kcW d
         rw [Sig2.kc_subst hK] at d'
-        exact .ex _ _ (he.kc (ks' ++ Δ)) d'
-  theorem FSubXW.kcH : ∀ {Δ : Ctx2} {n : Nat} {r : Row2} {fs : List (Label × Sig2)},
-      FSubXW Δ n r fs → FSubXH Δ n (r.kc Δ) (fs.map fun p => (p.1, p.2.kc Δ))
+        exact .ex _ _ (he.kcW (ks' ++ Δ)) d'
+  theorem FSubXW.kcW : ∀ {Δ : Ctx2} {n : Nat} {r : Row2} {fs : List (Label × Sig2)},
+      FSubXW Δ n r fs → FSubXW Δ n (r.kc Δ) (fs.map fun p => (p.1, p.2.kc Δ))
     | _, _, _, _, .nil => .nil
     | Δ, _, r, _, .cons hl h g =>
-        .cons (by rw [Row2.kc_lookup, hl]; rfl) (SubXW.kcH h) (FSubXW.kcH g)
+        .cons (by rw [Row2.kc_lookup, hl]; rfl) (SubXW.kcW h) (FSubXW.kcW g)
 end
 
-/-- **W**: a `SubXW` derivation between well-kinded signatures gives a `SubXH` one. -/
-theorem SubXW.toH {Δ : Ctx2} {n : Nat} {a b : Sig2} (h : SubXW Δ n a b) (ha : a.WK Δ)
-    (hb : b.WK Δ) : SubXH Δ n a b := by
-  have := SubXW.kcH h
-  rwa [Sig2.kc_of_WK ha, Sig2.kc_of_WK hb] at this
+/-! ## Cleaning only changes types -/
 
-theorem ASubXW.toH {Δ : Ctx2} {n : Nat} {x y : ASig2} (h : ASubXW Δ n x y) (hx : x.WK Δ)
-    (hy : y.WK Δ) : ASubXH Δ n x y := by
-  have := ASubXW.kcH h
-  rwa [ASig2.kc_of_WK hx, ASig2.kc_of_WK hy] at this
+mutual
+  theorem Sig2.kc_er : ∀ {Γ : Ctx2} (s : Sig2), (s.kc Γ).er = s.er
+    | _, .val _ => rfl
+    | _, .typ _ => rfl
+    | _, .sig x => by simp [Sig2.kc, Sig2.er, ASig2.kc_er x]
+    | _, .str r => by simp [Sig2.kc, Sig2.er, Row2.kc_er r]
+    | _, .rcomp r => by simp [Sig2.kc, Sig2.er, Row2.kc_er r]
+    | _, .fct ks s x => by simp [Sig2.kc, Sig2.er, Sig2.kc_er s, ASig2.kc_er x]
+  theorem ASig2.kc_er : ∀ {Γ : Ctx2} (x : ASig2), (x.kc Γ).er = x.er
+    | _, .ex ks s => by simp [ASig2.kc, ASig2.er, Sig2.kc_er s]
+  theorem Row2.kc_er : ∀ {Γ : Ctx2} (r : Row2), (r.kc Γ).er = r.er
+    | _, .nil => rfl
+    | _, .cons _ s r => by simp [Row2.kc, Row2.er, Sig2.kc_er s, Row2.kc_er r]
+    | _, .tail t => by simp [Row2.kc, Row2.er, Tail2.kc_er t]
+  theorem Tail2.kc_er : ∀ {Γ : Ctx2} (t : Tail2), (t.kc Γ).er = t.er
+    | _, .var _ => rfl
+    | _, .nest r => by simp [Tail2.kc, Tail2.er, Row2.kc_er r]
+end
+
+theorem WitLv.kc {Δ Γ : Ctx2} {ks : List Kind2} {rs : Nat → Tail2} (h : WitLv Δ ks rs) :
+    WitLv Δ ks (fun i => (rs i).kc Γ) := h.er fun _ _ => Tail2.kc_er _
 
 end RowModules

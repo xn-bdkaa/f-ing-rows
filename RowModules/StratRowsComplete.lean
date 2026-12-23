@@ -18,6 +18,68 @@ variable {lvl : List Kind2 → Nat}
 def LvW (lvl : List Kind2 → Nat) (ks : List Kind2) (rs : Nat → Tail2) : Prop :=
   ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs i).tl lvl ≤ lvl ks
 
+/-- The level of a binder list: its highest row level. With it, `LvW` follows from the levels. -/
+theorem maxLv_le {ks : List Kind2} {n : Nat} (h : ∀ K, Kind2.row K ∈ ks → K.lv ≤ n) :
+    maxLv ks ≤ n := by
+  induction ks with
+  | nil => exact Nat.zero_le _
+  | cons k ks ih =>
+    have := ih fun K hK => h K (List.mem_cons_of_mem _ hK)
+    cases k with
+    | ty => exact this
+    | row K =>
+      have a := h K List.mem_cons_self
+      simp only [maxLv, List.foldr_cons] at this ⊢; omega
+
+theorem nodeLv_le {ks : List Kind2} {n : Nat} (h : KindsLt ks n) : nodeLv maxLv ks ≤ n := by
+  simp only [nodeLv]
+  split
+  · rename_i hr
+    simp only [hasRow, List.any_eq_true] at hr
+    obtain ⟨k, hk, hkr⟩ := hr
+    cases k with
+    | ty => cases hkr
+    | row K =>
+      have h₀ := h K hk
+      have : maxLv ks ≤ n - 1 := maxLv_le fun K' hK' => by have := h K' hK'; omega
+      omega
+  · exact Nat.zero_le _
+
+mutual
+  /-- A signature of level at most `n` contains row-binding nodes below `n` only. -/
+  theorem Sig2.tl_of_LvLe {n : Nat} : ∀ {Γ : Ctx2} (s : Sig2), s.LvLe Γ n → s.tl maxLv ≤ n
+    | _, .val _, _ => Nat.zero_le _
+    | _, .typ _, _ => Nat.zero_le _
+    | _, .sig x, h => ASig2.tl_of_LvLe x h
+    | _, .str r, h => Row2.tl_of_LvLe r h
+    | _, .rcomp r, h => Row2.tl_of_LvLe r h
+    | _, .fct ks s x, h => by
+        have a := Sig2.tl_of_LvLe s h.2.1
+        have b := ASig2.tl_of_LvLe x h.2.2
+        have c := nodeLv_le h.1
+        simp only [Sig2.tl]; omega
+  theorem ASig2.tl_of_LvLe {n : Nat} : ∀ {Γ : Ctx2} (x : ASig2), x.LvLe Γ n → x.tl maxLv ≤ n
+    | _, .ex ks s, h => by
+        have a := Sig2.tl_of_LvLe s h.2
+        have c := nodeLv_le h.1
+        simp only [ASig2.tl]; omega
+  theorem Row2.tl_of_LvLe {n : Nat} : ∀ {Γ : Ctx2} (r : Row2), r.LvLe Γ n → r.tl maxLv ≤ n
+    | _, .nil, _ => Nat.zero_le _
+    | _, .cons _ s r, h => by
+        have a := Sig2.tl_of_LvLe s h.1
+        have b := Row2.tl_of_LvLe r h.2
+        simp only [Row2.tl]; omega
+    | _, .tail t, h => Tail2.tl_of_LvLe t h
+  theorem Tail2.tl_of_LvLe {n : Nat} : ∀ {Γ : Ctx2} (t : Tail2), t.LvLe Γ n → t.tl maxLv ≤ n
+    | _, .var _, _ => Nat.zero_le _
+    | _, .nest r, h => Row2.tl_of_LvLe r h
+end
+
+/-- **The level premise implies the stratification** used for termination. -/
+theorem WitLv.lvW {Γ : Ctx2} {ks : List Kind2} {rs : Nat → Tail2} (h : WitLv Γ ks rs) :
+    LvW maxLv ks rs := fun i hi K hk =>
+  Nat.le_trans (Tail2.tl_of_LvLe _ (h i hi K hk)) (le_maxLv (hk ▸ List.getElem_mem hi))
+
 mutual
   /-- Exact subtyping with witnesses respecting the levels. -/
   inductive SubXHT (lvl : List Kind2 → Nat) : Ctx2 → Nat → Sig2 → Sig2 → Prop
@@ -29,13 +91,13 @@ mutual
         SubXHT lvl Δ (n + 1) (.rcomp r) (.rcomp r')
     | sig {Δ n x y} : ASubXHT lvl Δ n x y → ASubXHT lvl Δ n y x → SubXHT lvl Δ (n + 1) (.sig x) (.sig y)
     | fct {Δ n ks s x ks' s' x'} (ts : Nat → Ty) (rs : Nat → Tail2) :
-        ExactWits (ks' ++ Δ) ks s' s ts rs → LvW lvl ks rs →
+        ExactWitsK (ks' ++ Δ) ks s' s ts rs → LvW lvl ks rs →
         SubXHT lvl (ks' ++ Δ) n s' (s.subst (Subst2.inst ks.length ks'.length ts rs)) →
         ASubXHT lvl (ks' ++ Δ) n (x.subst (Subst2.inst ks.length ks'.length ts rs)) x' →
         SubXHT lvl Δ (n + 1) (.fct ks s x) (.fct ks' s' x')
   inductive ASubXHT (lvl : List Kind2 → Nat) : Ctx2 → Nat → ASig2 → ASig2 → Prop
     | ex {Δ n ks s ks' s'} (ts : Nat → Ty) (rs : Nat → Tail2) :
-        ExactWits (ks ++ Δ) ks' s s' ts rs → LvW lvl ks' rs →
+        ExactWitsK (ks ++ Δ) ks' s s' ts rs → LvW lvl ks' rs →
         SubXHT lvl (ks ++ Δ) n s (s'.subst (Subst2.inst ks'.length ks.length ts rs)) →
         ASubXHT lvl Δ (n + 1) (.ex ks s) (.ex ks' s')
   inductive FSubXHT (lvl : List Kind2 → Nat) : Ctx2 → Nat → Row2 → List (Label × Sig2) → Prop
@@ -58,6 +120,23 @@ mutual
       FSubXHT lvl Δ n r fs → FSubXH Δ n r fs
     | _, _, _, _, .nil => .nil
     | _, _, _, _, .cons hl h g => .cons hl (SubXHT.toH h) (FSubXHT.toH g)
+end
+
+mutual
+  /-- With `maxLv`, every exact derivation respects the stratification. -/
+  theorem SubXH.strat : ∀ {Δ : Ctx2} {n : Nat} {a b : Sig2}, SubXH Δ n a b → SubXHT maxLv Δ n a b
+    | _, _, _, _, .val => .val
+    | _, _, _, _, .typ => .typ
+    | _, _, _, _, .str ht g => .str ht (FSubXH.strat g)
+    | _, _, _, _, .rcomp h₁ h₂ => .rcomp (SubXH.strat h₁) (SubXH.strat h₂)
+    | _, _, _, _, .sig h₁ h₂ => .sig (ASubXH.strat h₁) (ASubXH.strat h₂)
+    | _, _, _, _, .fct ts rs hw d c => .fct ts rs hw hw.lv.lvW (SubXH.strat d) (ASubXH.strat c)
+  theorem ASubXH.strat : ∀ {Δ : Ctx2} {n : Nat} {x y : ASig2}, ASubXH Δ n x y → ASubXHT maxLv Δ n x y
+    | _, _, _, _, .ex ts rs hw d => .ex ts rs hw hw.lv.lvW (SubXH.strat d)
+  theorem FSubXH.strat : ∀ {Δ : Ctx2} {n : Nat} {r : Row2} {fs : List (Label × Sig2)},
+      FSubXH Δ n r fs → FSubXHT maxLv Δ n r fs
+    | _, _, _, _, .nil => .nil
+    | _, _, _, _, .cons hl h g => .cons hl (SubXH.strat h) (FSubXH.strat g)
 end
 
 /-- The witnesses `wits` returns respect the levels when the derivation's do. -/
@@ -121,9 +200,9 @@ mutual
     | Γ, _, .fct ks s₀ x, .fct ks' s' x', .fct (n := n) ts rs he hsm d c, sk, sw, sr, tk, tw, tr,
         f, hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-        obtain ⟨hok, hrt⟩ := ExactWits.inst he tk.1 tw.2.1 tr.2.1
+        obtain ⟨hok, hrt⟩ := ExactWits.inst he.wits tk.1 tw.2.1 tr.2.1
         obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ := wits_agree (Γt := ks ++ Γ) sw.2.1 sr.1
-          (fun i hi L hkd => by have := he i hi; rw [hkd] at this; exact this.1) d.toH
+          (fun i hi L hkd => by have := he.wits i hi; rw [hkd] at this; exact this.1) d.toH
         obtain ⟨e₁, e₂⟩ := inst_agree (Γ := Γ) (m := ks'.length) hts hrs
         have hs₀k := Sig2.WK_subst hok s₀ sk.1
         have hs₀w := Sig2.WF_subst hok s₀ sk.1 sw.2.1
@@ -148,9 +227,9 @@ mutual
       ∀ f, n ≤ f → asubT lvl sv f Γ x y = true
     | Γ, _, .ex ks s, .ex ks' s', .ex (n := n) ts rs he hsm d, xk, xw, xr, yk, yw, yr, f, hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-        obtain ⟨hok, hrt⟩ := ExactWits.inst he xk xw.2 xr.2
+        obtain ⟨hok, hrt⟩ := ExactWits.inst he.wits xk xw.2 xr.2
         obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ := wits_agree (Γt := ks' ++ Γ) yw.2 yr.1
-          (fun i hi L hkd => by have := he i hi; rw [hkd] at this; exact this.1) d.toH
+          (fun i hi L hkd => by have := he.wits i hi; rw [hkd] at this; exact this.1) d.toH
         obtain ⟨e₁, -⟩ := inst_agree (Γ := Γ) (m := ks.length) hts hrs
         have hs'k := Sig2.WK_subst hok s' yk
         have hs'w := Sig2.WF_subst hok s' yk yw.2

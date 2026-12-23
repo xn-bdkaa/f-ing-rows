@@ -64,7 +64,7 @@ def kindOfG (Γ : Ctx2) (sc : Scope) (g : Nat) : Option Kind2 :=
 
 def lacksG (Γ : Ctx2) (sc : Scope) (g : Nat) (L : List Label) : Bool :=
   match kindOfG Γ sc g with
-  | some (.row L') => L.all (· ∈ L')
+  | some (.row L') => L.all (· ∈ L'.lacks)
   | _ => false
 
 /-- `Tail2.fitsB` over global ids. -/
@@ -91,7 +91,7 @@ def G2.wits (Γ : Ctx2) (st : G2) (sc : Scope) (ks : List Kind2) (src tgt : Sig2
     match (ks[i]? : Option Kind2) with
     | some (.row L) => do
         let w ← rowWit src tgt i
-        if fitsG Γ sc w L then some w else none
+        if fitsG Γ sc w L.lacks then some w else none
     | _ => some (.nest .nil)
   let tyIds := (List.range ks.length).filterMap fun i =>
     if ks[i]? = some .ty then some (gSlot (st.next + i)) else none

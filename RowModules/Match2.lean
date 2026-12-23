@@ -160,7 +160,7 @@ def wits (ks : List Kind2) (src tgt : Sig2) : Option ((Nat → Ty) × (Nat → T
 
 def Ctx2.lacksB (Γ : Ctx2) (k : Nat) (L : List Label) : Bool :=
   match Γ[k]? with
-  | some (.row L') => L.all (· ∈ L')
+  | some (.row L') => L.all (· ∈ L'.lacks)
   | _ => false
 
 def Tail2.fitsB (Γ : Ctx2) (t : Tail2) (L : List Label) : Bool :=
@@ -169,11 +169,93 @@ def Tail2.fitsB (Γ : Ctx2) (t : Tail2) (L : List Label) : Bool :=
     | some k => Γ.lacksB k L && Γ.lacksB k t.labels
     | none => true
 
+/-! Levels, decidably. -/
+
+def kindsLtB (ks : List Kind2) (n : Nat) : Bool :=
+  ks.all fun k => match k with | .row K => decide (K.lv < n) | .ty => true
+
+mutual
+  def Sig2.lvLeB (Γ : Ctx2) (n : Nat) : Sig2 → Bool
+    | .val _ => true
+    | .typ _ => true
+    | .sig x => x.lvLeB Γ n
+    | .str r => r.lvLeB Γ n
+    | .rcomp r => r.lvLeB Γ n
+    | .fct ks s x => kindsLtB ks n && (s.lvLeB (ks ++ Γ) n && x.lvLeB (ks ++ Γ) n)
+  def ASig2.lvLeB (Γ : Ctx2) (n : Nat) : ASig2 → Bool
+    | .ex ks s => kindsLtB ks n && s.lvLeB (ks ++ Γ) n
+  def Row2.lvLeB (Γ : Ctx2) (n : Nat) : Row2 → Bool
+    | .nil => true
+    | .cons _ s r => s.lvLeB Γ n && r.lvLeB Γ n
+    | .tail t => t.lvLeB Γ n
+  def Tail2.lvLeB (Γ : Ctx2) (n : Nat) : Tail2 → Bool
+    | .var j => match Γ[j]? with
+      | some (.row K) => decide (K.lv ≤ n)
+      | _ => false
+    | .nest r => r.lvLeB Γ n
+end
+
+theorem kindsLtB_iff {ks : List Kind2} {n : Nat} : kindsLtB ks n = true ↔ KindsLt ks n := by
+  simp only [kindsLtB, List.all_eq_true, KindsLt]
+  constructor
+  · intro h K hK; simpa using h _ hK
+  · intro h k hk
+    cases k with
+    | ty => rfl
+    | row K => simpa using h K hk
+
+mutual
+  theorem Sig2.lvLeB_iff {n : Nat} : ∀ {Γ : Ctx2} (s : Sig2), s.lvLeB Γ n = true ↔ s.LvLe Γ n
+    | _, .val _ => by simp [Sig2.lvLeB, Sig2.LvLe]
+    | _, .typ _ => by simp [Sig2.lvLeB, Sig2.LvLe]
+    | _, .sig x => ASig2.lvLeB_iff x
+    | _, .str r => Row2.lvLeB_iff r
+    | _, .rcomp r => Row2.lvLeB_iff r
+    | _, .fct ks s x => by
+        simp only [Sig2.lvLeB, Sig2.LvLe, Bool.and_eq_true, kindsLtB_iff, Sig2.lvLeB_iff s,
+          ASig2.lvLeB_iff x]
+  theorem ASig2.lvLeB_iff {n : Nat} : ∀ {Γ : Ctx2} (x : ASig2), x.lvLeB Γ n = true ↔ x.LvLe Γ n
+    | _, .ex ks s => by
+        simp only [ASig2.lvLeB, ASig2.LvLe, Bool.and_eq_true, kindsLtB_iff, Sig2.lvLeB_iff s]
+  theorem Row2.lvLeB_iff {n : Nat} : ∀ {Γ : Ctx2} (r : Row2), r.lvLeB Γ n = true ↔ r.LvLe Γ n
+    | _, .nil => by simp [Row2.lvLeB, Row2.LvLe]
+    | _, .cons _ s r => by
+        simp only [Row2.lvLeB, Row2.LvLe, Bool.and_eq_true, Sig2.lvLeB_iff s, Row2.lvLeB_iff r]
+    | _, .tail t => Tail2.lvLeB_iff t
+  theorem Tail2.lvLeB_iff {n : Nat} : ∀ {Γ : Ctx2} (t : Tail2), t.lvLeB Γ n = true ↔ t.LvLe Γ n
+    | Γ, .var j => by
+        simp only [Tail2.lvLeB, Tail2.LvLe]
+        split
+        · rename_i K hK; simp [hK]
+        · rename_i hK
+          simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
+          intro K h; exact absurd h (hK K)
+    | _, .nest r => Row2.lvLeB_iff r
+end
+
+/-- `Tail2.FitsK`, decidably. -/
+def Tail2.fitsKB (Γ : Ctx2) (t : Tail2) (K : RowK) : Bool := t.fitsB Γ K.lacks && t.lvLeB Γ K.lv
+
+/-- Row witnesses for subtyping: lacks constraints and levels. -/
 def witFitsB (Γ : Ctx2) (ks : List Kind2) (rs : Nat → Tail2) : Bool :=
   (List.range ks.length).all fun i =>
     match ks[i]? with
-    | some (.row L) => (rs i).fitsB Γ L
+    | some (.row L) => (rs i).fitsKB Γ L
     | _ => true
+
+/-- Row witnesses for application: lacks constraints only (user decision, 2026-12-23). -/
+def witLacksB (Γ : Ctx2) (ks : List Kind2) (rs : Nat → Tail2) : Bool :=
+  (List.range ks.length).all fun i =>
+    match ks[i]? with
+    | some (.row L) => (rs i).fitsB Γ L.lacks
+    | _ => true
+
+/-- `witLacksB`, declaratively. -/
+def WitLacks (Γ : Ctx2) (ks : List Kind2) (rs : Nat → Tail2) : Prop :=
+  ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs i).Fits Γ L.lacks
+
+theorem WitFits.lacks {Γ : Ctx2} {ks : List Kind2} {rs : Nat → Tail2} (h : WitFits Γ ks rs) :
+    WitLacks Γ ks rs := fun i hi L hk => (h i hi L hk).1
 
 def Row2.tailLeB (r₁ r₂ : Row2) : Bool := r₂.tailVar.isNone || r₂.tailVar == r₁.tailVar
 
@@ -259,7 +341,7 @@ end
 def matchApp (sv : Solver) (f : Nat) (Γ : Ctx2) (s : Sig2) (ks : List Kind2) (t : Sig2) :
     Option ((Nat → Ty) × (Nat → Tail2)) :=
   let check := fun (ts : Nat → Ty) (rs : Nat → Tail2) =>
-    if witFitsB Γ ks rs && subA sv f Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) then
+    if witLacksB Γ ks rs && subA sv f Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) then
       some (ts, rs)
     else none
   match wits ks s t with
@@ -292,6 +374,13 @@ theorem Tail2.fitsB_sound {Γ : Ctx2} {t : Tail2} {L : List Label} (h : t.fitsB 
 
 theorem witFitsB_sound {Γ : Ctx2} {ks : List Kind2} {rs : Nat → Tail2}
     (h : witFitsB Γ ks rs = true) : WitFits Γ ks rs := by
+  intro i hi L hk
+  have := List.all_eq_true.mp h i (List.mem_range.mpr hi)
+  simp only [List.getElem?_eq_getElem hi, hk, Tail2.fitsKB, Bool.and_eq_true] at this
+  exact ⟨Tail2.fitsB_sound this.1, (Tail2.lvLeB_iff _).mp this.2⟩
+
+theorem witLacksB_sound {Γ : Ctx2} {ks : List Kind2} {rs : Nat → Tail2}
+    (h : witLacksB Γ ks rs = true) : WitLacks Γ ks rs := by
   intro i hi L hk
   have := List.all_eq_true.mp h i (List.mem_range.mpr hi)
   simp only [List.getElem?_eq_getElem hi, hk] at this
@@ -413,18 +502,18 @@ end
 argument is a subtype of the instantiated domain. -/
 theorem matchApp_sound {sv : Solver} {f : Nat} {Γ : Ctx2} {s t : Sig2} {ks : List Kind2}
     {ts : Nat → Ty} {rs : Nat → Tail2} (h : matchApp sv f Γ s ks t = some (ts, rs)) :
-    WitFits Γ ks rs ∧ Sub2 Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) := by
+    WitLacks Γ ks rs ∧ Sub2 Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) := by
   unfold matchApp at h
-  have key : ∀ ts₀ rs₀, (if witFitsB Γ ks rs₀ &&
+  have key : ∀ ts₀ rs₀, (if witLacksB Γ ks rs₀ &&
       subA sv f Γ s (t.subst (Subst2.inst ks.length 0 ts₀ rs₀)) then some (ts₀, rs₀) else none) =
-      some (ts, rs) → WitFits Γ ks rs ∧ Sub2 Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) := by
+      some (ts, rs) → WitLacks Γ ks rs ∧ Sub2 Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) := by
     intro ts₀ rs₀ h
     split at h
     · rename_i hc
       simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       simp only [Bool.and_eq_true] at hc
-      exact ⟨witFitsB_sound hc.1, subA_sound sv f Γ _ _ hc.2⟩
+      exact ⟨witLacksB_sound hc.1, subA_sound sv f Γ _ _ hc.2⟩
     · simp at h
   split at h
   · exact key _ _ h

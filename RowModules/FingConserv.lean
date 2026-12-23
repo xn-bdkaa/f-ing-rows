@@ -227,9 +227,9 @@ mutual
     | _, _, _, .decls d, hE => by simp only [elabS2, FingDs.elab d hE rfl trivial]
     | C, _, _, .fct (X := X) (S₁ := S₁) (S₂ := S₂) (ks := ks) (s := s) (x := x) d₁ d₂, hE => by
         have r₁ := FingS.rf d₁ (hE.bind _ _)
-        have e₁ : elabS2 (C.bind (rowKinds []) (([] : List (String × List Label)).map
+        have e₁ : elabS2 (C.bind (rowKinds []) (([] : List (String × RowE)).map
             fun r => some r.1)) S₁ = some (.ex ks s) := FingS.elab d₁ (hE.bind _ _)
-        have e₂ : elabS2 (((C.bind (rowKinds []) (([] : List (String × List Label)).map
+        have e₂ : elabS2 (((C.bind (rowKinds []) (([] : List (String × RowE)).map
             fun r => some r.1)).bind ks (anon ks.length)).push { name := some X, sig := s }) S₂ =
             some x := FingS.elab d₂ (((hE.bind _ _).bind _ _).push
               (e := { name := some _, sig := _ }) r₁.2)

@@ -29,7 +29,7 @@ theorem witWKB_ty {Γ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → 
   exact Ty.wkB_sound _ this
 
 theorem exactRowsB_sound {s₂ s : Sig2} {ks : List Kind2} {rs : Nat → Tail2}
-    (h : exactRowsB s₂ s ks rs = true) {i : Nat} (hi : i < ks.length) {L : List Label}
+    (h : exactRowsB s₂ s ks rs = true) {i : Nat} (hi : i < ks.length) {L : RowK}
     (hk : ks[i] = .row L) : rowWit s₂ s i = some (rs i) := by
   have := List.all_eq_true.mp h i (List.mem_range.mpr hi)
   simp only [List.getElem?_eq_getElem hi, hk] at this

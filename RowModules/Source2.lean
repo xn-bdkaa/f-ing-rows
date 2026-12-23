@@ -41,13 +41,25 @@ namespace RowModules
 
 /-! ## Syntax -/
 
+/-- A row annotation, `# L` or `# L @ i`. This is the only place with a default level: a row
+without an annotation has level 0 (user decision, 2026-12-23). -/
+structure RowE where
+  lacks : List Label
+  lv : Nat := 0
+  deriving Repr, DecidableEq, Inhabited
+
+instance : Coe (List Label) RowE := ⟨fun L => { lacks := L }⟩
+
+/-- The kind an annotation stands for. -/
+def RowE.kind (a : RowE) : RowK := ⟨a.lacks, a.lv⟩
+
 mutual
   inductive SigE2 where
     | path : SPath → SigE2
     /-- `sig D₁ … Dₙ ; ..ρ end` (tail optional) -/
     | decls : Decls2 → Option String → SigE2
     /-- `[ρ̄ # L̄] (X : S₁) → S₂` -/
-    | fct : List (String × List Label) → String → SigE2 → SigE2 → SigE2
+    | fct : List (String × RowE) → String → SigE2 → SigE2 → SigE2
     | ext : SigE2 → SigE2 → SigE2
     | remove : SigE2 → SPath → SigE2
     | diff : SigE2 → SigE2 → SigE2
@@ -68,7 +80,7 @@ mutual
     | sig : String → SigE2 → DeclE2
     | include : SigE2 → DeclE2
     /-- `row r # L`: an abstract row component [2b] -/
-    | rowAbs : String → List Label → DeclE2
+    | rowAbs : String → RowE → DeclE2
     /-- `row r = S`: a manifest row component [2b] -/
     | rowEq : String → SigE2 → DeclE2
   inductive Decls2 where
@@ -81,7 +93,7 @@ mutual
     | path : SPath → ModE2
     | struct : Binds2 → ModE2
     /-- `fun [ρ̄ # L̄] (X : S) ⇒ M` -/
-    | fct : List (String × List Label) → String → SigE2 → ModE2 → ModE2
+    | fct : List (String × RowE) → String → SigE2 → ModE2 → ModE2
     | app : SPath → SPath → ModE2
     | seal : ModE2 → SigE2 → ModE2
     | ext : ModE2 → ModE2 → ModE2
@@ -247,7 +259,7 @@ def Sig2.atomic : Sig2 → Bool
 /-! ## Signatures -/
 
 /-- The kinds of a functor header. -/
-def rowKinds (rows : List (String × List Label)) : List Kind2 := rows.map fun r => .row r.2
+def rowKinds (rows : List (String × RowE)) : List Kind2 := rows.map fun r => .row r.2.kind
 
 def closedRec (fs : List (Label × Sig2)) : Sig2 := .str (Row2.ofFlat fs none)
 
@@ -320,7 +332,7 @@ mutual
                 | [], some j =>
                     match ks[j]? with
                     | some (.row L) =>
-                        if (Tail2.nest r).fitsB C.kinds L then
+                        if (Tail2.nest r).fitsKB C.kinds L then
                           some (ASig2.ex ks (s.subst (rowAt j (r.rename (· + ks.length))))).nf
                         else none
                     | _ => none
@@ -345,7 +357,7 @@ mutual
     | .module l S => (elabS2 C S).map fun | .ex ks s => .ex ks (closedRec [(l, s)])
     | .sig l S => (elabS2 C S).map fun x => .ex [] (closedRec [(l, .sig x)])
     | .include S => elabS2 C S
-    | .rowAbs l L => some (.ex [.row L] (closedRec [(l, .rcomp (.tail (.var 0)))]))
+    | .rowAbs l L => some (.ex [.row L.kind] (closedRec [(l, .rcomp (.tail (.var 0)))]))
     | .rowEq l S => match elabS2 C S with
         | some (.ex [] (.str r)) => some (.ex [] (closedRec [(l, .rcomp r)]))
         | _ => none

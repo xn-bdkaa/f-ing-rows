@@ -399,10 +399,10 @@ theorem ExactWits.inst {Γ : Ctx2} {ks ks' : List Kind2} {src tgt : Sig2} {ts : 
   have hrow : ∀ i (hi : i < ks.length) L, ks[i] = .row L →
       rowWit src tgt i = some (rs i) := fun i hi L hk => by
     have := he i hi; rw [hk] at this; exact this.1
-  refine ⟨Subst2.inst_ok'
+  refine ⟨Subst2.inst_okL
     (witWKB_of (fun i hi hk => by have := he i hi; rw [hk] at this; exact this.1)
       (fun i hi L hkd => (rowWit_ok (hrow i hi L hkd) hk hw).1))
-    (witFitsB_complete he.fits)
+    he.fits
     (fun i hi L hkd => (rowWit_ok (hrow i hi L hkd) hk hw).2), fun j => ?_⟩
   simp only [Subst2.inst]
   split
@@ -470,9 +470,9 @@ mutual
     | Γ, _, .fct ks s₀ x, .fct ks' s' x', .fct (n := n) ts rs he d c, sk, sw, sr, tk, tw, tr, f,
         hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-        obtain ⟨hok, hrt⟩ := ExactWits.inst he tk.1 tw.2.1 tr.2.1
+        obtain ⟨hok, hrt⟩ := ExactWits.inst he.wits tk.1 tw.2.1 tr.2.1
         obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ := wits_agree (Γt := ks ++ Γ) sw.2.1 sr.1
-          (fun i hi L hkd => by have := he i hi; rw [hkd] at this; exact this.1) d
+          (fun i hi L hkd => by have := he.wits i hi; rw [hkd] at this; exact this.1) d
         obtain ⟨e₁, e₂⟩ := inst_agree (Γ := Γ) (m := ks'.length) hts hrs
         have hs₀k := Sig2.WK_subst hok s₀ sk.1
         have hs₀w := Sig2.WF_subst hok s₀ sk.1 sw.2.1
@@ -496,9 +496,9 @@ mutual
       ∀ f, n ≤ f → asubA sv f Γ x y = true
     | Γ, _, .ex ks s, .ex ks' s', .ex (n := n) ts rs he d, xk, xw, xr, yk, yw, yr, f, hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-        obtain ⟨hok, hrt⟩ := ExactWits.inst he xk xw.2 xr.2
+        obtain ⟨hok, hrt⟩ := ExactWits.inst he.wits xk xw.2 xr.2
         obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ := wits_agree (Γt := ks' ++ Γ) yw.2 yr.1
-          (fun i hi L hkd => by have := he i hi; rw [hkd] at this; exact this.1) d
+          (fun i hi L hkd => by have := he.wits i hi; rw [hkd] at this; exact this.1) d
         obtain ⟨e₁, -⟩ := inst_agree (Γ := Γ) (m := ks.length) hts hrs
         have hs'k := Sig2.WK_subst hok s' yk
         have hs'w := Sig2.WF_subst hok s' yk yw.2
@@ -565,8 +565,8 @@ theorem matchAppComplete_rooted : MatchAppCompleteFor rootedRel := by
   refine ⟨n, fun f hf => ⟨ts₀, rs₀, ?_, ?_, ?_, e₂ x fk.2⟩⟩
   · have hc := subA_rooted genSolver hsub s₂k s₂w s₂r sσk sσw sσr f hf
     rw [← e₁ s fk.1] at hc
-    have hfit : witFitsB Γ ks rs₀ = true := by
-      refine witFitsB_complete (fun i hi L hk => ?_)
+    have hfit : witLacksB Γ ks rs₀ = true := by
+      refine witLacksB_complete (fun i hi L hk => ?_)
       rw [hrs i hi L hk]
       have := wo i hi; rw [hk] at this; exact this.2
     simp [matchApp, hwits, hfit, hc]

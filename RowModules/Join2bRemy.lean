@@ -622,10 +622,12 @@ theorem Below.trans {c c' : Nat} {σ σ' σ'' : Subst2} (h : Below c σ σ') (h'
 
 /-- `X`'s flat view is part of `Y`'s, without repeated labels, with the same tail. -/
 def SubRowT (X Y : Tail2) : Prop :=
-  (∀ l ∈ X.labels, l ∈ Y.labels) ∧ X.labels.Nodup ∧ X.tailVar = Y.tailVar
+  (∀ l ∈ X.labels, l ∈ Y.labels) ∧ X.labels.Nodup ∧ X.tailVar = Y.tailVar ∧
+    ∀ p ∈ X.fields, p ∈ Y.fields
 
 theorem SubRowT.trans {X Y Z : Tail2} (h : SubRowT X Y) (h' : SubRowT Y Z) : SubRowT X Z :=
-  ⟨fun l hl => h'.1 l (h.1 l hl), h.2.1, h.2.2.trans h'.2.2⟩
+  ⟨fun l hl => h'.1 l (h.1 l hl), h.2.1, h.2.2.1.trans h'.2.2.1,
+    fun p hp => h'.2.2.2 p (h.2.2.2 p hp)⟩
 
 /-- The fresh rows `[c, c')` are, under σ, parts of flexible rows below `c`. -/
 def FreshSub (flex : Nat → Bool) (c c' : Nat) (σ : Subst2) : Prop :=
@@ -651,7 +653,8 @@ theorem SubRowT.filter (Y : Tail2) (P : Label × Sig2 → Bool) (hnd : Y.labels.
     SubRowT (.nest (Row2.ofFlat (Y.fields.filter P) Y.tailVar)) Y := by
   simp only [SubRowT, Tail2.labels, Tail2.fields, Row2.ofFlat_fields, Tail2.tailVar,
     Row2.ofFlat_tailVar]
-  refine ⟨fun l hl => ?_, ((List.filter_sublist).map Prod.fst).nodup hnd, trivial⟩
+  refine ⟨fun l hl => ?_, ((List.filter_sublist).map Prod.fst).nodup hnd, trivial,
+    fun p hp => (List.mem_filter.mp hp).1⟩
   obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hl
   exact List.mem_map.mpr ⟨q, (List.mem_filter.mp hq).1, rfl⟩
 

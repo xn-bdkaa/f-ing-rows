@@ -51,7 +51,7 @@ def sortLabels (L : List Label) : List Label := L.foldr insertLabel []
 /-- Step 6: a row binder's label set, sorted and without duplicates. -/
 def Kind2.norm : Kind2 → Kind2
   | .ty => .ty
-  | .row L => .row (sortLabels L)
+  | .row L => .row ⟨sortLabels L.lacks, L.lv⟩
 
 /-! ## Flattening -/
 

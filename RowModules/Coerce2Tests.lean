@@ -21,7 +21,7 @@ def typed (Γ : Ctx2) (s t : Sig2) : Bool :=
   | some e => Tm.infer [] e == some (.arr s.tr t.tr)
   | none => false
 
-def Γρ : Ctx2 := [.row ["a", "b"]]
+def Γρ : Ctx2 := [.row ⟨["a", "b"], 0⟩]
 
 -- width, depth
 #guard typed [] (rec [("a", vI), ("b", vI)]) (rec [("a", vI)])
@@ -38,11 +38,11 @@ def flat : Sig2 := rec [("a", vI), ("b", vI)] (some 0)
 #guard !typed Γρ (rec [("a", vI)]) (rec [("a", vI)] (some 0))
 
 -- functors: D8's F₃ ≤ F₄ (π := ∅), with a row witness passed as a type
-def F₃ : Sig2 := .fct [.row ["a", "b"]] (rec [("a", vI)] (some 0)) (.ex [] (rec [("b", vI)] (some 0)))
-def F₄ : Sig2 := .fct [.row ["a"]] (rec [("a", vI)] (some 0)) (.ex [] (rec []))
+def F₃ : Sig2 := .fct [.row ⟨["a", "b"], 0⟩] (rec [("a", vI)] (some 0)) (.ex [] (rec [("b", vI)] (some 0)))
+def F₄ : Sig2 := .fct [.row ⟨["a"], 0⟩] (rec [("a", vI)] (some 0)) (.ex [] (rec []))
 #guard typed [] F₃ F₄
 -- `∀ρ # {a}. {a, ..ρ} → {a, ..ρ}` ≤ `{a, b} → {a, b}` (ρ := {b})
-def idA : Sig2 := .fct [.row ["a"]] (rec [("a", vI)] (some 0)) (.ex [] (rec [("a", vI)] (some 0)))
+def idA : Sig2 := .fct [.row ⟨["a"], 0⟩] (rec [("a", vI)] (some 0)) (.ex [] (rec [("a", vI)] (some 0)))
 #guard typed [] idA (.fct [] (rec [("a", vI), ("b", vI)]) (.ex [] (rec [("a", vI), ("b", vI)])))
 
 -- sealing with the D8 extension: {H : {a, b}} :> ∃ρ # {a, b}. {H : {a, ..ρ}}
@@ -51,7 +51,7 @@ def sealTyped (s : Sig2) (x : ASig2) : Bool :=
   | some e => Tm.infer [] e == some (.arr (ASig2.ex [] s).tr x.tr)
   | none => false
 #guard sealTyped (rec [("H", rec [("a", vI), ("b", vI)])])
-  (.ex [.row ["a", "b"]] (rec [("H", rec [("a", vI)] (some 0))]))
+  (.ex [.row ⟨["a", "b"], 0⟩] (rec [("H", rec [("a", vI)] (some 0))]))
 -- sealing a type: {t = int, x : int} :> ∃α. {t = α, x : α}
 #guard sealTyped (rec [("t", .typ .int), ("x", vI)])
   (.ex [.ty] (rec [("t", .typ (.var 0)), ("x", .val (.var 0))]))

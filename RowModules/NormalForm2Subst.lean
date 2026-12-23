@@ -949,7 +949,7 @@ theorem sortLabels_of_sorted : ∀ {L : List Label}, L.Pairwise (· < ·) → so
 
 theorem Kind2.norm_norm : ∀ k : Kind2, k.norm.norm = k.norm
   | .ty => rfl
-  | .row L => by simp [Kind2.norm, sortLabels_of_sorted (sortLabels_sorted L)]
+  | .row L => by simp [Kind2.norm, sortLabels_of_sorted (sortLabels_sorted L.lacks)]
 
 /-! ## The output of a binder step is a fixed point -/
 

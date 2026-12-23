@@ -69,12 +69,12 @@ theorem appComplete_strat (lvl : List Kind2 → Nat) :
   have appW : AppWits exactRel Γ s₂ ks s ts rs := ⟨wo, n, hsub.toH⟩
   -- accepted witnesses have a coercion
   have done : ∀ (ts₀ : Nat → Ty) (rs₀ : Nat → Tail2), witWKB Γ ks ts₀ rs₀ = true →
-      witFitsB Γ ks rs₀ = true → (∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs₀ i).WF Γ) →
+      witLacksB Γ ks rs₀ = true → (∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs₀ i).WF Γ) →
       SubXWT lvl Γ n s₂ (s.subst (Subst2.inst ks.length 0 ts₀ rs₀)) →
       subTD lvl (complSolver lvl) Γ s₂ (s.subst (Subst2.inst ks.length 0 ts₀ rs₀)) = true ∧
       (coeD lvl (complSolver lvl) Γ s₂ (s.subst (Subst2.inst ks.length 0 ts₀ rs₀))).isSome := by
     intro ts₀ rs₀ hwk hfit hwf d
-    have hok := Subst2.inst_ok' (Γ := Γ) (ks' := []) hwk hfit hwf
+    have hok := Subst2.inst_okL (Γ := Γ) (ks' := []) hwk (witLacksB_sound hfit) hwf
     have k := Sig2.WK_subst hok s fk.1
     have w := Sig2.WF_subst hok s fk.1 fw.2.1
     have a := (subTW_exact lvl _ n).1 Γ s₂ _ d s₂k s₂w k w (Nat.le_max_left _ _)
@@ -92,7 +92,7 @@ theorem appComplete_strat (lvl : List Kind2 → Nat) :
         exact this
       exact tyWit_occ fw.2.1 hsub.toH.weak hi hocc (wits_tys hw i hi hty)
     have e₁ := inst_agree_occ (m := 0) fk.1 hts hrs
-    have hfit : witFitsB Γ ks rs₀ = true := witFitsB_complete fun i hi L hk => by
+    have hfit : witLacksB Γ ks rs₀ = true := witLacksB_complete fun i hi L hk => by
       rw [hrs i hi L hk]; have := wo i hi; rw [hk] at this; exact this.2
     have hwk : witWKB Γ ks ts₀ rs₀ = true := by
       refine witWKB_of (fun i hi hk => ?_) (fun i hi L hk => ?_)
@@ -131,21 +131,22 @@ theorem appComplete_strat (lvl : List Kind2 → Nat) :
       · rename_i hk; rw [hk] at this; exact this
       · rename_i L hk; rw [hk] at this
         exact ⟨(rowWit_ok this.1 s₂k s₂w).1, (rowWit_ok this.1 s₂k s₂w).2, this.2⟩
-    have hex : ASubXH Γ (H + 1) (.ex [] s₂) (.ex ks s) := .ex tsP rsP heP (dH.toW.toH s₂k hokP)
+    have hex : ASubXA Γ (H + 1) (.ex [] s₂) (.ex ks s) :=
+      ⟨H, tsP, rsP, rfl, heP, dH.toH s₂k hokP⟩
     obtain ⟨⟨ts', rs'⟩, hm⟩ := Option.isSome_iff_exists.mp
-      (matchG2_complete (f := F) hex (Nat.le_succ_of_le hfuel))
+      (matchG2_completeA (f := F) hex (Nat.le_succ_of_le hfuel))
     obtain ⟨he', n₁, d'⟩ := matchG2_soundX hm
     simp only [List.nil_append, List.length_nil] at he' d'
     have rsC := he'.rows_clean s₂k s₂w
     have hK := kcSub_inst (Δ := Γ) (ks := ks) (ks' := []) (rs := rs') he'.int
-    have dC := SubXW.kcH d'
+    have dC := SubXW.kcW d'
     simp only [List.nil_append, List.length_nil] at hK
     rw [Sig2.kc_subst hK, Sig2.kc_of_WK s₂k, Sig2.kc_of_WK fk.1, inst_rows_eq rsC] at dC
     have ag := ExactWitsW.er_agree heP.weak he' rfl rfl
-    have dR := SubXWT.reheight hsubP.weak dC.weak rfl (inst_er_eq ag rfl)
+    have dR := SubXWT.reheight hsubP.weak dC rfl (inst_er_eq ag rfl)
     have rowsOk' : ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs' i).WK Γ ∧ (rs' i).WF Γ :=
       fun i hi L hk => by have := he' i hi; rw [hk] at this; exact rowWit_ok this.1 s₂k s₂w
-    have hfit : witFitsB Γ ks rs' = true := witFitsB_complete fun i hi L hk => by
+    have hfit : witLacksB Γ ks rs' = true := witLacksB_complete fun i hi L hk => by
       have := he' i hi; rw [hk] at this; exact this.2.2
     have hwk : witWKB Γ ks (fun i => (ts' i).kc Γ) rs' = true :=
       witWKB_of (fun i _ _ => Ty.kc_WK _ _) (fun i hi L hk => (rowsOk' i hi L hk).1)
@@ -165,7 +166,9 @@ theorem appComplete_strat (lvl : List Kind2 → Nat) :
       | row L => rw [hk] at this; exact ⟨this.1, this.2.2⟩
     exact ⟨fun i => (ts' i).kc Γ, rs', by simp [matchAppTW, hw, hsv, hfit, hc], hwk,
       exactRowsB_complete (fun i hi L hk => by have := he' i hi; rw [hk] at this; exact this.1),
-      AppWits.unique fk.2 appW ⟨wo', n₁, dC⟩ hd, hco⟩
+      AppWits.unique fk.2 appW ⟨wo', n, dR.toH s₂k (Sig2.WK_subst
+        (Subst2.inst_okL (Γ := Γ) (ks' := []) hwk (witLacksB_sound hfit)
+          (fun i hi L hk => (rowsOk' i hi L hk).2)) s fk.1)⟩ hd, hco⟩
 
 /-! ## The theorem -/
 
@@ -309,6 +312,35 @@ mutual
 end
 
 end Complete
+
+/-! ## The exact rules are the stratified ones, for `maxLv` -/
+
+mutual
+  theorem DeclM.strat : ∀ {C : Cx} {M : ModE2} {x : ASig2}, DeclM exactRel C M x →
+      DeclM (stratRel maxLv) C M x
+    | _, _, _, .path h => .path h
+    | _, _, _, .struct d h => .struct (DeclBs.strat d) h
+    | _, _, _, .fct hS d hr => .fct hS (DeclM.strat d) hr
+    | _, _, _, .app ts rs h₁ h₂ a b c _ ⟨hw, n, hs⟩ hd =>
+        .app ts rs h₁ h₂ a b c trivial ⟨hw, n, hs.strat⟩ hd
+    | _, _, _, .seal d hS ⟨n, h⟩ => .seal (DeclM.strat d) hS ⟨n, h.strat⟩
+    | _, _, _, .ext d₁ d₂ h => .ext (DeclM.strat d₁) (DeclM.strat d₂) h
+    | _, _, _, .over d₁ d₂ h => .over (DeclM.strat d₁) (DeclM.strat d₂) h
+    | _, _, _, .remove d h => .remove (DeclM.strat d) h
+    | _, _, _, .with_ d b h => .with_ (DeclM.strat d) (DeclBs.strat b) h
+  theorem DeclB.strat : ∀ {C : Cx} {B : BindE2} {x : ASig2}, DeclB exactRel C B x →
+      DeclB (stratRel maxLv) C B x
+    | _, _, _, .val h => .val h
+    | _, _, _, .typ h => .typ h
+    | _, _, _, .module d ha => .module (DeclM.strat d) ha
+    | _, _, _, .sig h => .sig h
+    | _, _, _, .include d => .include (DeclM.strat d)
+    | _, _, _, .row h => .row h
+  theorem DeclBs.strat : ∀ {C : Cx} {ks : List Kind2} {cur : Row2} {Bs : Binds2} {x : ASig2},
+      DeclBs exactRel C ks cur Bs x → DeclBs (stratRel maxLv) C ks cur Bs x
+    | _, _, _, _, _, .nil => .nil
+    | _, _, _, _, _, .cons d h b => .cons (DeclB.strat d) h (DeclBs.strat b)
+end
 
 /-- **Elaboration is complete for the stratified rules**, in any well-formed context. -/
 theorem elabMD_complete_strat (lvl : List Kind2 → Nat) {C : Cx} {M : ModE2} {x : ASig2}

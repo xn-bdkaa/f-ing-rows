@@ -1,83 +1,24 @@
-import RowModules.Match2GenSolver
-import RowModules.StratRows
+import RowModules.Official
+import RowModules.Join2b
 /-!
-# Prototype: levelled row kinds (2026-12-23)
+# Exhaustive transitivity test for levelled rows (2026-12-23)
 
-Tests the design of `docs/levels.md`. Row kinds get a level; a row fits a variable of level `i`
-when everything in it, free row variables included, is at level `i` or below. Levels are encoded
-by phantom lacks labels `@k`, so no definition changes. Each pool is checked for transitivity
-exhaustively, which covers chains of any length inside the pool. Modes: 0 no levels, 1 binder
-count (`stdLvl`), 2 levelled kinds. Run with
+Every chain `A ≤ B ≤ C` in fixed pools of well-formed signatures, with levels 0, 1 and 2 in
+covariant, contravariant and invariant positions, nested and side by side, for the official
+checker `subtypeB`. Run with
 
     lake env lean --run RowModules/Archive/LevelledRows.lean
 
-Result: mode 1 fails on 1,665 of 32,562 chains, modes 0 and 2 on none (mode 2: 31,054 chains).
-A test, not a proof.
+Result: 31,054 chains, none broken. The earlier prototype, before kinds had levels, gave the same
+counts; levels by binder count broke 1,665 of 32,562. The pools do not trigger the solver's misses
+(`LevelLimit` in `D8ProbeTests.lean`), which do break transitivity of the checker.
 -/
 
 open RowModules
 namespace LevProto
 
-/-! Level i of a row kind is encoded by phantom lacks labels `@k`, k ≥ i. -/
-def ph (i : Nat) : List Label := (List.range 3).filterMap fun k => if k ≥ i then some s!"@{k}" else none
-def rk (i : Nat) (L : List Label := []) : Kind2 := .row (L ++ ph i)
-def klev : Kind2 → Nat
-  | .ty => 0
-  | .row L => 3 - (L.filter (·.startsWith "@")).length
-def bindLv (ks : List Kind2) : Nat := if hasRow ks then (ks.map klev).foldl max 0 + 1 else 0
-
-mutual
-  def lS (Γ : Ctx2) : Sig2 → Nat
-    | .val _ | .typ _ => 0
-    | .sig x => lA Γ x
-    | .str r | .rcomp r => lR Γ r
-    | .fct ks s x => max (bindLv ks) (max (lS (ks ++ Γ) s) (lA (ks ++ Γ) x))
-  def lA (Γ : Ctx2) : ASig2 → Nat
-    | .ex ks s => max (bindLv ks) (lS (ks ++ Γ) s)
-  def lR (Γ : Ctx2) : Row2 → Nat
-    | .nil => 0
-    | .cons _ s r => max (lS Γ s) (lR Γ r)
-    | .tail t => lT Γ t
-  def lT (Γ : Ctx2) : Tail2 → Nat
-    | .var k => (Γ[k]?.map klev).getD 0
-    | .nest r => lR Γ r
-end
-
-/-- 0 = no level check, 1 = binder count (official), 2 = levelled kinds -/
-def witLev (mode : Nat) (Γ : Ctx2) (ks : List Kind2) (rs : Nat → Tail2) : Bool :=
-  match mode with
-  | 0 => true
-  | 1 => lvlWitsB List.length ks rs
-  | _ => (List.range ks.length).all fun i => match ks[i]? with
-      | some (.row L) => lT Γ (rs i) ≤ klev (.row L)
-      | _ => true
-
-mutual
-  partial def subL (m : Nat) (Γ : Ctx2) (s t : Sig2) : Bool :=
-    if s = t then true else
-    match s, t with
-    | .str r, .str r' => recL m Γ r r'
-    | .rcomp r, .rcomp r' => recL m Γ r r' && recL m Γ r' r
-    | .sig x, .sig y => asubL m Γ x y && asubL m Γ y x
-    | .fct ks s x, .fct ks' s' x' =>
-      let try_ := fun (w : (Nat → Ty) × (Nat → Tail2)) =>
-        let σ := Subst2.inst ks.length ks'.length w.1 w.2
-        witLev m (ks' ++ Γ) ks w.2 && witFitsB (ks' ++ Γ) ks w.2 && subL m (ks' ++ Γ) s' (s.subst σ) &&
-          asubL m (ks' ++ Γ) (x.subst σ) x'
-      ((wits ks s' s).map try_).getD false ||
-        ((genSolver 40 (ks' ++ Γ) ks (fctProbs ks ks' s x s' x')).map try_).getD false
-    | _, _ => false
-  partial def recL (m : Nat) (Γ : Ctx2) (r r' : Row2) : Bool :=
-    r.tailLeB r' && r'.fields.all fun (l, s₂) => match r.lookup l with
-      | some s₁ => subL m Γ s₁ s₂ | none => false
-  partial def asubL (m : Nat) (Γ : Ctx2) : ASig2 → ASig2 → Bool
-    | .ex ks s, .ex ks' s' =>
-      let try_ := fun (w : (Nat → Ty) × (Nat → Tail2)) =>
-        witLev m (ks ++ Γ) ks' w.2 && witFitsB (ks ++ Γ) ks' w.2 &&
-          subL m (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length w.1 w.2))
-      ((wits ks' s s').map try_).getD false ||
-        ((genSolver 40 (ks ++ Γ) ks' (exProbs ks ks' s s')).map try_).getD false
-end
+def rk (i : Nat) (L : List Label := []) : Kind2 := .row ⟨L, i⟩
+def subL (_ : Nat) (Γ : Ctx2) (a b : Sig2) : Bool := subtypeB Γ a b
 
 local instance : Monad List where
   pure a := [a]
@@ -158,4 +99,4 @@ end LevProto
 open LevProto
 
 def main : IO Unit := do
-  for m in [0,1,2] do run "pool2" m pool2; run "pool3(contra)" m pool3; run "nested" m pool4; run "nested(contra)" m pool5; run "base" m base
+  for m in [2] do run "pool2" m pool2; run "pool3(contra)" m pool3; run "nested" m pool4; run "nested(contra)" m pool5; run "base" m base

@@ -344,12 +344,15 @@ theorem m4_greatest {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2} {ts : N
     (hc : Sub2 (ks' ++ Γ) (C.subst (Subst2.inst ks.length ks'.length ts rs)) C')
     (hf : C.recDepth < f)
     (hg : ∀ j (hj : j < ks.length) L, ks[j] = .row L → GlbGreatest (f + 1) (ks' ++ Γ)
-      (collectS ks.length f 0 0 true (C.rename (Ren.lift (· + ks'.length) ks.length)) C') j) :
+      (collectS ks.length f 0 0 true (C.rename (Ren.lift (· + ks'.length) ks.length)) C') j)
+    (hlv : ∀ j (hj : j < ks.length) L, ks[j] = .row L → ∀ r, solveRow (f + 1) (ks' ++ Γ) j
+      (collectS ks.length f 0 0 true (C.rename (Ren.lift (· + ks'.length) ks.length)) C') = some r →
+        r.LvLe (ks' ++ Γ) L.lv) :
     ∃ ts' rs', d8Solver (f + 1) (ks' ++ Γ) ks (fctProbs ks ks' s (.ex [] C) s' (.ex [] C'))
         = some (ts', rs') ∧ WitFits (ks' ++ Γ) ks rs' ∧
       Sub2 (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts' rs')) ∧
       Sub2 (ks' ++ Γ) (C.subst (Subst2.inst ks.length ks'.length ts' rs')) C' :=
-  m4 fk fw gw hty hfo hfoC hok hd hc hf fun j hj L hk =>
-    glbOk_of_greatest (Sig2.RowFO_rename hfoC) hn (hg j hj L hk)
+  m4 fk fw gw hty hfo hfoC hok hd hc hf (fun j hj L hk =>
+    glbOk_of_greatest (Sig2.RowFO_rename hfoC) hn (hg j hj L hk)) hlv
 
 end RowModules

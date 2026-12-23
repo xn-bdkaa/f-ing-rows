@@ -199,7 +199,7 @@ theorem ASub2.ex_of {Γ : Ctx2} {ks ks' : List Kind2} {s s' : Sig2}
   let ⟨n, h⟩ := h; ⟨n + 1, .ex ts rs hw h⟩
 
 theorem WitFits.self (Γ : Ctx2) (ks : List Kind2) : WitFits (ks ++ Γ) ks Tail2.var :=
-  fun i hi _ hk => Tail2.var_fits (by rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, hk])
+  fun i hi _ hk => Tail2.var_fitsK (by rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, hk])
 
 theorem Sub2.fct_id {Γ : Ctx2} {ks : List Kind2} {s s' : Sig2} {x x' : ASig2}
     (hd : Sub2 (ks ++ Γ) s' s) (hc : ASub2 (ks ++ Γ) x x') :
@@ -559,8 +559,8 @@ theorem canon2_comp_row_drop {n : Nat} {order : List Nat} {i : Nat} (hi : i < n)
   have e : order.idxOf? i = none := List.idxOf?_eq_none_iff.mpr h
   simp [canon2, hi, e, Tail2.subst, Row2.subst]
 
-theorem Tail2.var_fits_sub {Γ : Ctx2} {j : Nat} {L L' : List Label}
-    (hj : Γ[j]? = some (.row L')) (hL : ∀ l ∈ L, l ∈ L') : (Tail2.var j).Fits Γ L := by
+theorem Tail2.var_fits_sub {Γ : Ctx2} {j : Nat} {L : List Label} {L' : RowK}
+    (hj : Γ[j]? = some (.row L')) (hL : ∀ l ∈ L, l ∈ L'.lacks) : (Tail2.var j).Fits Γ L := by
   refine ⟨by simp [Tail2.labels, Tail2.fields], by simp [Tail2.labels, Tail2.fields],
     by simp [Tail2.labels, Tail2.fields], ?_⟩
   intro k hk
@@ -568,11 +568,19 @@ theorem Tail2.var_fits_sub {Γ : Ctx2} {j : Nat} {L L' : List Label}
   subst hk
   exact ⟨⟨L', hj, hL⟩, ⟨L', hj, by simp [Tail2.labels, Tail2.fields]⟩⟩
 
+/-- Kinds compare: a variable of a kind that lacks more and has a lower level fits. -/
+theorem Tail2.var_fitsK_sub {Γ : Ctx2} {j : Nat} {K K' : RowK} (hj : Γ[j]? = some (.row K'))
+    (hL : ∀ l ∈ K.lacks, l ∈ K'.lacks) (hv : K'.lv ≤ K.lv) : (Tail2.var j).FitsK Γ K :=
+  ⟨Tail2.var_fits_sub hj hL, K', hj, hv⟩
+
 theorem Tail2.nil_fits (Γ : Ctx2) (L : List Label) : (Tail2.nest .nil).Fits Γ L :=
   ⟨by simp [Tail2.labels, Tail2.fields, Row2.fields],
     by simp [Tail2.labels, Tail2.fields, Row2.fields],
     by simp [Tail2.labels, Tail2.fields, Row2.fields],
     fun k hk => by simp [Tail2.tailVar, Row2.tailVar] at hk⟩
+
+theorem Tail2.nil_fitsK (Γ : Ctx2) (K : RowK) : (Tail2.nest .nil).FitsK Γ K :=
+  ⟨Tail2.nil_fits Γ _, trivial⟩
 
 theorem nfKinds_getElem? {ks : List Kind2} {order : List Nat} {k : Nat} (hk : k < order.length) :
     (nfKinds ks order)[k]? = some (ks.getD (order.getD k 0) .ty).norm := by
@@ -586,10 +594,10 @@ theorem canon2_witFits {Γ : Ctx2} {ks : List Kind2} {order : List Nat} :
   split
   · rename_i k e
     obtain ⟨hlt, hg⟩ := idxOf?_spec e
-    refine Tail2.var_fits_sub (L' := sortLabels L) ?_ (fun l hl => mem_sortLabels.mpr hl)
+    refine Tail2.var_fitsK_sub (K' := ⟨sortLabels L.lacks, L.lv⟩) ?_ (fun l hl => mem_sortLabels.mpr hl) (Nat.le_refl _)
     rw [List.getElem?_append_left (by rw [nfKinds_length]; exact hlt), nfKinds_getElem? hlt, hg]
     simp [List.getElem?_eq_getElem hi, hk, Kind2.norm]
-  · exact Tail2.nil_fits _ _
+  · exact Tail2.nil_fitsK _ _
 
 /-- `canonInv` instantiates the new binders under the old ones. -/
 theorem canonInv_witFits {Γ : Ctx2} {ks : List Kind2} {order : List Nat}
@@ -603,7 +611,7 @@ theorem canonInv_witFits {Γ : Ctx2} {ks : List Kind2} {order : List Nat}
   have e : (nfKinds ks order)[k]? = some (.row L') := by
     rw [List.getElem?_eq_getElem (by rw [nfKinds_length]; exact hk), hk']
   rw [nfKinds_getElem? hk] at e
-  show Tail2.Fits (ks ++ Γ) (Tail2.var (order.getD k 0)) L'
+  show Tail2.FitsK (ks ++ Γ) (Tail2.var (order.getD k 0)) L'
   generalize order.getD k 0 = i at hlt e ⊢
   cases hki : ks.getD i .ty with
   | ty => rw [hki] at e; simp [Kind2.norm] at e
@@ -611,7 +619,7 @@ theorem canonInv_witFits {Γ : Ctx2} {ks : List Kind2} {order : List Nat}
       rw [hki] at e
       simp only [Kind2.norm, Option.some.injEq, Kind2.row.injEq] at e
       subst e
-      refine Tail2.var_fits_sub (L' := L) ?_ (fun l hl => mem_sortLabels.mp hl)
+      refine Tail2.var_fitsK_sub (K' := L) ?_ (fun l hl => mem_sortLabels.mp hl) (Nat.le_refl _)
       rw [List.getElem?_append_left hlt, List.getElem?_eq_getElem hlt]
       simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some] at hki
       rw [hki]

@@ -297,7 +297,7 @@ theorem ASub2.of_body {Γ : Ctx2} {ks : List Kind2} {s s' : Sig2} (h : Sub2 (ks 
   obtain ⟨n, h⟩ := h
   refine ⟨n + 1, .ex Ty.var Tail2.var ?_ ?_⟩
   · intro i hi L hk
-    refine Tail2.var_fits ?_
+    refine Tail2.var_fitsK ?_
     rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, hk]
   · rw [Sig2.subst_ext (Subst2.inst_self _), Sig2.subst_id]; exact h
 
@@ -472,7 +472,7 @@ theorem ASub2.of_ren {Γ : Ctx2} {ks ks' : List Kind2} {s s' : Sig2} (f : Nat �
   obtain ⟨n, h⟩ := h
   refine ⟨n + 1, .ex (fun i => .var (f i)) (fun i => .var (f i)) ?_ ?_⟩
   · intro i hi L hkL
-    exact Tail2.var_fits (by rw [hk i hi, hkL])
+    exact Tail2.var_fitsK (by rw [hk i hi, hkL])
   · have e : (Subst2.inst ks'.length ks.length (fun i => .var (f i)) (fun i => .var (f i))).Eqv
         (Subst2.ofRen f) := by
       refine ⟨fun i => ?_, fun i => ?_⟩ <;>

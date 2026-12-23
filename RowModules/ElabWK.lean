@@ -483,7 +483,7 @@ mutual
     | C, .rowAbs l L, x, hC, h => by
         simp only [elabD2, Option.some.injEq] at h
         subst h
-        exact closedRec_one_wk (s := .rcomp (.tail (.var 0))) ⟨L, rfl⟩
+        exact closedRec_one_wk (s := .rcomp (.tail (.var 0))) ⟨L.kind, rfl⟩
     | C, .rowEq l S, x, hC, h => by
         simp only [elabD2] at h
         split at h

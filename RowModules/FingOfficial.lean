@@ -4,7 +4,7 @@ import RowModules.FingSound
 /-!
 # The official elaborator on row-free programs is F-ing (2026-12-23)
 
-* `SubXH.strat`: between row-free signatures, exact subtyping respects any levels, since no
+* `SubXH.stratRF`: between row-free signatures, exact subtyping respects any levels, since no
   binder binds a row. So F-ing's subtyping is within the stratified one, and every F-ing program
   elaborates (`elabMD_of_fing`).
 * `elabMD_fing`: conversely, what the elaborator accepts, F-ing's rules give. The proof is that of
@@ -20,39 +20,39 @@ theorem LvW.of_allTy {lvl : List Kind2 → Nat} {ks : List Kind2} {rs : Nat → 
 
 mutual
   /-- Row-free exact subtyping respects any levels. -/
-  theorem SubXH.strat (lvl : List Kind2 → Nat) : ∀ {Δ : Ctx2} {n : Nat} {a b : Sig2},
+  theorem SubXH.stratRF (lvl : List Kind2 → Nat) : ∀ {Δ : Ctx2} {n : Nat} {a b : Sig2},
       SubXH Δ n a b → a.RF → b.RF → SubXHT lvl Δ n a b
     | _, _, _, _, .val, _, _ => .val
     | _, _, _, _, .typ, _, _ => .typ
     | _, _, _, _, .str ht g, ha, hb =>
-        .str ht (FSubXH.strat lvl g ha (fun p hp => Row2.RF_of_mem hb hp))
+        .str ht (FSubXH.stratRF lvl g ha (fun p hp => Row2.RF_of_mem hb hp))
     | _, _, _, _, .rcomp _ _, ha, _ => ha.elim
-    | _, _, _, _, .sig h₁ h₂, ha, hb => .sig (ASubXH.strat lvl h₁ ha hb) (ASubXH.strat lvl h₂ hb ha)
+    | _, _, _, _, .sig h₁ h₂, ha, hb => .sig (ASubXH.stratRF lvl h₁ ha hb) (ASubXH.stratRF lvl h₂ hb ha)
     | _, _, _, _, .fct ts rs hw d c, ha, hb =>
-        .fct ts rs hw (.of_allTy ha.1) (SubXH.strat lvl d hb.2.1 (Sig2.RF_subst _ _ ha.2.1))
-          (ASubXH.strat lvl c (ASig2.RF_subst _ _ ha.2.2) hb.2.2)
-  theorem ASubXH.strat (lvl : List Kind2 → Nat) : ∀ {Δ : Ctx2} {n : Nat} {x y : ASig2},
+        .fct ts rs hw (.of_allTy ha.1) (SubXH.stratRF lvl d hb.2.1 (Sig2.RF_subst _ _ ha.2.1))
+          (ASubXH.stratRF lvl c (ASig2.RF_subst _ _ ha.2.2) hb.2.2)
+  theorem ASubXH.stratRF (lvl : List Kind2 → Nat) : ∀ {Δ : Ctx2} {n : Nat} {x y : ASig2},
       ASubXH Δ n x y → x.RF → y.RF → ASubXHT lvl Δ n x y
     | _, _, _, _, .ex ts rs hw d, ha, hb =>
-        .ex ts rs hw (.of_allTy hb.1) (SubXH.strat lvl d ha.2 (Sig2.RF_subst _ _ hb.2))
-  theorem FSubXH.strat (lvl : List Kind2 → Nat) : ∀ {Δ : Ctx2} {n : Nat} {r : Row2}
+        .ex ts rs hw (.of_allTy hb.1) (SubXH.stratRF lvl d ha.2 (Sig2.RF_subst _ _ hb.2))
+  theorem FSubXH.stratRF (lvl : List Kind2 → Nat) : ∀ {Δ : Ctx2} {n : Nat} {r : Row2}
       {fs : List (Label × Sig2)}, FSubXH Δ n r fs → r.RF → (∀ p ∈ fs, p.2.RF) → FSubXHT lvl Δ n r fs
     | _, _, _, _, .nil, _, _ => .nil
     | _, _, _, _, .cons hl h g, ha, hf =>
-        .cons hl (SubXH.strat lvl h (Row2.RF_of_mem ha (List.mem_of_lookup hl))
-          (hf _ List.mem_cons_self)) (FSubXH.strat lvl g ha (fun p hp => hf p (List.mem_cons_of_mem _ hp)))
+        .cons hl (SubXH.stratRF lvl h (Row2.RF_of_mem ha (List.mem_of_lookup hl))
+          (hf _ List.mem_cons_self)) (FSubXH.stratRF lvl g ha (fun p hp => hf p (List.mem_cons_of_mem _ hp)))
 end
 
 /-! ## Every F-ing program elaborates -/
 
 theorem sealComplete_rf (lvl : List Kind2 → Nat) :
     SealCompleteFor lvl (complSolver lvl) rfRel := fun Γ x y xk xw yk yw ⟨⟨n, d⟩, xf, yf, _, _⟩ =>
-  sealComplete_strat lvl Γ x y xk xw yk yw ⟨n, d.strat lvl xf yf⟩
+  sealComplete_strat lvl Γ x y xk xw yk yw ⟨n, d.stratRF lvl xf yf⟩
 
 theorem appComplete_rf (lvl : List Kind2 → Nat) :
     AppCompleteFor lvl (complSolver lvl) rfRel :=
   fun Γ s₂ ks s x ts rs s₂k s₂w fk fw _ ⟨wo, ⟨n, d⟩, s₂f, sf, _, _⟩ hd =>
-    appComplete_strat lvl Γ s₂ ks s x ts rs s₂k s₂w fk fw trivial ⟨wo, n, d.strat lvl s₂f sf⟩ hd
+    appComplete_strat lvl Γ s₂ ks s x ts rs s₂k s₂w fk fw trivial ⟨wo, n, d.stratRF lvl s₂f sf⟩ hd
 
 theorem elabMD_of_fing (lvl : List Kind2 → Nat) {C : Cx} {M : ModE2} (hM : ModE2.RF M) {x : ASig2}
     (hC : MInv C) (d : FingM C M x) : ∃ e, elabMD lvl (complSolver lvl) C M = some (x, e) :=
@@ -209,7 +209,7 @@ theorem matchAppTW_check {lvl : List Kind2 → Nat} {sv : SolverW} {Γ : Ctx2} {
     (h : matchAppTW lvl sv Γ s ks t = some (ts, rs)) :
     subTD lvl sv Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) = true := by
   unfold matchAppTW at h
-  have key : ∀ ts₀ rs₀, (if witFitsB Γ ks rs₀ &&
+  have key : ∀ ts₀ rs₀, (if witLacksB Γ ks rs₀ &&
       subTD lvl sv Γ s (t.subst (Subst2.inst ks.length 0 ts₀ rs₀)) then some (ts₀, rs₀) else none) =
       some (ts, rs) → subTD lvl sv Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) = true := by
     intro ts₀ rs₀ h

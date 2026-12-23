@@ -40,7 +40,7 @@ likewise syntax-directed), so a relational copy would add nothing.
 namespace RowModules
 
 /-- The context for a functor's body: the row binders, the domain's binders, the parameter. -/
-def Cx.fctBody (C : Cx) (rows : List (String × List Label)) (ks : List Kind2) (X : String)
+def Cx.fctBody (C : Cx) (rows : List (String × RowE)) (ks : List Kind2) (X : String)
     (s : Sig2) : Cx :=
   ((C.bind (rowKinds rows) (rows.map fun r => some r.1)).bind ks (anon ks.length)).push
     { name := some X, sig := s }
@@ -73,7 +73,7 @@ def WitsOk (Γ : Ctx2) (s₂ : Sig2) (ks : List Kind2) (s : Sig2) (ts : Nat → 
     (rs : Nat → Tail2) : Prop :=
   ∀ i (hi : i < ks.length), match ks[i] with
     | .ty => (ts i).WK Γ
-    | .row L => rowWit s₂ s i = some (rs i) ∧ (rs i).Fits Γ L
+    | .row L => rowWit s₂ s i = some (rs i) ∧ (rs i).Fits Γ L.lacks
 
 /-- Witnesses for application, with the argument below the instantiated domain. -/
 def AppWits (R : SubRel) (Γ : Ctx2) (s₂ : Sig2) (ks : List Kind2) (s : Sig2) (ts : Nat → Ty)

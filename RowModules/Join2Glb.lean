@@ -462,7 +462,7 @@ theorem Subst2.lift_zero (σ : Subst2) : (σ.lift 0).Eqv σ :=
 /-- The row part of `Subst2.Ok`. -/
 def Subst2.RowOk (W : Subst2) (Δ Θ : Ctx2) : Prop :=
   ∀ j L, Δ[j]? = some (.row L) →
-    (∃ m, W.row j = .var m) ∧ (W.row j).WK Θ ∧ (W.row j).WF Θ ∧ (W.row j).Fits Θ L
+    (∃ m, W.row j = .var m) ∧ (W.row j).WK Θ ∧ (W.row j).WF Θ ∧ (W.row j).FitsK Θ L
 
 /-- Types that do not occur in `tys` go to `int`. -/
 def Subst2.clean (W : Subst2) (tys : List Nat) : Subst2 :=
@@ -475,7 +475,7 @@ theorem Sig2.inst_wk {Δ Θ : Ctx2} {W : Subst2} {fr : Nat → Option Nat}
     (h₂ : Sub2 Θ (a.subst W) z) : (a.subst W).WK Θ ∧ (a.subst W).WF Θ := by
   -- well-formed: types play no part
   have okInt : (⟨fun _ => .int, W.row⟩ : Subst2).Ok Δ Θ :=
-    ⟨fun _ _ => trivial, fun j L h => (hrow j L h).2⟩
+    ⟨fun _ _ => trivial, fun j L h => ⟨(hrow j L h).2.1, (hrow j L h).2.2.1, (hrow j L h).2.2.2.1⟩⟩
   have fW : (a.subst W).WF Θ :=
     Sig2.WF_tyIrrel (σ := ⟨fun _ => .int, W.row⟩) (σ' := W) rfl a (Sig2.WF_subst okInt a wa fa)
   -- the witnesses of occurring type variables are well-kinded
@@ -488,7 +488,7 @@ theorem Sig2.inst_wk {Δ Θ : Ctx2} {W : Subst2} {fr : Nat → Option Nat}
   have hc : a.subst W = a.subst (W.clean a.tyFv) :=
     Sig2.subst_ext_fv a (fun i hi => by simp [Subst2.clean, hi]) (fun _ _ => rfl)
   have okc : (W.clean a.tyFv).Ok Δ Θ := by
-    refine ⟨fun i _ => ?_, fun j L h => (hrow j L h).2⟩
+    refine ⟨fun i _ => ?_, fun j L h => ⟨(hrow j L h).2.1, (hrow j L h).2.2.1, (hrow j L h).2.2.2.1⟩⟩
     simp only [Subst2.clean]
     split
     · exact hty i ‹_›
@@ -828,7 +828,7 @@ theorem ASig2.join_glb {Γ : Ctx2} {x y z Ξ : ASig2} (wx : x.WK Γ) (fx : x.WF 
               rw [List.getElem?_append_right hjN] at hj
               simpa using hj
             simp only [W, Subst2.inst, show ¬ j < (ks₂ ++ ks₁).length by omega, ite_false]
-            exact ⟨⟨_, rfl⟩, ⟨L, hk⟩, trivial, Tail2.var_fits hk⟩
+            exact ⟨⟨_, rfl⟩, ⟨L, hk⟩, trivial, Tail2.var_fitsK hk⟩
           -- the operands under the combined witness
           have e₁ : (Sig2.str r₁).subst (Subst2.inst ks₁.length kZ.length ts₁ rs₁) =
               (Sig2.str (ASig2.left ks₂.length r₁)).subst W := by
@@ -1075,7 +1075,7 @@ theorem join_witness {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂ : Row2
       rw [List.getElem?_append_right hjN] at hj
       simpa using hj
     simp only [Subst2.inst, show ¬ j < (ks₂ ++ ks₁).length by omega, ite_false]
-    exact ⟨⟨_, rfl⟩, ⟨L, hk⟩, trivial, Tail2.var_fits hk⟩
+    exact ⟨⟨_, rfl⟩, ⟨L, hk⟩, trivial, Tail2.var_fitsK hk⟩
   · intro k k' e
     simp only [Subst2.inst] at e
     split at e

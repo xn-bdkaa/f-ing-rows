@@ -1,4 +1,5 @@
 import RowModules.HeightW
+import RowModules.CheckerExact
 import RowModules.ElabD
 
 /-!
@@ -41,15 +42,6 @@ theorem ExactWitsW.shared {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {ts : N
 section
 variable {lvl : List Kind2 → Nat}
 
-theorem FSubXWT.find {Δ : Ctx2} {n : Nat} {r : Row2} : ∀ {fs : List (Label × Sig2)},
-    FSubXWT lvl Δ n r fs → ∀ {l : Label} {t : Sig2}, (l, t) ∈ fs →
-      ∃ s, r.lookup l = some s ∧ SubXWT lvl Δ n s t
-  | _, .nil, _, _, h => by simp at h
-  | _, .cons hl h g, l, t, hm => by
-      rcases List.mem_cons.mp hm with e | hm
-      · cases e; exact ⟨_, hl, h⟩
-      · exact FSubXWT.find g hm
-
 theorem lvlWitsB_exact {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {ts : Nat → Ty}
     {rs : Nat → Tail2} (he : ExactWitsW ks src tgt ts rs Δ) (h : LvW lvl ks rs) :
     lvlWitsB lvl ks rs = true := by
@@ -70,7 +62,7 @@ theorem SubXWT.fct_fuel {Γ : Ctx2} {n : Nat} {ks ks' : List Kind2} {s s' : Sig2
     rename_i m
     have S : SubXWT lvl (ks' ++ Γ) (m + 1) (.fct ks (s.rename (Ren.lift (· + ks'.length) ks.length))
         (x.rename (Ren.lift (· + ks'.length) ks.length))) (.fct [] s' x') :=
-      .fct ts rs (he.shared _) hv
+      .fct ts rs ⟨he.w.shared _, he.lv⟩ hv
         (by rw [List.nil_append, List.length_nil, Sig2.rename_lift_inst]; exact d)
         (by rw [List.nil_append, List.length_nil, ASig2.rename_lift_inst]; exact c)
     have S' := SubXWT.hgt _ S rfl rfl (Nat.le_max_left _ _) (Nat.le_max_right _ _)
@@ -80,7 +72,7 @@ theorem SubXWT.fct_fuel {Γ : Ctx2} {n : Nat} {ks ks' : List Kind2} {s s' : Sig2
     | fct ts₂ rs₂ he₂ hv₂ d₂ c₂ =>
       rw [List.nil_append, List.length_nil, Sig2.rename_lift_inst] at d₂
       rw [List.nil_append, List.length_nil, ASig2.rename_lift_inst] at c₂
-      exact .fct ts₂ rs₂ (he₂.unshare _) hv₂ d₂ c₂
+      exact .fct ts₂ rs₂ ⟨he₂.w.unshare _, he₂.lv⟩ hv₂ d₂ c₂
 
 /-- The body of an instantiation problem has a derivation below `exactFuel`. No level is asked of
 the outer witnesses. -/
@@ -97,7 +89,7 @@ theorem ASubXWT.ex_fuel {Γ : Ctx2} {n : Nat} {ks ks' : List Kind2} {s s' : Sig2
     ASubXWT lvl Γ (exactFuel lvl ks' (exProbs ks ks' s s')) (.ex ks s) (.ex ks' s') := by
   cases h with
   | ex ts rs he hv d =>
-    obtain ⟨H, hH, d'⟩ := SubXWT.inst_fuel (lvl := lvl) (he.shared ks.length)
+    obtain ⟨H, hH, d'⟩ := SubXWT.inst_fuel (lvl := lvl) (he.w.shared ks.length)
       (by rw [Sig2.rename_lift_inst]; exact d)
     rw [exProbs, hH]
     rw [Sig2.rename_lift_inst] at d'
@@ -196,12 +188,12 @@ theorem subTW_exact (lvl : List Kind2 → Nat) (K : Nat) : ∀ n,
           IH.2 _ _ _ c₀ (ASig2.WK_subst hok x sk.2) (ASig2.WF_subst hok x sk.2 sw.2.2) tk.2 tw.2.2
             b₂ (by omega)⟩
       have hrw : ∀ i (hi : i < ks.length) L, ks[i] = .row L → rowWit s' s i = some (rs i) :=
-        fun i hi L hk => by have := he i hi; rw [hk] at this; exact this.1
+        fun i hi L hk => by have := he.w i hi; rw [hk] at this; exact this.1
       have rowsOk : ∀ i (hi : i < ks.length) L, ks[i] = .row L →
           (rs i).WK (ks' ++ Γ) ∧ (rs i).WF (ks' ++ Γ) :=
         fun i hi L hk => rowWit_ok (hrw i hi L hk) tk.1 tw.2.1
       have fitsR : WitFits (ks' ++ Γ) ks rs := fun i hi L hk => by
-        have := he i hi; rw [hk] at this; exact this.2.2
+        have := he.w i hi; rw [hk] at this; exact ⟨this.2.2, he.lv i hi L hk⟩
       by_cases hall : allTyRooted ks s = true
       · -- every type binder is rooted: the lookup witnesses
         obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ :=
@@ -225,7 +217,7 @@ theorem subTW_exact (lvl : List Kind2 → Nat) (K : Nat) : ∀ n,
         obtain ⟨F, hF, hfuel⟩ : ∃ F, complSolver lvl (ks' ++ Γ) ks (fctProbs ks ks' s x s' x') =
             genSolver F (ks' ++ Γ) ks (fctProbs ks ks' s x s' x') ∧
             exactFuel lvl ks (fctProbs ks ks' s x s' x') ≤ F := ⟨_, rfl, Nat.le_max_right _ _⟩
-        have hd := (SubXWT.fct_fuel (.fct ts rs he hv d c)).toW.toH sk tk
+        have hd := (SubXWT.fct_fuel (.fct ts rs he hv d c)).toH sk tk
         obtain ⟨⟨ts', rs'⟩, hm⟩ :=
           Option.isSome_iff_exists.mp (matchFctG2_complete hd (Nat.le_succ_of_le hfuel))
         obtain ⟨he', ⟨n₁, d'⟩, ⟨n₂, c'⟩⟩ := matchFctG2_soundX hm
@@ -234,18 +226,18 @@ theorem subTW_exact (lvl : List Kind2 → Nat) (K : Nat) : ∀ n,
         have he'' : ExactWitsW ks s' s ts' rs' (ks' ++ Γ) := he'.unshare ks'.length
         have rsC := he''.rows_clean tk.1 tw.2.1
         have hK := kcSub_inst (Δ := Γ) (ks' := ks') (rs := rs') he''.int
-        have dC := SubXW.kcH d'
-        have cC := ASubXW.kcH c'
+        have dC := SubXW.kcW d'
+        have cC := ASubXW.kcW c'
         rw [Sig2.kc_subst hK, Sig2.kc_of_WK tk.1, Sig2.kc_of_WK sk.1, inst_rows_eq rsC] at dC
         rw [ASig2.kc_subst hK, ASig2.kc_of_WK tk.2, ASig2.kc_of_WK sk.2, inst_rows_eqA rsC] at cC
-        have ag := ExactWitsW.er_agree he he'' rfl rfl
-        have dR := SubXWT.reheight d dC.weak rfl (inst_er_eq ag rfl)
-        have cR := ASubXWT.reheight c cC.weak (inst_er_eqA ag rfl) rfl
+        have ag := ExactWitsW.er_agree he.w he'' rfl rfl
+        have dR := SubXWT.reheight d dC rfl (inst_er_eq ag rfl)
+        have cR := ASubXWT.reheight c cC (inst_er_eqA ag rfl) rfl
         have rowsOk' : ∀ i (hi : i < ks.length) L, ks[i] = .row L →
             (rs' i).WK (ks' ++ Γ) ∧ (rs' i).WF (ks' ++ Γ) := fun i hi L hk => by
           have := he'' i hi; rw [hk] at this; exact rowWit_ok this.1 tk.1 tw.2.1
         have hfit : witFitsB (ks' ++ Γ) ks rs' = true := witFitsB_complete fun i hi L hk => by
-          have := he'' i hi; rw [hk] at this; exact this.2.2
+          have := he'' i hi; rw [hk] at this; exact ⟨this.2.2, he.lv.er ag i hi L hk⟩
         have hlv := lvlWitsB_exact he'' (hv.er ag)
         obtain ⟨a, b⟩ := tryOK (fun i => (ts' i).kc (ks' ++ Γ)) rs'
           (witWKB_of (fun i _ _ => Ty.kc_WK _ _) (fun i hi L hk => (rowsOk' i hi L hk).1))
@@ -281,12 +273,12 @@ theorem subTW_exact (lvl : List Kind2 → Nat) (K : Nat) : ∀ n,
         exact IH.1 _ _ _ d₀ xk xw.2 (Sig2.WK_subst hok s' yk) (Sig2.WF_subst hok s' yk yw.2)
           (by omega) b₁
       have hrw : ∀ i (hi : i < ks'.length) L, ks'[i] = .row L → rowWit s s' i = some (rs i) :=
-        fun i hi L hk => by have := he i hi; rw [hk] at this; exact this.1
+        fun i hi L hk => by have := he.w i hi; rw [hk] at this; exact this.1
       have rowsOk : ∀ i (hi : i < ks'.length) L, ks'[i] = .row L →
           (rs i).WK (ks ++ Γ) ∧ (rs i).WF (ks ++ Γ) :=
         fun i hi L hk => rowWit_ok (hrw i hi L hk) xk xw.2
       have fitsR : WitFits (ks ++ Γ) ks' rs := fun i hi L hk => by
-        have := he i hi; rw [hk] at this; exact this.2.2
+        have := he.w i hi; rw [hk] at this; exact ⟨this.2.2, he.lv i hi L hk⟩
       by_cases hall : allTyRooted ks' s' = true
       · obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ :=
           wits_agreeW yw.2 (tyRooted_of_all yw.2 hall) hrw d.toW
@@ -306,13 +298,13 @@ theorem subTW_exact (lvl : List Kind2 → Nat) (K : Nat) : ∀ n,
         obtain ⟨F, hF, hfuel⟩ : ∃ F, complSolver lvl (ks ++ Γ) ks' (exProbs ks ks' s s') =
             genSolver F (ks ++ Γ) ks' (exProbs ks ks' s s') ∧
             exactFuel lvl ks' (exProbs ks ks' s s') ≤ F := ⟨_, rfl, Nat.le_max_right _ _⟩
-        have hd := (ASubXWT.ex_fuel (.ex ts rs he hv d)).toW.toH xk yk
+        have hd := (ASubXWT.ex_fuel (.ex ts rs he hv d)).toH xk yk
         generalize exactFuel lvl ks' (exProbs ks ks' s s') = H at hd hfuel
         cases hd with
         | ex ts₁ rs₁ he₁ d₁ =>
         have hex₁ : ASubXH (ks ++ Γ) _ (.ex [] s)
             (.ex ks' (s'.rename (Ren.lift (· + ks.length) ks'.length))) :=
-          .ex ts₁ rs₁ (he₁.shared ks.length)
+          .ex ts₁ rs₁ ⟨he₁.wits.shared ks.length, he₁.lv⟩
             (by rw [List.nil_append, List.length_nil, Sig2.rename_lift_inst]; exact d₁)
         obtain ⟨⟨ts', rs'⟩, hm⟩ := Option.isSome_iff_exists.mp (matchG2_complete hex₁ (Nat.le_succ_of_le hfuel))
         obtain ⟨he', n₁, d'⟩ := matchG2_soundX hm
@@ -321,15 +313,15 @@ theorem subTW_exact (lvl : List Kind2 → Nat) (K : Nat) : ∀ n,
         have he'' : ExactWitsW ks' s s' ts' rs' (ks ++ Γ) := he'.unshare ks.length
         have rsC := he''.rows_clean xk xw.2
         have hK := kcSub_inst (Δ := Γ) (ks := ks') (ks' := ks) (rs := rs') he''.int
-        have dC := SubXW.kcH d'
+        have dC := SubXW.kcW d'
         rw [Sig2.kc_subst hK, Sig2.kc_of_WK xk, Sig2.kc_of_WK yk, inst_rows_eq rsC] at dC
-        have ag := ExactWitsW.er_agree he he'' rfl rfl
-        have dR := SubXWT.reheight d dC.weak rfl (inst_er_eq ag rfl)
+        have ag := ExactWitsW.er_agree he.w he'' rfl rfl
+        have dR := SubXWT.reheight d dC rfl (inst_er_eq ag rfl)
         have rowsOk' : ∀ i (hi : i < ks'.length) L, ks'[i] = .row L →
             (rs' i).WK (ks ++ Γ) ∧ (rs' i).WF (ks ++ Γ) := fun i hi L hk => by
           have := he'' i hi; rw [hk] at this; exact rowWit_ok this.1 xk xw.2
         have hfit : witFitsB (ks ++ Γ) ks' rs' = true := witFitsB_complete fun i hi L hk => by
-          have := he'' i hi; rw [hk] at this; exact this.2.2
+          have := he'' i hi; rw [hk] at this; exact ⟨this.2.2, he.lv.er ag i hi L hk⟩
         have hlv := lvlWitsB_exact he'' (hv.er ag)
         have a := tryOK (fun i => (ts' i).kc (ks ++ Γ)) rs'
           (witWKB_of (fun i _ _ => Ty.kc_WK _ _) (fun i hi L hk => (rowsOk' i hi L hk).1))

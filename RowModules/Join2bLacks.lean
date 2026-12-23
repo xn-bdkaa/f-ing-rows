@@ -1,4 +1,5 @@
 import RowModules.Join2bAssemble
+import RowModules.LevelLemmas
 
 /-!
 # Lacks constraints of the 2b join (J4 2b, step d)
@@ -37,10 +38,13 @@ theorem Tail2.subst_rowRen_tailVar {τ : Subst2} {g : Nat → Nat} (hτ : RowRen
 /-! ## The kinds of the result -/
 
 theorem joinKinds_row {ks : List Kind2} {solved : List Nat} {sol : List (List Label × Tail2)}
-    {body : Sig2} {i : Nat} {L : List Label} (h : ks[i]? = some (.row L)) (hi : i ∉ solved) :
-    ∃ L', (joinKinds ks solved sol body)[i]? = some (.row L') ∧ (∀ l ∈ L, l ∈ L') ∧
-      ∀ L'' t, (L'', t) ∈ sol → t.tailVar = some i → ∀ l ∈ L'' ++ t.labels, l ∈ L' := by
-  refine ⟨_, by simp [joinKinds, List.getElem?_mapIdx, h, hi]; rfl, fun l hl => ?_, ?_⟩
+    {lvOf : Nat → Nat → Nat} {body : Sig2} {i : Nat} {L : RowK} (h : ks[i]? = some (.row L))
+    (hi : i ∉ solved) :
+    ∃ L' : RowK, (joinKinds ks solved sol lvOf body)[i]? = some (.row L') ∧
+      (∀ l ∈ L.lacks, l ∈ L'.lacks) ∧
+      (∀ L'' t, (L'', t) ∈ sol → t.tailVar = some i → ∀ l ∈ L'' ++ t.labels, l ∈ L'.lacks) ∧
+      L'.lv = lvOf i L.lv := by
+  refine ⟨_, by simp [joinKinds, List.getElem?_mapIdx, h, hi]; rfl, fun l hl => ?_, ?_, rfl⟩
   · simp [List.mem_eraseDups, hl]
   · intro L'' t hm ht l hl
     simp only [List.mem_eraseDups, List.mem_append, List.mem_flatMap]
@@ -89,8 +93,8 @@ variable {Γ Δ : Ctx2} {ks : List Kind2} {φ : RBind} {θ : Subst} {c' : Nat} {
 
 /-- The join's result kinds, as `joinFlex` builds them (prefix `fresh(B) ++ ks`). -/
 def joinKs (Γ : Ctx2) (ks : List Kind2) (φ : RBind) (τ : Subst2) (B : Nat) (m : Sig2) : List Kind2 :=
-  joinKinds (List.replicate B (.row []) ++ ks) (φ.map fun e => joinOut ks.length Γ.length B e.1)
-    (φ.map fun e => (Kind2.rowLabels ks[e.1]?, τ.row e.1)) (m.subst τ)
+  joinKinds (List.replicate B (.row ⟨[], maxLv ks⟩) ++ ks) (φ.map fun e => joinOut ks.length Γ.length B e.1)
+    (φ.map fun e => (Kind2.rowLabels ks[e.1]?, τ.row e.1)) (joinLvs ks φ τ) (m.subst τ)
 
 theorem joinKs_length (Γ : Ctx2) (ks : List Kind2) (φ : RBind) (τ : Subst2) (B : Nat) (m : Sig2) :
     (joinKs Γ ks φ τ B m).length = B + ks.length := by
@@ -100,14 +104,14 @@ theorem joinKs_length (Γ : Ctx2) (ks : List Kind2) (φ : RBind) (τ : Subst2) (
 witnesses fit (in the lower bound's context Δ) and which keeps Γ's rows as Γ's. -/
 theorem witness_fits (hI : BindInv φ) (hk : ∀ x ∈ φ, joinFlexOf ks Γ.length x.1 = true)
     (hφ : Resp σ φ) (fφ : FreshB c' φ) (hc : ks.length + Γ.length ≤ c')
-    (hfit : ∀ v L, ks[v]? = some (.row L) → (σ.row v).Fits Δ L)
+    (hfit : ∀ v L, ks[v]? = some (.row L) → (σ.row v).Fits Δ L.lacks)
     (hrigV : ∀ u, joinFlexOf ks Γ.length u = false → ∃ u', σ.row u = .var u')
     (hrigK : ∀ u u' L, joinFlexOf ks Γ.length u = false → σ.row u = .var u' →
       Δ[u']? = some (.row L) → Δ[u']? = (ks ++ Γ)[u]?)
-    {v : Nat} {L : List Label} (hv : ks[v]? = some (.row L)) :
+    {v : Nat} {L : RowK} (hv : ks[v]? = some (.row L)) :
     let B := c' - (ks.length + Γ.length)
     let τ := joinSol (joinFlexOf ks Γ.length) θ φ (joinOut ks.length Γ.length B)
-    (τ.row v).fitsB (joinKs Γ ks φ τ B m ++ Γ) L = true := by
+    (τ.row v).fitsB (joinKs Γ ks φ τ B m ++ Γ) L.lacks = true := by
   intro B τ
   let flex := joinFlexOf ks Γ.length
   let f := joinOut ks.length Γ.length B
@@ -132,13 +136,13 @@ theorem witness_fits (hI : BindInv φ) (hk : ∀ x ∈ φ, joinFlexOf ks Γ.leng
   -- kinds of the result at a flexible unbound row
   have kindAt : ∀ u, u < c' → flex u = true → φ.lookup u = none →
       ∃ L', (joinKs Γ ks φ τ B m ++ Γ)[f u]? = some (.row L') ∧
-        (∀ l ∈ Kind2.rowLabels ks[u]?, l ∈ L') ∧
+        (∀ l ∈ Kind2.rowLabels ks[u]?, l ∈ L'.lacks) ∧
         ∀ e ∈ φ, (τ.row e.1).tailVar = some (f u) →
-          ∀ l ∈ Kind2.rowLabels ks[e.1]? ++ (τ.row e.1).labels, l ∈ L' := by
+          ∀ l ∈ Kind2.rowLabels ks[e.1]? ++ (τ.row e.1).labels, l ∈ L'.lacks := by
     intro u hu hf hl
     have hB : B = c' - (ks.length + Γ.length) := rfl
-    have hk' : ∃ K, (List.replicate B (Kind2.row []) ++ ks)[f u]? = some (.row K) ∧
-        Kind2.rowLabels ks[u]? = K ∧ f u < B + ks.length := by
+    have hk' : ∃ K, (List.replicate B (Kind2.row ⟨[], maxLv ks⟩) ++ ks)[f u]? = some (.row K) ∧
+        Kind2.rowLabels ks[u]? = K.lacks ∧ f u < B + ks.length := by
       by_cases hun : u < ks.length
       · have hfu : f u = u + B := by
           simp only [f, joinOut]; rw [if_pos (show u < ks.length + Γ.length by omega)]
@@ -158,12 +162,12 @@ theorem witness_fits (hI : BindInv φ) (hk : ∀ x ∈ φ, joinFlexOf ks Γ.leng
           simpa [flex, joinFlexOf, hun] using hf
         have hfu : f u = u - (ks.length + Γ.length) := by
           simp only [f, joinOut]; rw [if_neg (by omega)]
-        refine ⟨[], ?_, by simp [List.getElem?_eq_none (show ks.length ≤ u by omega), Kind2.rowLabels],
+        refine ⟨⟨[], maxLv ks⟩, ?_, by simp [List.getElem?_eq_none (show ks.length ≤ u by omega), Kind2.rowLabels],
           by omega⟩
         rw [hfu, List.getElem?_append_left (by simp only [List.length_replicate]; omega),
           List.getElem?_replicate, if_pos (by omega)]
     obtain ⟨K, hK, hKl, hlt⟩ := hk'
-    obtain ⟨L', h₁, h₂, h₃⟩ := joinKinds_row (sol := φ.map fun e => (Kind2.rowLabels ks[e.1]?, τ.row e.1))
+    obtain ⟨L', h₁, h₂, h₃, -⟩ := joinKinds_row (lvOf := joinLvs ks φ τ) (sol := φ.map fun e => (Kind2.rowLabels ks[e.1]?, τ.row e.1))
       (body := m.subst τ) hK (notSolved u hu hl)
     refine ⟨L', ?_, fun l hl' => h₂ l (hKl ▸ hl'), fun e he ht l hl' => h₃ _ _
       (List.mem_map.mpr ⟨e, he, rfl⟩) ht l hl'⟩
@@ -173,7 +177,7 @@ theorem witness_fits (hI : BindInv φ) (hk : ∀ x ∈ φ, joinFlexOf ks Γ.leng
     rw [hτv]; exact Tail2.subst_rowRen_labels (joinRen_rowRen θ f) _
   have hτtail : (τ.row v).tailVar = ((sol flex φ).row v).tailVar.map f := by
     rw [hτv]; exact Tail2.subst_rowRen_tailVar (joinRen_rowRen θ f) _
-  have hLv : Kind2.rowLabels ks[v]? = L := by simp [hv, Kind2.rowLabels]
+  have hLv : Kind2.rowLabels ks[v]? = L.lacks := by simp [hv, Kind2.rowLabels]
   cases hl : φ.lookup v with
   | none =>
     obtain ⟨L', hk, hL, -⟩ := kindAt v (by omega) hfv hl
@@ -234,11 +238,20 @@ theorem witness_fits (hI : BindInv φ) (hk : ∀ x ∈ φ, joinFlexOf ks Γ.leng
 
 end Fit
 
-/-- The lacks check passes once every operand row witness fits. -/
+/-- The operands' row witnesses respect their levels in the result: the join's level check. -/
+def JoinLvOk (Γ : Ctx2) (ks : List Kind2) (φ : RBind) (τ : Subst2) (B : Nat) (m : Sig2) : Prop :=
+  ∀ v L, ks[v]? = some (.row L) → (τ.row v).LvLe (joinKs Γ ks φ τ B m ++ Γ) L.lv
+
+/-- The check passes once every operand row witness fits and respects its level. -/
 theorem joinLacksOk_of_fits {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {φ : RBind} {τ : Subst2} {m : Sig2}
     {B : Nat} (h : ∀ v L, (ks₂ ++ ks₁)[v]? = some (.row L) →
-      (τ.row v).fitsB (joinKs Γ (ks₂ ++ ks₁) φ τ B m ++ Γ) L = true) :
+      (τ.row v).fitsB (joinKs Γ (ks₂ ++ ks₁) φ τ B m ++ Γ) L.lacks = true)
+    (hlv : JoinLvOk Γ (ks₂ ++ ks₁) φ τ B m) :
     joinLacksOk Γ ks₁ ks₂ φ τ m B = true := by
+  have h' : ∀ v L, (ks₂ ++ ks₁)[v]? = some (.row L) →
+      (τ.row v).fitsKB (joinKs Γ (ks₂ ++ ks₁) φ τ B m ++ Γ) L = true := fun v L hv => by
+    simp only [Tail2.fitsKB, Bool.and_eq_true]
+    exact ⟨h v L hv, (Tail2.lvLeB_iff _).mpr (hlv v L hv)⟩
   simp only [joinLacksOk, Bool.and_eq_true]
   refine ⟨List.all_eq_true.mpr fun i hi => ?_, List.all_eq_true.mpr fun i hi => ?_⟩
   · cases hk : ks₁[i]? with
@@ -251,7 +264,7 @@ theorem joinLacksOk_of_fits {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {φ : RBind} 
         have e : (ks₂ ++ ks₁)[joinLeft ks₂.length i]? = some (.row L) := by
           simp only [joinLeft]
           rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel]; exact hk
-        exact h _ L e
+        exact h' _ L e
   · have hi' : i < ks₂.length := List.mem_range.mp hi
     cases hk : ks₂[i]? with
     | none => rfl
@@ -263,7 +276,28 @@ theorem joinLacksOk_of_fits {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {φ : RBind} 
         have e : (ks₂ ++ ks₁)[joinRight ks₁.length ks₂.length i]? = some (.row L) := by
           simp only [joinRight, hi', ite_true]
           rw [List.getElem?_append_left hi']; exact hk
-        exact h _ L e
+        exact h' _ L e
+
+/-- The check includes the level check. -/
+theorem JoinLvOk.of_check {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {φ : RBind} {τ : Subst2} {m : Sig2}
+    {B : Nat} (h : joinLacksOk Γ ks₁ ks₂ φ τ m B = true) :
+    JoinLvOk Γ (ks₂ ++ ks₁) φ τ B m := by
+  simp only [joinLacksOk, Bool.and_eq_true] at h
+  have h₁ := witFitsB_sound h.1
+  have h₂ := witFitsB_sound h.2
+  intro v L hv
+  have hvn := lt_of_getElem?_eq_some hv
+  by_cases hi : v < ks₂.length
+  · rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, Option.some.injEq] at hv
+    have := (h₂ v hi L hv).2
+    simp only [joinRight, hi, ite_true] at this
+    exact this
+  · have hv₁ : v - ks₂.length < ks₁.length := by simp at hvn; omega
+    rw [List.getElem?_append_right (by omega), List.getElem?_eq_getElem hv₁,
+      Option.some.injEq] at hv
+    have := (h₁ _ hv₁ L hv).2
+    simp only [joinLeft, Nat.sub_add_cancel (Nat.le_of_not_lt hi)] at this
+    exact this
 
 /-! ## The meet's fresh counter only grows -/
 
@@ -343,7 +377,8 @@ end
 whose row witnesses fit their constraints in the lower bound's context Δ and which sends Γ's
 rows to Δ's row variables of the same kind, the meet's output gives a solver run and a type
 unification that succeed, and the join is defined exactly when the shared components (the
-meet's checks and the solver's pairs) agree by normal form and the result is well-formed (the
+meet's checks and the solver's pairs) agree by normal form, the operands' rows respect their
+levels in the result (`JoinLvOk`), and the result is well-formed (the
 join checks it, user decision 2026-12-17; that the check always passes here is not yet proved). -/
 theorem joinFlex_defined_full {Γ Δ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Row2} {m : Sig2}
     {o : MeetOut} {c k : Nat} {σ : Subst2}
@@ -351,7 +386,7 @@ theorem joinFlex_defined_full {Γ Δ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r�
       ((ks₂ ++ ks₁).length + Γ.length) ((Sig2.str r₁).rename (joinLeft ks₂.length))
       ((Sig2.str r₂).rename (joinRight ks₁.length ks₂.length)) = some (m, o, c))
     (hs : Sharing (joinFlexOf (ks₂ ++ ks₁) Γ.length) c (ks₂ ++ ks₁).length k o σ)
-    (hfit : ∀ v L, (ks₂ ++ ks₁)[v]? = some (.row L) → (σ.row v).Fits Δ L)
+    (hfit : ∀ v L, (ks₂ ++ ks₁)[v]? = some (.row L) → (σ.row v).Fits Δ L.lacks)
     (hrigK : ∀ u u' L, joinFlexOf (ks₂ ++ ks₁) Γ.length u = false → σ.row u = .var u' →
       Δ[u']? = some (.row L) → Δ[u']? = (ks₂ ++ ks₁ ++ Γ)[u]?) :
     ∃ φ P c' θ, solveRows (joinFlexOf (ks₂ ++ ks₁) Γ.length) c o.roweqs o.absorb = some (φ, P, c') ∧
@@ -359,7 +394,8 @@ theorem joinFlex_defined_full {Γ Δ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r�
       let B := c' - ((ks₂ ++ ks₁).length + Γ.length)
       let τ := joinSol (joinFlexOf (ks₂ ++ ks₁) Γ.length) θ φ (joinOut (ks₂ ++ ks₁).length Γ.length B)
       ((ASig2.joinFlex Γ ks₁ ks₂ r₁ r₂).isSome ↔
-        (∀ p ∈ o.checks ++ P, NfEq τ p) ∧ (joinResult Γ ks₁ ks₂ φ τ m B).wfB Γ = true) := by
+        (∀ p ∈ o.checks ++ P, NfEq τ p) ∧ JoinLvOk Γ (ks₂ ++ ks₁) φ τ B m ∧
+          (joinResult Γ ks₁ ks₂ φ τ m B).wfB Γ = true) := by
   obtain ⟨φ, P, c', θ, hsol, hθ, hiff⟩ := joinFlex_defined hm hs
   refine ⟨φ, P, c', θ, hsol, hθ, ?_⟩
   intro B τ
@@ -377,13 +413,14 @@ theorem joinFlex_defined_full {Γ Δ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r�
       simp only [joinFlexOf, Bool.or_eq_true, decide_eq_true_eq]; exact .inr (by omega)
     rw [hu] at this; cases this
   have fits : ∀ v L, (ks₂ ++ ks₁)[v]? = some (.row L) →
-      (τ.row v).fitsB (joinKs Γ (ks₂ ++ ks₁) φ τ B m ++ Γ) L = true := fun v L hv =>
+      (τ.row v).fitsB (joinKs Γ (ks₂ ++ ks₁) φ τ B m ++ Γ) L.lacks = true := fun v L hv =>
     witness_fits (θ := θ) (m := m) (Δ := Δ) hI hk hφ' fφ' (by omega)
       (fun v L hv => by
         have hvn := lt_of_getElem?_eq_some hv
         rw [hb.2 v (by omega)]; exact hfit v L hv)
       rig'.var
       (fun u u' L hu e hL => by rw [hb.2 u (rigLt u hu)] at e; exact hrigK u u' L hu e hL) hv
-  exact hiff.trans ⟨fun h => ⟨h.1, h.2.2⟩, fun h => ⟨h.1, joinLacksOk_of_fits fits, h.2⟩⟩
+  exact hiff.trans ⟨fun h => ⟨h.1, .of_check h.2.1, h.2.2⟩,
+    fun h => ⟨h.1, joinLacksOk_of_fits fits h.2.1, h.2.2⟩⟩
 
 end RowModules

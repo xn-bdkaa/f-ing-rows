@@ -554,8 +554,8 @@ theorem bin_wf {Γ : Ctx2} {op : ASig2 → ASig2 → Option ASig2}
       have hx := ha x rfl; have hy := hb y rfl
       exact hop x y z hx.1 hy.1 hx.2 hy.2 h
 
-theorem rowAt_ok {Δ : Ctx2} {j : Nat} {L : List Label} {r : Row2} (hj : Δ[j]? = some (.row L))
-    (hk : r.WK Δ) (hw : r.WF Δ) (hf : (Tail2.nest r).Fits Δ L) : (rowAt j r).Ok Δ Δ := by
+theorem rowAt_ok {Δ : Ctx2} {j : Nat} {L : RowK} {r : Row2} (hj : Δ[j]? = some (.row L))
+    (hk : r.WK Δ) (hw : r.WF Δ) (hf : (Tail2.nest r).Fits Δ L.lacks) : (rowAt j r).Ok Δ Δ := by
   refine ⟨fun i hi => by simp only [rowAt]; exact hi, fun i L' hi => ?_⟩
   simp only [rowAt]
   split
@@ -693,7 +693,7 @@ mutual
                   have hok := rowAt_ok (r := r.rename (· + ks.length)) hΔ
                     (Row2.WK_rename hren r hrk) (Row2.WF_rename hren r hrw.2.2)
                     (by
-                      have := Tail2.Fits_rename hren (Tail2.fitsB_sound hfit)
+                      have := Tail2.Fits_rename hren (Tail2.fitsB_sound (Bool.and_eq_true_iff.mp hfit).1)
                       simpa [Tail2.rename] using this)
                   refine ASig2.nf_wf' (ks := ks)
                     (Sig2.WK_substK (rowAt_kok (Row2.WK_rename hren r hrk)) s hsk)
@@ -790,7 +790,7 @@ mutual
         · exact ⟨⟨List.nodup_nil, by simp [Row2.labels, Row2.fields, Tail2.fields]⟩,
             fun j hj => by
               simp only [Row2.tailVar, Tail2.tailVar, Option.some.injEq] at hj
-              subst hj; exact ⟨L, rfl, fun l hl => by simp [Row2.labels, Row2.fields, Tail2.fields] at hl⟩,
+              subst hj; exact ⟨L.kind, rfl, fun l hl => by simp [Row2.labels, Row2.fields, Tail2.fields] at hl⟩,
             trivial⟩
     | C, .rowEq l S, x, hC, h, ks, r, hx, hl => by
         simp only [elabD2] at h
@@ -853,7 +853,7 @@ end
 /-! ## Modules -/
 
 theorem witWKB_row {Γ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2}
-    (h : witWKB Γ ks ts rs = true) {i : Nat} (hi : i < ks.length) {L : List Label}
+    (h : witWKB Γ ks ts rs = true) {i : Nat} (hi : i < ks.length) {L : RowK}
     (hk : ks[i] = .row L) : (rs i).WK Γ := by
   have := List.all_eq_true.mp h i (List.mem_range.mpr hi)
   simp only [List.getElem?_eq_getElem hi, hk] at this

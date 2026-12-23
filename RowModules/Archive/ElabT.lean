@@ -399,7 +399,7 @@ mutual
                 (ASig2.wkB_sound _ hx) trivial ⟨fun i hi => ?_, hsub⟩ (appDetB_iff.mp hd)
               split
               · rename_i hk; exact witWKB_ty hw hi hk
-              · rename_i L hk; exact ⟨exactRowsB_sound hex hi hk, hfit i hi L hk⟩
+              · rename_i L hk; exact ⟨exactRowsB_sound hex hi hk, (hfit i hi L hk).1⟩
             · cases h
           · cases h
         · cases h

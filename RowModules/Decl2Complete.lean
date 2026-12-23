@@ -372,7 +372,7 @@ theorem matchApp_check {sv : Solver} {f : Nat} {Γ : Ctx2} {s t : Sig2} {ks : Li
     {ts : Nat → Ty} {rs : Nat → Tail2} (h : matchApp sv f Γ s ks t = some (ts, rs)) :
     subA sv f Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) = true := by
   unfold matchApp at h
-  have key : ∀ ts₀ rs₀, (if witFitsB Γ ks rs₀ &&
+  have key : ∀ ts₀ rs₀, (if witLacksB Γ ks rs₀ &&
       subA sv f Γ s (t.subst (Subst2.inst ks.length 0 ts₀ rs₀)) then some (ts₀, rs₀) else none) =
       some (ts, rs) → subA sv f Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) = true := by
     intro ts₀ rs₀ h

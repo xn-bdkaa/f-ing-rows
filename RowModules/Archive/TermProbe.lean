@@ -111,7 +111,7 @@ mutual
         let (tk, s) := pick s (rows + 2)
         let tail : Option Nat := if tk = rows + 1 then none else some tk
         let (lb, s) := pick s 8
-        (.fct [.row (subsetOf lb)] (.str (Row2.ofFlat fs₁ (some 0)))
+        (.fct [.row ⟨subsetOf lb, 0⟩] (.str (Row2.ofFlat fs₁ (some 0)))
           (.ex [] (.str (Row2.ofFlat fs₂ tail))), s)
   partial def genRec : Nat → Nat → Nat → Sig2 × Nat
     | d, rows, s =>
@@ -269,7 +269,7 @@ mutual
         let (bits₂, s) := pick s 8
         let (fs₂, s) := genFieldsB d (rows + 1) (subsetOf bits₂) s
         let (tk, s) := pick s (rows + 1)
-        (.fct [.row []] (.str (Row2.ofFlat fs₁ (some 0)))
+        (.fct [.row ⟨[], 0⟩] (.str (Row2.ofFlat fs₁ (some 0)))
           (.ex [] (.str (Row2.ofFlat fs₂ (some tk)))), s)
   partial def genRecB : Nat → Nat → Nat → Sig2 × Nat
     | d, rows, s =>
@@ -374,7 +374,7 @@ mutual
         let (n₂, s) := pick s 3
         let (body, s) := genC d (rows + 1) s
         let (cod, s) := genC d (rows + 1) s
-        (.fct [.row []] (.str (Row2.ofFlat [("x", chainR n₁ (some 0)), ("y", body)] (some 0)))
+        (.fct [.row ⟨[], 0⟩] (.str (Row2.ofFlat [("x", chainR n₁ (some 0)), ("y", body)] (some 0)))
           (.ex [] (.str (Row2.ofFlat [("x", chainR n₂ (some 0)), ("y", cod)] none))), s)
 end
 
@@ -451,11 +451,11 @@ def csDeep (m : Nat) (o : Bool) : Sig2 :=
   csWrap m (csRec (if o then [("e", .val .int), ("z", .val .int)]
     else [("z", .val .int), ("e", .val .int)]))
 def csA (n : Nat) : Sig2 :=
-  .fct [.row [], .row []] (csRec [("d1", csRc [] (some 0)), ("d2", csRc [] (some 1))])
+  .fct [.row ⟨[], 0⟩, .row ⟨[], 0⟩] (csRec [("d1", csRc [] (some 0)), ("d2", csRc [] (some 1))])
     (.ex [] (csWrap n (csRec [("p", csRc [] (some 1)), ("q", csRc [] (some 0))])))
 def csB (n m : Nat) : Sig2 :=
   .fct [] (csRec [("d1", csRc [("w", csDeep m true)]), ("d2", csRc [("w", csDeep m false)])])
-    (.ex [.row []] (csWrap n (csRec [("p", csRc [] (some 0)), ("q", csRc [] (some 0))])))
+    (.ex [.row ⟨[], 0⟩] (csWrap n (csRec [("p", csRc [] (some 0)), ("q", csRc [] (some 0))])))
 
 /-- `(m, answer, stab, depth A, depth B)` along the family. -/
 def copySwap (ms : List Nat) : List (Nat × Bool × Nat × Nat × Nat) :=
@@ -475,12 +475,12 @@ Measured with `n = m = 8`: the least fuel deciding (`true`) is 35, 47, 59, 71 fo
 /-- A side, k levels: ∀ρa ρb. {e1:⟨..ρa⟩, e2:⟨..ρb⟩} → {cmp: Chain[{p:⟨..ρb⟩, q:⟨..ρa⟩}], p:⟨..ρb⟩, q:⟨..ρa⟩, h: next} -/
 def ckA (n : Nat) : Nat → Sig2
   | 0 => .val .int
-  | k + 1 => .fct [(.row []), (.row [])] (csRec [("e1", csRc [] (some 0)), ("e2", csRc [] (some 1))])
+  | k + 1 => .fct [(.row ⟨[], 0⟩), (.row ⟨[], 0⟩)] (csRec [("e1", csRc [] (some 0)), ("e2", csRc [] (some 1))])
       (.ex [] (csRec [("cmp", csWrap n (csRec [("p", csRc [] (some 1)), ("q", csRc [] (some 0))])),
         ("p", csRc [] (some 1)), ("q", csRc [] (some 0)), ("h", ckA n k)]))
 /-- B side codomain, under the p-copy (var 0) and the q-copy (var 1) of the previous level. -/
 def ckCod (n : Nat) (next : Sig2) : ASig2 :=
-  .ex [(.row []), (.row []), (.row [])] (csRec [("cmp", csWrap n (csRec [("p", csRc [] (some 2)), ("q", csRc [] (some 2))])),
+  .ex [(.row ⟨[], 0⟩), (.row ⟨[], 0⟩), (.row ⟨[], 0⟩)] (csRec [("cmp", csWrap n (csRec [("p", csRc [] (some 2)), ("q", csRc [] (some 2))])),
     ("p", csRc [] (some 0)), ("q", csRc [] (some 1)), ("h", next)])
 /-- B side, inner level: domain pieces extend the previous copies by a chain. -/
 def ckB (n : Nat) : Nat → Sig2
@@ -541,8 +541,8 @@ mutual
         let (rc, s) := pick s 2
         let (tk, s) := pick s (rows + nb + nx + 1)
         let tail : Option Nat := if tk = rows + nb + nx then none else some tk
-        (.fct (List.replicate nb (.row [])) (.str (Row2.ofFlat fs₁ none))
-          (.ex (List.replicate nx (.row []))
+        (.fct (List.replicate nb (.row ⟨[], 0⟩)) (.str (Row2.ofFlat fs₁ none))
+          (.ex (List.replicate nx (.row ⟨[], 0⟩))
             (if rc = 0 then .rcomp (Row2.ofFlat fs₂ tail) else .str (Row2.ofFlat fs₂ tail))), s)
   partial def genRecE : Nat → Nat → Nat → Sig2 × Nat
     | d, rows, s =>

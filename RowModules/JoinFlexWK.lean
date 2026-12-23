@@ -20,7 +20,7 @@ namespace RowModules
 /-- Γ₂ has a type where Γ₁ has one, and a row where Γ₁ has one (labels may differ). -/
 def KindLe (Γ₁ Γ₂ : Ctx2) : Prop :=
   (∀ i : Nat, Γ₁[i]? = some Kind2.ty → Γ₂[i]? = some Kind2.ty) ∧
-    ∀ (i : Nat) (L : List Label), Γ₁[i]? = some (Kind2.row L) → ∃ L', Γ₂[i]? = some (Kind2.row L')
+    ∀ (i : Nat) (L : RowK), Γ₁[i]? = some (Kind2.row L) → ∃ L', Γ₂[i]? = some (Kind2.row L')
 
 theorem KindLe.cons {Γ₁ Γ₂ : Ctx2} (h : KindLe Γ₁ Γ₂) (ks : List Kind2) :
     KindLe (ks ++ Γ₁) (ks ++ Γ₂) := by
@@ -213,15 +213,15 @@ theorem unifyRowsB_fresh {flex : Nat → Bool} {φ φ' : RBind} {c c' : Nat} {a 
 /-! ## The solver's keys and tails are rows -/
 
 /-- `j` is a row variable of Δ. -/
-def RowK (Δ : Ctx2) (j : Nat) : Prop := ∃ L, Δ[j]? = some (.row L)
+def RowKd (Δ : Ctx2) (j : Nat) : Prop := ∃ L, Δ[j]? = some (.row L)
 
 /-- Every binding's key and tail is a row variable of Δ. -/
 def TailsK (Δ : Ctx2) (φ : RBind) : Prop :=
-  ∀ x ∈ φ, RowK Δ x.1 ∧ ∀ j, x.2.2 = some j → RowK Δ j
+  ∀ x ∈ φ, RowKd Δ x.1 ∧ ∀ j, x.2.2 = some j → RowKd Δ j
 
 theorem resolve_tailK {Δ : Ctx2} {φ : RBind} (hφ : TailsK Δ φ) {fs : List (Label × Sig2)}
-    {t : Option Nat} (ht : ∀ j, t = some j → RowK Δ j) :
-    ∀ j, (φ.resolve fs t).2 = some j → RowK Δ j := by
+    {t : Option Nat} (ht : ∀ j, t = some j → RowKd Δ j) :
+    ∀ j, (φ.resolve fs t).2 = some j → RowKd Δ j := by
   intro j hj
   rcases resolveR_tail (φ := φ) (φ.length + 1) fs t with h | ⟨x, hx, h⟩
   · exact ht j (h ▸ hj)
@@ -229,8 +229,8 @@ theorem resolve_tailK {Δ : Ctx2} {φ : RBind} (hφ : TailsK Δ φ) {fs : List (
 
 theorem unifyRowsB_tails {Δ : Ctx2} {flex : Nat → Bool} {φ φ' : RBind} {c c' cF : Nat}
     {a b : FRow} {ps : List (Sig2 × Sig2)} (hφ : TailsK Δ φ)
-    (ha : ∀ j, a.2 = some j → RowK Δ j) (hb : ∀ j, b.2 = some j → RowK Δ j)
-    (hfr : ∀ j, c ≤ j → j < cF → RowK Δ j) (hc : c' ≤ cF)
+    (ha : ∀ j, a.2 = some j → RowKd Δ j) (hb : ∀ j, b.2 = some j → RowKd Δ j)
+    (hfr : ∀ j, c ≤ j → j < cF → RowKd Δ j) (hc : c' ≤ cF)
     (h : unifyRowsB flex φ c a b = some (φ', ps, c')) : TailsK Δ φ' := by
   obtain ⟨-, hx⟩ := unifyRowsB_fresh h
   have ra := resolve_tailK (fs := a.1) hφ ha
@@ -297,9 +297,9 @@ theorem solveRowsB_tails {Δ : Ctx2} {flex : Nat → Bool} :
       (A : List (Nat × List (Label × Sig2) × Option Nat)) (E : List (Sig2 × Sig2))
       (φ' : RBind) (E' : List (Sig2 × Sig2)) (c' : Nat),
       (∀ e ∈ Q, e.1.WK Δ ∧ e.2.WK Δ) →
-      (∀ x ∈ A, RowK Δ x.1 ∧ (∀ p ∈ x.2.1, p.2.WK Δ) ∧ ∀ j, x.2.2 = some j → RowK Δ j) →
+      (∀ x ∈ A, RowKd Δ x.1 ∧ (∀ p ∈ x.2.1, p.2.WK Δ) ∧ ∀ j, x.2.2 = some j → RowKd Δ j) →
       (∀ x ∈ φ, ∀ p ∈ x.2.1, p.2.WK Δ) → TailsK Δ φ →
-      (∀ j, c ≤ j → j < c' → RowK Δ j) →
+      (∀ j, c ≤ j → j < c' → RowKd Δ j) →
       solveRowsB flex f φ c Q D A E = some (φ', E', c') → TailsK Δ φ'
   | 0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, h => by simp [solveRowsB] at h
   | f + 1, φ, c, (r₁, r₂) :: Q, D, A, E, φ', E', c', hQ, hA, hφ, hT, hfr, h => by
@@ -346,8 +346,8 @@ theorem solveRowsB_tails {Δ : Ctx2} {flex : Nat → Bool} :
 theorem solveRows_tails {Δ : Ctx2} {flex : Nat → Bool} {c : Nat} {Q : List (Row2 × Row2)}
     {A : List (Nat × List (Label × Sig2) × Option Nat)} {φ : RBind} {P : List (Sig2 × Sig2)}
     {c' : Nat} (hQ : ∀ e ∈ Q, e.1.WK Δ ∧ e.2.WK Δ)
-    (hA : ∀ x ∈ A, RowK Δ x.1 ∧ (∀ p ∈ x.2.1, p.2.WK Δ) ∧ ∀ j, x.2.2 = some j → RowK Δ j)
-    (hfr : ∀ j, c ≤ j → j < c' → RowK Δ j) (h : solveRows flex c Q A = some (φ, P, c')) :
+    (hA : ∀ x ∈ A, RowKd Δ x.1 ∧ (∀ p ∈ x.2.1, p.2.WK Δ) ∧ ∀ j, x.2.2 = some j → RowKd Δ j)
+    (hfr : ∀ j, c ≤ j → j < c' → RowKd Δ j) (h : solveRows flex c Q A = some (φ, P, c')) :
     TailsK Δ φ ∧ c ≤ c' := by
   unfold solveRows at h
   refine ⟨solveRowsB_tails _ [] c _ [] A [] φ P c' (fun e he => by
@@ -396,9 +396,9 @@ theorem Subst2.KOk.postRen {σ : Subst2} {Δ Δ₁ Δ₂ : Ctx2} {f : Nat → Na
     (hf : Ctx2.RenOk f Δ₁ Δ₂) : (σ.postRen f).KOk Δ Δ₂ :=
   ⟨fun i hi => Ty.WK_rename hf _ (h.1 i hi), fun i L hi => Tail2.WK_rename hf _ (h.2 i L hi)⟩
 
-theorem joinOut_renOk (ks Γ : Ctx2) (B : Nat) :
-    Ctx2.RenOk (joinOut ks.length Γ.length B) (ks ++ Γ ++ List.replicate B (.row []))
-      (List.replicate B (.row []) ++ ks ++ Γ) := by
+theorem joinOut_renOk (ks Γ : Ctx2) (B : Nat) (K₀ : RowK) :
+    Ctx2.RenOk (joinOut ks.length Γ.length B) (ks ++ Γ ++ List.replicate B (.row K₀))
+      (List.replicate B (.row K₀) ++ ks ++ Γ) := by
   intro i k hi
   simp only [joinOut]
   by_cases h : i < ks.length + Γ.length
@@ -418,8 +418,9 @@ theorem joinOut_renOk (ks Γ : Ctx2) (B : Nat) :
     exact hi
 
 theorem joinKinds_le (ks : List Kind2) (solved : List Nat) (sol : List (List Label × Tail2))
-    (body : Sig2) (Γ : Ctx2) : KindLe (ks ++ Γ) (joinKinds ks solved sol body ++ Γ) := by
-  have hlen : (joinKinds ks solved sol body).length = ks.length := by simp [joinKinds]
+    (lvOf : Nat → Nat → Nat) (body : Sig2) (Γ : Ctx2) :
+    KindLe (ks ++ Γ) (joinKinds ks solved sol lvOf body ++ Γ) := by
+  have hlen : (joinKinds ks solved sol lvOf body).length = ks.length := by simp [joinKinds]
   refine ⟨fun i hi => ?_, fun i L hi => ?_⟩
   · by_cases hk : i < ks.length
     · rw [List.getElem?_append_left hk] at hi
@@ -458,15 +459,15 @@ theorem ASig2.joinFlex_wk {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Ro
         have hc0 := Sig2.meetB_mono _ _ _ _ _ _ hm
         have hcc : c ≤ c' := by unfold solveRows at hsol; exact solveRowsB_mono _ _ _ _ _ _ _ _ _ _ hsol
         -- the solver's context: ks ++ Γ, then the fresh rows
-        let Δ' := ks ++ Γ ++ List.replicate B (.row [])
-        have hfr : ∀ j, ks.length + Γ.length ≤ j → j < c' → RowK Δ' j := fun j h₁ h₂ => by
-          refine ⟨[], ?_⟩
-          show (ks ++ Γ ++ List.replicate B (.row []))[j]? = _
+        let Δ' := ks ++ Γ ++ List.replicate B (.row ⟨[], maxLv ks⟩)
+        have hfr : ∀ j, ks.length + Γ.length ≤ j → j < c' → RowKd Δ' j := fun j h₁ h₂ => by
+          refine ⟨⟨[], maxLv ks⟩, ?_⟩
+          show (ks ++ Γ ++ List.replicate B (.row ⟨[], maxLv ks⟩))[j]? = _
           rw [List.getElem?_append_right (by simp; omega), List.getElem?_replicate]
           simp only [List.length_append]
           rw [if_pos (by omega)]
         have hle : KindLe (ks ++ Γ) Δ' := by
-          have := KindLe.append (ks ++ Γ) (List.replicate B (.row []))
+          have := KindLe.append (ks ++ Γ) (List.replicate B (.row ⟨[], maxLv ks⟩))
           simpa [Δ', List.append_assoc] using this
         have wa' := Sig2.WK_le hle _ wa
         have wb' := Sig2.WK_le hle _ wb
@@ -481,8 +482,8 @@ theorem ASig2.joinFlex_wk {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Ro
           obtain ⟨r, hr, hpr⟩ := (pa x hx).2.2.1 p hp
           exact Row2.WK_fields hr p hpr
         obtain ⟨hPwk, hφwk⟩ := solveRows_wk hQf hAf hsol
-        have hA : ∀ x ∈ o.absorb, RowK Δ' x.1 ∧ (∀ p ∈ x.2.1, p.2.WK Δ') ∧
-            ∀ j, x.2.2 = some j → RowK Δ' j := fun x hx => by
+        have hA : ∀ x ∈ o.absorb, RowKd Δ' x.1 ∧ (∀ p ∈ x.2.1, p.2.WK Δ') ∧
+            ∀ j, x.2.2 = some j → RowKd Δ' j := fun x hx => by
           obtain ⟨-, ⟨r, hr, ht⟩, -, htl⟩ := pa x hx
           refine ⟨Row2.WK_tail hr _ ht, hAf x hx, fun j hj => ?_⟩
           rcases htl j hj with ⟨r', hr', ht'⟩ | ⟨h₁, h₂⟩
@@ -503,7 +504,7 @@ theorem ASig2.joinFlex_wk {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Ro
           exact Row2.WK_substK (ofTy_kok hθk) _ (RBind.rows_wk hφwk hT x hx)
         have hσ := (rowsSubst_kok (flex := fun k => (decide (k < ks.length) &&
             Kind2.isRowO ks[k]?) || decide (ks.length + Γ.length ≤ k)) hθk hrows).postRen
-          (joinOut_renOk ks Γ B)
+          (joinOut_renOk ks Γ B _)
         have hbody := Sig2.WK_substK hσ m hmw
         split at h
         · split at h
@@ -511,7 +512,7 @@ theorem ASig2.joinFlex_wk {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Ro
             · simp only [Option.some.injEq] at h
               subst h
               refine ASig2.nf_wk _ Γ ?_
-              exact Sig2.WK_le (joinKinds_le _ _ _ _ Γ) _ hbody
+              exact Sig2.WK_le (joinKinds_le _ _ _ _ _ Γ) _ hbody
             · cases h
           · cases h
         · cases h

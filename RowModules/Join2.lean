@@ -246,7 +246,7 @@ theorem Sub2.of_nf_eq {Γ : Ctx2} {a b : Sig2} (e : a.nf = b.nf) : Sub2 Γ a b :
 
 /-- A type substitution respects lacks constraints. -/
 theorem Subst2.ofTy_lok (θ : Subst) (Γ : Ctx2) : (Subst2.ofTy θ).LOk Γ Γ :=
-  fun _ _ hi => Tail2.var_fits hi
+  fun _ _ hi => Tail2.var_fitsK hi
 
 /-- Equations of two normal forms, solved by θ, make the two signatures equivalent. -/
 theorem Sub2.of_structEqs {Γ : Ctx2} {s t : Sig2} {E : List DEqn} {θ : Subst}

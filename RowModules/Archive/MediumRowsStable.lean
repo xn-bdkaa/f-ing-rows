@@ -191,7 +191,7 @@ def unitA : ASig2 := .ex [] (.str .nil)
 /-- A functor field without row binders. -/
 def Fld : Sig2 := .fct [] (.str (.cons "a" (.val .int) .nil)) unitA
 /-- `∀ρ. {..ρ} → {..ρ}` -/
-def Fid : Sig2 := .fct [.row []] (.str (.tail (.var 0))) (.ex [] (.str (.tail (.var 0))))
+def Fid : Sig2 := .fct [.row ⟨[], 0⟩] (.str (.tail (.var 0))) (.ex [] (.str (.tail (.var 0))))
 /-- `{g : Fld} → {g : Fld}` -/
 def Gsp : Sig2 := .fct [] (.str (.cons "g" Fld .nil)) (.ex [] (.str (.cons "g" Fld .nil)))
 

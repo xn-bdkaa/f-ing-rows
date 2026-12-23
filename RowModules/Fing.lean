@@ -96,24 +96,24 @@ mutual
     | _, _, .sig _, .sig _, .sig h₁ h₂, sf, tf => .sig (ASubXH.fing h₁ sf tf) (ASubXH.fing h₂ tf sf)
     | _, _, .fct ks s x, .fct ks' s' x', .fct ts rs he d c, ⟨ka, sf, xf⟩, ⟨_, s'f, x'f⟩ => by
         have hr : ∀ i (hi : i < ks.length), rs i = .nest .nil := fun i hi => by
-          have := he i hi; rw [Kind2.allTy_spec ka i hi] at this; exact this.2
+          have := he.wits i hi; rw [Kind2.allTy_spec ka i hi] at this; exact this.2
         have e := noRows_inst (m := ks'.length) (ts := ts) ka hr
         have d' := SubXH.fing d s'f (Sig2.RF_subst _ s sf)
         have c' := ASubXH.fing c (ASig2.RF_subst _ x xf) x'f
         rw [Sig2.subst_ext e] at d'
         rw [ASig2.subst_ext e] at c'
         refine .fct ts (fun i hi => ?_) d' c'
-        have := he i hi; rw [Kind2.allTy_spec ka i hi] at this; exact this.1
+        have := he.wits i hi; rw [Kind2.allTy_spec ka i hi] at this; exact this.1
   theorem ASubXH.fing : ∀ {Γ : Ctx2} {n : Nat} {x y : ASig2}, ASubXH Γ n x y → x.RF → y.RF →
       FASub Γ x y
     | _, _, .ex ks s, .ex ks' s', .ex ts rs he d, ⟨_, sf⟩, ⟨ka, s'f⟩ => by
         have hr : ∀ i (hi : i < ks'.length), rs i = .nest .nil := fun i hi => by
-          have := he i hi; rw [Kind2.allTy_spec ka i hi] at this; exact this.2
+          have := he.wits i hi; rw [Kind2.allTy_spec ka i hi] at this; exact this.2
         have e := noRows_inst (m := ks.length) (ts := ts) ka hr
         have d' := SubXH.fing d sf (Sig2.RF_subst _ s' s'f)
         rw [Sig2.subst_ext e] at d'
         refine .ex ts (fun i hi => ?_) d'
-        have := he i hi; rw [Kind2.allTy_spec ka i hi] at this; exact this.1
+        have := he.wits i hi; rw [Kind2.allTy_spec ka i hi] at this; exact this.1
   theorem FSubXH.fing : ∀ {Γ : Ctx2} {n : Nat} {r : Row2} {fs : List (Label × Sig2)},
       FSubXH Γ n r fs → (Sig2.str r).RF → (∀ p ∈ fs, p.2.RF) → FFields Γ r fs
     | _, _, _, _, .nil, _, _ => .nil
@@ -129,6 +129,10 @@ theorem inst_ok_ty {Γ : Ctx2} {ks ks' : List Kind2} {ts : Nat → Ty} (ka : Kin
   Subst2.inst_ok' (witWKB_of (fun i hi _ => hw i hi) (fun i hi L hk => (noRow ka i hi L hk).elim))
     (witFitsB_complete (fun i hi L hk => (noRow ka i hi L hk).elim))
     (fun i hi L hk => (noRow ka i hi L hk).elim)
+
+/-- Without row binders the level condition is empty. -/
+theorem witLv_ty {Γ : Ctx2} {ks : List Kind2} {rs : Nat → Tail2} (h : Kind2.allTy ks = true) :
+    WitLv Γ ks rs := fun i hi K hk => by rw [Kind2.allTy_spec h i hi] at hk; cases hk
 
 theorem exactWits_ty {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {ts : Nat → Ty}
     (ka : Kind2.allTy ks = true) (hw : ∀ i (hi : i < ks.length), (ts i).WK Δ) :
@@ -165,7 +169,7 @@ mutual
           (Sig2.WF_subst hok s sk.1 sw.2.1) (Sig2.RF_subst _ s sf.2.1)
         obtain ⟨n₂, b⟩ := FASub.exact c (ASig2.WK_subst hok x sk.2)
           (ASig2.WF_subst hok x sk.2 sw.2.2) (ASig2.RF_subst _ x sf.2.2) tk.2 tw.2.2 tf.2.2
-        exact ⟨max n₁ n₂ + 1, .fct ts noRows (exactWits_ty sf.1 hw)
+        exact ⟨max n₁ n₂ + 1, .fct ts noRows ⟨exactWits_ty sf.1 hw, witLv_ty sf.1⟩
           (SubXH.mono a (Nat.le_max_left _ _)) (ASubXH.mono b (Nat.le_max_right _ _))⟩
   theorem FASub.exact : ∀ {Γ : Ctx2} {x y : ASig2}, FASub Γ x y → x.WK Γ → x.WF Γ → x.RF →
       y.WK Γ → y.WF Γ → y.RF → ∃ n, ASubXH Γ n x y
@@ -173,7 +177,7 @@ mutual
         have hok := inst_ok_ty (Γ := Γ) (ks' := ks) yf.1 hw
         obtain ⟨n, a⟩ := FSub.exact d xk xw.2 xf.2 (Sig2.WK_subst hok s' yk)
           (Sig2.WF_subst hok s' yk yw.2) (Sig2.RF_subst _ s' yf.2)
-        exact ⟨n + 1, .ex ts noRows (exactWits_ty yf.1 hw) a⟩
+        exact ⟨n + 1, .ex ts noRows ⟨exactWits_ty yf.1 hw, witLv_ty yf.1⟩ a⟩
   theorem FFields.exact : ∀ {Γ : Ctx2} {r : Row2} {fs : List (Label × Sig2)}, FFields Γ r fs →
       RecFields Γ r.fields → RecFields Γ fs → ∃ n, FSubXH Γ n r fs
     | _, _, _, .nil, _, _ => ⟨0, .nil⟩

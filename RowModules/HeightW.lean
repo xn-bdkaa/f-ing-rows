@@ -177,7 +177,7 @@ mutual
         rename_i ks₀ sa xa ks₀' sb xb
         obtain ⟨rfl, es, ex⟩ := ea
         obtain ⟨rfl, es', ex'⟩ := eb
-        have ag := rowsOf_er he es' es
+        have ag := rowsOf_er he.w es' es
         have hm := lvlWitsB_rowsOf (hv.er ag)
         obtain ⟨b₁, b₂⟩ := fct_child_tl (ks' := ks₀') (ts := fun _ => .int) hm hs
         have ht' := ht
@@ -193,7 +193,7 @@ mutual
         simp only [ASig2.er, ASig2.ex.injEq] at ea eb
         obtain ⟨rfl, es⟩ := ea
         obtain ⟨rfl, es'⟩ := eb
-        have ag := rowsOf_er he es es'
+        have ag := rowsOf_er he.w es es'
         have hm := lvlWitsB_rowsOf (hv.er ag)
         have b₁ := ex_child_tl (ks := ksa) (ts := fun _ => .int) hm hy
         rw [hgtA]; simp only [hy, dite_true, hm]

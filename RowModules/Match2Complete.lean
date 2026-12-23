@@ -129,6 +129,20 @@ theorem Tail2.fitsB_complete {Γ : Ctx2} {t : Tail2} {L : List Label} (h : t.Fit
       simp only [Bool.and_eq_true]
       exact ⟨Ctx2.lacksB_complete (htl k hk).1, Ctx2.lacksB_complete (htl k hk).2⟩
 
+theorem Tail2.fitsKB_complete {Γ : Ctx2} {t : Tail2} {K : RowK} (h : t.FitsK Γ K) :
+    t.fitsKB Γ K = true := by
+  simp only [Tail2.fitsKB, Bool.and_eq_true]
+  exact ⟨Tail2.fitsB_complete h.1, (Tail2.lvLeB_iff _).mpr h.2⟩
+
+theorem witLacksB_complete {Γ : Ctx2} {ks : List Kind2} {rs : Nat → Tail2}
+    (h : WitLacks Γ ks rs) : witLacksB Γ ks rs = true := by
+  refine List.all_eq_true.mpr fun i hi => ?_
+  have hi' := List.mem_range.mp hi
+  simp only [List.getElem?_eq_getElem hi']
+  cases hk : ks[i] with
+  | ty => rfl
+  | row L => exact Tail2.fitsB_complete (h i hi' L hk)
+
 theorem witFitsB_complete {Γ : Ctx2} {ks : List Kind2} {rs : Nat → Tail2}
     (h : WitFits Γ ks rs) : witFitsB Γ ks rs = true := by
   refine List.all_eq_true.mpr fun i hi => ?_
@@ -136,7 +150,7 @@ theorem witFitsB_complete {Γ : Ctx2} {ks : List Kind2} {rs : Nat → Tail2}
   simp only [List.getElem?_eq_getElem hi']
   cases hk : ks[i] with
   | ty => rfl
-  | row L => exact Tail2.fitsB_complete (h i hi' L hk)
+  | row L => exact Tail2.fitsKB_complete (h i hi' L hk)
 
 theorem Row2.tailLeB_complete {r₁ r₂ : Row2} (h : r₁.TailLe r₂) : r₁.tailLeB r₂ = true := by
   simp only [Row2.tailLeB, Bool.or_eq_true, Option.isNone_iff_eq_none, beq_iff_eq]
@@ -367,7 +381,7 @@ theorem Row2.rem_fields {rs rt : Row2} {w : Tail2} (h : Row2.rem rs rt = some w)
 where its witness was taken from the source. -/
 theorem tail_witness_at {ks : List Kind2} {src tgt : Sig2} {ts : Nat → Ty} {rs : Nat → Tail2}
     (hw : wits ks src tgt = some (ts, rs)) (hfo : tgt.FO) (hlin : tgt.Linear ks.length)
-    {p' : List Label} {rt : Row2} {j : Nat} (hj : j < ks.length) {L : List Label}
+    {p' : List Label} {rt : Row2} {j : Nat} (hj : j < ks.length) {L : RowK}
     (hk : ks[j] = .row L) (ht : tgt.lookupPath p' = some (.str rt)) (htv : rt.tailVar = some j) :
     ∃ rs₀, src.lookupPath p' = some (.str rs₀) ∧ ∀ p ∈ (rs j).fields, p ∈ rs₀.fields := by
   have hrw := wits_rows hw j hj L hk
@@ -456,7 +470,7 @@ lacks constraints, then matching for application succeeds with them. -/
 theorem matchApp_complete {sv : Solver} {f : Nat} {Γ Δ Δt : Ctx2} {s t : Sig2}
     {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2}
     (hw : wits ks s t = some (ts, rs)) (hfo : t.FO) (hwt : t.WF Δt) (hlin : t.Linear ks.length)
-    (hf : t.depth < f) (hs : s.WF Δ) (hfit : WitFits Γ ks rs)
+    (hf : t.depth < f) (hs : s.WF Δ) (hfit : WitLacks Γ ks rs)
     (h : Sub2 Γ s (t.subst (Subst2.inst ks.length 0 ts rs))) :
     matchApp sv f Γ s ks t = some (ts, rs) := by
   let σ := Subst2.inst ks.length 0 ts rs
@@ -478,7 +492,7 @@ theorem matchApp_complete {sv : Solver} {f : Nat} {Γ Δ Δt : Ctx2} {s t : Sig2
   have hsub : subA sv f Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) = true :=
     subA_complete_FO sv Γ Δ σ t s f hfo hf hs hc h
   unfold matchApp
-  simp [hw, witFitsB_complete hfit, hsub]
+  simp [hw, witLacksB_complete hfit, hsub]
 
 /-- **M2, exactness:** at the root, the target's labels together with the remainder's are exactly
 the source's (no width subtyping inside ρ, C13). -/

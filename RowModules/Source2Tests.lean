@@ -140,9 +140,9 @@ def F₁ : ModE2 := .fct [] "X" S₀t (.struct (binds [.val "y" (.app (.path ["X
 #guard (elabS2 C₀ (.whereType S₀ ["x"] .int)).isNone
 -- with a row binder in front: `sig type t ; row r ; val x : t end where type t = int`
 -- keeps the abstract row and makes `x : int`
-#guard (elabS2 C₀ (.whereType (.decls (decls [.typ "t", .rowAbs "r" [], .val "x" (.path ["t"])])
+#guard (elabS2 C₀ (.whereType (.decls (decls [.typ "t", .rowAbs "r" { lacks := [] }, .val "x" (.path ["t"])])
     none) ["t"] .int)).map Sig2.sig ==
-  some (.sig (.ex [.row []] (.str (Row2.ofFlat [("t", .typ .int), ("r", .rcomp (.tail (.var 0))),
+  some (.sig (.ex [.row ⟨[], 0⟩] (.str (Row2.ofFlat [("t", .typ .int), ("r", .rcomp (.tail (.var 0))),
     ("x", .val .int)] none))))
 
 -- signature join: `sig type t ; val x : t end \\/ sig type u ; val x : u ; val y : int end`

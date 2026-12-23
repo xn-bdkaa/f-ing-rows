@@ -149,19 +149,28 @@ theorem Solver.none_ok : SolverOk Solver.none := fun _ _ _ _ _ _ h => by cases h
 
 /-! ## Instantiation -/
 
-theorem Subst2.inst_ok' {Γ : Ctx2} {ks ks' : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2}
-    (hk : witWKB (ks' ++ Γ) ks ts rs = true) (hf : witFitsB (ks' ++ Γ) ks rs = true)
+theorem Subst2.inst_okL {Γ : Ctx2} {ks ks' : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2}
+    (hk : witWKB (ks' ++ Γ) ks ts rs = true) (hf : WitLacks (ks' ++ Γ) ks rs)
     (hw : ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs i).WF (ks' ++ Γ)) :
     (Subst2.inst ks.length ks'.length ts rs).Ok (ks ++ Γ) (ks' ++ Γ) := by
   have kok := Subst2.inst_kok hk
-  have lok := Subst2.inst_lok (ts := ts) (witFitsB_sound hf)
-  refine ⟨kok.1, fun i L hi => ⟨kok.2 i L hi, ?_, lok i L hi⟩⟩
+  refine ⟨kok.1, fun i L hi => ⟨kok.2 i L hi, ?_⟩⟩
   simp only [Subst2.inst]
   by_cases hlt : i < ks.length
   · simp only [hlt, ite_true]
     rw [List.getElem?_append_left hlt, List.getElem?_eq_getElem hlt] at hi
-    exact hw i hlt L (Option.some.inj hi)
-  · simp only [hlt, ite_false]; trivial
+    exact ⟨hw i hlt L (Option.some.inj hi), hf i hlt L (Option.some.inj hi)⟩
+  · simp only [hlt, ite_false]
+    rw [List.getElem?_append_right (by omega)] at hi
+    refine ⟨trivial, Tail2.var_fits ?_⟩
+    rw [List.getElem?_append_right (by omega)]
+    simpa using hi
+
+theorem Subst2.inst_ok' {Γ : Ctx2} {ks ks' : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2}
+    (hk : witWKB (ks' ++ Γ) ks ts rs = true) (hf : witFitsB (ks' ++ Γ) ks rs = true)
+    (hw : ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs i).WF (ks' ++ Γ)) :
+    (Subst2.inst ks.length ks'.length ts rs).Ok (ks ++ Γ) (ks' ++ Γ) :=
+  Subst2.inst_okL hk (witFitsB_sound hf).lacks hw
 
 /-! ## Access paths and the flat view -/
 

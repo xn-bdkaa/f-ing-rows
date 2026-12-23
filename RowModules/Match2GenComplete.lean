@@ -146,7 +146,14 @@ def ExactWits (Δ : Ctx2) (ks : List Kind2) (src tgt : Sig2) (ts : Nat → Ty) (
     Prop :=
   ∀ i (hi : i < ks.length), match ks[i] with
     | .ty => (ts i).WK Δ ∧ rs i = .nest .nil
-    | .row L => rowWit src tgt i = some (rs i) ∧ ts i = .int ∧ (rs i).Fits Δ L
+    | .row L => rowWit src tgt i = some (rs i) ∧ ts i = .int ∧ (rs i).Fits Δ L.lacks
+
+/-- Exact witnesses for subtyping: they also respect the binders' levels. Application asks for
+`ExactWits` only. -/
+structure ExactWitsK (Δ : Ctx2) (ks : List Kind2) (src tgt : Sig2) (ts : Nat → Ty)
+    (rs : Nat → Tail2) : Prop where
+  wits : ExactWits Δ ks src tgt ts rs
+  lv : WitLv Δ ks rs
 
 mutual
   /-- `Δ ⊢ Σ ≤ Σ'` with exact row witnesses at every level and fields found by lookup; height at
@@ -162,13 +169,13 @@ mutual
     signatures, `ASig2.nf_canonical`). -/
     | sig {Δ n x y} : ASubXH Δ n x y → ASubXH Δ n y x → SubXH Δ (n + 1) (.sig x) (.sig y)
     | fct {Δ n ks s x ks' s' x'} (ts : Nat → Ty) (rs : Nat → Tail2) :
-        ExactWits (ks' ++ Δ) ks s' s ts rs →
+        ExactWitsK (ks' ++ Δ) ks s' s ts rs →
         SubXH (ks' ++ Δ) n s' (s.subst (Subst2.inst ks.length ks'.length ts rs)) →
         ASubXH (ks' ++ Δ) n (x.subst (Subst2.inst ks.length ks'.length ts rs)) x' →
         SubXH Δ (n + 1) (.fct ks s x) (.fct ks' s' x')
   inductive ASubXH : Ctx2 → Nat → ASig2 → ASig2 → Prop
     | ex {Δ n ks s ks' s'} (ts : Nat → Ty) (rs : Nat → Tail2) :
-        ExactWits (ks ++ Δ) ks' s s' ts rs →
+        ExactWitsK (ks ++ Δ) ks' s s' ts rs →
         SubXH (ks ++ Δ) n s (s'.subst (Subst2.inst ks'.length ks.length ts rs)) →
         ASubXH Δ (n + 1) (.ex ks s) (.ex ks' s')
   inductive FSubXH : Ctx2 → Nat → Row2 → List (Label × Sig2) → Prop
@@ -178,11 +185,15 @@ mutual
 end
 
 theorem ExactWits.fits {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {ts : Nat → Ty}
-    {rs : Nat → Tail2} (h : ExactWits Δ ks src tgt ts rs) : WitFits Δ ks rs := by
+    {rs : Nat → Tail2} (h : ExactWits Δ ks src tgt ts rs) : WitLacks Δ ks rs := by
   intro i hi L hk
   have := h i hi
   rw [hk] at this
   exact this.2.2
+
+theorem ExactWitsK.fits {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {ts : Nat → Ty}
+    {rs : Nat → Tail2} (h : ExactWitsK Δ ks src tgt ts rs) : WitFits Δ ks rs :=
+  fun i hi L hk => ⟨h.wits.fits i hi L hk, h.lv i hi L hk⟩
 
 mutual
   /-- Exact-row subtyping is subtyping. -/
@@ -220,7 +231,7 @@ theorem SubXH.inv {Δ : Ctx2} {n : Nat} {a b : Sig2} (h : SubXH Δ n a b) :
   | str ht g => exact ⟨_, rfl, .inr (.inr (.inl ⟨_, _, rfl, rfl, ht, g⟩))⟩
   | rcomp h₁ h₂ => exact ⟨_, rfl, .inr (.inr (.inr (.inl ⟨_, _, rfl, rfl, h₁, h₂⟩)))⟩
   | fct ts rs hw d c =>
-    exact ⟨_, rfl, .inr (.inr (.inr (.inr (.inl ⟨_, _, _, _, _, _, ts, rs, rfl, rfl, hw, d, c⟩))))⟩
+    exact ⟨_, rfl, .inr (.inr (.inr (.inr (.inl ⟨_, _, _, _, _, _, ts, rs, rfl, rfl, hw.wits, d, c⟩))))⟩
   | sig _ _ => exact ⟨_, rfl, .inr (.inr (.inr (.inr (.inr ⟨_, _, rfl, rfl⟩))))⟩
 
 theorem ASubXH.inv {Δ : Ctx2} {n : Nat} {ks ks' : List Kind2} {s s' : Sig2}
@@ -228,8 +239,17 @@ theorem ASubXH.inv {Δ : Ctx2} {n : Nat} {ks ks' : List Kind2} {s s' : Sig2}
     ∃ m ts rs, n = m + 1 ∧ ExactWits (ks ++ Δ) ks' s s' ts rs ∧
       SubXH (ks ++ Δ) m s (s'.subst (Subst2.inst ks'.length ks.length ts rs)) := by
   cases h with
-  | ex ts rs hw d => exact ⟨_, ts, rs, rfl, hw, d⟩
+  | ex ts rs hw d => exact ⟨_, ts, rs, rfl, hw.wits, d⟩
 
+
+/-- `Δ ⊢ Ξ ≤ Ξ'` with exact outer witnesses that need not respect the binders' levels: the
+problem of functor application, which does not check them. -/
+def ASubXA (Δ : Ctx2) (n : Nat) : ASig2 → ASig2 → Prop
+  | .ex ks s, .ex ks' s' => ∃ m ts rs, n = m + 1 ∧ ExactWits (ks ++ Δ) ks' s s' ts rs ∧
+      SubXH (ks ++ Δ) m s (s'.subst (Subst2.inst ks'.length ks.length ts rs))
+
+theorem ASubXH.app {Δ : Ctx2} {n : Nat} : ∀ {x y : ASig2}, ASubXH Δ n x y → ASubXA Δ n x y
+  | .ex _ _, .ex _ _, h => h.inv
 
 /-! ## Invariants -/
 
@@ -340,11 +360,11 @@ theorem List.mapM_isSome {α β : Type} (g : α → Option β) :
 
 theorem G2.wits_complete {Γ : Ctx2} {st : G2} {sc : Scope} {ks : List Kind2} {src tgt : Sig2}
     (h : ∀ i (hi : i < ks.length) L, ks[i] = .row L →
-      ∃ w, rowWit src tgt i = some w ∧ fitsG Γ sc w L = true) :
+      ∃ w, rowWit src tgt i = some w ∧ fitsG Γ sc w L.lacks = true) :
     ∃ st' σw, st.wits Γ sc ks src tgt = some (st', σw) := by
   obtain ⟨rsL, hrs⟩ := List.mapM_isSome (fun i =>
     match (ks[i]? : Option Kind2) with
-    | some (.row L) => (rowWit src tgt i).bind fun w => if fitsG Γ sc w L = true then some w else none
+    | some (.row L) => (rowWit src tgt i).bind fun w => if fitsG Γ sc w L.lacks = true then some w else none
     | _ => some (.nest .nil)) (List.range ks.length) (by
       intro i hi
       have hi' := List.mem_range.mp hi
@@ -574,7 +594,7 @@ theorem SubXH.inv_rcomp {Δ : Ctx2} {n : Nat} {r r' : Row2} (h : SubXH Δ n (.rc
   cases h with | rcomp h₁ h₂ => exact ⟨_, rfl, h₁, h₂⟩
 theorem SubXH.inv_fct {Δ : Ctx2} {n : Nat} {ks ks' : List Kind2} {s s' : Sig2} {x x' : ASig2}
     (h : SubXH Δ n (.fct ks s x) (.fct ks' s' x')) :
-    ∃ m ts rs, n = m + 1 ∧ ExactWits (ks' ++ Δ) ks s' s ts rs ∧
+    ∃ m ts rs, n = m + 1 ∧ ExactWitsK (ks' ++ Δ) ks s' s ts rs ∧
       SubXH (ks' ++ Δ) m s' (s.subst (Subst2.inst ks.length ks'.length ts rs)) ∧
       ASubXH (ks' ++ Δ) m (x.subst (Subst2.inst ks.length ks'.length ts rs)) x' := by
   cases h with | fct ts rs hw d c => exact ⟨_, ts, rs, rfl, hw, d, c⟩
@@ -984,13 +1004,13 @@ mutual
       · rename_i x y
         obtain ⟨m, rfl, d₁, d₂⟩ := hd.inv_sig'
         have e₀ := G2.Ext.refl st
-        obtain ⟨st₂, ρ₂, h₂, hs₂, ha₂⟩ := gASub2_complete f sc x y st Δ R U ρg m d₁
+        obtain ⟨st₂, ρ₂, h₂, hs₂, ha₂⟩ := gASub2_complete f sc x y st Δ R U ρg m d₁.app
           (by omega) hs h ts tt rs rt bs bt
         have e₂ := gASub2_ext f sc x y _ st₂ h₂
         have d₂' : ASubXH Δ m (y.subst (Jg R ρ₂)) (x.subst (Jg R ρ₂)) := by
           rw [ASig2.subst_Jg_agree ha₂ y (bt.mono e₀.next), ASig2.subst_Jg_agree ha₂ x (bs.mono e₀.next)]
           exact d₂
-        obtain ⟨st', ρ', h', hs', ha'⟩ := gASub2_complete f sc y x st₂ Δ R U ρ₂ m d₂' (by omega) hs₂
+        obtain ⟨st', ρ', h', hs', ha'⟩ := gASub2_complete f sc y x st₂ Δ R U ρ₂ m d₂'.app (by omega) hs₂
           (h.mono (e₀.trans e₂)) (tt.agree ha₂ (bt.mono e₀.next)) (ts.agree ha₂ (bs.mono e₀.next))
           rt rs (bt.mono (e₀.trans e₂).next) (bs.mono (e₀.trans e₂).next)
         refine ⟨st', ρ', by simp only [gSub2, Option.bind_some, h₂, h'], hs',
@@ -1014,7 +1034,7 @@ mutual
         refine ⟨st', ρ', ?_, hs', ha₁.trans ha' e₁.next⟩
         simp only [gSub2, h₁, Option.bind_some, h']
       · rename_i ks s₀ x ks' s' x'
-        obtain ⟨m, ts', rs', rfl, hx, d, c⟩ := hd.inv_fct
+        obtain ⟨m, ts', rs', rfl, ⟨hx, -⟩, d, c⟩ := hd.inv_fct
         -- the binder: constants for `ks'`, witnesses for `ks`
         obtain ⟨st₂, σw, hw, hs₂, hag, h₂, heqv⟩ := binder_complete (A := s') (B := s₀) hs h hx
           (TyOkG.unbind_left tt) (RowOkG.unbind_left rt) (BndG.unbind_left bt)
@@ -1097,21 +1117,21 @@ mutual
         have c' : ASubXH (ks' ++ Δ) m ((x.subst σw).subst (Jg (extR R st.next ks'.length) ρ₃))
             ((x'.subst (st.consts ks').2.2).subst (Jg (extR R st.next ks'.length) ρ₃)) := by
           rw [ASig2.subst_Jg_agree ha₃ _ b₃, ASig2.subst_Jg_agree ha₃ _ b₄, wX, cX]; exact c
-        obtain ⟨st', ρ', h', hs', ha'⟩ := gASub2_complete f _ _ _ st₃ _ _ _ ρ₃ m c' (by omega) hs₃
+        obtain ⟨st', ρ', h', hs', ha'⟩ := gASub2_complete f _ _ _ st₃ _ _ _ ρ₃ m c'.app (by omega) hs₃
           (h₂.mono e₃) (t₃.agree ha₃ b₃) (t₄.agree ha₃ b₄) r₃ r₄ (b₃.mono e₃.next) (b₄.mono e₃.next)
         refine ⟨st', ρ', ?_, hs', hag.trans (ha₃.trans ha' e₃.next) (by omega)⟩
         simp only [gSub2, hw, h₃, Option.bind_some, h']
   theorem gASub2_complete : ∀ (f : Nat) (sc : Scope) (x y : ASig2) (st : G2) (Δ : Ctx2)
       (R U : Nat → Nat) (ρg : Subst) (n : Nat),
-      ASubXH Δ n (x.subst (Jg R ρg)) (y.subst (Jg R ρg)) → n ≤ f → SPt st ρg → ScPt Γ sc st Δ R U →
+      ASubXA Δ n (x.subst (Jg R ρg)) (y.subst (Jg R ρg)) → n ≤ f → SPt st ρg → ScPt Γ sc st Δ R U →
       TyOkG ρg sc x.tyFv → TyOkG ρg sc y.tyFv → RowOkG sc x.rowFv → RowOkG sc y.rowFv →
       BndG st x.tyFv → BndG st y.tyFv →
       ∃ st' ρ', gASub2 Γ f sc x y st = some st' ∧ SPt st' ρ' ∧ AgreeG st ρg ρ'
     | 0, _, .ex _ _, .ex _ _, _, _, _, _, _, n, hd, hn, _, _, _, _, _, _, _, _ => by
-        obtain ⟨m, _, _, rfl, -⟩ := ASubXH.inv hd; omega
+        obtain ⟨m, _, _, rfl, -⟩ := hd; omega
     | f + 1, sc, .ex ks s, .ex ks' s', st, Δ, R, U, ρg, n, hd, hn, hs, h, ts, tt, rs, rt, bs, bt => by
       simp only [ASig2.subst] at hd
-      obtain ⟨m, ts', rs', rfl, hx, d⟩ := ASubXH.inv hd
+      obtain ⟨m, ts', rs', rfl, hx, d⟩ := hd
       obtain ⟨st₂, σw, hw, hs₂, hag, h₂, heqv⟩ := binder_complete (A := s) (B := s') hs h hx ts rs bs
       obtain ⟨hn₂, -, -, -, -, hout, -, -, hrout⟩ := G2.wits_spec hw
       rw [G2.consts_next] at hn₂
@@ -1216,10 +1236,10 @@ theorem G2.isFlex_false {st : G2} {g : Nat} (h : ∀ x ∈ st.flex, x.1 ≠ g) :
   simp only [G2.isFlex, List.any_eq_false, beq_iff_eq]; exact fun x hx e => h x hx e
 
 /-- **M2 for unrooted type variables (completeness, stage 1).** If `∃ks. Σ ≤ ∃ks'. Σ'` holds
-with exact row witnesses at every level (`ASubXH`, no `[= Ξ]` components), `matchG2` succeeds
-with enough fuel. -/
-theorem matchG2_complete {f n : Nat} {Γ : Ctx2} {ks ks' : List Kind2} {s s' : Sig2}
-    (hd : ASubXH Γ n (.ex ks s) (.ex ks' s')) (hn : n ≤ f + 1) :
+with exact row witnesses at every level, `matchG2` succeeds with enough fuel. The outer witnesses
+need not respect levels (`ASubXA`), so this also covers application. -/
+theorem matchG2_completeA {f n : Nat} {Γ : Ctx2} {ks ks' : List Kind2} {s s' : Sig2}
+    (hd : ASubXA Γ n (.ex ks s) (.ex ks' s')) (hn : n ≤ f + 1) :
     (matchG2 f Γ (.ex ks s) (.ex ks' s')).isSome := by
   let st₀ : G2 := { next := 0, flex := [], eqs := [] }
   have hs₀ : SPt st₀ Ty.var :=
@@ -1241,7 +1261,7 @@ theorem matchG2_complete {f n : Nat} {Γ : Ctx2} {ks ks' : List Kind2} {s s' : S
     rw [Sig2.subst_comp, Sig2.subst_ext (outG_read hodd _), Sig2.subst_id]
   have eT : (s'.subst (outG.lift ks'.length)).subst ((Jg (· / 2) Ty.var).lift ks'.length) = s' := by
     rw [Sig2.subst_comp, Sig2.subst_ext (outG_read hodd _), Sig2.subst_id]
-  have hd' : ASubXH Γ n ((ASig2.ex ks (s.subst (outG.lift ks.length))).subst (Jg (· / 2) Ty.var))
+  have hd' : ASubXA Γ n ((ASig2.ex ks (s.subst (outG.lift ks.length))).subst (Jg (· / 2) Ty.var))
       ((ASig2.ex ks' (s'.subst (outG.lift ks'.length))).subst (Jg (· / 2) Ty.var)) := by
     simp only [ASig2.subst, eS, eT]; exact hd
   -- outer ids are odd: in scope and existing
@@ -1293,5 +1313,9 @@ theorem matchG2_complete {f n : Nat} {Γ : Ctx2} {ks ks' : List Kind2} {s s' : S
         · simp [h₁]
     simp only [st₀] at hw hgen
     simp only [matchG2, hw, hgen, hθ, hesc, ite_true, Option.isSome_some]
+
+theorem matchG2_complete {f n : Nat} {Γ : Ctx2} {ks ks' : List Kind2} {s s' : Sig2}
+    (hd : ASubXH Γ n (.ex ks s) (.ex ks' s')) (hn : n ≤ f + 1) :
+    (matchG2 f Γ (.ex ks s) (.ex ks' s')).isSome := matchG2_completeA hd.app hn
 
 end RowModules

@@ -490,16 +490,26 @@ end
 
 /-- The kinds of the result's prefix: an unsolved row keeps its constraint and inherits those of
 the rows resolving to it, their labels, and the labels next to it in the body. `solved`: the
-solved rows' positions in `ks`; `sol`: each solved row's constraint and solution. -/
-def joinKinds (ks : List Kind2) (solved : List Nat) (sol : List (List Label × Tail2)) (body : Sig2) :
-    List Kind2 :=
+solved rows' positions in `ks`; `sol`: each solved row's constraint and solution; `lvOf`: the
+level of an unsolved row, from its position and its own level (`joinLv`). -/
+def joinKinds (ks : List Kind2) (solved : List Nat) (sol : List (List Label × Tail2))
+    (lvOf : Nat → Nat → Nat) (body : Sig2) : List Kind2 :=
   ks.mapIdx fun i k =>
     match k with
     | .ty => .ty
     | .row L =>
         if i ∈ solved then .row L else
         let inh := sol.flatMap fun (L', t) => if t.tailVar = some i then L' ++ t.labels else []
-        .row (L ++ inh ++ body.adj i).eraseDups
+        .row ⟨(L.lacks ++ inh ++ body.adj i).eraseDups, lvOf i L.lv⟩
+
+/-- The level of an unsolved row `i` of own level `n`: the least of `n` and the levels of the
+solved rows whose solution mentions `i`. Each solution must fit its row's level. -/
+def joinLv (sol : List (Nat × Tail2)) (i n : Nat) : Nat :=
+  sol.foldr (fun e m => if i ∈ e.2.rowFv then min e.1 m else m) n
+
+/-- The highest level of a row in `ks`: the starting level of the solver's fresh rows. -/
+def maxLv (ks : List Kind2) : Nat :=
+  ks.foldr (fun k m => match k with | .row K => max K.lv m | .ty => m) 0
 
 /-! ## The join -/
 
@@ -508,8 +518,16 @@ def Kind2.isRowO : Option Kind2 → Bool
   | _ => false
 
 def Kind2.rowLabels : Option Kind2 → List Label
-  | some (.row L) => L
+  | some (.row L) => L.lacks
   | _ => []
+
+def Kind2.rowLv : Option Kind2 → Nat
+  | some (.row L) => L.lv
+  | _ => 0
+
+/-- `joinLv` for the solved rows of `φ`: a row of `ks` has its own level, a fresh one `maxLv`. -/
+def joinLvs (ks : List Kind2) (φ : RBind) (σ : Subst2) : Nat → Nat → Nat :=
+  joinLv (φ.map fun e => (if e.1 < ks.length then Kind2.rowLv ks[e.1]? else maxLv ks, σ.row e.1))
 
 /-- The left operand in the solver's context `ks₂ ++ ks₁ ++ Γ`. -/
 def joinLeft (n₂ : Nat) : Nat → Nat := (· + n₂)
@@ -567,8 +585,9 @@ def ASig2.joinFlex (Γ : Ctx2) (ks₁ ks₂ : List Kind2) (r₁ r₂ : Row2) : O
         if (o.checks ++ E').all (fun p => (p.1.subst σ).nf = (p.2.subst σ).nf) &&
             o.obls.all (oblB σ) then
           let body := m.subst σ
-          let ks' := joinKinds (List.replicate B (.row []) ++ ks) (φ.map fun e => joinOut n g B e.1)
-            (φ.map fun e => (Kind2.rowLabels ks[e.1]?, σ.row e.1)) body
+          let ks' := joinKinds (List.replicate B (.row ⟨[], maxLv ks⟩) ++ ks) (φ.map fun e => joinOut n g B e.1)
+            (φ.map fun e => (Kind2.rowLabels ks[e.1]?, σ.row e.1))
+            (joinLvs ks φ σ) body
           if witFitsB (ks' ++ Γ) ks₁ (fun i => σ.row (joinLeft ks₂.length i)) &&
               witFitsB (ks' ++ Γ) ks₂ (fun i => σ.row (joinRight ks₁.length ks₂.length i)) then
             -- the result must be well-formed (user decision 2026-12-17: checked, not proved)
@@ -687,7 +706,7 @@ theorem ASig2.joinFlex_sub {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : R
                 exact congrArg _ (e x hx)
               have hc : Checks2 σ o.checks := fun p hp => hcs.1 p (List.mem_append_left _ hp)
               have ho : ∀ x ∈ o.obls, OblOk σ x := fun x hx => oblB_sound (hcs.2 x hx)
-              generalize hks' : joinKinds _ _ _ (m.subst σ) = ks' at *
+              generalize hks' : joinKinds _ _ _ _ (m.subst σ) = ks' at *
               have hN' : ks'.length = B + (ks₂.length + ks₁.length) := by
                 rw [← hks']; simp [joinKinds, List.length_mapIdx]
               obtain ⟨⟨n₁, h₁⟩, ⟨n₂, h₂⟩⟩ :=

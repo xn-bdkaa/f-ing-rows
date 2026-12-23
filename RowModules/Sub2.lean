@@ -10,8 +10,8 @@ Declarative subtyping, generalizing Layer 1's `Sub` (F-ing, JFP 2014, Fig. 13):
                       tail(r₂) = ∅ or tail(r₂) = tail(r₁)                          (rec)
     [= r₁] ≤ [= r₂]   {r₁} ≤ {r₂} and {r₂} ≤ {r₁}                                  (row-comp)
     ∀ks. Σ → Ξ ≤ ∀ks'. Σ' → Ξ'
-                      for some witnesses τ̄, r̄ under ks': each rᵢ fits its lacks
-                      constraint, Σ' ≤ Σ[τ̄, r̄] and Ξ[τ̄, r̄] ≤ Ξ'                    (fct)
+                      for some witnesses τ̄, r̄ under ks': each rᵢ has its kind
+                      (lacks constraint and level), Σ' ≤ Σ[τ̄, r̄] and Ξ[τ̄, r̄] ≤ Ξ'                    (fct)
     ∃ks. Σ ≤ ∃ks'. Σ' for some witnesses under ks: they fit, and Σ ≤ Σ'[τ̄, r̄]      (ex)
 
 As in Layer 1, the witnesses are explicit constructor arguments: the declarative rule holds if
@@ -36,9 +36,9 @@ namespace RowModules
 /-- `tail(r₂) = ∅` or `tail(r₂) = tail(r₁)`. -/
 def Row2.TailLe (r₁ r₂ : Row2) : Prop := r₂.tailVar = none ∨ r₂.tailVar = r₁.tailVar
 
-/-- Row witnesses fit the lacks constraints of the binders `ks` under Γ. -/
+/-- Row witnesses have the kinds of the binders `ks` under Γ: lacks constraints and levels. -/
 def WitFits (Γ : Ctx2) (ks : List Kind2) (rs : Nat → Tail2) : Prop :=
-  ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs i).Fits Γ L
+  ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs i).FitsK Γ L
 
 mutual
   /-- `Γ ⊢ Σ ≤ Σ'` with a derivation of height at most `n`. -/
@@ -132,11 +132,18 @@ theorem Row2.TailLe.trans {r₁ r₂ r₃ : Row2} (h₁ : r₁.TailLe r₂) (h�
     · exact Or.inl (h₂.trans h₁)
     · exact Or.inr (h₂.trans h₁)
 
+/-- Row witnesses respect the levels of the binders `ks`. -/
+def WitLv (Γ : Ctx2) (ks : List Kind2) (rs : Nat → Tail2) : Prop :=
+  ∀ i (hi : i < ks.length) K, ks[i] = .row K → (rs i).LvLe Γ K.lv
+
+theorem WitFits.lv {Γ : Ctx2} {ks : List Kind2} {rs : Nat → Tail2} (h : WitFits Γ ks rs) :
+    WitLv Γ ks rs := fun i hi K hk => (h i hi K hk).2
+
 /-! ## Substitutions that respect lacks constraints -/
 
-/-- `σ` maps each row variable `ρ # L` of Δ to a tail that fits `L` under Γ. -/
+/-- `σ` maps each row variable of Δ to a tail of its kind (lacks constraint and level) under Γ. -/
 def Subst2.LOk (σ : Subst2) (Δ Γ : Ctx2) : Prop :=
-  ∀ i L, Δ[i]? = some (.row L) → (σ.row i).Fits Γ L
+  ∀ i L, Δ[i]? = some (.row L) → (σ.row i).FitsK Γ L
 
 theorem Subst2.LOk.lift {σ : Subst2} {Δ Γ : Ctx2} (h : σ.LOk Δ Γ) (ks : List Kind2) :
     (σ.lift ks.length).LOk (ks ++ Δ) (ks ++ Γ) := by
@@ -146,13 +153,58 @@ theorem Subst2.LOk.lift {σ : Subst2} {Δ Γ : Ctx2} (h : σ.LOk Δ Γ) (ks : Li
   · simp only [hlt, ite_true]
     have hi' : (ks ++ Γ)[i]? = some (.row L) := by
       rw [List.getElem?_append_left hlt] at hi ⊢; exact hi
-    exact Tail2.var_fits hi'
+    exact Tail2.var_fitsK hi'
   · simp only [hlt, ite_false]
     rw [List.getElem?_append_right (by omega)] at hi
-    exact Tail2.Fits_rename (Ctx2.RenOk.shift Γ ks) (h _ _ hi)
+    exact Tail2.FitsK_rename (Ctx2.RenOk.shift Γ ks) (h _ _ hi)
 
-theorem Subst2.Ok.lok {σ : Subst2} {Δ Γ : Ctx2} (h : σ.Ok Δ Γ) : σ.LOk Δ Γ :=
-  fun i L hi => (h.2 i L hi).2.2
+/-- `σ` respects levels. -/
+def Subst2.LvOk (σ : Subst2) (Δ Γ : Ctx2) : Prop :=
+  ∀ i K, Δ[i]? = some (.row K) → (σ.row i).LvLe Γ K.lv
+
+theorem Subst2.LOk.lv {σ : Subst2} {Δ Γ : Ctx2} (h : σ.LOk Δ Γ) : σ.LvOk Δ Γ :=
+  fun i K hi => (h i K hi).2
+
+theorem Subst2.Ok.lok {σ : Subst2} {Δ Γ : Ctx2} (h : σ.Ok Δ Γ) (hv : σ.LvOk Δ Γ) : σ.LOk Δ Γ :=
+  fun i L hi => ⟨(h.2 i L hi).2.2, hv i L hi⟩
+
+theorem Subst2.LvOk.lift {σ : Subst2} {Δ Γ : Ctx2} (h : σ.LvOk Δ Γ) (ks : List Kind2) :
+    (σ.lift ks.length).LvOk (ks ++ Δ) (ks ++ Γ) := by
+  intro i K hi
+  simp only [Subst2.lift]
+  by_cases hlt : i < ks.length
+  · simp only [hlt, ite_true]
+    rw [List.getElem?_append_left hlt] at hi
+    exact ⟨K, by rw [List.getElem?_append_left hlt]; exact hi, Nat.le_refl _⟩
+  · simp only [hlt, ite_false]
+    rw [List.getElem?_append_right (by omega)] at hi
+    exact Tail2.LvLe_rename (Ctx2.RenOk.shift Γ ks) _ (h _ _ hi)
+
+mutual
+  /-- **A substitution that respects levels does not raise them.** -/
+  theorem Sig2.LvLe_subst {n : Nat} : ∀ {σ : Subst2} {Δ Γ : Ctx2}, σ.LvOk Δ Γ →
+      ∀ s : Sig2, s.LvLe Δ n → (s.subst σ).LvLe Γ n
+    | _, _, _, _, .val _, _ => trivial
+    | _, _, _, _, .typ _, _ => trivial
+    | _, _, _, h, .sig x, hs => ASig2.LvLe_subst h x hs
+    | _, _, _, h, .str r, hs => Row2.LvLe_subst h r hs
+    | _, _, _, h, .rcomp r, hs => Row2.LvLe_subst h r hs
+    | _, _, _, h, .fct ks s x, hs =>
+        ⟨hs.1, Sig2.LvLe_subst (h.lift ks) s hs.2.1, ASig2.LvLe_subst (h.lift ks) x hs.2.2⟩
+  theorem ASig2.LvLe_subst {n : Nat} : ∀ {σ : Subst2} {Δ Γ : Ctx2}, σ.LvOk Δ Γ →
+      ∀ x : ASig2, x.LvLe Δ n → (x.subst σ).LvLe Γ n
+    | _, _, _, h, .ex ks s, hs => ⟨hs.1, Sig2.LvLe_subst (h.lift ks) s hs.2⟩
+  theorem Row2.LvLe_subst {n : Nat} : ∀ {σ : Subst2} {Δ Γ : Ctx2}, σ.LvOk Δ Γ →
+      ∀ r : Row2, r.LvLe Δ n → (r.subst σ).LvLe Γ n
+    | _, _, _, _, .nil, _ => trivial
+    | _, _, _, h, .cons _ s r, hs => ⟨Sig2.LvLe_subst h s hs.1, Row2.LvLe_subst h r hs.2⟩
+    | _, _, _, h, .tail t, hs => Tail2.LvLe_subst h t hs
+  theorem Tail2.LvLe_subst {n : Nat} : ∀ {σ : Subst2} {Δ Γ : Ctx2}, σ.LvOk Δ Γ →
+      ∀ t : Tail2, t.LvLe Δ n → (t.subst σ).LvLe Γ n
+    | _, _, _, h, .var _, ⟨K, h₁, h₂⟩ => Tail2.LvLe.mono h₂ _ (h _ _ h₁)
+    | _, _, _, h, .nest r, hs => Row2.LvLe_subst h r hs
+end
+
 
 theorem Tail2.subst_labels (σ : Subst2) (t : Tail2) :
     (t.subst σ).labels = t.labels ++
@@ -176,9 +228,9 @@ theorem Tail2.Fits_subst {σ : Subst2} {Δ Γ : Ctx2} (h : σ.LOk Δ Γ) {t : Ta
       simp only [htv] at hl
       simp only [htv, Option.bind_some] at hv
       obtain ⟨L', hj, hsub⟩ := (htl j htv).1.append (htl j htv).2
-      obtain ⟨hnd', hb', hdis', htl'⟩ := h j L' hj
-      have hL : ∀ l ∈ L, l ∈ L' := fun l hl => hsub l (List.mem_append_left _ hl)
-      have hT : ∀ l ∈ t.labels, l ∈ L' := fun l hl => hsub l (List.mem_append_right _ hl)
+      obtain ⟨hnd', hb', hdis', htl'⟩ := (h j L' hj).1
+      have hL : ∀ l ∈ L, l ∈ L'.lacks := fun l hl => hsub l (List.mem_append_left _ hl)
+      have hT : ∀ l ∈ t.labels, l ∈ L'.lacks := fun l hl => hsub l (List.mem_append_right _ hl)
       refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hl, List.nodup_append]
         exact ⟨hnd, hnd', fun a ha b hb'' hab => by subst hab; exact hdis' a hb'' (hT a ha)⟩
@@ -196,9 +248,13 @@ theorem Tail2.Fits_subst {σ : Subst2} {Δ Γ : Ctx2} (h : σ.LOk Δ Γ) {t : Ta
         rw [hl]
         exact ⟨(htl' k hk).1.mono hL, ((htl' k hk).1.mono hT).append (htl' k hk).2⟩
 
+theorem Tail2.FitsK_subst {σ : Subst2} {Δ Γ : Ctx2} (h : σ.LOk Δ Γ) {t : Tail2} {K : RowK}
+    (ht : t.FitsK Δ K) : (t.subst σ).FitsK Γ K :=
+  ⟨Tail2.Fits_subst h ht.1, Tail2.LvLe_subst h.lv t ht.2⟩
+
 theorem WitFits.subst {σ : Subst2} {Δ Γ : Ctx2} (h : σ.LOk Δ Γ) {ks : List Kind2}
     {rs : Nat → Tail2} (hw : WitFits Δ ks rs) : WitFits Γ ks (fun j => (rs j).subst σ) :=
-  fun i hi L hk => Tail2.Fits_subst h (hw i hi L hk)
+  fun i hi L hk => Tail2.FitsK_subst h (hw i hi L hk)
 
 /-- An instantiation with fitting row witnesses respects lacks constraints. -/
 theorem Subst2.inst_lok {Γ : Ctx2} {ks ks' : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2}
@@ -212,7 +268,7 @@ theorem Subst2.inst_lok {Γ : Ctx2} {ks ks' : List Kind2} {ts : Nat → Ty} {rs 
     exact hw i hlt L (Option.some.inj hi)
   · simp only [hlt, ite_false]
     rw [List.getElem?_append_right (by omega)] at hi
-    refine Tail2.var_fits ?_
+    refine Tail2.var_fitsK ?_
     rw [List.getElem?_append_right (by omega)]
     simpa using hi
 
@@ -340,7 +396,7 @@ theorem ASub2.refl (Γ : Ctx2) : ∀ x : ASig2, ASub2 Γ x x
   | .ex ks s => by
       refine ⟨1, .ex Ty.var Tail2.var ?_ ?_⟩
       · intro i hi L hk
-        refine Tail2.var_fits ?_
+        refine Tail2.var_fitsK ?_
         rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, hk]
       · rw [Sig2.subst_ext (Subst2.inst_self _), Sig2.subst_id]; exact .refl
 

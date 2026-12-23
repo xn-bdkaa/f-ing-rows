@@ -816,7 +816,9 @@ theorem m4_core (hok : (Subst2.inst ks.length 0 ts rs).Ok (ks ++ Δ) Δ)
     (hc : Sub2 Δ (C₁.subst (Subst2.inst ks.length 0 ts rs)) C')
     (hf : C₁.recDepth < f)
     (fg : Nat) (hg : ∀ j (hj : j < ks.length) L, ks[j] = .row L →
-      GlbOk fg Δ (collectS ks.length f 0 0 true C₁ C') j) :
+      GlbOk fg Δ (collectS ks.length f 0 0 true C₁ C') j)
+    (hlv : ∀ j (hj : j < ks.length) L, ks[j] = .row L → ∀ r,
+      solveRow fg Δ j (collectS ks.length f 0 0 true C₁ C') = some r → r.LvLe Δ L.lv) :
     ∃ rs' : Nat → Tail2,
       (∀ j (hj : j < ks.length) L, ks[j] = .row L →
         solveRow fg Δ j (collectS ks.length f 0 0 true C₁ C') = some (rs' j)) ∧
@@ -827,7 +829,7 @@ theorem m4_core (hok : (Subst2.inst ks.length 0 ts rs).Ok (ks ++ Δ) Δ)
   let σ := Subst2.inst k 0 ts rs
   let B := collectS k f 0 0 true C₁ C'
   have hCw : (C₁.subst σ).WF Δ := Sig2.WF_subst hok C₁ hC₁k hC₁w
-  have hfitR : ∀ j (hj : j < k) L, ks[j] = .row L → (rs j).Fits Δ L := fun j hj L hk => by
+  have hfitR : ∀ j (hj : j < k) L, ks[j] = .row L → (rs j).Fits Δ L.lacks := fun j hj L hk => by
     have := (hok.2 j L (by rw [List.getElem?_append_left hj, List.getElem?_eq_getElem hj, hk]))
     simp only [Subst2.inst, show j < ks.length from hj, ite_true] at this
     exact this.2.2
@@ -916,6 +918,7 @@ theorem m4_core (hok : (Subst2.inst ks.length 0 ts rs).Ok (ks ++ Δ) Δ)
     have hR := hfitR j hj L hk
     have hgj := hge j hj
     rw [rs'_row j hj L hk fs t hsol] at hgj ⊢
+    refine ⟨?_, hlv j hj L hk _ hsol⟩
     have sub : ∀ l ∈ (Tail2.nest (Row2.ofFlat fs t)).labels, l ∈ (rs j).labels := fun l hl => by
       simp only [Tail2.labels, Tail2.ofFlat_fields, List.mem_map] at hl
       obtain ⟨p, hp, rfl⟩ := hl
@@ -1129,12 +1132,14 @@ theorem m4_shared {Δ : Ctx2} {ks : List Kind2} {s₁ C₁ s' C' : Sig2} {ts : N
     (hc : Sub2 Δ (C₁.subst (Subst2.inst ks.length 0 ts rs)) C')
     (hf : C₁.recDepth < f)
     (hg : ∀ j (hj : j < ks.length) L, ks[j] = .row L →
-      GlbOk (f + 1) Δ (collectS ks.length f 0 0 true C₁ C') j) :
+      GlbOk (f + 1) Δ (collectS ks.length f 0 0 true C₁ C') j)
+    (hlv : ∀ j (hj : j < ks.length) L, ks[j] = .row L → ∀ r,
+      solveRow (f + 1) Δ j (collectS ks.length f 0 0 true C₁ C') = some r → r.LvLe Δ L.lv) :
     ∃ ts' rs', d8Solver (f + 1) Δ ks [(.ex [] C₁, .ex [] C', true), (.ex [] s₁, .ex [] s', false)]
         = some (ts', rs') ∧ WitFits Δ ks rs' ∧
       Sub2 Δ s' (s₁.subst (Subst2.inst ks.length 0 ts' rs')) ∧
       Sub2 Δ (C₁.subst (Subst2.inst ks.length 0 ts' rs')) C' := by
-  obtain ⟨rsC, hsol, hfit, hd', hc'⟩ := m4_core hok hs₁k hC₁k hC₁w hfo₁ hfoC hd hc hf (f + 1) hg
+  obtain ⟨rsC, hsol, hfit, hd', hc'⟩ := m4_core hok hs₁k hC₁k hC₁w hfo₁ hfoC hd hc hf (f + 1) hg hlv
   obtain ⟨ts₀, rs₀, hw, hts⟩ := wits_of_sub hs₁w hroot hty hs'w hd.choose_spec
   have hneg := collectS_neg ks.length f 0 s₁ s' hfo₁
   obtain ⟨rsL, hL, hget⟩ := mapM_rows (ks := ks)
@@ -1211,10 +1216,12 @@ theorem TyRooted.rename_lift {ks : List Kind2} {s : Sig2} (m : Nat) (h : TyRoote
 theorem Ren.lift_zero_fun (g : Nat → Nat) : Ren.lift g 0 = g := by
   funext i; simp [Ren.lift]
 
-/-- **M4, first-order** (spec §7, user decisions 2026-12-19): for
+/-- **M4, first-order** (spec §7, user decisions 2026-12-19; levels 2026-12-23): for
 `∀ks. Σ → ∃[]. C ≤ ∀ks'. Σ' → ∃[]. C'`, if witnesses `ts, rs` pass the premises of (fct) and
 D8's glbs are greatest (`GlbOk`), the witnesses D8's solver returns (on the problem `fctProbs`
-builds) pass them too. First-order: the row binders occur in `Σ` and `C` only as record tails
+builds) pass them too, if the solved rows respect the binders' levels (`hlv`). That is a real
+proviso: a solved row lies above the given one and may have a higher level (`D8ProbeTests.lean`,
+`LevelLimit`). First-order: the row binders occur in `Σ` and `C` only as record tails
 reached through record fields; the type binders are rooted in `Σ`. -/
 theorem m4 {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2} {ts : Nat → Ty}
     {rs : Nat → Tail2} {f : Nat}
@@ -1226,7 +1233,10 @@ theorem m4 {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2} {ts : Nat → Ty
     (hc : Sub2 (ks' ++ Γ) (C.subst (Subst2.inst ks.length ks'.length ts rs)) C')
     (hf : C.recDepth < f)
     (hg : ∀ j (hj : j < ks.length) L, ks[j] = .row L → GlbOk (f + 1) (ks' ++ Γ)
-      (collectS ks.length f 0 0 true (C.rename (Ren.lift (· + ks'.length) ks.length)) C') j) :
+      (collectS ks.length f 0 0 true (C.rename (Ren.lift (· + ks'.length) ks.length)) C') j)
+    (hlv : ∀ j (hj : j < ks.length) L, ks[j] = .row L → ∀ r, solveRow (f + 1) (ks' ++ Γ) j
+      (collectS ks.length f 0 0 true (C.rename (Ren.lift (· + ks'.length) ks.length)) C') = some r →
+        r.LvLe (ks' ++ Γ) L.lv) :
     ∃ ts' rs', d8Solver (f + 1) (ks' ++ Γ) ks (fctProbs ks ks' s (.ex [] C) s' (.ex [] C'))
         = some (ts', rs') ∧ WitFits (ks' ++ Γ) ks rs' ∧
       Sub2 (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts' rs')) ∧
@@ -1243,11 +1253,11 @@ theorem m4 {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2} {ts : Nat → Ty
         have := hok.2 i L (by rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, hk])
         simp only [Subst2.inst, hi, ite_true] at this
         exact this.1)
-    have hfit : witFitsB ([] ++ (ks' ++ Γ)) ks rs = true := witFitsB_complete fun i hi L hk => by
+    have hfit : WitLacks ([] ++ (ks' ++ Γ)) ks rs := fun i hi L hk => by
       have := hok.2 i L (by rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, hk])
       simp only [Subst2.inst, hi, ite_true] at this
       exact this.2.2
-    exact Subst2.inst_ok' (ks' := []) hwk hfit (fun i hi L hk => by
+    exact Subst2.inst_okL (ks' := []) hwk hfit (fun i hi L hk => by
       have := hok.2 i L (by rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, hk])
       simp only [Subst2.inst, hi, ite_true] at this
       exact this.2.1)
@@ -1263,7 +1273,7 @@ theorem m4 {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2} {ts : Nat → Ty
     (Sig2.WF_rename hR C fw.2.2.2) gw.2.1 hroot (hty.rename_lift _)
     (Sig2.RowFO_rename hfo) (Sig2.RowFO_rename hfoC)
     (by rw [Sig2.rename_lift_inst]; exact hd) (by rw [Sig2.rename_lift_inst]; exact hc)
-    (by rw [Sig2.recDepth_rename]; exact hf) hg
+    (by rw [Sig2.recDepth_rename]; exact hf) hg hlv
   refine ⟨ts', rs', by rw [hprobs]; exact hsol, hfit, ?_, ?_⟩
   · rw [← Sig2.rename_lift_inst]; exact hd'
   · rw [← Sig2.rename_lift_inst]; exact hc'

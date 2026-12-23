@@ -1,4 +1,5 @@
 import RowModules.Match2GenFctComplete
+import RowModules.SubXWT
 import RowModules.Join2bWFJ4
 
 /-!
@@ -194,18 +195,18 @@ theorem ExactWitsW.rows_clean {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {ts
 /-! ## The induction -/
 
 theorem checker_exact : ∀ n,
-    (∀ Γ s t, SubXW Γ n s t → s.WK Γ → s.WF Γ → t.WK Γ → t.WF Γ →
+    (∀ Γ s t, SubXWT maxLv Γ n s t → s.WK Γ → s.WF Γ → t.WK Γ → t.WF Γ →
       ∀ f, n ≤ f → subA genSolver f Γ s t = true) ∧
-    (∀ Γ x y, ASubXW Γ n x y → x.WK Γ → x.WF Γ → y.WK Γ → y.WF Γ →
+    (∀ Γ x y, ASubXWT maxLv Γ n x y → x.WK Γ → x.WF Γ → y.WK Γ → y.WF Γ →
       ∀ f, n ≤ f → asubA genSolver f Γ x y = true) := by
   intro n
   refine Nat.strongRecOn n ?_
   intro n ih
-  have fsub : ∀ m < n, ∀ Γ r fs, FSubXW Γ m r fs → (∀ p ∈ r.fields, p.2.WK Γ ∧ p.2.WF Γ) →
+  have fsub : ∀ m < n, ∀ Γ r fs, FSubXWT maxLv Γ m r fs → (∀ p ∈ r.fields, p.2.WK Γ ∧ p.2.WF Γ) →
       (∀ p ∈ fs, p.2.WK Γ ∧ p.2.WF Γ) → ∀ f, m ≤ f →
       ∀ p ∈ fs, ∃ s₁, r.lookup p.1 = some s₁ ∧ subA genSolver f Γ s₁ p.2 = true := by
     intro m hm Γ r fs g hr hfs f hf p hp
-    obtain ⟨s₁, hl, hsub⟩ := FSubXW.find g (show (p.1, p.2) ∈ fs from hp)
+    obtain ⟨s₁, hl, hsub⟩ := FSubXWT.find g (show (p.1, p.2) ∈ fs from hp)
     have o₁ := hr _ (List.mem_of_lookup hl)
     have o₂ := hfs p hp
     exact ⟨s₁, hl, (ih m hm).1 Γ s₁ p.2 hsub o₁.1 o₁.2 o₂.1 o₂.2 f hf⟩
@@ -249,15 +250,15 @@ theorem checker_exact : ∀ n,
       split
       · rfl
       · simp [a, b]
-    | fct ts rs he d c =>
+    | fct ts rs he hv d c =>
       rename_i m ks s x ks' s' x'
       obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
       have IH := ih m (by omega)
       have tryOK : ∀ (ts₀ : Nat → Ty) (rs₀ : Nat → Tail2), witWKB (ks' ++ Γ) ks ts₀ rs₀ = true →
           (∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs₀ i).WF (ks' ++ Γ)) →
           witFitsB (ks' ++ Γ) ks rs₀ = true →
-          SubXW (ks' ++ Γ) m s' (s.subst (Subst2.inst ks.length ks'.length ts₀ rs₀)) →
-          ASubXW (ks' ++ Γ) m (x.subst (Subst2.inst ks.length ks'.length ts₀ rs₀)) x' →
+          SubXWT maxLv (ks' ++ Γ) m s' (s.subst (Subst2.inst ks.length ks'.length ts₀ rs₀)) →
+          ASubXWT maxLv (ks' ++ Γ) m (x.subst (Subst2.inst ks.length ks'.length ts₀ rs₀)) x' →
           subA genSolver f' (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts₀ rs₀))
             = true ∧
           asubA genSolver f' (ks' ++ Γ) (x.subst (Subst2.inst ks.length ks'.length ts₀ rs₀)) x'
@@ -269,16 +270,16 @@ theorem checker_exact : ∀ n,
           IH.2 _ _ _ c₀ (ASig2.WK_subst hok x sk.2) (ASig2.WF_subst hok x sk.2 sw.2.2) tk.2 tw.2.2
             f' (by omega)⟩
       have hrw : ∀ i (hi : i < ks.length) L, ks[i] = .row L → rowWit s' s i = some (rs i) :=
-        fun i hi L hk => by have := he i hi; rw [hk] at this; exact this.1
+        fun i hi L hk => by have := he.w i hi; rw [hk] at this; exact this.1
       have rowsOk : ∀ i (hi : i < ks.length) L, ks[i] = .row L →
           (rs i).WK (ks' ++ Γ) ∧ (rs i).WF (ks' ++ Γ) :=
         fun i hi L hk => rowWit_ok (hrw i hi L hk) tk.1 tw.2.1
       have fitsR : WitFits (ks' ++ Γ) ks rs := fun i hi L hk => by
-        have := he i hi; rw [hk] at this; exact this.2.2
+        have := he.w i hi; rw [hk] at this; exact ⟨this.2.2, he.lv i hi L hk⟩
       by_cases hall : allTyRooted ks s = true
       · -- every type binder is rooted: the lookup witnesses
         obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ :=
-          wits_agreeW sw.2.1 (tyRooted_of_all sw.2.1 hall) hrw d
+          wits_agreeW sw.2.1 (tyRooted_of_all sw.2.1 hall) hrw d.toW
         obtain ⟨e₁, e₂⟩ := inst_agree (Γ := Γ) (m := ks'.length) hts hrs
         have hwk : witWKB (ks' ++ Γ) ks ts₀ rs₀ = true := witWKB_of
           (fun i hi hk => tyWit_wk (wits_tys hwits i hi hk) tk.1)
@@ -294,7 +295,7 @@ theorem checker_exact : ∀ n,
         · simp [hwits, hfit, a, b]
       · -- some type binder is not rooted: the generator
         have hall' : allTyRooted ks s = false := by simpa using hall
-        have hd := (SubXW.fct ts rs he d c).toH sk tk
+        have hd := (SubXWT.fct ts rs he hv d c).toH sk tk
         obtain ⟨⟨ts', rs'⟩, hm⟩ := Option.isSome_iff_exists.mp (matchFctG2_complete hd (by omega))
         obtain ⟨he', ⟨n₁, d'⟩, ⟨n₂, c'⟩⟩ := matchFctG2_soundX hm
         rw [Sig2.rename_lift_inst] at d'
@@ -302,18 +303,18 @@ theorem checker_exact : ∀ n,
         have he'' : ExactWitsW ks s' s ts' rs' (ks' ++ Γ) := he'.unshare ks'.length
         have rsC := he''.rows_clean tk.1 tw.2.1
         have hK := kcSub_inst (Δ := Γ) (ks' := ks') (rs := rs') he''.int
-        have dC := SubXW.kcH d'
-        have cC := ASubXW.kcH c'
+        have dC := SubXW.kcW d'
+        have cC := ASubXW.kcW c'
         rw [Sig2.kc_subst hK, Sig2.kc_of_WK tk.1, Sig2.kc_of_WK sk.1, inst_rows_eq rsC] at dC
         rw [ASig2.kc_subst hK, ASig2.kc_of_WK tk.2, ASig2.kc_of_WK sk.2, inst_rows_eqA rsC] at cC
-        have ag := ExactWitsW.er_agree he he'' rfl rfl
-        have dR := SubXW.reheight d dC.weak rfl (inst_er_eq ag rfl)
-        have cR := ASubXW.reheight c cC.weak (inst_er_eqA ag rfl) rfl
+        have ag := ExactWitsW.er_agree he.w he'' rfl rfl
+        have dR := SubXWT.reheight d dC rfl (inst_er_eq ag rfl)
+        have cR := ASubXWT.reheight c cC (inst_er_eqA ag rfl) rfl
         have rowsOk' : ∀ i (hi : i < ks.length) L, ks[i] = .row L →
             (rs' i).WK (ks' ++ Γ) ∧ (rs' i).WF (ks' ++ Γ) := fun i hi L hk => by
           have := he'' i hi; rw [hk] at this; exact rowWit_ok this.1 tk.1 tw.2.1
         have hfit : witFitsB (ks' ++ Γ) ks rs' = true := witFitsB_complete fun i hi L hk => by
-          have := he'' i hi; rw [hk] at this; exact this.2.2
+          have := he'' i hi; rw [hk] at this; exact ⟨this.2.2, he.lv.er ag i hi L hk⟩
         obtain ⟨a, b⟩ := tryOK (fun i => (ts' i).kc (ks' ++ Γ)) rs'
           (witWKB_of (fun i _ _ => Ty.kc_WK _ _) (fun i hi L hk => (rowsOk' i hi L hk).1))
           (fun i hi L hk => (rowsOk' i hi L hk).2) hfit dR cR
@@ -330,14 +331,14 @@ theorem checker_exact : ∀ n,
           | none => simp [hw, hsv, hfit, a, b]
           | some p => simp [hw, hsv, hfit, a, b]
   · cases h with
-    | ex ts rs he d =>
+    | ex ts rs he hv d =>
       rename_i m ks s ks' s'
       obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
       have IH := ih m (by omega)
       have tryOK : ∀ (ts₀ : Nat → Ty) (rs₀ : Nat → Tail2), witWKB (ks ++ Γ) ks' ts₀ rs₀ = true →
           (∀ i (hi : i < ks'.length) L, ks'[i] = .row L → (rs₀ i).WF (ks ++ Γ)) →
           witFitsB (ks ++ Γ) ks' rs₀ = true →
-          SubXW (ks ++ Γ) m s (s'.subst (Subst2.inst ks'.length ks.length ts₀ rs₀)) →
+          SubXWT maxLv (ks ++ Γ) m s (s'.subst (Subst2.inst ks'.length ks.length ts₀ rs₀)) →
           subA genSolver f' (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length ts₀ rs₀))
             = true := by
         intro ts₀ rs₀ hwk hwf hfit d₀
@@ -345,15 +346,15 @@ theorem checker_exact : ∀ n,
         exact IH.1 _ _ _ d₀ xk xw.2 (Sig2.WK_subst hok s' yk) (Sig2.WF_subst hok s' yk yw.2) f'
           (by omega)
       have hrw : ∀ i (hi : i < ks'.length) L, ks'[i] = .row L → rowWit s s' i = some (rs i) :=
-        fun i hi L hk => by have := he i hi; rw [hk] at this; exact this.1
+        fun i hi L hk => by have := he.w i hi; rw [hk] at this; exact this.1
       have rowsOk : ∀ i (hi : i < ks'.length) L, ks'[i] = .row L →
           (rs i).WK (ks ++ Γ) ∧ (rs i).WF (ks ++ Γ) :=
         fun i hi L hk => rowWit_ok (hrw i hi L hk) xk xw.2
       have fitsR : WitFits (ks ++ Γ) ks' rs := fun i hi L hk => by
-        have := he i hi; rw [hk] at this; exact this.2.2
+        have := he.w i hi; rw [hk] at this; exact ⟨this.2.2, he.lv i hi L hk⟩
       by_cases hall : allTyRooted ks' s' = true
       · obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ :=
-          wits_agreeW yw.2 (tyRooted_of_all yw.2 hall) hrw d
+          wits_agreeW yw.2 (tyRooted_of_all yw.2 hall) hrw d.toW
         obtain ⟨e₁, -⟩ := inst_agree (Γ := Γ) (m := ks.length) hts hrs
         have hwk : witWKB (ks ++ Γ) ks' ts₀ rs₀ = true := witWKB_of
           (fun i hi hk => tyWit_wk (wits_tys hwits i hi hk) xk)
@@ -365,12 +366,12 @@ theorem checker_exact : ∀ n,
           (by rw [e₁ s' yk]; exact d)
         simp [asubA, hwits, hfit, a]
       · have hall' : allTyRooted ks' s' = false := by simpa using hall
-        have hd := (ASubXW.ex ts rs he d).toH xk yk
+        have hd := (ASubXWT.ex ts rs he hv d).toH xk yk
         cases hd with
         | ex ts₁ rs₁ he₁ d₁ =>
         have hex₁ : ASubXH (ks ++ Γ) (m + 1) (.ex [] s)
             (.ex ks' (s'.rename (Ren.lift (· + ks.length) ks'.length))) :=
-          .ex ts₁ rs₁ (he₁.shared ks.length)
+          .ex ts₁ rs₁ ⟨he₁.wits.shared ks.length, he₁.lv⟩
             (by rw [List.nil_append, List.length_nil, Sig2.rename_lift_inst]; exact d₁)
         obtain ⟨⟨ts', rs'⟩, hm⟩ := Option.isSome_iff_exists.mp (matchG2_complete hex₁ (by omega))
         obtain ⟨he', n₁, d'⟩ := matchG2_soundX hm
@@ -379,15 +380,15 @@ theorem checker_exact : ∀ n,
         have he'' : ExactWitsW ks' s s' ts' rs' (ks ++ Γ) := he'.unshare ks.length
         have rsC := he''.rows_clean xk xw.2
         have hK := kcSub_inst (Δ := Γ) (ks := ks') (ks' := ks) (rs := rs') he''.int
-        have dC := SubXW.kcH d'
+        have dC := SubXW.kcW d'
         rw [Sig2.kc_subst hK, Sig2.kc_of_WK xk, Sig2.kc_of_WK yk, inst_rows_eq rsC] at dC
-        have ag := ExactWitsW.er_agree he he'' rfl rfl
-        have dR := SubXW.reheight d dC.weak rfl (inst_er_eq ag rfl)
+        have ag := ExactWitsW.er_agree he.w he'' rfl rfl
+        have dR := SubXWT.reheight d dC rfl (inst_er_eq ag rfl)
         have rowsOk' : ∀ i (hi : i < ks'.length) L, ks'[i] = .row L →
             (rs' i).WK (ks ++ Γ) ∧ (rs' i).WF (ks ++ Γ) := fun i hi L hk => by
           have := he'' i hi; rw [hk] at this; exact rowWit_ok this.1 xk xw.2
         have hfit : witFitsB (ks ++ Γ) ks' rs' = true := witFitsB_complete fun i hi L hk => by
-          have := he'' i hi; rw [hk] at this; exact this.2.2
+          have := he'' i hi; rw [hk] at this; exact ⟨this.2.2, he.lv.er ag i hi L hk⟩
         have a := tryOK (fun i => (ts' i).kc (ks ++ Γ)) rs'
           (witWKB_of (fun i _ _ => Ty.kc_WK _ _) (fun i hi L hk => (rowsOk' i hi L hk).1))
           (fun i hi L hk => (rowsOk' i hi L hk).2) hfit dR
@@ -406,7 +407,7 @@ theorem checker_exact : ∀ n,
 theorem checkerComplete : CheckerComplete := by
   intro Γ x y xk xw yk yw h
   obtain ⟨n, d⟩ := h
-  exact ⟨n, fun f hf => (checker_exact n).2 Γ x y d.weak xk xw yk yw f hf⟩
+  exact ⟨n, fun f hf => (checker_exact n).2 Γ x y d.strat.weak xk xw yk yw f hf⟩
 
 /-! ## Matching for application (G6) -/
 
@@ -519,9 +520,9 @@ theorem matchAppComplete : MatchAppComplete := by
         exact this
       exact tyWit_occ fw.2.1 hsub.weak hi hocc (wits_tys hw i hi hty)
     have e₁ := inst_agree_occ (m := 0) fk.1 hts hrs
-    have hc := (checker_exact n).1 Γ s₂ _ hsub.weak s₂k s₂w sσk sσw f hf
+    have hc := (checker_exact n).1 Γ s₂ _ hsub.strat.weak s₂k s₂w sσk sσw f hf
     rw [← e₁] at hc
-    have hfit : witFitsB Γ ks rs₀ = true := witFitsB_complete fun i hi L hk => by
+    have hfit : witLacksB Γ ks rs₀ = true := witLacksB_complete fun i hi L hk => by
       rw [hrs i hi L hk]; have := wo i hi; rw [hk] at this; exact this.2
     have wo₀ : WitsOk Γ s₂ ks s ts₀ rs₀ := by
       intro i hi
@@ -542,24 +543,24 @@ theorem matchAppComplete : MatchAppComplete := by
       | true =>
         obtain ⟨ts₀, rs₀, hw', -⟩ := wits_agreeW fw.2.1 (tyRooted_of_all fw.2.1 hall) hrow hsub.weak
         rw [hw] at hw'; cases hw'
-    have hex : ASubXH Γ (n + 1) (.ex [] s₂) (.ex ks s) := .ex tsP rsP heP hsubP
-    obtain ⟨⟨ts', rs'⟩, hm⟩ := Option.isSome_iff_exists.mp (matchG2_complete (f := f) hex (by omega))
+    have hex : ASubXA Γ (n + 1) (.ex [] s₂) (.ex ks s) := ⟨n, tsP, rsP, rfl, heP, hsubP⟩
+    obtain ⟨⟨ts', rs'⟩, hm⟩ := Option.isSome_iff_exists.mp (matchG2_completeA (f := f) hex (by omega))
     obtain ⟨he', n₁, d'⟩ := matchG2_soundX hm
     simp only [List.nil_append, List.length_nil] at he' d'
     have rsC := he'.rows_clean s₂k s₂w
     have hK := kcSub_inst (Δ := Γ) (ks := ks) (ks' := []) (rs := rs') he'.int
-    have dC := SubXW.kcH d'
+    have dC := SubXW.kcW d'
     simp only [List.nil_append, List.length_nil] at hK
     rw [Sig2.kc_subst hK, Sig2.kc_of_WK s₂k, Sig2.kc_of_WK fk.1, inst_rows_eq rsC] at dC
     have ag := ExactWitsW.er_agree heP.weak he' rfl rfl
-    have dR := SubXW.reheight hsubP.weak dC.weak rfl (inst_er_eq ag rfl)
+    have dR := SubXWT.reheight hsubP.strat.weak dC rfl (inst_er_eq ag rfl)
     have rowsOk' : ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs' i).WK Γ ∧ (rs' i).WF Γ :=
       fun i hi L hk => by have := he' i hi; rw [hk] at this; exact rowWit_ok this.1 s₂k s₂w
-    have hfit : witFitsB Γ ks rs' = true := witFitsB_complete fun i hi L hk => by
+    have hfit : witLacksB Γ ks rs' = true := witLacksB_complete fun i hi L hk => by
       have := he' i hi; rw [hk] at this; exact this.2.2
     have hwk : witWKB Γ ks (fun i => (ts' i).kc Γ) rs' = true :=
       witWKB_of (fun i _ _ => Ty.kc_WK _ _) (fun i hi L hk => (rowsOk' i hi L hk).1)
-    have hokC := Subst2.inst_ok' (Γ := Γ) (ks' := []) hwk hfit (fun i hi L hk => (rowsOk' i hi L hk).2)
+    have hokC := Subst2.inst_okL (Γ := Γ) (ks' := []) hwk (witLacksB_sound hfit) (fun i hi L hk => (rowsOk' i hi L hk).2)
     have hc := (checker_exact n).1 Γ s₂ _ dR s₂k s₂w (Sig2.WK_subst hokC s fk.1)
       (Sig2.WF_subst hokC s fk.1 fw.2.1) f hf
     have hokB : witOkB Γ ks (fun i => (ts' i).kc Γ) rs' = true :=
@@ -574,7 +575,7 @@ theorem matchAppComplete : MatchAppComplete := by
       | ty => exact Ty.kc_WK _ _
       | row L => rw [hk] at this; exact ⟨this.1, this.2.2⟩
     refine ⟨fun i => (ts' i).kc Γ, rs', by simp [matchApp, hw, hsv, hfit, hc], hwk, ?_,
-      AppWits.unique fk.2 appW ⟨wo', n₁, dC⟩ hd⟩
+      AppWits.unique fk.2 appW ⟨wo', n, dR.toH s₂k (Sig2.WK_subst hokC s fk.1)⟩ hd⟩
     exact exactRowsB_complete (fun i hi L hk => by have := he' i hi; rw [hk] at this; exact this.1)
 
 /-- **Completeness of elaboration (M1.3), without rootedness**: if the exact declarative rules

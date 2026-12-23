@@ -194,17 +194,50 @@ mutual
     | .nest r => by simp [Tail2.subst, Tail2.er, Row2.er_subst h r]
 end
 
+/-! ## Levels do not depend on types -/
+
+mutual
+  theorem Sig2.LvLe_er {n : Nat} : ∀ {Γ : Ctx2} (s : Sig2), s.er.LvLe Γ n ↔ s.LvLe Γ n
+    | _, .val _ => Iff.rfl
+    | _, .typ _ => Iff.rfl
+    | _, .sig x => ASig2.LvLe_er x
+    | _, .str r => Row2.LvLe_er r
+    | _, .rcomp r => Row2.LvLe_er r
+    | _, .fct ks s x => by simp only [Sig2.er, Sig2.LvLe, Sig2.LvLe_er s, ASig2.LvLe_er x]
+  theorem ASig2.LvLe_er {n : Nat} : ∀ {Γ : Ctx2} (x : ASig2), x.er.LvLe Γ n ↔ x.LvLe Γ n
+    | _, .ex ks s => by simp only [ASig2.er, ASig2.LvLe, Sig2.LvLe_er s]
+  theorem Row2.LvLe_er {n : Nat} : ∀ {Γ : Ctx2} (r : Row2), r.er.LvLe Γ n ↔ r.LvLe Γ n
+    | _, .nil => Iff.rfl
+    | _, .cons _ s r => by simp only [Row2.er, Row2.LvLe, Sig2.LvLe_er s, Row2.LvLe_er r]
+    | _, .tail t => Tail2.LvLe_er t
+  theorem Tail2.LvLe_er {n : Nat} : ∀ {Γ : Ctx2} (t : Tail2), t.er.LvLe Γ n ↔ t.LvLe Γ n
+    | _, .var _ => Iff.rfl
+    | _, .nest r => Row2.LvLe_er r
+end
+
+theorem WitLv.er {Γ : Ctx2} {ks : List Kind2} {rs rs' : Nat → Tail2} (h : WitLv Γ ks rs)
+    (e : ∀ i < ks.length, (rs' i).er = (rs i).er) : WitLv Γ ks rs' := fun i hi K hk =>
+  (Tail2.LvLe_er _).mp (e i hi ▸ (Tail2.LvLe_er _).mpr (h i hi K hk))
+
 /-! ## Exact subtyping without kinding the type witnesses
 
 `SubXW` is `SubXH` without the requirement that type witnesses be well-kinded: completeness of
 the checker never uses it (the checker substitutes its own, well-kinded witnesses), and the
-generator's derivations (`Match2GenExact.lean`) do not provide it at nested levels. -/
+generator's derivations (`Match2GenExact.lean`) do not provide it at nested levels. Nor do they
+respect the binders' levels: the relation that does is `SubXWT` (`SubXWT.lean`), and
+`SubXWT.reheight` transfers levels to a generator's derivation. -/
 
 def ExactWitsW (ks : List Kind2) (src tgt : Sig2) (ts : Nat → Ty) (rs : Nat → Tail2) (Δ : Ctx2) :
     Prop :=
   ∀ i (hi : i < ks.length), match ks[i] with
     | .ty => rs i = .nest .nil
-    | .row L => rowWit src tgt i = some (rs i) ∧ ts i = .int ∧ (rs i).Fits Δ L
+    | .row L => rowWit src tgt i = some (rs i) ∧ ts i = .int ∧ (rs i).Fits Δ L.lacks
+
+/-- Weak exact witnesses that respect the binders' levels. -/
+structure ExactWitsWK (ks : List Kind2) (src tgt : Sig2) (ts : Nat → Ty) (rs : Nat → Tail2)
+    (Δ : Ctx2) : Prop where
+  w : ExactWitsW ks src tgt ts rs Δ
+  lv : WitLv Δ ks rs
 
 mutual
   inductive SubXW : Ctx2 → Nat → Sig2 → Sig2 → Prop
@@ -246,9 +279,9 @@ mutual
     | _, _, _, _, .str ht g => .str ht (FSubXH.weak g)
     | _, _, _, _, .rcomp h₁ h₂ => .rcomp (SubXH.weak h₁) (SubXH.weak h₂)
     | _, _, _, _, .sig h₁ h₂ => .sig (ASubXH.weak h₁) (ASubXH.weak h₂)
-    | _, _, _, _, .fct ts rs hw d c => .fct ts rs hw.weak (SubXH.weak d) (ASubXH.weak c)
+    | _, _, _, _, .fct ts rs hw d c => .fct ts rs hw.wits.weak (SubXH.weak d) (ASubXH.weak c)
   theorem ASubXH.weak : ∀ {Δ : Ctx2} {n : Nat} {x y : ASig2}, ASubXH Δ n x y → ASubXW Δ n x y
-    | _, _, _, _, .ex ts rs hw d => .ex ts rs hw.weak (SubXH.weak d)
+    | _, _, _, _, .ex ts rs hw d => .ex ts rs hw.wits.weak (SubXH.weak d)
   theorem FSubXH.weak : ∀ {Δ : Ctx2} {n : Nat} {r : Row2} {fs : List (Label × Sig2)},
       FSubXH Δ n r fs → FSubXW Δ n r fs
     | _, _, _, _, .nil => .nil

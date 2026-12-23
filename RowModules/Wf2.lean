@@ -202,6 +202,94 @@ mutual
     | .nest r, hs => Row2.WF_rename h r hs
 end
 
+/-! ## Levels -/
+
+/-- Every row binder in `ks` has level below `n`. -/
+def KindsLt (ks : List Kind2) (n : Nat) : Prop := ∀ K, .row K ∈ ks → K.lv < n
+
+mutual
+  /-- `Γ ⊢ Σ` has level at most `n`. -/
+  def Sig2.LvLe (Γ : Ctx2) (n : Nat) : Sig2 → Prop
+    | .val _ => True
+    | .typ _ => True
+    | .sig x => x.LvLe Γ n
+    | .str r => r.LvLe Γ n
+    | .rcomp r => r.LvLe Γ n
+    | .fct ks s x => KindsLt ks n ∧ s.LvLe (ks ++ Γ) n ∧ x.LvLe (ks ++ Γ) n
+  def ASig2.LvLe (Γ : Ctx2) (n : Nat) : ASig2 → Prop
+    | .ex ks s => KindsLt ks n ∧ s.LvLe (ks ++ Γ) n
+  def Row2.LvLe (Γ : Ctx2) (n : Nat) : Row2 → Prop
+    | .nil => True
+    | .cons _ s r => s.LvLe Γ n ∧ r.LvLe Γ n
+    | .tail t => t.LvLe Γ n
+  def Tail2.LvLe (Γ : Ctx2) (n : Nat) : Tail2 → Prop
+    | .var j => ∃ K, Γ[j]? = some (.row K) ∧ K.lv ≤ n
+    | .nest r => r.LvLe Γ n
+end
+
+theorem KindsLt.mono {ks : List Kind2} {n m : Nat} (h : KindsLt ks n) (hle : n ≤ m) :
+    KindsLt ks m := fun K hk => Nat.lt_of_lt_of_le (h K hk) hle
+
+mutual
+  theorem Sig2.LvLe.mono {n m : Nat} (hle : n ≤ m) :
+      ∀ {Γ : Ctx2} (s : Sig2), s.LvLe Γ n → s.LvLe Γ m
+    | _, .val _, _ => trivial
+    | _, .typ _, _ => trivial
+    | _, .sig x, h => ASig2.LvLe.mono hle x h
+    | _, .str r, h => Row2.LvLe.mono hle r h
+    | _, .rcomp r, h => Row2.LvLe.mono hle r h
+    | _, .fct _ s x, h => ⟨h.1.mono hle, Sig2.LvLe.mono hle s h.2.1, ASig2.LvLe.mono hle x h.2.2⟩
+  theorem ASig2.LvLe.mono {n m : Nat} (hle : n ≤ m) :
+      ∀ {Γ : Ctx2} (x : ASig2), x.LvLe Γ n → x.LvLe Γ m
+    | _, .ex _ s, h => ⟨h.1.mono hle, Sig2.LvLe.mono hle s h.2⟩
+  theorem Row2.LvLe.mono {n m : Nat} (hle : n ≤ m) :
+      ∀ {Γ : Ctx2} (r : Row2), r.LvLe Γ n → r.LvLe Γ m
+    | _, .nil, _ => trivial
+    | _, .cons _ s r, h => ⟨Sig2.LvLe.mono hle s h.1, Row2.LvLe.mono hle r h.2⟩
+    | _, .tail t, h => Tail2.LvLe.mono hle t h
+  theorem Tail2.LvLe.mono {n m : Nat} (hle : n ≤ m) :
+      ∀ {Γ : Ctx2} (t : Tail2), t.LvLe Γ n → t.LvLe Γ m
+    | _, .var _, ⟨K, h₁, h₂⟩ => ⟨K, h₁, Nat.le_trans h₂ hle⟩
+    | _, .nest r, h => Row2.LvLe.mono hle r h
+end
+
+mutual
+  /-- The tail variable of a row is counted in its level. -/
+  theorem Row2.LvLe.tailVar {n : Nat} : ∀ {Γ : Ctx2} (r : Row2), r.LvLe Γ n →
+      ∀ j, r.tailVar = some j → ∃ K, Γ[j]? = some (.row K) ∧ K.lv ≤ n
+    | _, .nil, _, _, hj => by simp [Row2.tailVar] at hj
+    | _, .cons _ _ r, h, j, hj => Row2.LvLe.tailVar r h.2 j hj
+    | _, .tail t, h, j, hj => Tail2.LvLe.tailVar t h j hj
+  theorem Tail2.LvLe.tailVar {n : Nat} : ∀ {Γ : Ctx2} (t : Tail2), t.LvLe Γ n →
+      ∀ j, t.tailVar = some j → ∃ K, Γ[j]? = some (.row K) ∧ K.lv ≤ n
+    | _, .var _, h, j, hj => by simp only [Tail2.tailVar, Option.some.injEq] at hj; subst hj; exact h
+    | _, .nest r, h, j, hj => Row2.LvLe.tailVar r h j hj
+end
+
+mutual
+  theorem Sig2.LvLe_rename {n : Nat} : ∀ {f : Nat → Nat} {Δ Γ : Ctx2}, Ctx2.RenOk f Δ Γ →
+      ∀ s : Sig2, s.LvLe Δ n → (s.rename f).LvLe Γ n
+    | _, _, _, _, .val _, _ => trivial
+    | _, _, _, _, .typ _, _ => trivial
+    | _, _, _, h, .sig x, hs => ASig2.LvLe_rename h x hs
+    | _, _, _, h, .str r, hs => Row2.LvLe_rename h r hs
+    | _, _, _, h, .rcomp r, hs => Row2.LvLe_rename h r hs
+    | _, _, _, h, .fct ks s x, hs =>
+        ⟨hs.1, Sig2.LvLe_rename (h.lift ks) s hs.2.1, ASig2.LvLe_rename (h.lift ks) x hs.2.2⟩
+  theorem ASig2.LvLe_rename {n : Nat} : ∀ {f : Nat → Nat} {Δ Γ : Ctx2}, Ctx2.RenOk f Δ Γ →
+      ∀ x : ASig2, x.LvLe Δ n → (x.rename f).LvLe Γ n
+    | _, _, _, h, .ex ks s, hs => ⟨hs.1, Sig2.LvLe_rename (h.lift ks) s hs.2⟩
+  theorem Row2.LvLe_rename {n : Nat} : ∀ {f : Nat → Nat} {Δ Γ : Ctx2}, Ctx2.RenOk f Δ Γ →
+      ∀ r : Row2, r.LvLe Δ n → (r.rename f).LvLe Γ n
+    | _, _, _, _, .nil, _ => trivial
+    | _, _, _, h, .cons _ s r, hs => ⟨Sig2.LvLe_rename h s hs.1, Row2.LvLe_rename h r hs.2⟩
+    | _, _, _, h, .tail t, hs => Tail2.LvLe_rename h t hs
+  theorem Tail2.LvLe_rename {n : Nat} : ∀ {f : Nat → Nat} {Δ Γ : Ctx2}, Ctx2.RenOk f Δ Γ →
+      ∀ t : Tail2, t.LvLe Δ n → (t.rename f).LvLe Γ n
+    | _, _, _, h, .var _, ⟨K, h₁, h₂⟩ => ⟨K, h _ _ h₁, h₂⟩
+    | _, _, _, h, .nest r, hs => Row2.LvLe_rename h r hs
+end
+
 /-! ## Substitutions that respect kinds and lacks constraints -/
 
 /-- A tail `t` may replace `..ρ` with `ρ # L` under Γ: its fields are distinct, avoid `•` and
@@ -211,11 +299,15 @@ def Tail2.Fits (Γ : Ctx2) (t : Tail2) (L : List Label) : Prop :=
   t.labels.Nodup ∧ tailLabel ∉ t.labels ∧ (∀ l ∈ t.labels, l ∉ L) ∧
     ∀ k, t.tailVar = some k → Γ.Lacks k L ∧ Γ.Lacks k t.labels
 
+/-- A tail of kind `row K` under Γ, as subtyping's witnesses must be: it fits the lacks
+constraint, and its level is at most `K`'s. Application asks for `Fits` only. -/
+def Tail2.FitsK (Γ : Ctx2) (t : Tail2) (K : RowK) : Prop := t.Fits Γ K.lacks ∧ t.LvLe Γ K.lv
+
 /-- `σ` maps Δ to Γ: types are well-kinded, and each row variable `ρ # L` goes to a well-kinded,
 well-formed tail that fits `L`. -/
 def Subst2.Ok (σ : Subst2) (Δ Γ : Ctx2) : Prop :=
   (∀ i, Δ[i]? = some .ty → (σ.ty i).WK Γ) ∧
-  (∀ i L, Δ[i]? = some (.row L) → (σ.row i).WK Γ ∧ (σ.row i).WF Γ ∧ (σ.row i).Fits Γ L)
+  (∀ i L, Δ[i]? = some (.row L) → (σ.row i).WK Γ ∧ (σ.row i).WF Γ ∧ (σ.row i).Fits Γ L.lacks)
 
 theorem Tail2.Fits_rename {f : Nat → Nat} {Δ Γ : Ctx2} (h : Ctx2.RenOk f Δ Γ) {t : Tail2}
     {L : List Label} (ht : t.Fits Δ L) : (t.rename f).Fits Γ L := by
@@ -234,14 +326,21 @@ theorem Tail2.Fits_rename {f : Nat → Nat} {Δ Γ : Ctx2} (h : Ctx2.RenOk f Δ 
         subst hk
         exact ⟨(htl k₀ htv).1.rename h, (htl k₀ htv).2.rename h⟩
 
-theorem Tail2.var_fits {Γ : Ctx2} {j : Nat} {L : List Label} (hj : Γ[j]? = some (.row L)) :
-    (Tail2.var j).Fits Γ L := by
+theorem Tail2.var_fits {Γ : Ctx2} {j : Nat} {L : RowK} (hj : Γ[j]? = some (.row L)) :
+    (Tail2.var j).Fits Γ L.lacks := by
   refine ⟨by simp [Tail2.labels, Tail2.fields], by simp [Tail2.labels, Tail2.fields],
     by simp [Tail2.labels, Tail2.fields], ?_⟩
   intro k hk
   simp only [Tail2.tailVar, Option.some.injEq] at hk
   subst hk
   exact ⟨⟨L, hj, fun _ h => h⟩, ⟨L, hj, by simp [Tail2.labels, Tail2.fields]⟩⟩
+
+theorem Tail2.var_fitsK {Γ : Ctx2} {j : Nat} {K : RowK} (hj : Γ[j]? = some (.row K)) :
+    (Tail2.var j).FitsK Γ K := ⟨Tail2.var_fits hj, K, hj, Nat.le_refl _⟩
+
+theorem Tail2.FitsK_rename {f : Nat → Nat} {Δ Γ : Ctx2} (h : Ctx2.RenOk f Δ Γ) {t : Tail2}
+    {K : RowK} (ht : t.FitsK Δ K) : (t.rename f).FitsK Γ K :=
+  ⟨Tail2.Fits_rename h ht.1, Tail2.LvLe_rename h t ht.2⟩
 
 theorem Subst2.Ok.lift {σ : Subst2} {Δ Γ : Ctx2} (h : σ.Ok Δ Γ) (ks : List Kind2) :
     (σ.lift ks.length).Ok (ks ++ Δ) (ks ++ Γ) := by
@@ -407,7 +506,7 @@ end
 def Subst2.WitOk (Γ : Ctx2) (ks : List Kind2) (ts : Nat → Ty) (rs : Nat → Tail2) : Prop :=
   ∀ i (hi : i < ks.length), match ks[i] with
     | .ty => (ts i).WK Γ
-    | .row L => (rs i).WK Γ ∧ (rs i).WF Γ ∧ (rs i).Fits Γ L
+    | .row L => (rs i).WK Γ ∧ (rs i).WF Γ ∧ (rs i).Fits Γ L.lacks
 
 theorem Subst2.inst_ok {Γ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2}
     (hw : Subst2.WitOk Γ ks ts rs) : (Subst2.inst ks.length 0 ts rs).Ok (ks ++ Γ) Γ := by

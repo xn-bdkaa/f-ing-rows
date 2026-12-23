@@ -1,4 +1,4 @@
-import RowModules.Join2bFits
+import RowModules.Join2bLevels
 
 /-!
 # From subtyping derivations to the spec's sharing σ (J4 2b)
@@ -93,10 +93,11 @@ theorem joinWit_right (hky : (Sig2.str r₂).WK (ks₂ ++ Γ)) :
       congr 1; omega
 
 /-- **A lower bound's witnesses give the spec's `LowerUnder`**, whenever the witness
-substitutions respect kinds and lacks constraints; on the meet's fresh rows any `ext` will do. -/
+substitutions respect kinds, lacks constraints and levels; on the meet's fresh rows any `ext` will do. -/
 theorem LowerUnder.of_wit (hkx : (Sig2.str r₁).WK (ks₁ ++ Γ)) (hky : (Sig2.str r₂).WK (ks₂ ++ Γ))
     (ok₁ : (Subst2.inst ks₁.length kZ.length ts₁ rs₁).Ok (ks₁ ++ Γ) (kZ ++ Γ))
     (ok₂ : (Subst2.inst ks₂.length kZ.length ts₂ rs₂).Ok (ks₂ ++ Γ) (kZ ++ Γ))
+    (lv₁ : WitLv (kZ ++ Γ) ks₁ rs₁) (lv₂ : WitLv (kZ ++ Γ) ks₂ rs₂)
     (g₁ : Sub2 (kZ ++ Γ) Z ((Sig2.str r₁).subst (Subst2.inst ks₁.length kZ.length ts₁ rs₁)))
     (g₂ : Sub2 (kZ ++ Γ) Z ((Sig2.str r₂).subst (Subst2.inst ks₂.length kZ.length ts₂ rs₂))) :
     LowerUnder Γ ks₁ ks₂ kZ r₁ r₂ Z (joinWit ks₁ ks₂ Γ.length kZ.length ts₁ ts₂ rs₁ rs₂ ext) := by
@@ -107,7 +108,7 @@ theorem LowerUnder.of_wit (hkx : (Sig2.str r₁).WK (ks₁ ++ Γ)) (hky : (Sig2.
     rw [List.getElem?_append_right hj] at h
     rw [List.getElem?_append_right (by omega)]
     simpa using h
-  refine ⟨⟨fun j hj => ?_, fun j L hj => ?_⟩, fun j hj => ?_, fun j hj hj' => ?_, fun j hj => ?_,
+  refine ⟨⟨fun j hj => ?_, fun j L hj => ?_⟩, fun v K hv => ?_, fun j hj => ?_, fun j hj hj' => ?_, fun j hj => ?_,
     by rw [joinWit_left hkx]; exact g₁, by rw [joinWit_right hky]; exact g₂⟩
   · simp only [joinWit]
     by_cases h₂ : j < ks₂.length
@@ -144,6 +145,18 @@ theorem LowerUnder.of_wit (hkx : (Sig2.str r₁).WK (ks₁ ++ Γ)) (hky : (Sig2.
       rw [if_pos hjg]
       have hk := outer j _ (by omega) hj
       exact ⟨⟨L, hk⟩, trivial, Tail2.var_fits hk⟩
+  · have hvn := lt_of_getElem?_eq_some hv
+    simp only [joinWit]
+    rw [if_pos hvn, hv, if_neg (by simp)]
+    by_cases h₂ : v < ks₂.length
+    · rw [if_pos h₂]
+      rw [List.getElem?_append_left h₂, List.getElem?_eq_getElem h₂, Option.some.injEq] at hv
+      exact lv₂ v h₂ K hv
+    · rw [if_neg h₂]
+      have h₁ : v - ks₂.length < ks₁.length := by omega
+      rw [List.getElem?_append_right (by omega), List.getElem?_eq_getElem h₁,
+        Option.some.injEq] at hv
+      exact lv₁ _ h₁ K hv
   · simp only [joinWit, hN] at hj ⊢
     rw [if_neg (by omega), if_neg (by omega)]
   · simp only [joinWit]
@@ -155,8 +168,8 @@ theorem LowerUnder.of_wit (hkx : (Sig2.str r₁).WK (ks₁ ++ Γ)) (hky : (Sig2.
 end Bridge
 
 /-- **J4 2b from derivations.** For well-kinded, well-formed operands and a well-formed lower
-bound `Z` below both instantiated operands, with witnesses that respect kinds and lacks
-constraints: the meet is defined; and if the combined witnesses (with some `ext` on the meet's
+bound `Z` below both instantiated operands, with witnesses that respect kinds, lacks
+constraints and levels: the meet is defined; and if the combined witnesses (with some `ext` on the meet's
 fresh rows) satisfy the meet's constraints, the join, when defined, is above `∃kZ. Z`. -/
 theorem joinFlex_J4_of_sub {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂ : Row2} {Z : Sig2}
     {ts₁ ts₂ : Nat → Ty} {rs₁ rs₂ : Nat → Tail2}
@@ -165,6 +178,7 @@ theorem joinFlex_J4_of_sub {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂ 
     (fz : Z.WF (kZ ++ Γ))
     (ok₁ : (Subst2.inst ks₁.length kZ.length ts₁ rs₁).Ok (ks₁ ++ Γ) (kZ ++ Γ))
     (ok₂ : (Subst2.inst ks₂.length kZ.length ts₂ rs₂).Ok (ks₂ ++ Γ) (kZ ++ Γ))
+    (lv₁ : WitLv (kZ ++ Γ) ks₁ rs₁) (lv₂ : WitLv (kZ ++ Γ) ks₂ rs₂)
     (g₁ : Sub2 (kZ ++ Γ) Z ((Sig2.str r₁).subst (Subst2.inst ks₁.length kZ.length ts₁ rs₁)))
     (g₂ : Sub2 (kZ ++ Γ) Z ((Sig2.str r₂).subst (Subst2.inst ks₂.length kZ.length ts₂ rs₂))) :
     ∃ m o c, Sig2.meetB (ks₂ ++ ks₁ ++ Γ) (joinFlexOf (ks₂ ++ ks₁) Γ.length)
@@ -173,9 +187,9 @@ theorem joinFlex_J4_of_sub {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂ 
       ∀ ext : Nat → Tail2,
         MeetSat o (joinWit ks₁ ks₂ Γ.length kZ.length ts₁ ts₂ rs₁ rs₂ ext) →
         ∀ J, ASig2.joinFlex Γ ks₁ ks₂ r₁ r₂ = some J → ASub2 Γ (.ex kZ Z) J := by
-  have hL := LowerUnder.of_wit (ext := fun _ => .nest .nil) hkx hky ok₁ ok₂ g₁ g₂
+  have hL := LowerUnder.of_wit (ext := fun _ => .nest .nil) hkx hky ok₁ ok₂ lv₁ lv₂ g₁ g₂
   obtain ⟨m, o, c, hm, -⟩ := joinFlex_J4_defined_wf hkx hky hfx hfy fz hL
   exact ⟨m, o, c, hm, fun ext hS J hJ => joinFlex_J4_principal hkx hky hfx hfy fz
-    (LowerUnder.of_wit hkx hky ok₁ ok₂ g₁ g₂) hm hS hJ⟩
+    (LowerUnder.of_wit hkx hky ok₁ ok₂ lv₁ lv₂ g₁ g₂) hm hS hJ⟩
 
 end RowModules

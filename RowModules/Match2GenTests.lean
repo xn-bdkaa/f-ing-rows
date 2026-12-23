@@ -44,21 +44,21 @@ def w0 (x y : ASig2) : Option Ty := (m x y).map (·.1 0)
 
 -- rows: `∃α ρ#{x}. {x : [α], ..ρ}` against `{x : [int], y : [bool]}`: α := int, ρ := {y : [bool]}
 #guard (m (.ex [] (rec [("x", .val .int), ("y", .val (.base "bool"))]))
-  (.ex [.ty, .row ["x"]] (recT [("x", .val (v 0))] 1))).map (fun w =>
+  (.ex [.ty, .row ⟨["x"], 0⟩] (recT [("x", .val (v 0))] 1))).map (fun w =>
     (w.1 0, Sig2.str (.tail (w.2 1)))) ==
   some (.int, Sig2.str (.tail (.nest (Row2.ofFlat [("y", .val (.base "bool"))] none))))
 -- the lacks constraint of the row is checked
 #guard (m (.ex [] (rec [("x", .val .int), ("y", .val (.base "bool"))]))
-  (.ex [.ty, .row ["x", "y"]] (recT [("x", .val (v 0))] 1))).isNone
+  (.ex [.ty, .row ⟨["x", "y"], 0⟩] (recT [("x", .val (v 0))] 1))).isNone
 -- an unrooted α next to a row inside a functor domain (contravariant), solved from the codomain:
 -- `∀α ρ#{x}. {x : [α], ..ρ} → {r : [α]}` ≤ `∀ρ'#{x}. {x : [int], ..ρ'} → {r : [int]}`
-#guard (m (.ex [] (rec [("f", fn [.ty, .row ["x"]] (recT [("x", .val (v 0))] 1) []
+#guard (m (.ex [] (rec [("f", fn [.ty, .row ⟨["x"], 0⟩] (recT [("x", .val (v 0))] 1) []
     (rec [("r", .val (v 0))]))]))
-  (.ex [] (rec [("f", fn [.row ["x"]] (recT [("x", .val .int)] 0) [] (rec [("r", .val .int)]))]))).isSome
+  (.ex [] (rec [("f", fn [.row ⟨["x"], 0⟩] (recT [("x", .val .int)] 0) [] (rec [("r", .val .int)]))]))).isSome
 -- …and the codomain's type must agree
-#guard (m (.ex [] (rec [("f", fn [.ty, .row ["x"]] (recT [("x", .val (v 0))] 1) []
+#guard (m (.ex [] (rec [("f", fn [.ty, .row ⟨["x"], 0⟩] (recT [("x", .val (v 0))] 1) []
     (rec [("r", .val (v 0))]))]))
-  (.ex [] (rec [("f", fn [.row ["x"]] (recT [("x", .val .int)] 0) [] (rec [("r", .val (.base "b"))]))]))).isNone
+  (.ex [] (rec [("f", fn [.row ⟨["x"], 0⟩] (recT [("x", .val .int)] 0) [] (rec [("r", .val (.base "b"))]))]))).isNone
 -- where `subA` (type witnesses by lookup) gives up: α unrooted in the target
 #guard subA Solver.none 50 [] (rec [("x", .val .int)])
   (rec [("f", fn [] (rec []) (ty 1) (rec []))]) == false
@@ -67,13 +67,13 @@ def w0 (x y : ASig2) : Option Ty := (m x y).map (·.1 0)
 
 -- an outer rigid row: under `ρ₀ # {x}`, `{x : [int], ..ρ₀} ≤ ∃α ρ#{x}. {x : [α], ..ρ}` with
 -- `ρ := ..ρ₀` (back in the local context) and `α := int`
-#guard (matchG2 50 [.row ["x"]] (.ex [] (recT [("x", .val .int)] 0))
-  (.ex [.ty, .row ["x"]] (recT [("x", .val (v 0))] 1))).map (fun w =>
+#guard (matchG2 50 [.row ⟨["x"], 0⟩] (.ex [] (recT [("x", .val .int)] 0))
+  (.ex [.ty, .row ⟨["x"], 0⟩] (recT [("x", .val (v 0))] 1))).map (fun w =>
     (w.1 0, Sig2.str (.tail (w.2 1)))) ==
   some (.int, Sig2.str (.tail (.nest (Row2.ofFlat [] (some 0)))))
 -- …under a source binder: `∃β. {x : [β], ..ρ₀}` gives `α := β` (local 0) and `ρ := ..ρ₀` (local 1)
-#guard (matchG2 50 [.row ["x"]] (.ex (ty 1) (recT [("x", .val (v 0))] 1))
-  (.ex [.ty, .row ["x"]] (recT [("x", .val (v 0))] 1))).map (fun w =>
+#guard (matchG2 50 [.row ⟨["x"], 0⟩] (.ex (ty 1) (recT [("x", .val (v 0))] 1))
+  (.ex [.ty, .row ⟨["x"], 0⟩] (recT [("x", .val (v 0))] 1))).map (fun w =>
     (w.1 0, Sig2.str (.tail (w.2 1)))) ==
   some (.var 0, Sig2.str (.tail (.nest (Row2.ofFlat [] (some 1)))))
 

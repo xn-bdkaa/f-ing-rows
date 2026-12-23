@@ -260,7 +260,7 @@ theorem canon2_ok {Γ : Ctx2} {ks : List Kind2} {order : List Nat} :
       split
       · rename_i k e
         obtain ⟨hk, hg⟩ := idxOf?_spec e
-        have hj : (nfKinds ks order ++ Γ)[k]? = some (.row (sortLabels L)) := by
+        have hj : (nfKinds ks order ++ Γ)[k]? = some (.row ⟨sortLabels L.lacks, L.lv⟩) := by
           rw [List.getElem?_append_left (by rw [nfKinds_length]; exact hk), nfKinds_getElem? hk,
             hg]
           rw [List.getElem?_append_left hlt] at hi

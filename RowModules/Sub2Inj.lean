@@ -299,7 +299,7 @@ theorem Tail2.Le.of_shift {k : Nat} {t₁ t₂ : Tail2} (h : (t₁.shift k).Le (
 
 theorem Subst2.LOk.comp {σ τ : Subst2} {Δ Γ Θ : Ctx2} (h₁ : σ.LOk Δ Γ) (h₂ : τ.LOk Γ Θ) :
     (σ.comp τ).LOk Δ Θ :=
-  fun i L hi => Tail2.Fits_subst h₂ (h₁ i L hi)
+  fun i L hi => Tail2.FitsK_subst h₂ (h₁ i L hi)
 
 /-- A substituted record keeps distinct labels. -/
 theorem Row2.labels_nodup_subst {σ : Subst2} {Δ Γ : Ctx2} (h : σ.LOk Δ Γ) {r : Row2}
@@ -310,7 +310,7 @@ theorem Row2.labels_nodup_subst {σ : Subst2} {Δ Γ : Ctx2} (h : σ.LOk Δ Γ) 
   | none => simpa using hlab.1
   | some j =>
       obtain ⟨L', hj, hsub⟩ := hlk j htv
-      obtain ⟨hnd, -, hdis, -⟩ := h j L' hj
+      obtain ⟨hnd, -, hdis, -⟩ := (h j L' hj).1
       rw [List.nodup_append]
       refine ⟨hlab.1, hnd, fun a ha b hb e => ?_⟩
       subst e
@@ -413,7 +413,7 @@ mutual
             · exact ((field p hpm).2 j).1 hp
             · simp only [beq_iff_eq] at hj; subst hj
               obtain ⟨L', hj, hsub⟩ := hlk j' htv
-              obtain ⟨-, -, hdis, -⟩ := hβ j' L' hj
+              obtain ⟨-, -, hdis, -⟩ := (hβ j' L' hj).1
               refine ⟨fun l hl => ?_, ?_⟩
               · obtain ⟨⟨l', c⟩, hc, rfl⟩ := List.mem_map.mp hl
                 have hm : (l', c) ∈ (r.subst β).fields := by

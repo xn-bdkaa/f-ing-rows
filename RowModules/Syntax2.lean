@@ -28,10 +28,17 @@ namespace RowModules
 /-- The reserved label `•`: a tail in the target. Source signatures do not use it. -/
 def tailLabel : Label := "•"
 
-/-- Kinds of bound variables: types, and rows with their lacks constraint. -/
+/-- What a row kind says: the labels the row lacks, and its level (`docs/levels.md`). There is no
+default level here, only in the surface syntax. -/
+structure RowK where
+  lacks : List Label
+  lv : Nat
+  deriving Repr, DecidableEq, Inhabited
+
+/-- Kinds of bound variables: types, and rows with their lacks constraint and level. -/
 inductive Kind2 where
   | ty : Kind2
-  | row : List Label → Kind2
+  | row : RowK → Kind2
   deriving Repr, DecidableEq, Inhabited
 
 mutual
@@ -129,7 +136,7 @@ abbrev Ctx2 := List Kind2
 
 /-- `Γ ⊢ ρ_j # L`. -/
 def Ctx2.Lacks (Γ : Ctx2) (j : Nat) (L : List Label) : Prop :=
-  ∃ L', Γ[j]? = some (.row L') ∧ ∀ l ∈ L, l ∈ L'
+  ∃ L', Γ[j]? = some (.row L') ∧ ∀ l ∈ L, l ∈ L'.lacks
 
 /-- `Γ ⊢ r # L`: no field of the flat view is in `L`, and the tail lacks `L`. -/
 def Row2.Lacks (Γ : Ctx2) (r : Row2) (L : List Label) : Prop :=

@@ -185,8 +185,8 @@ theorem joinSol_rigid {flex : Nat → Bool} {φ : RBind} (θ : Subst) (f : Nat �
   simp [joinSol, Subst2.postRen, rowsSubst, hv, Tail2.rename]
 
 theorem joinKinds_isRow (base : List Kind2) (solved : List Nat) (sol : List (List Label × Tail2))
-    (body : Sig2) (i : Nat) :
-    ((joinKinds base solved sol body)[i]?).map Kind2.isRow = (base[i]?).map Kind2.isRow := by
+    (lvOf : Nat → Nat → Nat) (body : Sig2) (i : Nat) :
+    ((joinKinds base solved sol lvOf body)[i]?).map Kind2.isRow = (base[i]?).map Kind2.isRow := by
   simp only [joinKinds, List.getElem?_mapIdx]
   cases base[i]? with
   | none => rfl
@@ -343,9 +343,10 @@ theorem joinBody_rootsOcc {Γ Γ₁ Γ₂ : Ctx2} {ks₁ ks₂ : List Kind2} {r�
     by_cases hiB : i < B
     · exact .inl hiB
     · right
-      have e := joinKinds_isRow (List.replicate B (.row []) ++ (ks₂ ++ ks₁))
+      have e := joinKinds_isRow (List.replicate B (.row ⟨[], maxLv (ks₂ ++ ks₁)⟩) ++ (ks₂ ++ ks₁))
         (φ.map fun e => joinOut (ks₂ ++ ks₁).length Γ.length B e.1)
-        (φ.map fun e => (Kind2.rowLabels (ks₂ ++ ks₁)[e.1]?, τ.row e.1)) (m.subst τ) i
+        (φ.map fun e => (Kind2.rowLabels (ks₂ ++ ks₁)[e.1]?, τ.row e.1))
+        (joinLvs (ks₂ ++ ks₁) φ τ) (m.subst τ) i
       have e' : (joinKs Γ (ks₂ ++ ks₁) φ τ B m)[i]? = some (joinKs Γ (ks₂ ++ ks₁) φ τ B m)[i] :=
         List.getElem?_eq_getElem hi
       simp only [joinKs] at e' hrow
@@ -456,7 +457,7 @@ theorem Sig2.RootsAll_unsubst {W : Subst2} {ks : List Kind2} {s : Sig2}
 constraint covers the labels `A j` next to it. -/
 def ReflOk (Δ Θ : Ctx2) (W : Subst2) (A : Nat → List Label) : Prop :=
   ∀ j, (∃ j', W.row j = .var j' ∧ Θ[j']? = Δ[j]?) ∨
-    (∀ L, Δ[j]? = some (.row L) → ∀ l ∈ A j, l ∈ L)
+    (∀ L, Δ[j]? = some (.row L) → ∀ l ∈ A j, l ∈ L.lacks)
 
 theorem ReflOk.mono {Δ Θ : Ctx2} {W : Subst2} {A A' : Nat → List Label} (h : ReflOk Δ Θ W A)
     (hA : ∀ j, ∀ l ∈ A' j, l ∈ A j) : ReflOk Δ Θ W A' := fun j =>
@@ -693,15 +694,15 @@ theorem joinBody_wk {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Row2} {m
   generalize hks : ks₂ ++ ks₁ = ks at *
   have hc0 := Sig2.meetB_mono _ _ _ _ _ _ hm
   have hcc : c ≤ c' := by unfold solveRows at hsol; exact solveRowsB_mono _ _ _ _ _ _ _ _ _ _ hsol
-  let Δ' := ks ++ Γ ++ List.replicate B (.row [])
-  have hfr : ∀ j, ks.length + Γ.length ≤ j → j < c' → RowK Δ' j := fun j h₁ h₂ => by
-    refine ⟨[], ?_⟩
-    show (ks ++ Γ ++ List.replicate B (.row []))[j]? = _
+  let Δ' := ks ++ Γ ++ List.replicate B (.row ⟨[], maxLv ks⟩)
+  have hfr : ∀ j, ks.length + Γ.length ≤ j → j < c' → RowKd Δ' j := fun j h₁ h₂ => by
+    refine ⟨⟨[], maxLv ks⟩, ?_⟩
+    show (ks ++ Γ ++ List.replicate B (.row ⟨[], maxLv ks⟩))[j]? = _
     rw [List.getElem?_append_right (by simp; omega), List.getElem?_replicate]
     simp only [List.length_append]
     rw [if_pos (by omega)]
   have hle : KindLe (ks ++ Γ) Δ' := by
-    have := KindLe.append (ks ++ Γ) (List.replicate B (.row []))
+    have := KindLe.append (ks ++ Γ) (List.replicate B (.row ⟨[], maxLv ks⟩))
     simpa [Δ', List.append_assoc] using this
   have wa' := Sig2.WK_le hle _ wa
   have wb' := Sig2.WK_le hle _ wb
@@ -715,8 +716,8 @@ theorem joinBody_wk {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Row2} {m
     obtain ⟨r, hr, hpr⟩ := (pa x hx).2.2.1 p hp
     exact Row2.WK_fields hr p hpr
   obtain ⟨hPwk, hφwk⟩ := solveRows_wk hQf hAf hsol
-  have hA : ∀ x ∈ o.absorb, RowK Δ' x.1 ∧ (∀ p ∈ x.2.1, p.2.WK Δ') ∧
-      ∀ j, x.2.2 = some j → RowK Δ' j := fun x hx => by
+  have hA : ∀ x ∈ o.absorb, RowKd Δ' x.1 ∧ (∀ p ∈ x.2.1, p.2.WK Δ') ∧
+      ∀ j, x.2.2 = some j → RowKd Δ' j := fun x hx => by
     obtain ⟨-, ⟨r, hr, ht⟩, -, htl⟩ := pa x hx
     refine ⟨Row2.WK_tail hr _ ht, hAf x hx, fun j hj => ?_⟩
     rcases htl j hj with ⟨r', hr', ht'⟩ | ⟨h₁, h₂⟩
@@ -734,9 +735,9 @@ theorem joinBody_wk {Γ : Ctx2} {ks₁ ks₂ : List Kind2} {r₁ r₂ : Row2} {m
     obtain ⟨x, hx, rfl⟩ := he
     exact Row2.WK_substK (ofTy_kok hθk) _ (RBind.rows_wk hφwk hT x hx)
   have hσ := (rowsSubst_kok (flex := joinFlexOf ks Γ.length) hθk hrows).postRen
-    (joinOut_renOk ks Γ B)
+    (joinOut_renOk ks Γ B _)
   subst hτ
-  exact Sig2.WK_le (joinKinds_le _ _ _ _ Γ) _ (Sig2.WK_substK hσ m hmw)
+  exact Sig2.WK_le (joinKinds_le _ _ _ _ _ Γ) _ (Sig2.WK_substK hσ m hmw)
 
 mutual
   theorem Sig2.wfB_complete {Γ : Ctx2} : ∀ s : Sig2, s.WF Γ → s.wfB Γ = true
@@ -829,10 +830,10 @@ theorem joinResult_wfB {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂ : Ro
     obtain ⟨k', hk'', e'⟩ := hL.rigidCtx.var k L' hk hk'
     rw [hj, Tail2.var.injEq] at hk''; subst hk''
     exact ⟨L', e'.trans hk', hs'⟩
-  let Γ'' := ks ++ Γ ++ List.replicate (c - (n + g)) (Kind2.row [])
+  let Γ'' := ks ++ Γ ++ List.replicate (c - (n + g)) (Kind2.row ⟨[], 0⟩)
   have hΓ'' : Γ''.length = c := by
     have h' := hc0; simp only [List.length_append] at h'; simp [Γ'', ks, n, g]; omega
-  have mwk : m.WK Γ'' := Sig2.meetB_wk _ _ _ _ _ _ hm Γ'' (fun j a b => ⟨[], by
+  have mwk : m.WK Γ'' := Sig2.meetB_wk _ _ _ _ _ _ hm Γ'' (fun j a b => ⟨⟨[], 0⟩, by
       have a' : (ks ++ Γ).length ≤ j := by simp only [ks, List.length_append] at a ⊢; omega
       simp only [Γ'']
       rw [List.getElem?_append_right a', List.getElem?_replicate,
@@ -898,31 +899,5 @@ theorem joinResult_wfB {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂ : Ro
         List.getElem?_append_right (by rw [hlen]; omega), hlen]
   have hwf := Sig2.WF_unsubst _ hwk hbody ok
   exact ASig2.wfB_complete _ (ASig2.nf_wf' hwk roots hwf)
-
-/-- **J4 2b definedness** (spec J4): for well-formed operands whose row binders are rooted and a
-sharing lower bound, the meet is defined, and the join is defined exactly when the shared
-components agree by normal form. The join's well-formedness check (user decision 2026-12-17)
-always passes here (`joinResult_wfB`). -/
-theorem joinFlex_J4_defined {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂ : Row2} {Z : Sig2}
-    {σ : Subst2}
-    (hkx : (Sig2.str r₁).WK (ks₁ ++ Γ)) (hky : (Sig2.str r₂).WK (ks₂ ++ Γ))
-    (hfx : (Sig2.str r₁).WF (ks₁ ++ Γ)) (hfy : (Sig2.str r₂).WF (ks₂ ++ Γ))
-    (hrt₁ : (Sig2.str r₁).RootsAll ks₁) (hrt₂ : (Sig2.str r₂).RootsAll ks₂)
-    (fz : Z.WF (kZ ++ Γ)) (hL : LowerUnder Γ ks₁ ks₂ kZ r₁ r₂ Z σ) :
-    ∃ m o c, Sig2.meetB (ks₂ ++ ks₁ ++ Γ) (joinFlexOf (ks₂ ++ ks₁) Γ.length)
-        ((ks₂ ++ ks₁).length + Γ.length) ((Sig2.str r₁).rename (joinLeft ks₂.length))
-        ((Sig2.str r₂).rename (joinRight ks₁.length ks₂.length)) = some (m, o, c) ∧
-      (MeetSat o σ →
-        ∃ φ P c' θ, solveRows (joinFlexOf (ks₂ ++ ks₁) Γ.length) c o.roweqs o.absorb = some (φ, P, c') ∧
-          unifyD (ks₂ ++ ks₁).length (o.eqs ++ pairEqs P) = some θ ∧
-          let B := c' - ((ks₂ ++ ks₁).length + Γ.length)
-          let τ := joinSol (joinFlexOf (ks₂ ++ ks₁) Γ.length) θ φ
-            (joinOut (ks₂ ++ ks₁).length Γ.length B)
-          ((ASig2.joinFlex Γ ks₁ ks₂ r₁ r₂).isSome ↔ ∀ p ∈ o.checks ++ P, NfEq τ p)) := by
-  obtain ⟨m, o, c, hm, h⟩ := joinFlex_J4_defined_wf hkx hky hfx hfy fz hL
-  refine ⟨m, o, c, hm, fun hS => ?_⟩
-  obtain ⟨φ, P, c', θ, hsol, hθ, hiff⟩ := h hS
-  exact ⟨φ, P, c', θ, hsol, hθ, hiff.trans ⟨fun h => h.1, fun h =>
-    ⟨h, joinResult_wfB hkx hky hfx hfy hrt₁ hrt₂ fz hL hm hS hsol hθ h⟩⟩⟩
 
 end RowModules

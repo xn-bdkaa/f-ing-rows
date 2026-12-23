@@ -1,6 +1,7 @@
 import RowModules.Official
 import RowModules.TermLoop
 import RowModules.ExamplesTests
+import RowModules.D8ProbeTests
 
 /-!
 # The official elaborator on the test suite
@@ -170,7 +171,7 @@ def Gunr : Sig2 := .fct [] (.str .nil)
 
 #guard subtypeB [] Funr Gunr
 #guard !subTD stdLvl (fun _ _ _ => none) [] Funr Gunr
-#guard !subtypeB [] TermLoop.N TermLoop.M
+#guard (List.range 3).all fun i => !subtypeB [] (TermLoop.N i) (TermLoop.M i)
 
 end RowModules.ElabDTest
 
@@ -188,21 +189,18 @@ open RowModules.ElabDTest RowModules.Source2Tests
 
 end RowModules.ExamplesTests
 
-/-! ## The same-binder-count limit
+/-! ## Levels
 
-`IdSig = (X : {..ρ}) → {..ρ}` binds one row (level 1). To match `(X : {F : S}) → {F : S}` it must
-receive the row `F : S`. If `S` is itself a functor signature binding a row, with one binder or
-more, that is rejected, although the checker without levels accepts it. A monomorphic `S` is
-accepted, and so is a one-binder `S` when the receiver has two binders. The limit bites only when
-the row is needed: if the result does not mention `ρ`, the solver may choose a smaller row. -/
+`IdL i = (X : {..ρ@i}) → {..ρ}`. To match `(X : {F : S}) → {F : S}` it must receive the row
+`F : S`, which it may when `S` binds rows of levels below `i` only. -/
 
 namespace RowModules.ElabDTest
 
-/-- `∀ρ. {..ρ} → {..ρ}`, one binder. -/
-def Id1 : Sig2 := .fct [.row []] (.str (.tail (.var 0))) (.ex [] (.str (.tail (.var 0))))
-/-- `∀α ρ. {t : [= α], ..ρ} → {..ρ}`, two binders. -/
-def Id2 : Sig2 := .fct [.ty, .row ["t"]] (.str (.cons "t" (.typ (.var 0)) (.tail (.var 1))))
-  (.ex [] (.str (.tail (.var 1))))
+/-- `∀ρ@i. {..ρ} → {..ρ}`. -/
+def IdL (i : Nat) : Sig2 := .fct [.row ⟨[], i⟩] (.str (.tail (.var 0))) (.ex [] (.str (.tail (.var 0))))
+/-- `∀α ρ@i. {t : [= α], ..ρ} → {..ρ}`. -/
+def IdT (i : Nat) : Sig2 := .fct [.ty, .row ⟨["t"], i⟩]
+  (.str (.cons "t" (.typ (.var 0)) (.tail (.var 1)))) (.ex [] (.str (.tail (.var 1))))
 /-- `{F : s} → {F : s}`. -/
 def Takes1 (s : Sig2) : Sig2 :=
   .fct [] (.str (.cons "F" s .nil)) (.ex [] (.str (.cons "F" s .nil)))
@@ -211,25 +209,82 @@ def Takes2 (s : Sig2) : Sig2 :=
   .fct [] (.str (.cons "t" (.typ .int) (.cons "F" s .nil))) (.ex [] (.str (.cons "F" s .nil)))
 /-- `{} → {}`. -/
 def Mono : Sig2 := .fct [] (.str .nil) (.ex [] (.str .nil))
-/-- `∀ρ. {..ρ} → {}`: the result does not mention `ρ`. -/
-def Drop1 : Sig2 := .fct [.row []] (.str (.tail (.var 0))) (.ex [] (.str .nil))
+/-- `∀ρ@0. {..ρ} → {}`: the result does not mention `ρ`. -/
+def Drop1 : Sig2 := .fct [.row ⟨[], 0⟩] (.str (.tail (.var 0))) (.ex [] (.str .nil))
 
-#guard subtypeB [] Id1 (Takes1 Mono)
-#guard !subtypeB [] Id1 (Takes1 Id1)
-#guard !subtypeB [] Id1 (Takes1 Id2)
-#guard subtypeB [] Id2 (Takes2 Id1)
-#guard !subtypeB [] Id2 (Takes2 Id2)
--- without levels the rejected pairs are accepted
-#guard subA genSolver 50 [] Id1 (Takes1 Id1)
-#guard subA genSolver 50 [] Id1 (Takes1 Id2)
-#guard subA genSolver 50 [] Id2 (Takes2 Id2)
--- **the official subtyping is not transitive**: `Id1 ≤ Id2 ≤ C` but not `Id1 ≤ C`
-#guard subtypeB [] Id1 Id2
-#guard subtypeB [] Id2 (Takes2 Id1)
-#guard !subtypeB [] Id1 (Takes2 Id1)
-#guard subA genSolver 50 [] Id1 (Takes2 Id1)
--- the row is not needed
-#guard subtypeB [] Drop1 (.fct [] (.str (.cons "F" Id1 .nil)) (.ex [] (.str .nil)))
+-- the empty row and monomorphic functors fit every level
+#guard (List.range 3).all fun i => subtypeB [] (IdL i) Mono && subtypeB [] (IdL i) (Takes1 Mono)
+-- a functor binding a row of level `j` fits exactly the levels above `j`
+#guard (List.range 4).all fun i => (List.range 4).all fun j =>
+  subtypeB [] (IdL i) (Takes1 (IdL j)) == decide (j < i)
+-- a functor may stand for one of lower or equal level
+#guard (List.range 4).all fun i => (List.range 4).all fun j =>
+  subtypeB [] (IdL i) (IdL j) == decide (j ≤ i)
+-- the number of binders plays no part
+#guard !subtypeB [] (IdT 0) (Takes2 (IdL 0))
+#guard subtypeB [] (IdT 1) (Takes2 (IdL 0))
+-- the chain that broke transitivity when levels were binder counts: now consistent at each level
+#guard (List.range 3).all fun i => (List.range 3).all fun j => (List.range 3).all fun k =>
+  !(subtypeB [] (IdL i) (IdT j) && subtypeB [] (IdT j) (Takes2 (IdL k))) ||
+    subtypeB [] (IdL i) (Takes2 (IdL k))
+-- the row is not needed: the solver may choose a smaller one
+#guard subtypeB [] Drop1 (.fct [] (.str (.cons "F" (IdL 0) .nil)) (.ex [] (.str .nil)))
+
+end RowModules.ElabDTest
+
+/-! ## The decided relation is not transitive
+
+The specification's subtyping is (`Sub2.trans`). The checker is sound but misses some pairs, when
+the exact remainder does not fit and the solver's row does not work (`LevelLimit` in
+`D8ProbeTests.lean`): `F 0 ≤ G X X` and `G X X ≤ G X U` are accepted, `F 0 ≤ G X U` is not. -/
+
+#guard RowModules.subtypeB [] (LevelLimit.F 0) (LevelLimit.G LevelLimit.X LevelLimit.X)
+#guard RowModules.subtypeB [] (LevelLimit.G LevelLimit.X LevelLimit.X) (LevelLimit.G LevelLimit.X LevelLimit.U)
+#guard !RowModules.subtypeB [] (LevelLimit.F 0) (LevelLimit.G LevelLimit.X LevelLimit.U)
+
+/-! ## Levels in source programs -/
+
+namespace RowModules.ExamplesTests
+open RowModules.ElabDTest RowModules.Source2Tests
+
+/-- `functor [ρ@i] (X : sig ..ρ end) → X`. -/
+def srcId (i : Nat) : ModE2 :=
+  .fct [("ρ", { lacks := [], lv := i })] "X" (.decls .nil (some "ρ")) (.path ["X"])
+/-- Its signature. -/
+def srcIdS (i : Nat) : SigE2 :=
+  .fct [("ρ", { lacks := [], lv := i })] "X" (.decls .nil (some "ρ")) (.decls .nil (some "ρ"))
+/-- `(X : sig module F : S end) → sig module F : S end`. -/
+def srcTakes (S : SigE2) : SigE2 :=
+  .fct [] "X" (.decls (decls [.module "F" S]) none) (.decls (decls [.module "F" S]) none)
+
+-- sealing checks levels, and an annotation raises them
+#guard failsD (.seal (srcId 0) (srcTakes (srcIdS 0)))
+#guard checkD (.seal (srcId 1) (srcTakes (srcIdS 0)))
+-- application does not: `Id` applied to a module that contains `Id`, all at level 0
+#guard checkD (.struct (binds [
+  .module "Id" (srcId 0),
+  .module "Arg" (.struct (binds [.val "a" (.lit 1), .module "F" (srcId 0)])),
+  .module "R" (.app ["Id"] ["Arg"])]))
+
+end RowModules.ExamplesTests
+
+/-! ## Levels in the join
+
+`A i = ∃ρ@i. {a : int, r : ⟨..ρ⟩}` and `B s = ∃ρ. {r : ⟨b : s, ..ρ⟩}` share the hidden row, so the
+join pushes `b : s` into `A`'s row. That is allowed when `s` fits level `i`. -/
+
+namespace RowModules.ElabDTest
+
+def viewA (i : Nat) : ASig2 := .ex [.row ⟨["a"], i⟩]
+  (.str (.cons "a" (.val .int) (.cons "r" (.rcomp (.tail (.var 0))) .nil)))
+def viewB (s : Sig2) : ASig2 := .ex [.row ⟨["b"], 0⟩]
+  (.str (.cons "r" (.rcomp (.cons "b" s (.tail (.var 0)))) .nil))
+
+#guard ((viewA 0).joinB [] (viewB Mono)).isSome
+#guard ((viewA 0).joinB [] (viewB (IdL 0))).isNone
+#guard match (viewA 1).joinB [] (viewB (IdL 0)) with
+  | some j => asubA genSolver 40 [] j (viewA 1) && asubA genSolver 40 [] j (viewB (IdL 0))
+  | none => false
 
 end RowModules.ElabDTest
 

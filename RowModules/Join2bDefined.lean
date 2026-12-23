@@ -163,7 +163,7 @@ def joinFlexOf (ks : List Kind2) (g : Nat) : Nat → Bool :=
   fun k => (decide (k < ks.length) && Kind2.isRowO ks[k]?) || decide (ks.length + g ≤ k)
 
 /-- A rigid row variable of `ks ++ Γ` is one of Γ's. -/
-theorem joinFlexOf_rigid {ks : List Kind2} {Γ : Ctx2} {k : Nat} {L : List Label}
+theorem joinFlexOf_rigid {ks : List Kind2} {Γ : Ctx2} {k : Nat} {L : RowK}
     (hf : joinFlexOf ks Γ.length k = false) (hk : (ks ++ Γ)[k]? = some (.row L)) :
     ks.length ≤ k ∧ Γ[k - ks.length]? = some (.row L) := by
   have hle : ks.length ≤ k := by

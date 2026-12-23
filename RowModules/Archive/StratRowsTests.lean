@@ -21,7 +21,7 @@ open MediumTest
 /-- `∀ρ. {..ρ} → {..ρ}` (level 1 under `lvl = length`) -/
 def Fid1 : Sig2 := Fid
 /-- `∀ρ ρ₂. {..ρ} → {..ρ}` (level 2 under `lvl = length`) -/
-def Fid2 : Sig2 := .fct [.row [], .row []] (.str (.tail (.var 0))) (.ex [] (.str (.tail (.var 0))))
+def Fid2 : Sig2 := .fct [.row ⟨[], 1⟩, .row ⟨[], 1⟩] (.str (.tail (.var 0))) (.ex [] (.str (.tail (.var 0))))
 /-- `{g : Fid1} → {g : Fid1}` -/
 def Gpoly : Sig2 := .fct [] (.str (.cons "g" Fid1 .nil)) (.ex [] (.str (.cons "g" Fid1 .nil)))
 
@@ -36,9 +36,9 @@ def byLength : List Kind2 → Nat := List.length
 -- but not through one of the same level
 #guard !subT byLength genSolver 30 [] Fid1 Gpoly
 -- the loop is excluded under every assignment
-#guard !subT byLength genSolver 30 [] TermLoop.N TermLoop.M
-#guard !subT (fun _ => 0) genSolver 30 [] TermLoop.N TermLoop.M
-#guard !subT (fun ks => 7 * ks.length + 3) genSolver 30 [] TermLoop.N TermLoop.M
+#guard !subT byLength genSolver 30 [] (TermLoop.N 0) (TermLoop.M 0)
+#guard !subT (fun _ => 0) genSolver 30 [] (TermLoop.N 0) (TermLoop.M 0)
+#guard !subT (fun ks => 7 * ks.length + 3) genSolver 30 [] (TermLoop.N 0) (TermLoop.M 0)
 
 end RowModules.StratTest
 

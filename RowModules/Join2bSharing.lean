@@ -212,6 +212,8 @@ place (and, by convention, sending the row part of a type binder and the type pa
 row out of the way), and the lower bound's body `Z` is below both instantiated operands. -/
 structure LowerUnder (σ : Subst2) : Prop where
   ok : σ.Ok (ks₂ ++ ks₁ ++ Γ) (kZ ++ Γ)
+  /-- The operands' rows are instantiated within their levels. -/
+  lv : ∀ v K, (ks₂ ++ ks₁)[v]? = some (.row K) → (σ.row v).LvLe (kZ ++ Γ) K.lv
   tyOut : ∀ j, (ks₂ ++ ks₁).length ≤ j → σ.ty j = .var (j - (ks₂ ++ ks₁).length + kZ.length)
   rowΓ : ∀ j, (ks₂ ++ ks₁).length ≤ j → j < (ks₂ ++ ks₁).length + Γ.length →
     σ.row j = .var (j - (ks₂ ++ ks₁).length + kZ.length)
@@ -337,7 +339,7 @@ theorem sharing_of_lower {m : Sig2} {o : MeetOut} {c : Nat}
 
 /-- The fits `joinFlex_defined_full` needs, from the spec's sharing σ. -/
 theorem LowerUnder.fits (hL : LowerUnder Γ ks₁ ks₂ kZ r₁ r₂ Z σ) :
-    (∀ v L, (ks₂ ++ ks₁)[v]? = some (.row L) → (σ.row v).Fits (kZ ++ Γ) L) ∧
+    (∀ v L, (ks₂ ++ ks₁)[v]? = some (.row L) → (σ.row v).Fits (kZ ++ Γ) L.lacks) ∧
     ∀ u u' L, joinFlexOf (ks₂ ++ ks₁) Γ.length u = false → σ.row u = .var u' →
       (kZ ++ Γ)[u']? = some (.row L) → (kZ ++ Γ)[u']? = (ks₂ ++ ks₁ ++ Γ)[u]? := by
   refine ⟨fun v L hv => (hL.ok.2 v L (by
@@ -389,7 +391,7 @@ theorem joinFlex_J4_defined_wf {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r
           let τ := joinSol (joinFlexOf (ks₂ ++ ks₁) Γ.length) θ φ
             (joinOut (ks₂ ++ ks₁).length Γ.length B)
           ((ASig2.joinFlex Γ ks₁ ks₂ r₁ r₂).isSome ↔ (∀ p ∈ o.checks ++ P, NfEq τ p) ∧
-            (joinResult Γ ks₁ ks₂ φ τ m B).wfB Γ = true)) := by
+            JoinLvOk Γ (ks₂ ++ ks₁) φ τ B m ∧ (joinResult Γ ks₁ ks₂ φ τ m B).wfB Γ = true)) := by
   obtain ⟨m, o, c, hm⟩ := Sig2.meetB_defined hL.rigidCtx _ _ _ Z
     (Sig2.WK_rename (joinLeft_renOk ks₁ ks₂ Γ) _ hkx)
     (Sig2.WK_rename (joinRight_renOk ks₁ ks₂ Γ) _ hky) fz hL.low₁ hL.low₂

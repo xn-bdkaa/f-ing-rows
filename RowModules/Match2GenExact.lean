@@ -41,7 +41,7 @@ theorem exactW_of_wits {ks : List Kind2} {src tgt : Sig2} {σw J A : Subst2} {Δ
     (hrw : ∀ i (hi : i < ks.length) L, ks[i] = .row L → rowWit src tgt i = some (σw.row i))
     (hty : ∀ i (hi : i < ks.length), ks[i] = .ty → σw.row i = .nest .nil)
     (hint : ∀ i (hi : i < ks.length), ks[i] ≠ .ty → σw.ty i = .int)
-    (hJ : J.RowVar) (hA : A.RowVar) (fits : WitFits Δ ks (fun i => (σw.row i).subst J)) :
+    (hJ : J.RowVar) (hA : A.RowVar) (fits : WitLacks Δ ks (fun i => (σw.row i).subst J)) :
     ExactWitsW ks (src.subst J) (tgt.subst (A.lift ks.length)) (fun i => (σw.ty i).subst J.ty)
       (fun i => (σw.row i).subst J) Δ := by
   intro i hi

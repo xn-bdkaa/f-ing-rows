@@ -11,7 +11,7 @@ import RowModules.Join2bBody
 * The meet is well-formed under a sharing σ (`Sig2.meetB_wf`), well-kinded once its fresh rows
   are in context (`Sig2.meetB_wk`), and every fresh row it draws occurs in it (`Sig2.meetB_occ`).
 * The witnesses of `body_below` fit the result's kinds (`joinWit_fits`).
-* **J4 2b, principality** (`joinFlex_J4_principal`): every sharing lower bound is below the join.
+  Their levels, and J4 itself, are in `Join2bLevels.lean`.
 -/
 
 namespace RowModules
@@ -893,7 +893,7 @@ end MeetVars
 
 theorem SubRowT.fits {Θ : Ctx2} {X Y : Tail2} (h : SubRowT X Y) (hY : Y.Fits Θ []) : X.Fits Θ [] :=
   ⟨h.2.1, fun hb => hY.2.1 (h.1 _ hb), fun _ _ h => (by cases h), fun k hk =>
-    ⟨(hY.2.2.2 k (h.2.2 ▸ hk)).1, (hY.2.2.2 k (h.2.2 ▸ hk)).2.mono h.1⟩⟩
+    ⟨(hY.2.2.2 k (h.2.2.1 ▸ hk)).1, (hY.2.2.2 k (h.2.2.1 ▸ hk)).2.mono h.1⟩⟩
 
 /-- A part `X` of `Y` (the rest being `S`) fits what `Y` fits, and also `S`. -/
 theorem Tail2.Fits.part {Θ : Ctx2} {X Y : Tail2} {L S : List Label} (hY : Y.Fits Θ L)
@@ -928,12 +928,13 @@ theorem sol_perm {flex : Nat → Bool} {σ : Subst2} {φ : RBind} {v u : Nat} (h
   simpa [Tail2.labels, Function.comp_def] using perm
 
 theorem joinKinds_getElem? (ks : List Kind2) (solved : List Nat) (sol : List (List Label × Tail2))
-    (body : Sig2) (i : Nat) :
-    (joinKinds ks solved sol body)[i]? = ks[i]?.map fun k => match k with
+    (lvOf : Nat → Nat → Nat) (body : Sig2) (i : Nat) :
+    (joinKinds ks solved sol lvOf body)[i]? = ks[i]?.map fun k => match k with
       | .ty => .ty
       | .row L => if i ∈ solved then .row L else
-          .row (L ++ sol.flatMap (fun (L', t) => if t.tailVar = some i then L' ++ t.labels else []) ++
-            body.adj i).eraseDups := by
+          .row ⟨(L.lacks ++ sol.flatMap (fun (L', t) =>
+            if t.tailVar = some i then L' ++ t.labels else []) ++ body.adj i).eraseDups,
+            lvOf i L.lv⟩ := by
   simp only [joinKinds, List.getElem?_mapIdx]
   cases ks[i]? with
   | none => rfl
@@ -958,14 +959,14 @@ theorem joinWit_fits (hc0 : ks.length + Γ.length ≤ c) (hcc : c ≤ c')
     (hb : Below c σ σ') (hφ : Resp σ' φ) (fφ : FreshB c' φ)
     (hfs : FreshSub (joinFlexOf ks Γ.length) c c' σ')
     (hI : BindInv φ) (hk : ∀ x ∈ φ, joinFlexOf ks Γ.length x.1 = true)
-    (hfit : ∀ v L, ks[v]? = some (.row L) → (σ.row v).Fits Θ L)
+    (hfit : ∀ v L, ks[v]? = some (.row L) → (σ.row v).Fits Θ L.lacks)
     (hmw : (m.subst σ).WF Θ) (hocc : ∀ j, ks.length + Γ.length ≤ j → j < c → j ∈ m.rowFv) :
     let n := ks.length
     let g := Γ.length
     let B := c' - (n + g)
     let τ := joinSol (joinFlexOf ks g) θ φ (joinOut n g B)
     let W := Subst2.inst (B + n) kz (fun p => σ'.ty (joinIn n g B p)) (fun p => σ'.row (joinIn n g B p))
-    ((m.subst τ).subst W).WF Θ → WitFits Θ (joinKs Γ ks φ τ B m) W.row := by
+    ((m.subst τ).subst W).WF Θ → WitLacks Θ (joinKs Γ ks φ τ B m) W.row := by
   intro n g B τ W hbody
   let flex := joinFlexOf ks g
   let f := joinOut n g B
@@ -1023,7 +1024,7 @@ theorem joinWit_fits (hc0 : ks.length + Γ.length ≤ c) (hcc : c ≤ c')
   | ty => cases hk₀'
   | row L₀ =>
   -- `u` is flexible with constraint `L₀`
-  have hu₀ : flex u = true ∧ Kind2.rowLabels ks[u]? = L₀ := by
+  have hu₀ : flex u = true ∧ Kind2.rowLabels ks[u]? = L₀.lacks := by
     by_cases hiB : i < B
     · rw [List.getElem?_append_left (by simp; omega), List.getElem?_replicate,
         if_pos hiB] at hk₀
@@ -1044,7 +1045,7 @@ theorem joinWit_fits (hc0 : ks.length + Γ.length ≤ c) (hcc : c ≤ c')
   by_cases hsv : i ∈ φ.map fun e => joinOut ks.length Γ.length B e.1
   · rw [if_pos hsv, Kind2.row.injEq] at hk₀'; subst hk₀'; exact gu
   · rw [if_neg hsv, Kind2.row.injEq] at hk₀'; subst hk₀'
-    refine Tail2.Fits.mono (A := L₀ ++ _ ++ (m.subst τ).adj i) ?_ fun l hl => List.mem_eraseDups.mp hl
+    refine Tail2.Fits.mono (A := L₀.lacks ++ _ ++ (m.subst τ).adj i) ?_ fun l hl => List.mem_eraseDups.mp hl
     refine Tail2.Fits.append (Tail2.Fits.append gu ?_) ?_
     · -- inherited labels
       refine gu.nil.flatMap fun x hx => ?_
@@ -1078,101 +1079,5 @@ theorem Ctx2.RenOk.ext {f : Nat → Nat} {Δ Γ : Ctx2} (h : Ctx2.RenOk f Δ Γ)
     Ctx2.RenOk f Δ (Γ ++ E) := fun i k hi => by
   have := h i k hi
   rw [List.getElem?_append_left (lt_of_getElem?_eq_some this)]; exact this
-
-/-- **J4 2b, principality.** Let the operands `∃ks₁. {r₁}` and `∃ks₂. {r₂}` be well-kinded and
-well-formed, and let σ instantiate them so that the well-formed `Z` is below both
-(`LowerUnder`) and satisfy the meet's constraints (`MeetSat`): `∃kZ. Z` is a sharing lower
-bound. Then, whenever the join is defined, `∃kZ. Z` is below it. -/
-theorem joinFlex_J4_principal {Γ : Ctx2} {ks₁ ks₂ kZ : List Kind2} {r₁ r₂ : Row2} {Z : Sig2}
-    {σ : Subst2} {m : Sig2} {o : MeetOut} {c : Nat} {J : ASig2}
-    (hkx : (Sig2.str r₁).WK (ks₁ ++ Γ)) (hky : (Sig2.str r₂).WK (ks₂ ++ Γ))
-    (hfx : (Sig2.str r₁).WF (ks₁ ++ Γ)) (hfy : (Sig2.str r₂).WF (ks₂ ++ Γ))
-    (fz : Z.WF (kZ ++ Γ)) (hL : LowerUnder Γ ks₁ ks₂ kZ r₁ r₂ Z σ)
-    (hm : Sig2.meetB (ks₂ ++ ks₁ ++ Γ) (joinFlexOf (ks₂ ++ ks₁) Γ.length)
-      ((ks₂ ++ ks₁).length + Γ.length) ((Sig2.str r₁).rename (joinLeft ks₂.length))
-      ((Sig2.str r₂).rename (joinRight ks₁.length ks₂.length)) = some (m, o, c))
-    (hS : MeetSat o σ) (hJ : ASig2.joinFlex Γ ks₁ ks₂ r₁ r₂ = some J) :
-    ASub2 Γ (.ex kZ Z) J := by
-  have hs := sharing_of_lower hkx hky hfx hfy hm hL hS
-  obtain ⟨φ, P, c', θ, hsol, hθ, -, -⟩ := joinFlex_sharing hs (Sig2.meetB_obls _ _ _ _ _ _ hm)
-  -- the join's result
-  let ks := ks₂ ++ ks₁
-  let n := ks.length
-  let g := Γ.length
-  let B := c' - (n + g)
-  let τ := joinSol (joinFlexOf ks g) θ φ (joinOut n g B)
-  have e : ASig2.joinFlex Γ ks₁ ks₂ r₁ r₂ =
-      if (o.checks ++ P).all (fun p => (p.1.subst τ).nf = (p.2.subst τ).nf) &&
-          o.obls.all (oblB τ) then
-        (if joinLacksOk Γ ks₁ ks₂ φ τ m B then
-          (if ((ASig2.ex (joinKs Γ ks φ τ B m) (m.subst τ)).nf).wfB Γ then
-            some (ASig2.ex (joinKs Γ ks φ τ B m) (m.subst τ)).nf
-          else none)
-        else none)
-      else none := by
-    simp only [ASig2.joinFlex]
-    rw [show (fun k => (decide (k < (ks₂ ++ ks₁).length) && Kind2.isRowO (ks₂ ++ ks₁)[k]?) ||
-        decide ((ks₂ ++ ks₁).length + Γ.length ≤ k)) = joinFlexOf (ks₂ ++ ks₁) Γ.length from rfl,
-      hm]
-    simp only [hsol, hθ]
-    rfl
-  have hJ' : J = (ASig2.ex (joinKs Γ ks φ τ B m) (m.subst τ)).nf := by
-    rw [e] at hJ
-    split at hJ
-    · split at hJ
-      · split at hJ
-        · exact (Option.some.inj hJ).symm
-        · cases hJ
-      · cases hJ
-    · cases hJ
-  -- the operands in the solver's context, instantiated by σ
-  let Θ := kZ ++ Γ
-  have wk₁ := Sig2.WK_rename (joinLeft_renOk ks₁ ks₂ Γ) _ hkx
-  have wk₂ := Sig2.WK_rename (joinRight_renOk ks₁ ks₂ Γ) _ hky
-  have w₁ := Sig2.WF_subst hL.ok _ wk₁ (Sig2.WF_rename (joinLeft_renOk ks₁ ks₂ Γ) _ hfx)
-  have w₂ := Sig2.WF_subst hL.ok _ wk₂ (Sig2.WF_rename (joinRight_renOk ks₁ ks₂ Γ) _ hfy)
-  have hc0 := Sig2.meetB_mono _ _ _ _ _ _ hm
-  obtain ⟨σ', hb, hφ', fφ', hcc, hfs, htr, hsub⟩ :=
-    body_below (Γ' := ks ++ Γ) (Θ := Θ) (by simp; omega) wk₁ wk₂
-      (Sig2.lnd_of_wf _ w₁) (Sig2.lnd_of_wf _ w₂) hs (fun x hx => hS.reqs x hx)
-      (fun j a b => hL.rowΓ j a b) hc0 hm fz hL.low₁ hL.low₂ hsol hθ
-  -- the meet is well-formed under σ
-  have hmw : (m.subst σ).WF Θ := by
-    refine Sig2.meetB_wf hs.rig.var (fun k j L hk hj hl => ?_) _ _ _ _ _ _ hm
-      (fun x hx => hS.reqs x hx) w₁ w₂
-    obtain ⟨L', hk', hs'⟩ := hl
-    obtain ⟨k', hk'', e'⟩ := hL.rigidCtx.var k L' hk hk'
-    rw [hj, Tail2.var.injEq] at hk''; subst hk''
-    exact ⟨L', e'.trans hk', hs'⟩
-  -- its variables are below the counter
-  let Γ'' := ks ++ Γ ++ List.replicate (c - (n + g)) (Kind2.row [])
-  have hΓ'' : Γ''.length = c := by
-    have h' := hc0; simp only [List.length_append] at h'; simp [Γ'', ks, n, g]; omega
-  have mwk : m.WK Γ'' := Sig2.meetB_wk _ _ _ _ _ _ hm Γ'' (fun j a b => ⟨[], by
-      have a' : (ks ++ Γ).length ≤ j := by simp only [ks, List.length_append] at a ⊢; omega
-      simp only [Γ'']
-      rw [List.getElem?_append_right a', List.getElem?_replicate,
-        if_pos (by simp only [ks, n, g, List.length_append] at a' b ⊢; omega)]⟩)
-    (Sig2.WK_rename ((joinLeft_renOk ks₁ ks₂ Γ).ext _) _ hkx)
-    (Sig2.WK_rename ((joinRight_renOk ks₁ ks₂ Γ).ext _) _ hky)
-  have hbody := Sig2.WF_of_flatSort_eq
-    (htr m (fun i hi => hΓ'' ▸ tyFv_lt_of_wk mwk i hi) (fun j hj => hΓ'' ▸ (Sig2.fv_lt mwk).2 j hj)
-      (Sig2.lnd_of_wf _ hmw)) hmw
-  obtain ⟨hI, hk⟩ := solveRows_bindInv hs.rig hs.fresh hs.roweqs hs.reqs hsol
-  have fits := joinWit_fits (Γ := Γ) (ks := ks) (kz := kZ.length) (m := m) (θ := θ) hc0 hcc hb hφ'
-    fφ' hfs hI hk hL.fits.1 hmw (fun j a b => Sig2.meetB_occ _ _ _ _ _ _ hm j a b) hbody
-  -- assemble
-  rw [hJ']
-  refine ASub2.trans ?_ (ASig2.nf_eqv _ Γ).1
-  obtain ⟨h, sh⟩ := hsub
-  have hlen := joinKs_length Γ ks φ τ B m
-  refine ⟨h + 1, .ex (fun p => σ'.ty (joinIn n g B p)) (fun p => σ'.row (joinIn n g B p))
-    (fun i hi L hL' => ?_) ?_⟩
-  · have := fits i hi L hL'
-    rw [hlen] at hi
-    simp only [Subst2.inst, show i < c' - (ks.length + Γ.length) + ks.length from hi,
-      ite_true] at this
-    exact this
-  · rw [hlen]; exact sh
 
 end RowModules

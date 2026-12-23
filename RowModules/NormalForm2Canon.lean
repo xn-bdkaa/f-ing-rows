@@ -37,7 +37,7 @@ theorem ASig2.flatten_nf (x : ASig2) : x.nf.flatten = x.nf := by
     ASig2.subst_id] at this
   exact this.symm
 
-theorem Subst2.id_lok (Δ : Ctx2) : Subst2.id.LOk Δ Δ := fun _ _ h => Tail2.var_fits h
+theorem Subst2.id_lok (Δ : Ctx2) : Subst2.id.LOk Δ Δ := fun _ _ h => Tail2.var_fitsK h
 
 /-! ## Kinds of free variables -/
 
@@ -441,7 +441,7 @@ theorem ASig2.normalEx {ks : List Kind2} {S : Sig2} (h : (ASig2.ex ks S).nf = .e
 def Subst2.killTy (i : Nat) : Subst2 := ⟨fun j => if j = i then .int else .var j, Tail2.var⟩
 
 theorem Subst2.killTy_lok (i : Nat) (Δ : Ctx2) : (Subst2.killTy i).LOk Δ Δ :=
-  fun _ _ h => Tail2.var_fits h
+  fun _ _ h => Tail2.var_fitsK h
 
 theorem Sig2.tyFv_sub_of_eqv {Δ : Ctx2} {s t : Sig2} (w : s.WF Δ) (h₁ : Sub2 Δ s t)
     (h₂ : Sub2 Δ t s) : ∀ i ∈ s.tyFv, i ∈ t.tyFv := by
@@ -792,7 +792,7 @@ theorem wit_kinds {Γ : Ctx2} {ks ks' : List Kind2} {ts : Nat → Ty} {rs : Nat 
     ∀ j (hj : j < ks.length), ∃ hm : wmap ks ts rs j < ks'.length,
       wmap ks' ts' rs' (wmap ks ts rs j) = j ∧
       (ks[j] = .ty → ks'[wmap ks ts rs j] = .ty) ∧
-      (∀ L, ks[j] = .row L → ∃ L', ks'[wmap ks ts rs j] = .row L' ∧ ∀ l ∈ L, l ∈ L') := by
+      (∀ L, ks[j] = .row L → ∃ L', ks'[wmap ks ts rs j] = .row L' ∧ (∀ l ∈ L.lacks, l ∈ L'.lacks) ∧ L'.lv ≤ L.lv) := by
   intro j hj
   obtain ⟨hm, fty, frow⟩ := wit_fix hF j hj
   refine ⟨hm, ?_⟩
@@ -810,7 +810,7 @@ theorem wit_kinds {Γ : Ctx2} {ks ks' : List Kind2} {ts : Nat → Ty} {rs : Nat 
       simp only [hmi]; exact g₁.symm
   | row L =>
       obtain ⟨-, et, ers⟩ := frow L hk
-      obtain ⟨-, -, -, htl⟩ := hw j hj L hk
+      obtain ⟨⟨-, -, -, htl⟩, hlv⟩ := hw j hj L hk
       obtain ⟨⟨L', hL', hsub⟩, -⟩ := htl _ et
       rw [getElem?_ks hm, Option.some.injEq] at hL'
       refine ⟨?_, (fun h => by cases h), fun L₀ h => ?_⟩
@@ -818,7 +818,11 @@ theorem wit_kinds {Γ : Ctx2} {ks ks' : List Kind2} {ts : Nat → Ty} {rs : Nat 
           generalize hmm : wmap ks ts rs j = m at hm hL'
           simp [wmap, List.getElem?_eq_getElem hm, hL']
         rw [e, ers]; rfl
-      · cases h; exact ⟨L', hL', hsub⟩
+      · cases h
+        refine ⟨L', hL', hsub, ?_⟩
+        obtain ⟨K, hK, hle⟩ := Tail2.LvLe.tailVar _ hlv _ et
+        rw [getElem?_ks hm, Option.some.injEq, hL', Kind2.row.injEq] at hK
+        exact hK ▸ hle
 
 /-- The renaming built from the witnesses. -/
 def Subst2.ofWit (ks ks' : List Kind2) (ts : Nat → Ty) (rs : Nat → Tail2) : Subst2 :=
@@ -851,7 +855,7 @@ theorem FlatAgree.ofWit {Γ : Ctx2} {ks ks' : List Kind2} {ts : Nat → Ty} {rs 
 theorem Subst2.ofWit_ok {Γ : Ctx2} {ks ks' : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2}
     (hk : ∀ j (hj : j < ks.length), ∃ hm : wmap ks ts rs j < ks'.length,
       (ks[j] = .ty → ks'[wmap ks ts rs j] = .ty) ∧
-      (∀ L, ks[j] = .row L → ∃ L', ks'[wmap ks ts rs j] = .row L' ∧ ∀ l ∈ L, l ∈ L')) :
+      (∀ L, ks[j] = .row L → ∃ L', ks'[wmap ks ts rs j] = .row L' ∧ (∀ l ∈ L.lacks, l ∈ L'.lacks) ∧ L'.lv ≤ L.lv)) :
     (Subst2.ofWit ks ks' ts rs).Ok (ks ++ Γ) (ks' ++ Γ) := by
   constructor
   · intro i hi
@@ -871,7 +875,7 @@ theorem Subst2.ofWit_ok {Γ : Ctx2} {ks ks' : List Kind2} {ts : Nat → Ty} {rs 
       obtain ⟨L', hL', hsub⟩ := krow L hi
       have hj : (ks' ++ Γ)[wmap ks ts rs i]? = some (.row L') := by rw [getElem?_ks hm, hL']
       simp only [Subst2.ofWit, Subst2.simple, bmap, h, ite_true]
-      exact ⟨⟨L', hj⟩, trivial, Tail2.var_fits_sub hj hsub⟩
+      exact ⟨⟨L', hj⟩, trivial, Tail2.var_fits_sub hj hsub.1⟩
     · simp only [Subst2.ofWit, Subst2.simple, bmap, h, ite_false]
       have hj : (ks' ++ Γ)[i - ks.length + ks'.length]? = some (.row L) := by
         rw [List.getElem?_append_right (by omega)] at hi
@@ -1034,19 +1038,19 @@ theorem Subst2.ofWit_id {ks ks' : List Kind2} {ts : Nat → Ty} {rs : Nat → Ta
 /-- Binder lists that correspond kind by kind, with sorted label sets, are equal. -/
 theorem kinds_eq {ks ks' : List Kind2} (hl : ks.length = ks'.length)
     (h₁ : ∀ j (hj : j < ks.length) (hj' : j < ks'.length), (ks[j] = .ty → ks'[j] = .ty) ∧
-      (∀ L, ks[j] = .row L → ∃ L', ks'[j] = .row L' ∧ ∀ l ∈ L, l ∈ L'))
+      (∀ L, ks[j] = .row L → ∃ L', ks'[j] = .row L' ∧ (∀ l ∈ L.lacks, l ∈ L'.lacks) ∧ L'.lv ≤ L.lv))
     (h₂ : ∀ j (hj : j < ks.length) (hj' : j < ks'.length), (ks'[j] = .ty → ks[j] = .ty) ∧
-      (∀ L, ks'[j] = .row L → ∃ L', ks[j] = .row L' ∧ ∀ l ∈ L, l ∈ L'))
+      (∀ L, ks'[j] = .row L → ∃ L', ks[j] = .row L' ∧ (∀ l ∈ L.lacks, l ∈ L'.lacks) ∧ L'.lv ≤ L.lv))
     (hn : ks.map Kind2.norm = ks) (hn' : ks'.map Kind2.norm = ks') : ks = ks' := by
   apply List.ext_getElem hl
   intro j hj hj'
   have sorted : ∀ (l : List Kind2), l.map Kind2.norm = l → ∀ (j : Nat) (hj : j < l.length) L,
-      l[j] = .row L → L.Pairwise (· < ·) := by
+      l[j] = .row L → L.lacks.Pairwise (· < ·) := by
     intro l hl' j hj L e
     have := congrArg (fun l => l[j]?) hl'
     simp only [List.getElem?_map, List.getElem?_eq_getElem hj, Option.map_some, e,
       Kind2.norm, Option.some.injEq, Kind2.row.injEq] at this
-    rw [← this]; exact sortLabels_sorted L
+    rw [← this]; exact sortLabels_sorted L.lacks
   cases e : ks[j] with
   | ty => exact ((h₁ j hj hj').1 e).symm
   | row L =>
@@ -1055,9 +1059,11 @@ theorem kinds_eq {ks ks' : List Kind2} (hl : ks.length = ks'.length)
       rw [e, Kind2.row.injEq] at e''
       subst e''
       rw [e']
+      have hl := List.eq_of_pairwise_lt id (sorted ks hn j hj _ e) (sorted ks' hn' j hj' _ e')
+        fun x => ⟨s₁.1 x, s₂.1 x⟩
+      have hv : L.lv = L'.lv := Nat.le_antisymm s₂.2 s₁.2
       congr 1
-      exact List.eq_of_pairwise_lt id (sorted ks hn j hj _ e) (sorted ks' hn' j hj' _ e')
-        fun x => ⟨s₁ x, s₂ x⟩
+      cases L; cases L'; simp_all
 
 /-! ## Helpers for the binder cases -/
 

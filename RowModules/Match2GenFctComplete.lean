@@ -70,7 +70,7 @@ theorem SubXH.fct_shared {Γ : Ctx2} {n : Nat} {ks ks' : List Kind2} {s s' : Sig
     SubXH (ks' ++ Γ) n (.fct ks (s.rename (Ren.lift (· + ks'.length) ks.length))
       (x.rename (Ren.lift (· + ks'.length) ks.length))) (.fct [] s' x') := by
   obtain ⟨m, ts, rs, rfl, hx, d, c⟩ := h.inv_fct
-  refine .fct ts rs (hx.shared _) ?_ ?_
+  refine .fct ts rs ⟨hx.wits.shared _, hx.lv⟩ ?_ ?_
   · rw [List.nil_append, List.length_nil, Sig2.rename_lift_inst]; exact d
   · rw [List.nil_append, List.length_nil, ASig2.rename_lift_inst]; exact c
 

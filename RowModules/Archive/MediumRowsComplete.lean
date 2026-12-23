@@ -30,13 +30,13 @@ mutual
         SubXHM Δ (n + 1) (.rcomp r) (.rcomp r')
     | sig {Δ n x y} : ASubXHM Δ n x y → ASubXHM Δ n y x → SubXHM Δ (n + 1) (.sig x) (.sig y)
     | fct {Δ n ks s x ks' s' x'} (ts : Nat → Ty) (rs : Nat → Tail2) :
-        ExactWits (ks' ++ Δ) ks s' s ts rs → MedW ks rs →
+        ExactWitsK (ks' ++ Δ) ks s' s ts rs → MedW ks rs →
         SubXHM (ks' ++ Δ) n s' (s.subst (Subst2.inst ks.length ks'.length ts rs)) →
         ASubXHM (ks' ++ Δ) n (x.subst (Subst2.inst ks.length ks'.length ts rs)) x' →
         SubXHM Δ (n + 1) (.fct ks s x) (.fct ks' s' x')
   inductive ASubXHM : Ctx2 → Nat → ASig2 → ASig2 → Prop
     | ex {Δ n ks s ks' s'} (ts : Nat → Ty) (rs : Nat → Tail2) :
-        ExactWits (ks ++ Δ) ks' s s' ts rs → MedW ks' rs →
+        ExactWitsK (ks ++ Δ) ks' s s' ts rs → MedW ks' rs →
         SubXHM (ks ++ Δ) n s (s'.subst (Subst2.inst ks'.length ks.length ts rs)) →
         ASubXHM Δ (n + 1) (.ex ks s) (.ex ks' s')
   inductive FSubXHM : Ctx2 → Nat → Row2 → List (Label × Sig2) → Prop
@@ -122,9 +122,9 @@ mutual
     | Γ, _, .fct ks s₀ x, .fct ks' s' x', .fct (n := n) ts rs he hsm d c, sk, sw, sr, tk, tw, tr,
         f, hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-        obtain ⟨hok, hrt⟩ := ExactWits.inst he tk.1 tw.2.1 tr.2.1
+        obtain ⟨hok, hrt⟩ := ExactWits.inst he.wits tk.1 tw.2.1 tr.2.1
         obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ := wits_agree (Γt := ks ++ Γ) sw.2.1 sr.1
-          (fun i hi L hkd => by have := he i hi; rw [hkd] at this; exact this.1) d.toH
+          (fun i hi L hkd => by have := he.wits i hi; rw [hkd] at this; exact this.1) d.toH
         obtain ⟨e₁, e₂⟩ := inst_agree (Γ := Γ) (m := ks'.length) hts hrs
         have hs₀k := Sig2.WK_subst hok s₀ sk.1
         have hs₀w := Sig2.WF_subst hok s₀ sk.1 sw.2.1
@@ -149,9 +149,9 @@ mutual
       ∀ f, n ≤ f → asubM sv f Γ x y = true
     | Γ, _, .ex ks s, .ex ks' s', .ex (n := n) ts rs he hsm d, xk, xw, xr, yk, yw, yr, f, hf => by
         obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-        obtain ⟨hok, hrt⟩ := ExactWits.inst he xk xw.2 xr.2
+        obtain ⟨hok, hrt⟩ := ExactWits.inst he.wits xk xw.2 xr.2
         obtain ⟨ts₀, rs₀, hwits, hts, hrs⟩ := wits_agree (Γt := ks' ++ Γ) yw.2 yr.1
-          (fun i hi L hkd => by have := he i hi; rw [hkd] at this; exact this.1) d.toH
+          (fun i hi L hkd => by have := he.wits i hi; rw [hkd] at this; exact this.1) d.toH
         obtain ⟨e₁, -⟩ := inst_agree (Γ := Γ) (m := ks.length) hts hrs
         have hs'k := Sig2.WK_subst hok s' yk
         have hs'w := Sig2.WF_subst hok s' yk yw.2

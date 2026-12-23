@@ -229,7 +229,7 @@ def coeAD (lvl : List Kind2 → Nat) (sv : SolverW) (Γ : Ctx2) (x y : ASig2) : 
 def matchAppTW (lvl : List Kind2 → Nat) (sv : SolverW) (Γ : Ctx2) (s : Sig2) (ks : List Kind2)
     (t : Sig2) : Option ((Nat → Ty) × (Nat → Tail2)) :=
   let check := fun (ts : Nat → Ty) (rs : Nat → Tail2) =>
-    if witFitsB Γ ks rs &&
+    if witLacksB Γ ks rs &&
         subTD lvl sv Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) then
       some (ts, rs)
     else none
@@ -243,18 +243,18 @@ def matchAppTW (lvl : List Kind2 → Nat) (sv : SolverW) (Γ : Ctx2) (s : Sig2) 
 theorem matchAppTW_sound {lvl : List Kind2 → Nat} {sv : SolverW} {Γ : Ctx2} {s t : Sig2}
     {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2}
     (h : matchAppTW lvl sv Γ s ks t = some (ts, rs)) :
-    WitFits Γ ks rs ∧ Sub2 Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) := by
+    WitLacks Γ ks rs ∧ Sub2 Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) := by
   unfold matchAppTW at h
-  have key : ∀ ts₀ rs₀, (if witFitsB Γ ks rs₀ &&
+  have key : ∀ ts₀ rs₀, (if witLacksB Γ ks rs₀ &&
       subTD lvl sv Γ s (t.subst (Subst2.inst ks.length 0 ts₀ rs₀)) then some (ts₀, rs₀) else none) =
-      some (ts, rs) → WitFits Γ ks rs ∧ Sub2 Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) := by
+      some (ts, rs) → WitLacks Γ ks rs ∧ Sub2 Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) := by
     intro ts₀ rs₀ h
     split at h
     · rename_i hc
       simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       simp only [Bool.and_eq_true] at hc
-      exact ⟨witFitsB_sound hc.1, subTD_sound lvl sv hc.2⟩
+      exact ⟨witLacksB_sound hc.1, subTD_sound lvl sv hc.2⟩
     · simp at h
   split at h
   · exact key _ _ h
