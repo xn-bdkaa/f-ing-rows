@@ -125,7 +125,7 @@ may be incomplete.
    **Normalisation** and **abstraction** are proved (`LogRel.lean`, `Abstraction.lean`): closed modules
    evaluate to a value, and a client cannot tell apart two modules of one signature that are related
    there, whatever types and rows they hide. **Coherence**, whether the choice of row witnesses can be
-   observed: it cannot, on the fragment of `leT_fct_complete`, for sealing (`seal_coherent`) and for
+   observed: it cannot, for bodies without binders and rows that occur only as record tails, for sealing (`seal_coherent`) and for
    functors with row parameters, with a plain result (`fct_coherent`, `CoherenceRow.lean`) or an abstract one
    (`fct_coherent_ex`, `CoherenceHide.lean`). Without binders,
    the signature passed through on the way does not matter either (`CoherenceMono.lean`). Provisos: the

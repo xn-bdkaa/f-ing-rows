@@ -144,11 +144,15 @@ def solveB (R : Fns) (Δ : Ctx2) (ks : List Kind2) (up lo : Bounds) :
     | some (.row K) => rowOf (fun l => R.interp K.lv Δ Δ (boundsOf lo i l) (boundsOf up i l)) i up
     | _ => some (.var 0)).map fun (rs : List Tail2) => (fun _ => .int, fun i => rs.getD i (.var 0))
 
-/-- The bounds on hidden rows that do not mention the parameters `n`, whose types are `ts`. -/
-def ground (n : Nat) (ts : Nat → Ty) (b : Bounds) : Bounds :=
-  (b.1.filterMap fun (i, l, U) => if U.rowFv.all (n ≤ ·) then
-      some (i, l, U.subst (Subst2.inst n 0 ts fun _ => .nest .nil)) else none,
-   b.2.filterMap fun (i, k) => if n ≤ k then some (i, k - n) else none)
+/-- The bounds on hidden rows, in terms of what is known. Those that mention the parameters `0 … n-1` (whose types
+are `ts`) are left out, except that a bound by a parameter itself is replaced by the bounds `par` of that
+parameter. -/
+def ground (n : Nat) (ts : Nat → Ty) (par b : Bounds) : Bounds :=
+  ((b.1.filterMap fun (i, l, U) => if U.rowFv.all (n ≤ ·) then
+      some (i, l, U.subst (Subst2.inst n 0 ts fun _ => .nest .nil)) else none) ++
+    b.2.flatMap fun (i, k) => (par.1.filter (·.1 == k)).map fun e => (i, e.2),
+   (b.2.filterMap fun (i, k) => if n ≤ k then some (i, k - n) else none) ++
+    b.2.flatMap fun (i, k) => (par.2.filter (·.1 == k)).map fun e => (i, e.2))
 
 /-- Rows that stand for the hidden ones in a demand: the `k`-th bound of each field. -/
 def standIn (ky : List Kind2) (C' : Sig2) (rs : Nat → Tail2) (b : Bounds) (k : Nat) (i : Nat) : Tail2 :=
@@ -165,16 +169,20 @@ def standIns (b : Bounds) : Nat := (b.1.map fun (i, l, _) => (boundsOf b i l).le
 
 /-- A hidden row that the result also uses inside a functor stands between the argument's rows and what that
 functor accepts. So a demand on a parameter may come from there: above, the hidden row is replaced by its
-upper bounds, and below, by its lower ones. -/
+upper bounds, and below, by its lower ones. A hidden row may also link two parameters, `ρ₀ ≤ ρ' ≤ ρ₁`. So the
+bounds of the parameters are found in rounds, one more than there are parameters. -/
 def solveHid (R : Fns) (Δ : Ctx2) (ks ky : List Kind2) (ts tv : Nat → Ty) (rv : Nat → Tail2) (C C' : Sig2)
     (dom : Prob) : Option ((Nat → Ty) × (Nat → Tail2)) :=
   let hp : List Prob := [(.ex [] C', .ex [] C, false)]
-  let hu := ground ks.length ts (collectAll ky.length (probFuel hp) false hp)
-  let hl := ground ks.length ts (collectAll ky.length (probFuel hp) true hp)
-  let with_ := fun (b : Bounds) => dom :: (List.range (standIns b)).map fun k =>
-    ((.ex [] C, .ex [] (C'.subst (Subst2.inst ky.length 0 tv (standIn ky C' rv b k))), true) : Prob)
-  solveB R Δ ks (collectAll ks.length (probFuel (with_ hu)) false (with_ hu))
-    (collectAll ks.length (probFuel (with_ hl)) true (with_ hl))
+  let bounds := fun (flip : Bool) =>
+    let hid := collectAll ky.length (probFuel hp) flip hp
+    (List.range (ks.length + 1)).foldl (init := (([], []) : Bounds)) fun par _ =>
+      let b := ground ks.length ts par hid
+      let b := (b.1.eraseDups, b.2.eraseDups)
+      let ps := dom :: (List.range (standIns b)).map fun k =>
+        ((.ex [] C, .ex [] (C'.subst (Subst2.inst ky.length 0 tv (standIn ky C' rv b k))), true) : Prob)
+      collectAll ks.length (probFuel ps) flip ps
+  solveB R Δ ks (bounds false) (bounds true)
 
 /-- Whether the result demands something of its hidden rows. -/
 def demands (ky : List Kind2) (C C' : Sig2) : Bool :=

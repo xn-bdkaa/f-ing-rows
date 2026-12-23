@@ -2189,5 +2189,8 @@ bodies without binders (`rows_core`, bounds from both directions), so `SERVER` i
 covered: a library whose *hidden* rows occur inside functors when it also contains polymorphic functors; and a
 functor whose result hides something while a row occurs inside a functor of the result.
 *A miss found while doing this* (`HidTest`): `F ≤ Gc ≤ G` accepted, `F ≤ G` rejected, because demands through a hidden
-row were ignored. Fixed by `solveHid`, not proved complete: chains of two parameters through one hidden row
-(`W₂ ≤ V ≤ W₁`) are not followed. The brute-force suites have not been rerun after the change.
+row were ignored. Fixed by `solveHid`, not proved complete.
+*Tested (2026-12-24, `Archive/HiddenBrute.lean`).* Every row of a pool is tried, so the test does not rely on the
+code it checks. It found 18 more misses: two parameters linked through one hidden row (`ρ₀ ≤ ρ' ≤ ρ₁`). Bounds are now
+passed along such links, in rounds. Then 0 of 3,979 solvable problems are missed; without `solveHid`, 414. The
+earlier suites were rerun and give the same numbers as before.

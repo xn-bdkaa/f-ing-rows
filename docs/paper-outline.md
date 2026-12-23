@@ -34,7 +34,7 @@ terminate.
 | C2 | Subtyping without levels is undecidable | `RowMachine.halts_iff_spec` | expected, after Lillibridge; undecidability of row machines is cited |
 | C3 | With levels, subtyping and elaboration are total functions | `subtypeB`, `elabModule` (Lean functions) | what is decided lies between exact subtyping and the specification |
 | C4 | Soundness; completeness for exact subtyping | `subtypeB_soundW`, `subtypeB_complete`, `elabModule_declW`, `elabModule_complete` | two different relations; say so in the abstract |
-| C5 | Completeness for the specification's subtyping, on a fragment | `leT_fct_complete`, `leAT_ex_complete`, `leT_trans_fct` | no binders inside the bodies; rows are record tails; types rooted |
+| C5 | Completeness for the specification's subtyping, on a fragment | `leT_fct_complete`, `leAT_ex_complete`, `leT_trans_fct` | no binders inside the bodies, but any library of such functors (`leT_lib_complete`); types rooted |
 | C6 | Conservative over F-ing | `elabModule_iff_fing` | the fragment of `FingRules.lean` only |
 | C7 | Closed modules normalise; hidden types and rows cannot be observed | `elabModule_normalises`, `module_abstraction` | clients with integer results |
 | C8 | The choice of rows cannot be observed | `fct_coherent_ex`, `seal_coherent` | fragment of C5, chosen rows without binders, same types |

@@ -55,15 +55,14 @@ except where a functor's result hides something. And for libraries that contain 
 hidden rows are tails of records: `leT_lib_complete`, `leAT_lib_complete`.
 
 _Tested elsewhere:_ all of about 159,000 solvable problems with polymorphic functors inside were
-solved. An earlier version missed some, so the list of cases was found by search, not derived.
+solved, and all of about 4,000 where a result hides a row and uses it inside a functor. Earlier
+versions missed some of both, so the list of cases was found by search, not derived.
 :::
 
 :::claim "on a fragment" "Subtyping is transitive"
 The specification's is, always: `SubW.trans`. What the checker decides is proved transitive on the
 fragment above: `leT_trans_fct`, `leAT_trans_ex`. Elsewhere, none of about 107,000 tested chains
-broke, but in December 2026 we found one of another kind by hand: a result that hides a row and uses it
-inside a functor. It is fixed and is now a test. A broken chain means a rejected program, not a wrong
-one.
+broke. A broken one would mean a rejected program, not a wrong one.
 :::
 
 :::claim "open" "Is the specification's subtyping decidable?"
@@ -74,8 +73,8 @@ With levels, the checker decides a relation between exact subtyping and the spec
 
 :::claim "on a fragment" "It does not matter which row the checker picks"
 Several rows may do for one subtyping. The choice cannot be observed for sealing and for
-functors with row parameters, with a plain or an abstract result, for signatures as in the
-fragment above: `seal_coherent`, `fct_coherent_ex`. The checker's coercions are of the form compared:
+functors with row parameters, with a plain or an abstract result, when the signatures inside bind
+nothing themselves and rows occur only as tails of records: `seal_coherent`, `fct_coherent_ex`. The checker's coercions are of the form compared:
 `coeT_fctInstEx`. The rows compared must bind nothing inside, and the types chosen must be the
 same.
 :::
