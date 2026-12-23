@@ -1,4 +1,5 @@
 import RowModules.SubTDComplete
+import RowModules.InterpMono
 
 /-!
 # A total checker with rows by interpolation (step 2 of `docs/levels.md`, 2026-12-23)
@@ -205,8 +206,17 @@ def leAS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v 
       witFitsB Δ ks' w.2 && R.le Δ s (s'.subst (Subst2.inst ks'.length ks.length w.1 w.2))).isSome
   else false
 
+/-- One lower and one upper bound without binders: the canonical interpolant (`InterpMono.lean`), when
+its level is low enough. -/
+def monoMid (low : Sig2 → Bool) : List Sig2 → List Sig2 → Option Sig2
+  | [a], [b] => if a.monoB && b.monoB && low (mid a b) then some (mid a b) else none
+  | _, _ => none
+
 /-- Something above all `as` and below all `bs`, of level at most `n` in Λ; `as` nonempty or `bs` nonempty. -/
 def interpS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v → Fns) (le₀ : Ctx2 → Sig2 → Sig2 → Bool) (n : Nat) (Γ Λ : Ctx2) (as bs : List Sig2) : Option Sig2 :=
+  match monoMid (lv Λ n) as bs with
+  | some w => some w
+  | none =>
   -- a bound on both sides: the answer is equivalent to it
   match as.find? (· ∈ bs) with
   | some c => [c, c.nf].find? fun w => lv Λ n w && as.all (fun a => a == c || le₀ Γ a c) &&

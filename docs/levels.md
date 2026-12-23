@@ -67,6 +67,13 @@ high for the row that every bound provides.
 | Coercions along it are typed, and exist whenever it accepts | `coeT_typed`, `coeT_isSome` (`InterpCoe.lean`) |
 | The elaborator with it is sound, complete for exact subtyping, and F-ing's on the row-free fragment | `Official.lean`, through `Interp.alg` (`InterpAlg.lean`) |
 
+*Proved without binders* (records and functors with no type or row parameters and no abstract
+result; `InterpMono.lean`, `InterpMonoComplete.lean`). There is one canonical interpolant `mid A B`: if
+any `W` of level at most `n` lies between `A` and `B`, polymorphic or not, `mid A B` does too
+(`mid_complete`). So with one bound on each side the checker's interpolation finds a field type whenever
+there is one (`interp_mono`). The checker decides `Sub2` itself there (`leT_iff_mono`), and what it
+accepts is transitive (`leT_trans_mono`).
+
 *Tested, not proved.* No broken chains among 72,857 in five pools of whole functor problems, where
 `subTD` breaks 212 of 72,522 (`Archive/InterpChecker.lean`). Single fields against brute force: all
 36,118 solvable problems solved; in 9,435 neither end works (`Archive/Interpolate.lean`).
@@ -76,14 +83,15 @@ to solve for. Refusing ten nested row-free functors takes milliseconds, where th
 interpolation took 35 s; with a row at each level the time still grows exponentially (about 1.5 s at
 depth ten, against 54 s).
 
-*Open.* Completeness for `Sub2`; transitivity of `leT`; that no call is ever refused by the
+*Open.* In general, completeness for `Sub2` and transitivity of `leT`; that no call is ever refused by the
 measure (totality compares measures at each call and refuses those that do not decrease); a
 characterization of the interpolant. Two of its cases were added after misses, so the list of cases
 may be incomplete.
 
 ## Next
-2. *Completeness of the row solver for `Sub2`* on a fragment: one upper bound, records and monomorphic
-   functors.
+2. *Completeness for `Sub2` of rule (fct) with a row binder*, when the bounds on the row's fields have no
+   binders. Interpolation is done (`interp_mono`); what remains is that the bounds collected from a
+   derivation are the ones interpolated, with one bound on each side. Then several bounds.
 3. *Undecidability of `Sub2` without levels*, to justify them; decidability with them is open.
 4. *Determinism, normalisation, coherence, abstraction safety.*
 

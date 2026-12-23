@@ -2074,3 +2074,11 @@ statements. In entries before this one, "`subtypeB`" is `subTD`.
 *Found on the way: refusal was exponential.* Without binders all candidates coincide, and each was
 tried again, at the functor and at its result: a factor 9 per nesting level (86 s at depth 6). The
 earlier official checker had the same fault with a factor 4. `firstOk` skips repeats.
+
+**Interpolation without binders (2026-12-23).** `mid A B`: the upper bound's fields, recursively, with
+the domains swapped at functors. The proof instantiates a polymorphic `W`: its witnesses respect
+levels, so an instance has no higher level (`Sig2.LvLe_subst`) and still lies between the bounds, which
+do not mention `W`'s binders (`fct_between`, `ex_between`). Neither end suffices even here, since a free
+row variable has a level (`MidTest`). The checker tries `mid` first (`monoMid`). It is not checked against the
+bounds at that point: the measure would refuse, as `mid A B` can be larger than either bound; the
+instantiated premises are checked anyway. `[= Ξ]` and `[= r]` are left out of the fragment.

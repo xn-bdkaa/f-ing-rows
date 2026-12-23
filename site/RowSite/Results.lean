@@ -57,7 +57,10 @@ Read these before the list.
   works, the checker looks for a type between the bounds on each field, of a low enough level
   (`Interp.lean`). It is proved that this loses nothing and that everything accepted is
   correct and has a well-typed coercion (`leT_of_subTD`, `leT_sound`, `coeT_typed`,
-  `coeT_isSome`). It is not proved that a row is found whenever one exists; against brute force on
+  `coeT_isSome`). It is not proved in general that a row is
+  found whenever one exists. The core step is proved for bounds without binders: if any type of the
+  required level lies between two bounds, the checker finds one (`mid_complete`, `interp_mono`), and
+  for signatures without binders it decides the specification's subtyping (`leT_iff_mono`). Against brute force on
   single fields, all 36,118 solvable problems were solved.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
   is not transitive for functor subtyping, so functor subtyping and sealing solve the row

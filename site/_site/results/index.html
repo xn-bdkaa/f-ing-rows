@@ -151,7 +151,10 @@ fails: a gap in completeness, not in soundness.</p></li><li><p><strong>Rows are 
 works, the checker looks for a type between the bounds on each field, of a low enough level
 (<code>Interp.lean</code>). It is proved that this loses nothing and that everything accepted is
 correct and has a well-typed coercion (<code>leT_of_subTD</code>, <code>leT_sound</code>, <code>coeT_typed</code>,
-<code>coeT_isSome</code>). It is not proved that a row is found whenever one exists; against brute force on
+<code>coeT_isSome</code>). It is not proved in general that a row is
+found whenever one exists. The core step is proved for bounds without binders: if any type of the
+required level lies between two bounds, the checker finds one (<code>mid_complete</code>, <code>interp_mono</code>), and
+for signatures without binders it decides the specification's subtyping (<code>leT_iff_mono</code>). Against brute force on
 single fields, all 36,118 solvable problems were solved.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
 is not transitive for functor subtyping, so functor subtyping and sealing solve the row
 witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
