@@ -2042,3 +2042,7 @@ record keeps the shape of existing patterns; no default level, so every site was
   (`Sig2.meetB_req`), which bounds its level.
 * `lvl := maxLv` for the measure: `LvW` follows from the level premise, so `subtypeB_complete` and
   `elabModule_complete` are for exact subtyping itself.
+
+**Step 2, first prototype (2026-12-23).** The idea of trying both the largest and the smallest row was
+refuted by search. Interpolation along the subtyping derivation works on the whole pool
+(`Archive/Interpolate.lean`, `levels.md`).

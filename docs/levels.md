@@ -51,10 +51,14 @@ So no single extreme is always right, and M4 has a proviso on levels. The checke
 some pairs of `Sub2`, and the decided relation is not transitive although `Sub2` is.
 
 ## Next
-2. *A solver complete for `Sub2`*, at least for the first-order fragment. Lead: for each field the
-   candidates lie between a lower bound from the domain and upper bounds from the codomain. Trying
-   both ends already covers the known level misses. Whether a finite set of candidates always
-   suffices is open.
+2. *A solver complete for `Sub2`*, at least for the first-order fragment. Each field of the row must
+   lie between a lower bound `a`, from the domain, and upper bounds, from the codomain, and have a
+   low enough level. Trying the two ends is **not** enough: `Id@0 ≤ {a} → {a} ≤ (X : {a, G : Id@0}) → {a}`,
+   and at level 0 only the middle one fits. What is needed is *interpolation*: from a derivation of
+   `a ≤ b`, build some `W` between them of level at most `n`.
+   Prototype: `RowModules/Archive/Interpolate.lean`. It solves every pair in the pool that brute force
+   does, including 881 where neither end works. Open: several upper bounds at once, `∃` in codomains,
+   and the proof (if some `W` exists, `interp` finds one).
 3. *Undecidability of `Sub2` without levels*, to justify them; decidability with them is open.
 4. *Determinism, normalisation, coherence, abstraction safety.*
 
