@@ -1025,6 +1025,9 @@ mutual
         simp only [elabB2] at h
         split at h
         · rename_i ks₀ s e₀ hM
+          split at h
+          · cases h
+          rename_i ha
           simp only [Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, -⟩ := h
           simp only [closedRec, ASig2.ex.injEq, Sig2.str.injEq] at hx

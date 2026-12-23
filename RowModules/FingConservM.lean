@@ -28,7 +28,7 @@ mutual
   theorem FingB.rf : ∀ {C : Cx} {B : BindE2} {x : ASig2}, FingB C B x → EnvRF C → x.RF
     | _, _, _, .val _, _ => ⟨rfl, closedRec_rf trivial⟩
     | _, _, _, .typ _, _ => ⟨rfl, closedRec_rf trivial⟩
-    | _, _, _, .module d, hE => by
+    | _, _, _, .module d _, hE => by
         have := FingM.rf d hE; exact ⟨this.1, closedRec_rf this.2⟩
     | _, _, _, .sig d, hE => ⟨rfl, closedRec_rf (FingS.rf d hE)⟩
     | _, _, _, .include d, hE => FingM.rf d hE
@@ -518,9 +518,9 @@ mutual
       DeclB rfRel C B x ∧ x.RtP
     | _, _, _, .val h, _ => ⟨.val h, closedRec_RtP trivial⟩
     | _, _, _, .typ h, _ => ⟨.typ h, closedRec_RtP trivial⟩
-    | _, _, _, .module d, hC => by
+    | _, _, _, .module d ha, hC => by
         obtain ⟨d', hr⟩ := FingM.decl d hC
-        exact ⟨.module d', closedRec_RtP hr⟩
+        exact ⟨.module d' ha, closedRec_RtP hr⟩
     | _, _, _, .sig hS, hC =>
         ⟨.sig (FingS.elab hS hC.2.1), closedRec_RtP (s := .sig _) (FingS.rt hS hC.finv)⟩
     | _, _, _, .include d, hC => by
@@ -620,7 +620,7 @@ mutual
       EnvRF C → FingB C B x
     | _, _, _, .val h, _, _ => .val h
     | _, _, _, .typ h, _, _ => .typ h
-    | _, _, _, .module d, hB, hE => .module (DeclM.fing d hB hE)
+    | _, _, _, .module d ha, hB, hE => .module (DeclM.fing d hB hE) ha
     | _, _, _, .sig hS, hB, hE => .sig (elabS2_fing _ _ _ hB hE hS)
     | _, _, _, .include d, hB, hE => .include (DeclM.fing d hB hE)
     | _, _, _, .row _, hB, _ => hB.elim

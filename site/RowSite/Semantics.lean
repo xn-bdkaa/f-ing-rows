@@ -133,8 +133,13 @@ shape, with existential witnesses at application and subtyping premises at seali
 
 - **Sound:** whatever the elaborator returns, the rules give.
 - **Deterministic:** the rules give a module at most one signature.
-- **Complete:** where every type parameter is rooted, whatever the rules give, the elaborator
-  returns.
-- **Conservative:** on programs without rows, the elaborator accepts exactly F-ing's programs,
-  with F-ing's signatures. The comparison is against F-ing's rules for the core fragment with
-  generative functors.
+- **Complete for a narrower subtyping:** whatever the rules give with _exact, stratified_
+  subtyping, the elaborator returns. It need not return everything the rules give with the
+  specification's subtyping.
+- **Conservative over a fragment of F-ing:** on programs without rows, the elaborator accepts
+  exactly what F-ing's rules accept, with F-ing's signatures. The fragment has generative functors
+  only, type components of kind Ω and a monomorphic core.
+
+Subtyping is stratified: when signatures are compared, a row may carry a row-binding functor only
+if it has strictly fewer binders than the one receiving the row. Application is not restricted.
+[Results](results/) states the limits in full.

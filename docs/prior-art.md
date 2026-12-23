@@ -56,7 +56,38 @@ mark the edges of the design space:
 - Effect polymorphism gives generativity polymorphism. It is a separate extension, but it shows
   1ML's purity / effect structure that row variables would interact with.
 
-No follow-up extending 1ML or F-ing with rows was found (2015–2026).
+No follow-up extending 1ML or F-ing with rows was found (2015–2026; searched again 2026-12-23).
+
+### Positioning, checked against the papers' text (2026-12-23)
+
+**F-ing (JFP 2014).**
+* Our reference rules (`FingRules.lean`) cover Figs. 11, 13 and 14 for kind Ω, a monomorphic core
+  and generative functors. Not covered: higher kinds, core subtyping, `M.X` for arbitrary M,
+  first-class modules (§6), applicative functors (§7), sharing of values and modules.
+* One difference was found and fixed: B-MOD requires "Σ not atomic", so `module M = x` with `x` a
+  value is rejected. TLDI 2010 lacks the condition. Our earlier figure numbers did not match the
+  JFP text.
+* Remaining differences are of presentation and are listed in `FingRules.lean`.
+* Decidability there: matching targets are explicit (every abstract type rooted, Lemma 5.3), and
+  substitution of types cannot change the structure of a signature (Cor. 5.8, 5.9). F-ing calls
+  the ban on abstracting over signatures "the real essence of the core/module language
+  stratification". Row variables break exactly this property, since a row can carry signatures.
+* F-ing's soundness is mechanized in Coq (§10). Being machine-checked is not what sets us apart;
+  the paper reports no mechanized decidability or completeness.
+
+**1ML (ICFP 2015; JFP 2018).**
+* Two universes, small and large, after Harper and Mitchell's XML. Only small types can instantiate
+  `type` in matching. Large ones need an explicit wrap (§5.1), which subtyping does not enter.
+* The termination measure is lexicographic: quantifiers, then size (§4.3, Lemma 4.4). Our measure
+  for small rows was the same argument; the stratified one counts row binders per level first.
+* Levels here are finer than two but are for rows only. Type variables range over core types. So
+  this is not a universe hierarchy for types and not a generalization of 1ML.
+* 1ML has first-class modules, higher-order functions as functors, pure (applicative) and impure
+  (generative) arrows, and inference (incomplete). We have none of the first, third or fourth;
+  our functors are higher-order but generative and second-class.
+
+**The loop.** Harper and Lillibridge (POPL 1994), Lillibridge's thesis (1997); Rossberg coded one of
+the thesis's examples in OCaml (Caml list, 12 July 1999). `TermLoop.lean` is the row version.
 
 ## 2. Limits: what row polymorphism can and cannot replace
 

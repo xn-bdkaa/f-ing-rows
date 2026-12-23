@@ -42,8 +42,10 @@ not always greatest, see Results).
 
 4. *Conservativity over F-ing.* Without row operations, the rules and the elaboration are
    F-ing's. This is what makes "an extension of F-ing" a result rather than a claim. _Done_ for
-   the row-free core with generative functors: the elaborator accepts exactly F-ing's programs,
-   with F-ing's signatures.
+   a row-free fragment (generative functors, kind Ω, monomorphic core): the elaborator accepts
+   exactly what F-ing's rules accept, with F-ing's signatures. A check against the text of the
+   JFP paper found one difference, now fixed: F-ing rejects `module M = x` when `x` is not a
+   module.
 
 # M2. Layer 2: row-polymorphic functors and abstract rows (core)
 

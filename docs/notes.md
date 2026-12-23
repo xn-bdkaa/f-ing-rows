@@ -2017,3 +2017,14 @@ lines, against an estimate of 2,000 or more.
   complete for), `elabMD_complete_strat`.
 * `FingOfficial.lean`: row-free exact subtyping respects any levels (`SubXH.strat`), so every
   F-ing program elaborates; the converse is `elabMD_fing`; together `elabMD_iff_fing`.
+
+**Literature check (2026-12-23).** The F-ing rules were compared with the JFP 2014 text, and the
+decidability story with 1ML; the findings are in `prior-art.md` §1.
+* *A real mismatch.* F-ing's B-MOD requires a non-atomic signature. Our `FingB.module`, the
+  declarative rule and the elaborators lacked the condition, so `elabModule_iff_fing` was about a
+  slightly larger language than the paper's. Fixed: `Sig2.atomic`, checked in `elabB2`, `elabBD` and
+  the rules; all theorems still hold.
+* *Credit.* The loop is Lillibridge's; Rossberg brought it to OCaml. The measure "quantifiers, then
+  size" is 1ML's.
+* *The same-binder-count limit, tested.* A first example was accepted, because the solver may pick
+  a smaller row when the result does not mention ρ. With the identity functor it is rejected.

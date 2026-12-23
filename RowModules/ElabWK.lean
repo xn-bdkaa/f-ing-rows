@@ -720,6 +720,9 @@ mutual
         simp only [elabB2] at h
         split at h
         · rename_i ks s e₀ hm
+          split at h
+          · cases h
+          rename_i ha
           simp only [Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl⟩ := h
           obtain ⟨hw, hew⟩ := elabM2_ws C M _ e₀ hC hm

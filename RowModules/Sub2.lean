@@ -4,7 +4,7 @@ import RowModules.Subst2Comp
 /-!
 # Subtyping with tails (spec §3) and S1
 
-Declarative subtyping, generalizing Layer 1's `Sub` (F-ing, Fig. 10):
+Declarative subtyping, generalizing Layer 1's `Sub` (F-ing, JFP 2014, Fig. 13):
 
     {r₁} ≤ {r₂}       every field of ⌊r₂⌋ is in ⌊r₁⌋ with a subtype, and
                       tail(r₂) = ∅ or tail(r₂) = tail(r₁)                          (rec)

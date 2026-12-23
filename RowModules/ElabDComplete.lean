@@ -275,9 +275,9 @@ mutual
       ∃ e, elabBD lvl sv C B = some (x, e)
     | _, _, _, .val h, _ => by simp only [elabBD, h, Option.map_some]; exact ⟨_, rfl⟩
     | _, _, _, .typ h, _ => by simp only [elabBD, h, Option.map_some]; exact ⟨_, rfl⟩
-    | _, _, _, .module d, hC => by
+    | _, _, _, .module d ha, hC => by
         obtain ⟨e, he⟩ := elabMD_complete d hC
-        simp only [elabBD, he]; exact ⟨_, rfl⟩
+        simp only [elabBD, he, ha, Bool.false_eq_true, if_false]; exact ⟨_, rfl⟩
     | _, _, _, .sig h, _ => by simp only [elabBD, h, Option.map_some]; exact ⟨_, rfl⟩
     | _, _, _, .include d, hC => by simpa only [elabBD] using elabMD_complete d hC
     | _, _, _, .row h, _ => by simp only [elabBD, h]; exact ⟨_, rfl⟩

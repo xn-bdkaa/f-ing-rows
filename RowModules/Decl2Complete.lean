@@ -598,11 +598,11 @@ mutual
     | C, _, _, .typ (T := T) (τ := τ) h, _ => ⟨0, fun f _ => by
         have h' : elabTy2 (C.withFuel f).env T = some τ := h
         simp only [elabB2, h', Option.map_some]; exact ⟨_, rfl⟩⟩
-    | C, _, _, .module (M := M) (ks := ks) (s := s) d, hC => by
+    | C, _, _, .module (M := M) (ks := ks) (s := s) d ha, hC => by
         obtain ⟨f₀, hf⟩ := elabM2_complete d hC
         exact ⟨f₀, fun f hf₀ => by
           obtain ⟨e, he⟩ := hf f hf₀
-          simp only [elabB2, he]; exact ⟨_, rfl⟩⟩
+          simp only [elabB2, he, ha, Bool.false_eq_true, if_false]; exact ⟨_, rfl⟩⟩
     | C, _, _, .sig (S := S) (x := x) h, _ => ⟨0, fun f _ => by
         simp only [elabB2, elabS2_withFuel, h, Option.map_some]; exact ⟨_, rfl⟩⟩
     | C, _, _, .include d, hC => by

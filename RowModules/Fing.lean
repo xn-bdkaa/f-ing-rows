@@ -9,7 +9,7 @@ application to paths, sealing; signatures with `val`, `type`, `type =`, `module`
 `include`, functor signatures and `where type`. Semantic signatures are the row-free part of
 `Sig2` (`RF`), represented as ours (binder and field order as declared).
 
-## Subtyping (Fig. 10)
+## Subtyping (Fig. 13)
 
 F-ing's subtyping relates `[τ] ≤ [τ]`, `[= τ] ≤ [= τ]`, `[= Ξ] ≤ [= Ξ']` when Ξ and Ξ' are
 subtypes of each other, records field by field (by label), functors with witnesses for the
@@ -23,7 +23,7 @@ namespace RowModules
 def noRows : Nat → Tail2 := fun _ => .nest .nil
 
 mutual
-  /-- `Γ ⊢ Σ ≤ Σ'` (F-ing, Fig. 10). -/
+  /-- `Γ ⊢ Σ ≤ Σ'` (F-ing, Fig. 13). -/
   inductive FSub : Ctx2 → Sig2 → Sig2 → Prop
     | val {Γ τ} : FSub Γ (.val τ) (.val τ)
     | typ {Γ τ} : FSub Γ (.typ τ) (.typ τ)

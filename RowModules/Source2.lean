@@ -235,6 +235,15 @@ def elabE2 (E : Env2) : ExpE → Option (Ty × Tm)
       | some (.arr τ₁ τ₂, tf), some (τ₁', ta) => if τ₁' = τ₁ then some (τ₂, .app tf ta) else none
       | _, _ => none
 
+/-! ## Atomic signatures -/
+
+/-- A single anonymous value, type, signature or row, not a module: `[τ]`, `[= τ]`, `[= Ξ]`,
+`row r`. A `module` binding rejects these, as F-ing's rule B-MOD does (JFP 2014, Fig. 14:
+"Σ not atomic"). -/
+def Sig2.atomic : Sig2 → Bool
+  | .str _ | .fct _ _ _ => false
+  | .val _ | .typ _ | .sig _ | .rcomp _ => true
+
 /-! ## Signatures -/
 
 /-- The kinds of a functor header. -/
@@ -503,7 +512,7 @@ mutual
     | .module l M =>
         match elabM2 C M with
         | some (.ex ks s, e) =>
-            some (.ex ks (closedRec [(l, s)]),
+            if s.atomic then none else some (.ex ks (closedRec [(l, s)]),
               repack1 ks.length e (.rcons l (.var 0) .rnil) (closedRec [(l, s)]).tr)
         | none => none
     | .sig l S => (elabS2 C S).map fun x =>

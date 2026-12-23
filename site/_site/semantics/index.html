@@ -162,7 +162,10 @@ argument to the instantiated domain.</p></li><li><p><strong>Sealing</strong> coe
 So a module's run-time fields are exactly its static fields (the representation invariant). This
 is what makes rows sound next to width subtyping, unlike Typed Racket, where the combination
 is unsound.</p></section><section><h2>Declarative rules</h2><p>The elaborator implements a declarative judgement <code>C ⊢ M : Ξ</code>. Its rules have the elaborator's
-shape, with existential witnesses at application and subtyping premises at sealing.</p><ul><li><p><strong>Sound:</strong> whatever the elaborator returns, the rules give.</p></li><li><p><strong>Deterministic:</strong> the rules give a module at most one signature.</p></li><li><p><strong>Complete:</strong> where every type parameter is rooted, whatever the rules give, the elaborator
-returns.</p></li><li><p><strong>Conservative:</strong> on programs without rows, the elaborator accepts exactly F-ing's programs,
-with F-ing's signatures. The comparison is against F-ing's rules for the core fragment with
-generative functors.</p></li></ul></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>
+shape, with existential witnesses at application and subtyping premises at sealing.</p><ul><li><p><strong>Sound:</strong> whatever the elaborator returns, the rules give.</p></li><li><p><strong>Deterministic:</strong> the rules give a module at most one signature.</p></li><li><p><strong>Complete for a narrower subtyping:</strong> whatever the rules give with <em>exact, stratified</em>
+subtyping, the elaborator returns. It need not return everything the rules give with the
+specification's subtyping.</p></li><li><p><strong>Conservative over a fragment of F-ing:</strong> on programs without rows, the elaborator accepts
+exactly what F-ing's rules accept, with F-ing's signatures. The fragment has generative functors
+only, type components of kind Ω and a monomorphic core.</p></li></ul><p>Subtyping is stratified: when signatures are compared, a row may carry a row-binding functor only
+if it has strictly fewer binders than the one receiving the row. Application is not restricted.
+<a href="results/">Results</a> states the limits in full.</p></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>

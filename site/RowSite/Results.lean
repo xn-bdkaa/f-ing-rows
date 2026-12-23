@@ -24,21 +24,35 @@ Read these before the list.
 
 - *Soundness is unconditional; completeness is partial.* Whatever the checker, the join and the
   elaborator accept is correct, with no hypotheses (the laws of the row operations assume
-  well-formed operands). Completeness is proved for
-  stated fragments only (below).
-- *Subtyping is decidable because rows are stratified.* A functor that binds a row has a level,
-  its number of binders. When signatures are compared, a row may carry row-polymorphic functors
-  of lower levels only; applying a functor is not restricted. Subtyping (`subtypeB`) is then a
-  total function: sound, and complete for exact subtyping within the levels. So is elaboration
-  (`elabModule`): it returns whatever the declarative rules derive with that subtyping
-  (`elabModule_complete`), and on programs without rows it accepts exactly F-ing's, with F-ing's
-  signatures (`elabModule_iff_fing`). Without levels the checker loops on some inputs: with
+  well-formed operands). Completeness is for a smaller subtyping relation than the
+  specification's, or for a stated fragment. The next three items are the main limits.
+- *Limit 1: soundness and completeness are for different subtypings.* `subtypeB` and
+  `elabModule` are _sound_ for the specification's subtyping `Sub2`, which has transitivity and
+  allows any row witness. They are _complete_ only for _exact, stratified_ subtyping: every row
+  witness is the exact remainder and respects the levels below. So "complete" does not mean that
+  every pair related by the specification is accepted; some are rejected. In the other direction,
+  the elaborator may accept programs the exact rules do not derive, but never one the
+  specification's rules do not.
+- *Limit 2: whether the specification's own subtyping is decidable is open.* What is decided is
+  the checker's relation, which lies between the two above.
+- *Limit 3: a functor cannot receive its equals when signatures are compared.* In functor
+  subtyping and in sealing, a row may carry a row-binding functor only if it has strictly fewer
+  binders than the functor signature receiving the row. The same goes for signatures with
+  abstract rows, on either side. For example, let `IdSig` be the signature
+  `(X : {..ρ}) → {..ρ}`, with one binder. It is _not_ accepted as a subtype of
+  `(X : {F : IdSig}) → {F : IdSig}`, though the specification relates the two. With a
+  monomorphic functor signature for `F` it is accepted. _Applying_ a functor is not restricted:
+  the identity functor can be applied to a module that contains the identity functor. These
+  cases are tests (`ElabDTests.lean`).
+- *Stratified rows make the checker total.* A functor that binds a row has a level,
+  its number of binders, and a row may carry row-binding functors of lower levels only (limit 3).
+  Subtyping (`subtypeB`) and elaboration (`elabModule`) are then total functions; the elaborator
+  returns whatever the declarative rules derive with exact, stratified subtyping
+  (`elabModule_complete`). Without levels the checker loops on some inputs: with
   `N = ∀ρ. {p : ⟨..ρ⟩, q : {n : K}} → {}`, `K = {p : ⟨..ρ⟩, q : {..ρ}} → {}` and
   `M = K[ρ := n : N]`, checking `N ≤ M` forces `ρ := (n : N)`, and its domain check is `N ≤ M`
-  again (Rossberg's OCaml loop, adapted; `TermLoop.lean`).
-- *Sound and complete are for different subtypings.* Soundness is for the specification's
-  relation, which has transitivity and any row witness; completeness is for exact witnesses
-  within the levels. Whether the specification's relation is decidable is open.
+  again (`TermLoop.lean`). This is a row version of Lillibridge's loop for translucent sums, which
+  Rossberg carried over to OCaml.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
   is not transitive for functor subtyping, so functor subtyping and sealing solve the row
   witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
@@ -52,12 +66,16 @@ Read these before the list.
   The join is proved principal among lower bounds that share rows as it does, for lower bounds
   whose witnesses are well-formed. It is defined exactly when the components it pairs agree,
   with shared functor components checked rather than unified (as in Layer 1).
-- *Elaboration is complete for the exact rules.* Declarative module rules exist, and the
-  elaborator returns exactly their signature, also when type parameters are unrooted (an
-  extension of F-ing). The rules use exact subtyping: every row witness is the exact remainder.
-- *Conservativity over F-ing is a theorem for the row-free core.* On row-free programs (generative
-  functors; no applicative functors), the elaborator accepts exactly F-ing's programs, with
-  F-ing's signatures.
+- *Unrooted type parameters are covered.* Completeness of elaboration does not need every type
+  parameter to be named by a component (an extension of F-ing).
+- *Conservativity is over a fragment of F-ing, not all of it.* The reference is our Lean
+  transcription of the rules of the JFP 2014 paper (Figs. 11, 13 and 14), restricted to
+  paths, structures, `include`, higher-order generative functors, sealing, nested signatures and `where type`, with type components of kind Ω and a monomorphic core.
+  On closed programs of that fragment the elaborator accepts exactly what those rules accept, with
+  the same signatures (`elabModule_iff_fing`). Outside it: higher kinds, applicative functors,
+  first-class modules, a polymorphic core with its own subtyping. Projection and application take
+  paths, not arbitrary modules. The theorem compares signatures; that the terms agree with
+  F-ing's is a check on paper.
 
 # Signatures
 
@@ -150,8 +168,9 @@ fields and a tail whose type is the row's witness.
 - *Conservativity over F-ing.* F-ing's subtyping coincides with exact subtyping on row-free
   signatures; F-ing's signature rules agree with our signature elaboration; F-ing's module rules
   agree with our row-free rules (rootedness by polarity: targets' and functors' binders rooted).
-  The elaborator accepts exactly F-ing's row-free programs, with F-ing's signatures.
-  `FSub.exact`, `SubXH.fing`, `fingS_iff`, `fingM_iff`, `subA_fing`, `elab_iff_fing`.
+  On the fragment above, the elaborator accepts exactly F-ing's programs, with F-ing's
+  signatures. `elabModule_iff_fing`, `FSub.exact`, `SubXH.fing`, `fingS_iff`, `fingM_iff`,
+  `subA_fing`, `elab_iff_fing`.
 
 - *Layer 1 as the row-free instance.* `Sig.emb_subst`, `Sig.tr_emb`.
 
@@ -172,9 +191,11 @@ fields and a tail whose type is the row's witness.
 
 # Known gaps
 
-- A declarative module judgement, elaboration completeness, and conservativity over F-ing.
-- Decidability of the specification's own subtyping; levels declared by the programmer;
-  completeness of the row solver for functor subtyping; lacks
+- Decidability of the specification's own subtyping (limit 2).
+- Levels that can differ between functors with the same number of binders, for example declared
+  by the programmer (limit 3).
+- Conservativity over F-ing beyond the fragment, and in Lean for terms.
+- Completeness of the row solver for functor subtyping; lacks
   implication for functor subtyping (tested only).
 - `with` among the proved row operations; stage 2b conservative over 2a beyond the join.
 - Unrooted rows are excluded by design: a hidden row must have a component or tail to be found.

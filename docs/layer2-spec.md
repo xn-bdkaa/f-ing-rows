@@ -710,15 +710,21 @@ needed by *terminating* problems is also not bounded by any linear function of t
   - Sound: terms are typed (`elabModule_typed`), signatures derivable (`elabModule_decl`).
   - Complete: what the declarative rules derive with stratified exact subtyping (`stratRel`), it
     returns (`elabModule_complete`, `ElabDComplete.lean`).
-  - Conservative: on row-free programs it accepts exactly F-ing's, with the same signatures
-    (`elabModule_iff_fing`, `FingOfficial.lean`).
+  - Conservative over a fragment of F-ing (generative functors, kind Ω, monomorphic core;
+    `FingRules.lean`): on row-free programs it accepts exactly what F-ing's rules accept, with the
+    same signatures (`elabModule_iff_fing`, `FingOfficial.lean`).
+  - `module X = M` requires M's signature not to be atomic (a value, type, signature or row
+    component), as F-ing's B-MOD does.
   Soundness is for `Sub2` and completeness for the smaller `stratRel`, so the elaborator may
   accept more than the stratified rules: programs whose row witnesses are not exact (D8).
 * *The unrestricted system*, `elabM2`, stays as the reference without levels, with its own
   completeness and conservativity (`elab_complete`, `elab_iff_fing`). On the 83 checks of the
   test suite the two agree, signatures included (`ElabDTests.lean`).
 * *Known gap.* When signatures are compared, a row-binding functor cannot pass through one with
-  equally many binders. The
+  as many binders or fewer. `(X : {..ρ}) → {..ρ}` is not accepted below
+  `(X : {F : S}) → {F : S}` when `S` binds a row (tests in `ElabDTests.lean`), though `Sub2` relates
+  them. It bites only when the row is needed: if the result does not mention ρ, the solver may
+  choose a smaller row. The
   theorems hold for every assignment of levels to binder lists, so declared levels would be
   covered, but only levels that can differ between equal binder lists close this gap.
 * *Archived* (`RowModules/Archive/`, `lake build RowModulesArchive`): the small- and medium-row

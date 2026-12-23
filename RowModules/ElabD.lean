@@ -102,7 +102,7 @@ mutual
     | .module l M =>
         match elabMD lvl sv C M with
         | some (.ex ks s, e) =>
-            some (.ex ks (closedRec [(l, s)]),
+            if s.atomic then none else some (.ex ks (closedRec [(l, s)]),
               repack1 ks.length e (.rcons l (.var 0) .rnil) (closedRec [(l, s)]).tr)
         | none => none
     | .sig l S => (elabS2 C S).map fun x =>
@@ -288,6 +288,9 @@ mutual
         simp only [elabBD] at h
         split at h
         · rename_i ks s e₀ hm
+          split at h
+          · cases h
+          rename_i ha
           simp only [Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl⟩ := h
           have he := elabMD_sound C M _ e₀ hm
@@ -477,9 +480,12 @@ mutual
         simp only [elabBD] at h
         split at h
         · rename_i ks s e₀ hM
+          split at h
+          · cases h
+          rename_i ha
           simp only [Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, -⟩ := h
-          exact .module (elabMD_decl _ _ _ _ hM)
+          exact .module (elabMD_decl _ _ _ _ hM) (by simpa using ha)
         · cases h
     | C, .sig l S, x, e, h => by
         simp only [elabBD] at h

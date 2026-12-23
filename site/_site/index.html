@@ -126,7 +126,7 @@ In Haskell's Handle pattern, an interface is a record of methods, and that algeb
 interfaces are built from one another.</p><p>ML signatures are the module-level counterpart of record types. They differ from records in two ways:
 they contain abstract type components, and later components may depend on earlier ones.
 What does the row algebra mean for them? And can a functor be <em>row-polymorphic</em>, keeping
-the components of its argument that it does not name?</p><p>No published system combines ML-style signatures, abstract types included, with row operations or
+the components of its argument that it does not name?</p><p>To our knowledge, no published system combines ML-style signatures, abstract types included, with row operations or
 row polymorphism.</p></section><section><h2>The approach</h2><p>The design is built on F-ing modules (Rossberg, Russo and Dreyer), which elaborate ML modules into
 plain System Fω. F-ing hoists every abstract type of a signature into an outer existential, so the
 remaining record has no dependencies between fields:</p><pre>sig type t; val f : t → t end   ⟹   ∃α. { t : [= α], f : [α → α] }
@@ -138,10 +138,13 @@ axioms.</p><ul><li><p><strong>Layer 1</strong> (row operations on signatures and
 into Layer 2; each of its results is the row-free instance of a Layer 2 theorem.</p></li><li><p><strong>Layer 2</strong> (row-polymorphic functors and abstract rows) is formalized: the checker, the
 operations, the normal form, the join with row sharing and the elaborator are proved sound,
 and complete on stated fragments.</p></li><li><p><strong>Declarative rules</strong> describe what the elaborator computes. Elaboration is sound for them, and
-complete for the rules with exact, stratified subtyping. On programs without rows, the elaborator accepts
-exactly F-ing's programs, with F-ing's signatures.</p></li><li><p><strong>The worked examples</strong> run on the Lean elaborator as tests.</p></li></ul><p>Subtyping and elaboration are total functions: rows are <strong>stratified</strong>, so a row passed to a
-functor signature, when signatures are compared, may carry row-polymorphic functors of lower
-levels only. Without this the checker loops,
-on a two-line example adapted from Rossberg's OCaml loop.</p><p>Open: the solver for row witnesses in functor subtyping beyond
+complete for the narrower rules with exact, stratified subtyping.</p></li><li><p><strong>Conservative over a fragment of F-ing</strong> (generative functors, type components of kind Ω, a
+monomorphic core): on programs without rows, the elaborator accepts exactly the programs
+F-ing's rules for that fragment accept, with F-ing's signatures.</p></li><li><p><strong>The worked examples</strong> run on the Lean elaborator as tests.</p></li></ul><p>Subtyping and elaboration are total functions, because rows are <strong>stratified</strong>. Without this the
+checker loops on a two-line example, a row version of Lillibridge's loop for translucent sums.</p><p>Three limits to keep in mind:</p><ol start="1"><li><p><strong>Soundness and completeness are for different relations.</strong> Whatever is accepted is correct for
+the specification's subtyping. Completeness is only for a smaller relation, exact stratified
+subtyping: a program that needs more may be rejected.</p></li><li><p><strong>The specification's own subtyping is not known to be decidable.</strong></p></li><li><p><strong>A functor cannot receive its equals when signatures are compared.</strong> In functor subtyping and
+sealing, a row may carry a row-polymorphic functor only if that functor has fewer binders than
+the one receiving the row. Applying a functor is not restricted.</p></li></ol><p>Also open: the solver for row witnesses in functor subtyping beyond
 first-order uses (proved on that fragment, tested elsewhere). See <a href="results/">Results</a>, which lists the caveats first,
 and <a href="roadmap/">Roadmap</a>.</p></section><section><h2>On this site</h2><ul><li><p><a href="idea/">The idea</a>: the operations, their semantics, and the subtle cases.</p></li><li><p><a href="semantics/">Semantics</a>: the calculus, from signatures with rows to elaboration into Fω.</p></li><li><p><a href="examples/">Examples</a>: the worked examples, each checked by the Lean elaborator.</p></li><li><p><a href="goals/">Goals</a>: aims, research targets and deliverables.</p></li><li><p><a href="results/">Results</a>: what is proved, with the Lean names of the theorems.</p></li><li><p><a href="roadmap/">Roadmap</a>: milestones and their order.</p></li><li><p><a href="related/">Related work</a>: prior work and how F-ing Rows relates to it.</p></li></ul></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>

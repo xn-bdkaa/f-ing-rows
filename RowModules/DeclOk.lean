@@ -111,7 +111,7 @@ mutual
             obtain ⟨rfl, rfl⟩ := hx
             exact ⟨fun _ hi => by simp at hi, closedRec_one_wf
               (by simpa [Row2.labels_ofFlat, eq_comm] using hl) trivial⟩⟩
-    | C, _, _, .module (l := l) (ks := ks) d, hC => by
+    | C, _, _, .module (l := l) (ks := ks) d _, hC => by
         obtain ⟨k, w⟩ := DeclM.ok d hC
         refine ⟨closedRec_one_wk (Γ := ks ++ C.kinds) (l := l) k, fun ks₀ r hx hl => ?_⟩
         simp only [closedRec, ASig2.ex.injEq, Sig2.str.injEq] at hx

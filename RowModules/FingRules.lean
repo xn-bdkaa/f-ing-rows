@@ -3,8 +3,8 @@ import RowModules.Fing
 /-!
 # F-ing's elaboration rules for the row-free fragment (M1.4)
 
-From JFP 2014 (signatures Fig. 8, modules Fig. 9, matching Fig. 10), restricted to the fragment
-chosen by the user (2026-12-17). Semantic signatures are represented as ours: an `∃` lists its
+From JFP 2014 (signatures Fig. 11, matching Fig. 13, modules Fig. 14), restricted to the fragment
+chosen by the user (2026-12-17). Checked rule by rule against the paper on 2026-12-23. Semantic signatures are represented as ours: an `∃` lists its
 binders and a record its fields in the order declared. The rules make no rooting, determinacy,
 well-kindedness or well-formedness checks, and use F-ing's subtyping (`FSub`/`FASub`).
 
@@ -16,6 +16,17 @@ well-kindedness or well-formedness checks, and use F-ing's subtyping (`FSub`/`FA
   earlier ones; the binders all the bindings' binders.
 * `F P`: `F : ∀α. Σ → Ξ`, `P : Σ'` with `Σ' ≤ Σ[τ/α]` for some well-kinded types τ, then
   `Ξ[τ/α]`; `M :> S`: `M : Ξ` with `Ξ ≤ Ξ_S`, then `Ξ_S`.
+* `module X = M`: M's signature is not atomic (B-MOD; the TLDI 2010 version lacks the condition).
+
+Differences from the paper's presentation:
+* Kinds are Ω only and the core is simply typed, so F-ing's core subtyping is equality.
+* Application takes paths and sealing takes any module. In the paper these are derived forms
+  (Fig. 2) over variables. The derived `M :> S` keeps M's abstract types as unused binders; the
+  rule here drops them.
+* Projection is from paths only, not from arbitrary modules (M-DOT).
+* `where type` drops the binder with `ASig2.close`, which also drops unused binders and checks
+  rooting. Signatures elaborate to explicit ones (F-ing's Lemma 5.3), so neither has an effect.
+  That is an argument on paper, not a Lean theorem.
 -/
 
 namespace RowModules
@@ -112,7 +123,7 @@ mutual
         FingB C (.val l E) (.ex [] (closedRec [(l, .val τ)]))
     | typ {C l T τ} : elabTy2 C.env T = some τ →
         FingB C (.typ l T) (.ex [] (closedRec [(l, .typ τ)]))
-    | module {C l M ks s} : FingM C M (.ex ks s) →
+    | module {C l M ks s} : FingM C M (.ex ks s) → s.atomic = false →
         FingB C (.module l M) (.ex ks (closedRec [(l, s)]))
     | sig {C l S x} : FingS C S x → FingB C (.sig l S) (.ex [] (closedRec [(l, .sig x)]))
     | include {C M x} : FingM C M x → FingB C (.include M) x

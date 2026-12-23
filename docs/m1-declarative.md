@@ -106,9 +106,9 @@ A new file `Fing.lean`:
   They keep paths, structures, functors, application to paths, sealing, `include`, signature
   declarations, `where type`.
 * **F-ing's signatures** are the row-free part of `Sig2`: no `.row` kinds, no tails, no
-  `.rcomp`. F-ing's subtyping (JFP 2014, Fig. 10) is stated directly on these as its own
+  `.rcomp`. F-ing's subtyping (JFP 2014, Fig. 13) is stated directly on these as its own
   inductive, `FSub`.
-* **F-ing's rules** (JFP 2014, Figs. 7–9, restricted to the fragment) form their own inductive,
+* **F-ing's rules** (JFP 2014, Figs. 11 and 14, restricted to the fragment) form their own inductive,
   `FingM`. It is written from the paper and not by copying our rules, so the theorem has content.
 
 **Theorems:**

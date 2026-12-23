@@ -12,7 +12,10 @@ classes _without_ abstract types, or ML modules _without_ rows.
 - *Rossberg, Russo, Dreyer. F-ing Modules.* TLDI 2010; JFP 2014.
   ML modules elaborate into plain System Fω, with abstract types hoisted into an outer existential.
   Width and depth subtyping are coercive. This is the representation on which row operations
-  become well-scoped.
+  become well-scoped. Matching is decidable because every abstract type is named by a component,
+  and because signatures abstract over types only, never over signatures; soundness of the
+  generative system is mechanized in Coq. F-ing covers more than our fragment: higher kinds, applicative functors, first-class
+  modules, and any core language.
 
 - *Russo. Non-Dependent Types for Standard ML Modules.* PPDP 1999.
   Semantic structures as unordered finite maps, and generativity as existential quantification:
@@ -22,6 +25,22 @@ classes _without_ abstract types, or ML modules _without_ rows.
   Modules as first-class values over the same semantic signatures. Proposes row polymorphism as
   future work, to recast width subtyping as quantification over row variables and so recover
   completeness of type inference. Porting F-ing Rows to 1ML is our future work.
+  1ML stays decidable by a two-way split: in matching, an abstract type may only be instantiated by
+  a _small_ type, one that contains no abstract type or functor over types. Its termination
+  measure (quantifiers first, then size) is the same idea as ours, which first counts row
+  binders per level. Our levels are finer than two, but apply to _rows_ only: our type variables range over
+  core types, as in ML. 1ML is more expressive elsewhere: first-class modules, type constructors
+  as functors, pure (applicative) functors, and type inference. It also warns that quantifying
+  over rows makes types large, which is the problem our levels address.
+
+- *Harper, Lillibridge. A Type-Theoretic Approach to Higher-Order Modules with Sharing.* POPL 1994;
+  *Lillibridge. Translucent Sums.* PhD thesis, CMU, 1997; *Rossberg. Undecidability of OCaml type
+  checking.* Caml mailing list, 1999.
+  Matching is undecidable once signatures can be abstracted. Rossberg coded one of Lillibridge's
+  examples in OCaml, whose checker then loops. Our looping example is a version with rows.
+
+- *Harper, Mitchell. On the Type Structure of Standard ML.* TOPLAS 1993.
+  XML: predicative modules with two universes, the precedent for 1ML's small and large types.
 
 - *Rossberg. 1ML with Special Effects.* WadlerFest 2016.
   Effect polymorphism and generativity polymorphism, which row variables would interact with.

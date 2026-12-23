@@ -187,3 +187,55 @@ open RowModules.ElabDTest RowModules.Source2Tests
   .module "R" (.app ["Id"] ["Arg"])]))
 
 end RowModules.ExamplesTests
+
+/-! ## The same-binder-count limit
+
+`IdSig = (X : {..ρ}) → {..ρ}` binds one row (level 1). To match `(X : {F : S}) → {F : S}` it must
+receive the row `F : S`. If `S` is itself a functor signature binding a row, with one binder or
+more, that is rejected, although the checker without levels accepts it. A monomorphic `S` is
+accepted, and so is a one-binder `S` when the receiver has two binders. The limit bites only when
+the row is needed: if the result does not mention `ρ`, the solver may choose a smaller row. -/
+
+namespace RowModules.ElabDTest
+
+/-- `∀ρ. {..ρ} → {..ρ}`, one binder. -/
+def Id1 : Sig2 := .fct [.row []] (.str (.tail (.var 0))) (.ex [] (.str (.tail (.var 0))))
+/-- `∀α ρ. {t : [= α], ..ρ} → {..ρ}`, two binders. -/
+def Id2 : Sig2 := .fct [.ty, .row ["t"]] (.str (.cons "t" (.typ (.var 0)) (.tail (.var 1))))
+  (.ex [] (.str (.tail (.var 1))))
+/-- `{F : s} → {F : s}`. -/
+def Takes1 (s : Sig2) : Sig2 :=
+  .fct [] (.str (.cons "F" s .nil)) (.ex [] (.str (.cons "F" s .nil)))
+/-- `{t : [= int], F : s} → {F : s}`. -/
+def Takes2 (s : Sig2) : Sig2 :=
+  .fct [] (.str (.cons "t" (.typ .int) (.cons "F" s .nil))) (.ex [] (.str (.cons "F" s .nil)))
+/-- `{} → {}`. -/
+def Mono : Sig2 := .fct [] (.str .nil) (.ex [] (.str .nil))
+/-- `∀ρ. {..ρ} → {}`: the result does not mention `ρ`. -/
+def Drop1 : Sig2 := .fct [.row []] (.str (.tail (.var 0))) (.ex [] (.str .nil))
+
+#guard subtypeB [] Id1 (Takes1 Mono)
+#guard !subtypeB [] Id1 (Takes1 Id1)
+#guard !subtypeB [] Id1 (Takes1 Id2)
+#guard subtypeB [] Id2 (Takes2 Id1)
+#guard !subtypeB [] Id2 (Takes2 Id2)
+-- without levels the rejected pairs are accepted
+#guard subA genSolver 50 [] Id1 (Takes1 Id1)
+#guard subA genSolver 50 [] Id1 (Takes1 Id2)
+#guard subA genSolver 50 [] Id2 (Takes2 Id2)
+-- the row is not needed
+#guard subtypeB [] Drop1 (.fct [] (.str (.cons "F" Id1 .nil)) (.ex [] (.str .nil)))
+
+end RowModules.ElabDTest
+
+/-! ## `module M = x` needs a module (F-ing's B-MOD: "Σ not atomic") -/
+
+namespace RowModules.ExamplesTests
+open RowModules.ElabDTest RowModules.Source2Tests
+
+#guard failsD (.struct (binds [.val "x" (.lit 3), .module "M" (.path ["x"])]))
+#guard failsD (.struct (binds [.typ "t" .int, .module "M" (.path ["t"])]))
+#guard checkD (.struct (binds [.module "A" (.struct (binds [.val "x" (.lit 3)])),
+  .module "M" (.path ["A"])]))
+
+end RowModules.ExamplesTests

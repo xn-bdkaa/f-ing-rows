@@ -196,7 +196,7 @@ mutual
         DeclB R C (.val l E) (.ex [] (closedRec [(l, .val τ)]))
     | typ {C l T τ} : elabTy2 C.env T = some τ →
         DeclB R C (.typ l T) (.ex [] (closedRec [(l, .typ τ)]))
-    | module {C l M ks s} : DeclM R C M (.ex ks s) →
+    | module {C l M ks s} : DeclM R C M (.ex ks s) → s.atomic = false →
         DeclB R C (.module l M) (.ex ks (closedRec [(l, s)]))
     | sig {C l S x} : elabS2 C S = some x →
         DeclB R C (.sig l S) (.ex [] (closedRec [(l, .sig x)]))
@@ -241,7 +241,7 @@ mutual
   theorem DeclB.det : ∀ {C : Cx} {B : BindE2} {x y : ASig2}, DeclB exactRel C B x → DeclB exactRel C B y → x = y
     | _, _, _, _, .val h, .val h' => by rw [h] at h'; cases h'; rfl
     | _, _, _, _, .typ h, .typ h' => by rw [h] at h'; cases h'; rfl
-    | _, _, _, _, .module d, .module d' => by cases DeclM.det d d'; rfl
+    | _, _, _, _, .module d _, .module d' _ => by cases DeclM.det d d'; rfl
     | _, _, _, _, .sig h, .sig h' => by rw [h] at h'; cases h'; rfl
     | _, _, _, _, .include d, .include d' => DeclM.det d d'
     | _, _, _, _, .row h, .row h' => by rw [h] at h'; cases h'; rfl
@@ -271,7 +271,7 @@ mutual
   theorem DeclB.toSpec : ∀ {C : Cx} {B : BindE2} {x : ASig2}, DeclB exactRel C B x → DeclB specRel C B x
     | _, _, _, .val h => .val h
     | _, _, _, .typ h => .typ h
-    | _, _, _, .module d => .module (DeclM.toSpec d)
+    | _, _, _, .module d ha => .module (DeclM.toSpec d) ha
     | _, _, _, .sig h => .sig h
     | _, _, _, .include d => .include (DeclM.toSpec d)
     | _, _, _, .row h => .row h

@@ -11,8 +11,8 @@ makes subtyping and elaboration total functions, without fuel:
   level-respecting row witnesses (`subtypeB_complete`).
 * `elabModule`: the term has the translated signature (`elabModule_typed`); the declarative rules
   derive the signature (`elabModule_decl`); whatever the rules derive with stratified exact
-  subtyping is returned (`elabModule_complete`); and on row-free programs it is exactly F-ing
-  (`elabModule_iff_fing`).
+  subtyping is returned (`elabModule_complete`); and on row-free programs it is exactly F-ing,
+  for the fragment of `FingRules.lean` (`elabModule_iff_fing`).
 
 Soundness is for the spec relation and completeness for the stratified exact one, which is
 smaller: the elaborator may also accept programs that need non-exact row witnesses (D8).
@@ -20,7 +20,7 @@ smaller: the elaborator may also accept programs that need non-exact row witness
 `elabM2` (`Source2.lean`) is the *unrestricted* system: no levels, a checker on fuel that loops
 on some inputs (`TermLoop.lean`). The theorems below hold for every level assignment (`subTD`,
 `elabMD`); `stdLvl` needs no annotations. Known gap: when signatures are compared, a row-binding
-functor cannot pass through one with equally many binders.
+functor cannot pass through one with the same number of binders or fewer (`ElabDTests.lean`).
 -/
 
 namespace RowModules
@@ -57,7 +57,7 @@ theorem elabModule_complete {f : Nat} {M : ModE2} {x : ASig2}
   elabMD_complete_strat stdLvl d (by constructor <;> intro _ h <;> cases h)
 
 /-- **Conservativity over F-ing**: a closed row-free module elaborates to `Ξ` exactly when F-ing's
-rules give it `Ξ`. -/
+rules, for the fragment of `FingRules.lean`, give it `Ξ`. -/
 theorem elabModule_iff_fing {f : Nat} {M : ModE2} (hM : ModE2.RF M) {x : ASig2} :
     (∃ e, elabModule ⟨[], [], [], f⟩ M = some (x, e)) ↔ FingM ⟨[], [], [], f⟩ M x := by
   refine elabMD_iff_fing stdLvl hM ⟨?_, ?_, ?_⟩

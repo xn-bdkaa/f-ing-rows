@@ -311,9 +311,12 @@ mutual
         simp only [elabB2] at h
         split at h
         · rename_i ks s e₀ hM
+          split at h
+          · cases h
+          rename_i ha
           simp only [Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, -⟩ := h
-          exact .module (elabM2_fing C M _ _ hB hE hC hM)
+          exact .module (elabM2_fing C M _ _ hB hE hC hM) (by simpa using ha)
         · cases h
     | C, .sig l S, x, e, hB, hE, _, h => by
         simp only [elabB2] at h

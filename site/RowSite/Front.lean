@@ -24,7 +24,7 @@ they contain abstract type components, and later components may depend on earlie
 What does the row algebra mean for them? And can a functor be _row-polymorphic_, keeping
 the components of its argument that it does not name?
 
-No published system combines ML-style signatures, abstract types included, with row operations or
+To our knowledge, no published system combines ML-style signatures, abstract types included, with row operations or
 row polymorphism.
 
 # The approach
@@ -53,16 +53,26 @@ axioms.
   operations, the normal form, the join with row sharing and the elaborator are proved sound,
   and complete on stated fragments.
 - *Declarative rules* describe what the elaborator computes. Elaboration is sound for them, and
-  complete for the rules with exact, stratified subtyping. On programs without rows, the elaborator accepts
-  exactly F-ing's programs, with F-ing's signatures.
+  complete for the narrower rules with exact, stratified subtyping.
+- *Conservative over a fragment of F-ing* (generative functors, type components of kind Ω, a
+  monomorphic core): on programs without rows, the elaborator accepts exactly the programs
+  F-ing's rules for that fragment accept, with F-ing's signatures.
 - *The worked examples* run on the Lean elaborator as tests.
 
-Subtyping and elaboration are total functions: rows are *stratified*, so a row passed to a
-functor signature, when signatures are compared, may carry row-polymorphic functors of lower
-levels only. Without this the checker loops,
-on a two-line example adapted from Rossberg's OCaml loop.
+Subtyping and elaboration are total functions, because rows are *stratified*. Without this the
+checker loops on a two-line example, a row version of Lillibridge's loop for translucent sums.
 
-Open: the solver for row witnesses in functor subtyping beyond
+Three limits to keep in mind:
+
+1. *Soundness and completeness are for different relations.* Whatever is accepted is correct for
+   the specification's subtyping. Completeness is only for a smaller relation, exact stratified
+   subtyping: a program that needs more may be rejected.
+2. *The specification's own subtyping is not known to be decidable.*
+3. *A functor cannot receive its equals when signatures are compared.* In functor subtyping and
+   sealing, a row may carry a row-polymorphic functor only if that functor has fewer binders than
+   the one receiving the row. Applying a functor is not restricted.
+
+Also open: the solver for row witnesses in functor subtyping beyond
 first-order uses (proved on that fragment, tested elsewhere). See [Results](results/), which lists the caveats first,
 and [Roadmap](roadmap/).
 

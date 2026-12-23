@@ -5,7 +5,8 @@ import RowModules.CheckerRooted
 /-!
 # The checker does not terminate: a two-line loop (2026-12-19)
 
-The loop is Rossberg's OCaml one adapted to rows. In the domain of `N`, the `rcomp` component
+The loop is a row version of Lillibridge's for translucent sums (Harper and Lillibridge, POPL 1994;
+Lillibridge's thesis, 1997), which Rossberg coded in OCaml (Caml list, July 1999). In the domain of `N`, the `rcomp` component
 `p : ⟨..ρ⟩` forces `ρ := (n : N)`, and the second field `q` holds `K`, which mentions `ρ`. So the
 contravariant domain check of `N ≤ M` (`M = K[ρ := n : N]`) compares `{n : N}` with `{n : M}`,
 which is `N ≤ M` again, three fuel units deeper. The row witness copies `N` itself, the way
