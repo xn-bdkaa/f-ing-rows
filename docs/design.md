@@ -175,7 +175,7 @@ Facts 1, 2 and 5 are just F-ing width subtyping, *named*. Fact 4 is new.
 Consider overriding a type component:
 
     S        = sig type t; val f : t → t end       ⟹  ∃α.{t : [= α], f : [α → α]}
-    S // (sig type t = int end)                    ⟹  ∃α.{t : [= int], f : [α → α]}
+    (sig type t = int end) // S                    ⟹  ∃α.{t : [= int], f : [α → α]}
     S where type t = int                           ⟹      {t : [= int], f : [int → int]}
 
 These are different:

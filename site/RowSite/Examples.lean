@@ -127,7 +127,7 @@ rows, so one library's handler cannot be registered with another. `SERVER where 
 
 ```
 S                        ⟹  ∃α. { t : [= α],   f : [α → α] }
-S // sig type t = int    ⟹  ∃α. { t : [= int], f : [α → α] }
+(sig type t = int) // S  ⟹  ∃α. { t : [= int], f : [α → α] }
 S where type t = int     ⟹      { t : [= int], f : [int → int] }
 ```
 

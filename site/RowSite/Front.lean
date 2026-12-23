@@ -67,7 +67,7 @@ With rows, each of these functors names what it needs, and `..ρ` stands for the
 ```
 functor Generated_index [ρ # {t, get, exists, list}]
     (KV : sig type t; val get : …; val exists : …; val list : …; ..ρ end)
-  = KV // struct val get = …; val exists = … end
+  = struct val get = …; val exists = … end // KV        (* the left operand wins *)
 ```
 
 Now `Store.connect` is there, at the right type. Versions of all three, simplified to our core

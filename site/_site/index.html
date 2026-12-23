@@ -141,7 +141,7 @@ module Store = Generated_index (Dir)
 unchanged. To name that argument's signature, it takes one more module:</p><pre>module Make_let_syntax (X : For_let_syntax) (Intf : sig module type S end) (Impl : Intf.S) : …
 </pre><p>With rows, each of these functors names what it needs, and <code>..ρ</code> stands for the rest:</p><pre>functor Generated_index [ρ # {t, get, exists, list}]
     (KV : sig type t; val get : …; val exists : …; val list : …; ..ρ end)
-  = KV // struct val get = …; val exists = … end
+  = struct val get = …; val exists = … end // KV        (* the left operand wins *)
 </pre><p>Now <code>Store.connect</code> is there, at the right type. Versions of all three, simplified to our core
 language, run on the Lean elaborator (<code>RealExamplesTests.lean</code>): with a row the components
 survive, and for the first two the tests also check that they are lost without one. The originals

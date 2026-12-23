@@ -31,9 +31,10 @@ def KVdecls : Decls2 := decls [.typ "t", .val "get" (pr (.path ["t"]) str), .val
 
 def genIndex (rows : List (String × RowE)) (tail : Option String) : ModE2 :=
   .fct rows "KV" (.decls KVdecls tail)
-    (.over (.path ["KV"]) (.struct (binds [
+    -- the left operand of `//` wins
+    (.over (.struct (binds [
       .val "get" (.lam "x" (.path ["KV", "t"]) (.app (.path ["KV", "list"]) (.path ["x"]))),
-      .val "exists" (.lam "x" (.path ["KV", "t"]) (.lit 1))])))
+      .val "exists" (.lam "x" (.path ["KV", "t"]) (.lit 1))])) (.path ["KV"]))
 
 def Dir : ModE2 := .seal
   (.struct (binds [.typ "t" str, .val "connect" (.lam "s" str (.path ["s"])),
@@ -50,6 +51,13 @@ def rowIdx := genIndex [("ρ", ["t", "get", "exists", "list"])] (some "ρ")
 -- `Store.connect` is there, and what it returns can be given to `Store.get`
 #guard ok (store rowIdx [.val "c" (.path ["Store", "connect"]),
   .val "g" (.lam "s" str (.app (.path ["Store", "get"]) (.app (.path ["Store", "connect"]) (.path ["s"]))))])
+-- the new component wins, not the argument's: here `get` changes its type to `t → int`
+#guard ok (.struct (binds [.module "Dir" Dir,
+  .module "G" (.fct [("ρ", ["t", "get", "exists", "list"])] "KV" (.decls KVdecls (some "ρ"))
+    (.over (.struct (binds [.val "get" (.lam "x" (.path ["KV", "t"]) (.lit 1))])) (.path ["KV"]))),
+  .module "Store" (.app ["G"] ["Dir"]),
+  .module "T" (.seal (.struct (binds [.val "g" (.path ["Store", "get"])]))
+    (.decls (decls [.val "g" (pr (.path ["Dir", "t"]) .int)]) none))]))
 -- without the row it is lost
 #guard ok (store (genIndex [] none) [])
 #guard !ok (store (genIndex [] none) [.val "c" (.path ["Store", "connect"])])

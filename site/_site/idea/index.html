@@ -122,7 +122,7 @@ transparently. The record part is a plain, non-dependent row: fields never refer
 by label, only to bound variables. This is the observation the whole design rests on.</p></section><section><h2>Layer 1: an algebra of signatures</h2><p>The source language gains these operations on signatures:</p><pre>S₁ + S₂      disjoint extension
 S − l        remove a component
 S₁ \ S₂     difference: remove S₂'s labels
-S₁ // S₂     left-biased override
+S₁ // S₂     override: S₁'s components win
 S₁ \/ S₂     join: union, where shared components must agree
 S with D     dependent extension and override
 </pre><p>Each works on the record part and concatenates or collects existential prefixes.
@@ -133,7 +133,7 @@ The join unifies the hoisted variables, which makes it the semantic counterpart 
 <code>sharing</code> constraints. With a monomorphic core it is the greatest lower bound of its operands.
 Shared functor components are <em>checked</em> rather than unified: unifying them would break the
 greatest-lower-bound property.</p></section><section><h3>Override is not <code>where type</code></h3><pre>S                        ⟹  ∃α. { t : [= α],   f : [α → α] }
-S // sig type t = int    ⟹  ∃α. { t : [= int], f : [α → α] }
+(sig type t = int) // S  ⟹  ∃α. { t : [= int], f : [α → α] }
 S where type t = int     ⟹      { t : [= int], f : [int → int] }
 </pre><p><code>where type</code> substitutes for the hoisted variable, so every use of <code>t</code> learns that it is <code>int</code>.
 Override replaces only the field: <code>α</code> survives, disconnected from <code>t</code>, and a client cannot apply

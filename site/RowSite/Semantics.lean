@@ -43,7 +43,7 @@ operations act on it directly and handle the existential prefix by bookkeeping:
 S₁ + S₂     disjoint extension; at most one operand may have a tail, which must lack the other's labels
 S − p       removal of a component, at any path
 S₁ \ S₂    difference: remove S₂'s labels
-S₁ // S₂    left-biased override
+S₁ // S₂    override: S₁'s components win
 S with D    dependent extension and override
 S where type p = T     substitute for an abstract type, drop its binder
 S where row p = S'     substitute for an abstract row

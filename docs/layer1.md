@@ -38,7 +38,7 @@ Layer 1 operations can **break it**:
 
     S          = ∃α. {t : [= α], f : [α → α]}
     S − t      = ∃α. {f : [α → α]}                 α is now unrooted
-    S // {t : [= int]} = ∃α. {t : [= int], f : [α → α]}   α unrooted (and t disconnected, §3)
+    {t : [= int]} // S = ∃α. {t : [= int], f : [α → α]}   α unrooted (and t disconnected, §3)
     S \\ {t}   = same as S − t
 
 `∃α.{f : [α → α]}` is a perfectly meaningful signature: it is Mitchell–Plotkin's existential, "f

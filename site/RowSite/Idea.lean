@@ -24,7 +24,7 @@ The source language gains these operations on signatures:
 S₁ + S₂      disjoint extension
 S − l        remove a component
 S₁ \ S₂     difference: remove S₂'s labels
-S₁ // S₂     left-biased override
+S₁ // S₂     override: S₁'s components win
 S₁ \/ S₂     join: union, where shared components must agree
 S with D     dependent extension and override
 ```
@@ -46,7 +46,7 @@ greatest-lower-bound property.
 
 ```
 S                        ⟹  ∃α. { t : [= α],   f : [α → α] }
-S // sig type t = int    ⟹  ∃α. { t : [= int], f : [α → α] }
+(sig type t = int) // S  ⟹  ∃α. { t : [= int], f : [α → α] }
 S where type t = int     ⟹      { t : [= int], f : [int → int] }
 ```
 
