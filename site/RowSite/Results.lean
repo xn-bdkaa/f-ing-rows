@@ -169,6 +169,14 @@ fields and a tail whose type is the row's witness.
   closed well-typed term is a value or steps. So elaborated modules never get stuck, and the
   value a module evaluates to has exactly the fields of its signature.
   `Step.preserve`, `Tm.progress`, `type_safety`, `elab_safe`, `eval_representation2`.
+- *Normalisation.* Every closed module evaluates to a value. The language has no recursion.
+  `normalisation`, `elabModule_normalises`.
+- *Abstraction.* A client cannot tell apart two modules of the same signature that are related
+  there, when each hidden type or row may be read as any relation between its two implementations.
+  For example, a field in a hidden row cannot be observed (`ReprRow.same`). By a logical relation for the
+  target; clients are compared by integer results. `fundamental`, `abstraction`,
+  `module_abstraction`. _Open:_ coherence, that is, whether two derivations of one subtyping with
+  different row witnesses give coercions that behave alike.
 
 - *Kinding in the target.* Scoping is a separate judgement on target types and terms. Every
   signature elaboration builds is well-kinded (all operations, both joins included), so a

@@ -220,7 +220,13 @@ row-polymorphic functors, application, sealing, module row operations, abstract 
 with a tail field exactly where it has a tail. <code>representation2</code>, <code>elab_representation2</code>.</p></li><li><p><strong>Type safety of the target.</strong> A call-by-value small-step semantics; a step keeps the type, and a
 closed well-typed term is a value or steps. So elaborated modules never get stuck, and the
 value a module evaluates to has exactly the fields of its signature.
-<code>Step.preserve</code>, <code>Tm.progress</code>, <code>type_safety</code>, <code>elab_safe</code>, <code>eval_representation2</code>.</p></li><li><p><strong>Kinding in the target.</strong> Scoping is a separate judgement on target types and terms. Every
+<code>Step.preserve</code>, <code>Tm.progress</code>, <code>type_safety</code>, <code>elab_safe</code>, <code>eval_representation2</code>.</p></li><li><p><strong>Normalisation.</strong> Every closed module evaluates to a value. The language has no recursion.
+<code>normalisation</code>, <code>elabModule_normalises</code>.</p></li><li><p><strong>Abstraction.</strong> A client cannot tell apart two modules of the same signature that are related
+there, when each hidden type or row may be read as any relation between its two implementations.
+For example, a field in a hidden row cannot be observed (<code>ReprRow.same</code>). By a logical relation for the
+target; clients are compared by integer results. <code>fundamental</code>, <code>abstraction</code>,
+<code>module_abstraction</code>. <em>Open:</em> coherence, that is, whether two derivations of one subtyping with
+different row witnesses give coercions that behave alike.</p></li><li><p><strong>Kinding in the target.</strong> Scoping is a separate judgement on target types and terms. Every
 signature elaboration builds is well-kinded (all operations, both joins included), so a
 closed program elaborates to a term with no free type variable: every annotation, and every
 witness the solver contributed, is in scope. <code>elab_ws</code>, <code>elabS2_wk</code>, <code>ASig2.joinB_wk</code>,

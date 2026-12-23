@@ -2121,3 +2121,14 @@ bounds (`Archive/InterpBrute.lean`). Causes:
    remark that no refusal occurs held only for the pools of that time. The check is not needed, since
    lowering a level goes up.
 A second family, not used for the fixes, has no misses. The list of cases is still found by search.
+
+**A logical relation for the target (2026-12-23).** `LogRel.lean`. Terms are erased (types do not
+affect evaluation) and evaluated by a big-step relation, which is related to the small steps
+(`Ev.steps`). Types are read as relations between values; a quantified type ranges over all of them,
+which `Prop` allows. `fundamental` gives normalisation and abstraction. Contexts must hold values (call by
+value), so only relations between values are readings (`VRel.Vals`). Typing of the related terms is not
+required.
+*Coherence, plan.* For `c₁, c₂` from two derivations of `S ≤ T`, show them related at `S → T`. At a functor
+with a row parameter the two instantiate it at different rows; the relation to pick for the parameter is
+the pairs of the two coerced arguments. The result then composes the coercion into the row's field with
+the one out of it, so the induction must be about compositions `A ≤ W ≤ U`, not single coercions.

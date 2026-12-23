@@ -113,7 +113,11 @@ may be incomplete.
 2. *Bounds with binders*: polymorphic functors and components `[= Ξ]`, `[= r]` inside the signatures. The
    list of interpolation shapes may be incomplete there.
 3. *Undecidability of `Sub2` without levels*, to justify them; decidability with them is open.
-4. *Determinism, normalisation, coherence, abstraction safety.*
+4. *Properties of the language.* Elaboration is a function, so a program has one meaning.
+   **Normalisation** and **abstraction** are proved (`LogRel.lean`, `Abstraction.lean`): closed modules
+   evaluate to a value, and a client cannot tell apart two modules of one signature that are related
+   there, whatever types and rows they hide. **Coherence** is open: whether two derivations of `S ≤ T`,
+   with different row witnesses, give coercions that behave alike.
 
 ## Evidence
 `RowModules/Archive/LevelledRows.lean`: pools of well-formed signatures with levels 0, 1 and 2 in
