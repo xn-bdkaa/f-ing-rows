@@ -1,4 +1,5 @@
 import RowModules.InterpMonoComplete
+import RowModules.InterpRows
 
 /-!
 # Functors with row parameters, abstract results and sealing: completeness for `Sub2` (2026-12-23)
@@ -242,10 +243,19 @@ theorem good_inst {Γ : Ctx2} {ks ks' : List Kind2} {ts : Nat → Ty} {rs : Nat 
 
 /-! ## Rule (∃), and sealing -/
 
-/-- Without row binders, or with them, the checker accepts whatever matching an abstract signature
-allows. -/
-theorem fns_leA_ex {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2}
-    (hm : LexF (K + 2) (muA maxLv K (.ex kx a) (.ex ky b)) m₀.v) (ha : a.Mono) (hb : b.Mono)
+/-- The checker accepts whatever matching an abstract signature allows, if it does so for the bodies, once
+types are found and the hidden rows are empty (`child`). -/
+theorem fns_leA_ex' {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2}
+    (hm : LexF (K + 2) (muA maxLv K (.ex kx a) (.ex ky b)) m₀.v)
+    (child : ∀ ts : Nat → Ty,
+      LexF (K + 2) (muS maxLv K a (b.subst (Subst2.inst ky.length kx.length ts nilRows)) 1)
+        (muA maxLv K (.ex kx a) (.ex ky b)) →
+      (b.subst (Subst2.inst ky.length kx.length ts nilRows)).WK (kx ++ Γ) →
+      (b.subst (Subst2.inst ky.length kx.length ts nilRows)).WF (kx ++ Γ) →
+      a.tl maxLv ≤ K → (b.subst (Subst2.inst ky.length kx.length ts nilRows)).tl maxLv ≤ K →
+      Sub2 (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length ts nilRows)) →
+      (fns (⟨muA maxLv K (.ex kx a) (.ex ky b)⟩ : LV K)).le (kx ++ Γ) a
+        (b.subst (Subst2.inst ky.length kx.length ts nilRows)) = true)
     (ak : a.WK (kx ++ Γ)) (aw : a.WF (kx ++ Γ)) (bk : b.WK (ky ++ Γ)) (bw : (ASig2.ex ky b).WF Γ)
     (hty : TyRooted ky b) (fo : b.RowFO ky.length) (at_ : (ASig2.ex kx a).tl maxLv ≤ K)
     (bt : (ASig2.ex ky b).tl maxLv ≤ K) (h : ASub2 Γ (.ex kx a) (.ex ky b)) :
@@ -263,52 +273,38 @@ theorem fns_leA_ex {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a b
   have tk := (wits_ok hw₀ ak aw).1
   let p : Wit → Bool := fun w => witFitsB (kx ++ Γ) ky w.2 &&
     (fns mm).le (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length w.1 w.2))
+  let B := b.subst (Subst2.inst ky.length kx.length ts₀ nilRows)
+  -- with the types found by lookup, any rows can be dropped
+  have e : ∀ rs₂, (∀ i (hi : i < ky.length) L, ky[i] = .row L → rs₂ i = nilRows i) →
+      b.subst (Subst2.inst ky.length kx.length ts₀ rs₂) = B := fun rs₂ h =>
+    (inst_agree (Γ := Γ) (fun _ _ _ => rfl) h).1 b bk
+  have drop : Sub2 (kx ++ Γ) a B := by
+    have := Sub2.trans hd (drop_rows (Δ := kx ++ Γ) fo kx.length ts rs)
+    rwa [← (inst_agree (Γ := Γ) (rs := nilRows) hts fun _ _ _ _ => rfl).1 b bk] at this
+  have hok := Subst2.inst_okL (Γ := Γ) (ks' := kx) (rs := nilRows)
+    (witWKB_of tk fun _ _ _ _ => trivial) (fun i hi L hk => (nil_fits _ L).1) (fun _ _ _ _ => trivial)
+  have Bk : B.WK (kx ++ Γ) := Sig2.WK_subst hok b bk
+  have Bw : B.WF (kx ++ Γ) := Sig2.WF_subst hok b bk bw.2
   have acc : ∀ w : Wit, WitFits (kx ++ Γ) ky w.2 → lvlWitsB maxLv ky w.2 = true →
-      (b.subst (Subst2.inst ky.length kx.length w.1 w.2)).Mono ∧
-        (b.subst (Subst2.inst ky.length kx.length w.1 w.2)).WK (kx ++ Γ) ∧
-        (b.subst (Subst2.inst ky.length kx.length w.1 w.2)).WF (kx ++ Γ) →
-      Sub2 (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length w.1 w.2)) → p w = true := by
-    intro w fit lvB ⟨m₁, k₁, w₁⟩ d'
+      b.subst (Subst2.inst ky.length kx.length w.1 w.2) = B → p w = true := by
+    intro w fit lvB eB
     have t₁ := ex_child_tl (ks := kx) (ts := w.1) lvB bt
     have dD := dec_ex (K := K) (ks := kx) (s := a) (ts := w.1) lvB bt
     have aT : a.tl maxLv ≤ K := by simp only [ASig2.tl] at at_; omega
     simp only [p, Bool.and_eq_true]
-    exact ⟨witFitsB_complete fit,
-      fns_le_mono (by rw [← hmm]; exact dD) ha m₁ ak aw k₁ w₁ aT t₁ d'⟩
+    rw [eB] at t₁ dD ⊢
+    exact ⟨witFitsB_complete fit, hmm ▸ child ts₀ dD Bk Bw aT t₁ drop⟩
   have hp : ∀ w w', sameWit ky.length w w' = true → p w = p w' := fun w w' e => by
     simp only [p, sameWit_inst e, sameWit_fits e]
   show (firstOk _ (kx ++ Γ) ky (wits ky a b) (exProbs kx ky a b) p).isSome = true
-  -- with the types found by lookup, any rows can be dropped
-  have e : ∀ rs₂, (∀ i (hi : i < ky.length) L, ky[i] = .row L → rs₂ i = nilRows i) →
-      b.subst (Subst2.inst ky.length kx.length ts₀ rs₂) =
-        b.subst (Subst2.inst ky.length kx.length ts nilRows) := fun rs₂ h =>
-    (inst_agree (Γ := Γ) hts h).1 b bk
-  have drop := Sub2.trans hd (drop_rows (Δ := kx ++ Γ) fo kx.length ts rs)
-  have good : ∀ rs₂, (∀ i (hi : i < ky.length) L, ky[i] = .row L → rs₂ i = nilRows i) →
-      (∀ i, (∀ L, ky[i]? ≠ some (.row L)) → rs₂ i = .var 0) →
-      (b.subst (Subst2.inst ky.length kx.length ts₀ rs₂)).Mono ∧
-        (b.subst (Subst2.inst ky.length kx.length ts₀ rs₂)).WK (kx ++ Γ) ∧
-        (b.subst (Subst2.inst ky.length kx.length ts₀ rs₂)).WF (kx ++ Γ) := fun rs₂ h₁ h₂ => by
-    refine good_inst tk (fun i hi L hk => ?_) (fun i hi L hk => ?_) (fun i p hp => ?_) hb bk bw.2
-    · rw [h₁ i hi L hk]; exact (nil_fits _ L).1
-    · rw [h₁ i hi L hk]; exact ⟨trivial, trivial⟩
-    · by_cases hr : ∃ L, ky[i]? = some (.row L)
-      · obtain ⟨L, hL⟩ := hr
-        obtain ⟨hi, hk⟩ := List.getElem?_eq_some_iff.mp hL
-        rw [h₁ i hi L hk] at hp; simp [nilRows, Tail2.fields, Row2.fields] at hp
-      · rw [h₂ i fun L hL => hr ⟨L, hL⟩] at hp; simp [Tail2.fields] at hp
   cases hr : ky.any Kind2.isRow with
   | false =>
     have noRow : ∀ i (hi : i < ky.length) L, ky[i] = .row L → False := fun i hi L hk => by
       have := List.any_eq_false.mp hr _ (List.getElem_mem hi)
       rw [hk] at this; exact this rfl
-    refine firstOk_of hp (.inl hw₀) (acc _ (fun i hi L hk => (noRow i hi L hk).elim)
-      (lvlWitsB_of (rs := rs₀) hw₀ (fun _ _ _ _ => rfl) fun i hi L hk => (noRow i hi L hk).elim) ?_ ?_)
-    · have := good (fun _ => .var 0) (fun i hi L hk => (noRow i hi L hk).elim) fun _ _ => rfl
-      simp only
-      rwa [e rs₀ fun i hi L hk => (noRow i hi L hk).elim,
-        ← e (fun _ => .var 0) fun i hi L hk => (noRow i hi L hk).elim]
-    · simp only; rw [e rs₀ fun i hi L hk => (noRow i hi L hk).elim]; exact drop
+    exact firstOk_of hp (.inl hw₀) (acc _ (fun i hi L hk => (noRow i hi L hk).elim)
+      (lvlWitsB_of (rs := rs₀) hw₀ (fun _ _ _ _ => rfl) fun i hi L hk => (noRow i hi L hk).elim)
+      (e rs₀ fun i hi L hk => (noRow i hi L hk).elim))
   | true =>
     have fo₁ : (b.rename (Ren.lift (· + kx.length) ky.length)).RowFO ky.length := Sig2.RowFO_rename fo
     obtain ⟨rsL, hL, row, other⟩ := mapM_rows' (ks := ky)
@@ -325,7 +321,7 @@ theorem fns_leA_ex {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a b
         List.length_nil, Nat.add_zero]
       rw [collectS_neg _ _ _ _ _ fo₁]; rfl
     refine firstOk_of_itp (w := (ts₀, fun i => rsL.getD i (.var 0))) hp hr ?_ ?_ (acc _ fit
-      (lvlWitsB_of_lv fit fun i hi hk => ?_) (good _ rows other) ?_)
+      (lvlWitsB_of_lv fit fun i hi hk => ?_) (e _ rows))
     · simp only [hw₀]
       unfold solveI
       rw [up]
@@ -334,15 +330,142 @@ theorem fns_leA_ex {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a b
         simp only; rw [rows i hi L hk]; exact ⟨trivial, trivial⟩
     · simp only
       rw [other i (by rw [List.getElem?_eq_getElem hi, hk]; simp)]; rfl
-    · simp only; rw [e _ rows]; exact drop
 
-/-- **Sealing is complete** on the fragment: the checker accepts `Ξ ≤ ∃ky. Σ` whenever the
-specification does, so a coercion is found (`coeAT_isSome`). -/
+/-- Without binders in the bodies. -/
+theorem fns_leA_ex {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2}
+    (hm : LexF (K + 2) (muA maxLv K (.ex kx a) (.ex ky b)) m₀.v) (ha : a.Mono) (hb : b.Mono)
+    (ak : a.WK (kx ++ Γ)) (aw : a.WF (kx ++ Γ)) (bk : b.WK (ky ++ Γ)) (bw : (ASig2.ex ky b).WF Γ)
+    (hty : TyRooted ky b) (fo : b.RowFO ky.length) (at_ : (ASig2.ex kx a).tl maxLv ≤ K)
+    (bt : (ASig2.ex ky b).tl maxLv ≤ K) (h : ASub2 Γ (.ex kx a) (.ex ky b)) :
+    (fns m₀).leA Γ (.ex kx a) (.ex ky b) = true :=
+  fns_leA_ex' hm (fun ts hd Bk Bw at' bt' d => fns_le_mono hd ha (Mono_subst hb Bw fun i p hp => by
+    simp only [Subst2.inst] at hp
+    split at hp <;> simp [nilRows, Tail2.fields, Row2.fields] at hp) ak aw Bk Bw at' bt' d)
+    ak aw bk bw hty fo at_ bt h
+
+/-- **Matching an abstract signature, wherever its rows occur**, when the bodies have no binders inside. -/
+theorem fns_leA_rows {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2}
+    (hm : LexF (K + 2) (muA maxLv K (.ex kx a) (.ex ky b)) m₀.v) (ha : a.Mono) (hb : b.Mono)
+    (ak : a.WK (kx ++ Γ)) (aw : a.WF (kx ++ Γ)) (bk : b.WK (ky ++ Γ)) (bw : (ASig2.ex ky b).WF Γ)
+    (hty : TyRooted ky b) (at_ : (ASig2.ex kx a).tl maxLv ≤ K)
+    (bt : (ASig2.ex ky b).tl maxLv ≤ K) (h : ASub2 Γ (.ex kx a) (.ex ky b)) :
+    (fns m₀).leA Γ (.ex kx a) (.ex ky b) = true := by
+  rw [fns]
+  simp only [leAS]
+  split
+  · rfl
+  generalize hmm : (⟨muA maxLv K (.ex kx a) (.ex ky b)⟩ : LV K) = mm
+  obtain ⟨_, h⟩ := h
+  cases h with
+  | ex ts rs hw d =>
+  have hd : Sub2 (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length ts rs)) := ⟨_, d⟩
+  obtain ⟨ts₀, rs₀, hw₀, hts⟩ := wits_of_sub (m := kx.length) bw.2 bw.1 hty aw hd.choose_spec
+  have tk := (wits_ok hw₀ ak aw).1
+  let p : Wit → Bool := fun w => witFitsB (kx ++ Γ) ky w.2 &&
+    (fns mm).le (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length w.1 w.2))
+  have aT : a.tl maxLv ≤ K := by simp only [ASig2.tl] at at_; omega
+  have acc : ∀ w : Wit, WitFits (kx ++ Γ) ky w.2 → lvlWitsB maxLv ky w.2 = true →
+      (∀ i (hi : i < ky.length) L, ky[i] = .row L → (w.2 i).WK (kx ++ Γ) ∧ (w.2 i).WF (kx ++ Γ)) →
+      (∀ i, ∀ p ∈ (w.2 i).fields, p.2.Mono) → (∀ i (hi : i < ky.length), ky[i] = .ty → (w.1 i).WK (kx ++ Γ)) →
+      Sub2 (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length w.1 w.2)) → p w = true := by
+    intro w fit lvB ok fm tk' d'
+    have dD := dec_ex (K := K) (ks := kx) (s := a) (ts := w.1) lvB bt
+    obtain ⟨m₁, k₁, w₁⟩ := good_inst tk' fit.lacks ok fm hb bk bw.2
+    simp only [p, Bool.and_eq_true]
+    exact ⟨witFitsB_complete fit, fns_le_mono (by rw [← hmm]; exact dD) ha m₁ ak aw k₁ w₁ aT
+      (ex_child_tl (ks := kx) (ts := w.1) lvB bt) d'⟩
+  have hp : ∀ w w', sameWit ky.length w w' = true → p w = p w' := fun w w' e => by
+    simp only [p, sameWit_inst e, sameWit_fits e]
+  show (firstOk _ (kx ++ Γ) ky (wits ky a b) (exProbs kx ky a b) p).isSome = true
+  -- instances agree when rows and types do
+  have agree : ∀ {ts₁ rs₁ ts₂ rs₂}, (∀ i (hi : i < ky.length), ky[i] = .ty → ts₁ i = ts₂ i) →
+      (∀ i (hi : i < ky.length) L, ky[i] = .row L → rs₁ i = rs₂ i) →
+      b.subst (Subst2.inst ky.length kx.length ts₁ rs₁) = b.subst (Subst2.inst ky.length kx.length ts₂ rs₂) :=
+    fun h₁ h₂ => (inst_agree (Γ := Γ) h₁ h₂).1 b bk
+  cases hr : ky.any Kind2.isRow with
+  | false =>
+    have noRow : ∀ i (hi : i < ky.length) L, ky[i] = .row L → False := fun i hi L hk => by
+      have := List.any_eq_false.mp hr _ (List.getElem_mem hi)
+      rw [hk] at this; exact this rfl
+    have e₁ := agree (ts₁ := ts₀) (rs₁ := fun _ => .var 0) (ts₂ := ts) (rs₂ := rs) hts
+      fun i hi L hk => (noRow i hi L hk).elim
+    have e₂ := agree (ts₁ := ts₀) (rs₁ := rs₀) (ts₂ := ts₀) (rs₂ := fun _ => .var 0) (fun _ _ _ => rfl)
+      fun i hi L hk => (noRow i hi L hk).elim
+    have lvB : lvlWitsB maxLv ky rs₀ = true :=
+      lvlWitsB_of (rs := rs₀) hw₀ (fun _ _ _ _ => rfl) fun i hi L hk => (noRow i hi L hk).elim
+    have hB : p (ts₀, rs₀) = true := by
+      have dD := dec_ex (K := K) (ks := kx) (s := a) (ts := ts₀) lvB bt
+      have t₁ := ex_child_tl (ks := kx) (ts := ts₀) lvB bt
+      obtain ⟨m₁, k₁, w₁⟩ := good_inst (rs := fun _ => .var 0) tk (fun i hi L hk => (noRow i hi L hk).elim)
+        (fun i hi L hk => (noRow i hi L hk).elim) (fun _ _ h => by simp [Tail2.fields] at h) hb bk bw.2
+      simp only [p, Bool.and_eq_true]
+      rw [e₂] at dD t₁ ⊢
+      exact ⟨witFitsB_complete fun i hi L hk => (noRow i hi L hk).elim,
+        fns_le_mono (by rw [← hmm]; exact dD) ha m₁ ak aw k₁ w₁ aT t₁ (by rw [e₁]; exact hd)⟩
+    exact firstOk_of hp (.inl hw₀) hB
+  | true =>
+    let b₁ := b.rename (Ren.lift (· + kx.length) ky.length)
+    have hsh : Ctx2.RenOk (· + kx.length) Γ (kx ++ Γ) := renOk_shift kx Γ
+    let cs : List Con := [(b₁, a, false)]
+    obtain ⟨f, hf, hs⟩ : ∃ f, probFuel (cs.map Con.prob) = f + 1 ∧ b₁.ssz < f := by
+      refine ⟨_, rfl, ?_⟩
+      simp only [cs, Con.prob, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, ASig2.ssz]
+      omega
+    have d₁ : Sub2 (kx ++ Γ) a (b₁.subst (Subst2.inst ky.length 0 ts rs)) := by
+      rw [Sig2.rename_lift_inst]; exact hd
+    have sr₁ : b₁.RootsAll ky := Sig2.RootsAll_rename _ bw.1
+    obtain ⟨sol, core⟩ := rows_core (cs := cs) (f := f)
+      (h := fun n j l => (fns mm).interp n (kx ++ Γ) (kx ++ Γ)
+        (boundsOf (collectAll ky.length (f + 1) true (cs.map Con.prob)) j l)
+        (boundsOf (collectAll ky.length (f + 1) false (cs.map Con.prob)) j l))
+      (rs := rs) (ts := ts) hw
+      (fun c hc => by
+        simp only [cs, List.mem_cons, List.not_mem_nil, or_false] at hc
+        subst hc
+        exact ⟨Mono_rename hb _, ha, Sig2.WF_rename (hsh.lift ky) b bw.2, ak, aw, hs, d₁⟩)
+      (fun j hj L hk => by
+        obtain ⟨r, r', hr, ht⟩ := rch_root (Mono_rename hb _) (sr₁ j hj (by rw [hk]; rfl)) d₁
+        exact ⟨_, List.mem_cons_self .., false, r, r', hr, rfl, ht⟩)
+      (fun n j l nA nU mA mU l' => interp_eq_midL mm nA nU mA mU l')
+    obtain ⟨rsL, hL, row, other⟩ := mapM_rows' (ks := ky)
+      (g := fun i L => rowOf (fun l => (fns mm).interp L.lv (kx ++ Γ) (kx ++ Γ)
+        (boundsOf (collectAll ky.length (f + 1) true (cs.map Con.prob)) i l)
+        (boundsOf (collectAll ky.length (f + 1) false (cs.map Con.prob)) i l)) i
+        (collectAll ky.length (f + 1) false (cs.map Con.prob))) sol
+    obtain ⟨fit, all, -, ok⟩ := core (fun i => rsL.getD i (.var 0)) (fun j hj L hk =>
+      Option.some.inj ((row j hj L hk).symm.trans (sol j hj L hk).choose_spec))
+    have d'' : Sub2 (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length ts fun i => rsL.getD i (.var 0))) := by
+      have : Sub2 (kx ++ Γ) a (b₁.subst (Subst2.inst ky.length 0 ts fun i => rsL.getD i (.var 0))) :=
+        all _ (List.mem_cons_self ..)
+      rwa [Sig2.rename_lift_inst] at this
+    refine firstOk_of_itp (w := (ts₀, fun i => rsL.getD i (.var 0))) hp hr ?_
+      (witOkB_of tk fun i hi L hk => ⟨(ok i hi L hk).1, (ok i hi L hk).2.1⟩)
+      (acc _ fit (lvlWitsB_of_lv fit fun i hi hk => ?_) (fun i hi L hk => ⟨(ok i hi L hk).1, (ok i hi L hk).2.1⟩)
+        (fun i p hp => ?_) tk ?_)
+    · simp only [hw₀]
+      show solveI _ _ _ (cs.map Con.prob) _ = _
+      unfold solveI
+      rw [hf]
+      exact Option.map_eq_some_iff.mpr ⟨rsL, hL, rfl⟩
+    · simp only
+      rw [other i (by rw [List.getElem?_eq_getElem hi, hk]; simp)]; rfl
+    · by_cases hL : ∃ L, ky[i]? = some (.row L)
+      · obtain ⟨L, hL⟩ := hL
+        obtain ⟨hi, hk⟩ := List.getElem?_eq_some_iff.mp hL
+        exact (ok i hi L hk).2.2 p hp
+      · simp only at hp
+        rw [other i fun L h => hL ⟨L, h⟩] at hp; simp [Tail2.fields] at hp
+    · simp only
+      rw [agree (ts₁ := ts₀) (rs₁ := fun i => rsL.getD i (.var 0)) hts fun _ _ _ _ => rfl]
+      exact d''
+
+/-- **Sealing is complete** when the bodies have no binders inside: the checker accepts `Ξ ≤ ∃ky. Σ` whenever the
+specification does, so a coercion is found (`coeAT_isSome`). The hidden rows may occur anywhere. -/
 theorem leAT_ex_complete {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2} (ha : a.Mono) (hb : b.Mono)
     (ak : a.WK (kx ++ Γ)) (aw : a.WF (kx ++ Γ)) (bk : b.WK (ky ++ Γ)) (bw : (ASig2.ex ky b).WF Γ)
-    (hty : TyRooted ky b) (fo : b.RowFO ky.length) (h : ASub2 Γ (.ex kx a) (.ex ky b)) :
+    (hty : TyRooted ky b) (h : ASub2 Γ (.ex kx a) (.ex ky b)) :
     leAT Γ (.ex kx a) (.ex ky b) = true :=
-  fns_leA_ex (muA_tag _ _ _) ha hb ak aw bk bw hty fo (Nat.le_max_left _ _) (Nat.le_max_right _ _) h
+  fns_leA_rows (muA_tag _ _ _) ha hb ak aw bk bw hty (Nat.le_max_left _ _) (Nat.le_max_right _ _) h
 
 /-! ## Moving a result's binders outwards -/
 
@@ -577,37 +700,36 @@ theorem unshiftT?_of {d : Nat} {t : Tail2} (h : t.rename (fun i => i - d + d) = 
   have e : (t.rename (· - d)).rename (· + d) = t := by rw [Tail2.rename_rename]; exact h
   exact ⟨t.rename (· - d), by unfold unshiftT?; rw [if_pos (by rw [e])], e⟩
 
+/-- Rows that occur only as record tails demand nothing. -/
+theorem demands_FO {ky : List Kind2} {C C' : Sig2} (h : C'.RowFO ky.length) : demands ky C C' = false := by
+  simp only [demands, probFuel, collectAll, List.foldl_cons, List.foldl_nil, collectA, bne_self_eq_false,
+    List.length_nil, Nat.add_zero]
+  rw [collectS_neg _ _ _ _ _ h]; rfl
+
 /-! ## Rule (fct) -/
 
 /-- **Completeness for functors with row parameters and abstract results**, for the specification's
-subtyping. -/
-theorem leT_fct_complete {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig2}
+subtyping, wherever the checker meets them. -/
+theorem fns_fct_complete {K : Nat} {m₀ : LV K} {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig2}
+    (hm : LexF (K + 2) (muS maxLv K (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) 1) m₀.v)
+    (hK : (Sig2.fct ks s (.ex kx C)).tl maxLv ≤ K) (hK' : (Sig2.fct ks' s' (.ex ky C')).tl maxLv ≤ K)
     (ms : s.Mono) (mC : C.Mono) (ms' : s'.Mono) (mC' : C'.Mono)
     (fk : (Sig2.fct ks s (.ex kx C)).WK Γ) (fw : (Sig2.fct ks s (.ex kx C)).WF Γ)
     (gk : (Sig2.fct ks' s' (.ex ky C')).WK Γ) (gw : (Sig2.fct ks' s' (.ex ky C')).WF Γ)
-    (hty : TyRooted ks s) (fs : s.RowFO ks.length)
-    (fC : (C.rename (pull kx.length ks.length ks'.length)).RowFO ks.length)
+    (hty : TyRooted ks s) (hC : (C.rename (pull kx.length ks.length ks'.length)).RowFO ks.length ∨ kx = [])
     (hty' : TyRooted ky C') (fC' : C'.RowFO ky.length)
     (h : Sub2 Γ (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C'))) :
-    leT Γ (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) = true := by
+    (fns m₀).le Γ (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) = true := by
   let F := Sig2.fct ks s (.ex kx C)
   let G := Sig2.fct ks' s' (.ex ky C')
-  let K := max (F.tl maxLv) (G.tl maxLv)
   let Δ := ks' ++ Γ
   let Δ' := kx ++ Δ
-  show (fns (K := K) ⟨muS maxLv K F G 2⟩).le Γ F G = true
   rw [fns]
   simp only [leS]
   split
   · rfl
   rename_i hne
-  have hm : LexF (K + 2) (muS maxLv K F G 1) (muS maxLv K F G 2) :=
-    mvec_tag (fun _ _ => Nat.le_refl _) (Nat.le_refl _) (Nat.le_refl _) (Nat.lt_succ_self 1)
-  split
-  case isFalse hn => exact absurd hm hn
   generalize hmm : (⟨muS maxLv K (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) 1⟩ : LV K) = mm
-  have hK : F.tl maxLv ≤ K := Nat.le_max_left _ _
-  have hK' : G.tl maxLv ≤ K := Nat.le_max_right _ _
   obtain ⟨n, h⟩ := h
   cases h with
   | refl => exact absurd rfl hne
@@ -742,7 +864,7 @@ theorem leT_fct_complete {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Si
     let C₀ := C₁.subst (Subst2.inst ks.length 0 (upT ts₀) (up own))
     have kC₀ : C₀.WK Δ' := Sig2.WK_subst okOwn _ kC₁
     have wC₀ : C₀.WF Δ' := Sig2.WF_subst okOwn _ kC₁ wC₁
-    have c₀ : Sub2 Δ' C₀ (C'₁.subst (Subst2.inst ky.length 0 ty ry)) := by
+    have c₀ : PathLe C₀ (C'₁.subst (Subst2.inst ky.length 0 ty ry)) := by
       let rsA : Nat → Tail2 := fun j => match ks[j]? with | some (.row _) => rs j | _ => own j
       have ge : ∀ j < ks.length, RowGe Δ' (up own j) (up rsA j) := fun j hj => by
         refine RowGe_shift kx ?_
@@ -750,15 +872,15 @@ theorem leT_fct_complete {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Si
         cases hk : ks[j] with
         | ty => exact RowGe.refl _ _
         | row L => exact (hown j hj L hk).1
-      have := Sig2.mono_FO (ts := upT ts₀) ge C₁ fC
-      refine this.trans ?_
+      intro p u hu
+      refine inst_pathLe (ts := upT ts₀) ge p (Mono_rename mC _) wC₀ ?_ u hu
       rw [(inst_agree (Γ := Δ') (m := 0) (ts := upT ts) (ts' := upT ts₀) (rs := up rs) (rs' := up rsA)
         (fun i hi hk => by simp only [upT, hts i hi hk])
         (fun i hi L hk => by simp only [up, rsA, List.getElem?_eq_getElem hi, hk])).1 C₁ kC₁]
       exact c₁
     have mC'₁ : C'₁.Mono := Mono_rename mC' _
-    obtain ⟨tv, rv, hv, htv⟩ := wits_of_sub (m := 0) wC'₁ (Sig2.RootsAll_rename _ gw.2.2.1)
-      (hty'.rename_lift _) wC₀ c₀.choose_spec
+    obtain ⟨tv, rv, hv, htv⟩ := wits_of_path (m := 0) wC'₁ (Sig2.RootsAll_rename _ gw.2.2.1)
+      (hty'.rename_lift _) c₀
     have tvk := (wits_ok hv kC₀ wC₀).1
     -- the demands, without the result's binders
     let C₂ := C'₁.subst (Subst2.inst ky.length 0 tv (hidRows ky C'₁ rv))
@@ -779,37 +901,54 @@ theorem leT_fct_complete {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Si
           rw [hidRows_eq mC'₁ rv i hi L hk] at hp; simp [nilRows, Tail2.fields, Row2.fields] at hp
         · rw [hidRows_ty rv i fun L h => hL ⟨L, h⟩] at hp; simp [Tail2.fields] at hp
     -- solve
-    have fs₁ : s₁.RowFO ks.length := Sig2.RowFO_rename fs
-    let probs : List Prob := [(.ex [] C₁, .ex [] C₂, true), (.ex [] s₁, .ex [] (s'.rename (· + a)), false)]
-    obtain ⟨f, hf, h₁, h₂⟩ : ∃ f, probFuel probs = f + 1 ∧ s₁.recDepth < f ∧ C₁.recDepth < f := by
+    let cs : List Con := [(C₁, C₂, true), (s₁, s'.rename (· + a), false)]
+    obtain ⟨f, hf, h₁, h₂⟩ : ∃ f, probFuel (cs.map Con.prob) = f + 1 ∧ s₁.ssz < f ∧ C₁.ssz < f := by
       refine ⟨_, rfl, ?_, ?_⟩ <;>
-      · have := Sig2.recDepth_le_ssz s₁
-        have := Sig2.recDepth_le_ssz C₁
-        simp only [probs, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, ASig2.ssz]
+      · simp only [cs, Con.prob, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, ASig2.ssz]
         omega
-    obtain ⟨cU, cL⟩ := collectAll_fct (f := f) (C' := C₂) (s' := s'.rename (· + a)) fs₁ fC
     have d₁ : Sub2 Δ' (s'.rename (· + a)) (s₁.subst (Subst2.inst ks.length 0 (upT ts) (up rs))) := by
       rw [dom_inst]; exact Sub2_weaken kx hd
-    obtain ⟨sol, core⟩ := rowI_core
+    have sr₁ : s₁.RootsAll ks := Sig2.RootsAll_rename _ fw.1
+    obtain ⟨sol, core⟩ := rows_core (cs := cs) (f := f)
       (h := fun n j l => (fns mm).interp n Δ' Δ'
-        (boundsOf (collectS ks.length f 0 0 true s₁ (s'.rename (· + a))) j l)
-        (boundsOf (collectS ks.length f 0 0 true C₁ C₂) j l))
-      (rs := up rs) (fun i hi L hk => Tail2.FitsK_rename hsh (hw i hi L hk))
-      (Mono_rename ms _) (Mono_rename mC _) (Mono_rename ms' _) mC₂ (Sig2.WF_rename hs₁ s fw.2.1) wC₁
-      (Sig2.WK_rename hsh _ gk.1) (Sig2.WF_rename hsh _ gw.2.1) kC₂ wC₂ fs₁ fC
-      (Sig2.RootsAll_rename _ fw.1) d₁ c₂ h₁ h₂
+        (boundsOf (collectAll ks.length (f + 1) true (cs.map Con.prob)) j l)
+        (boundsOf (collectAll ks.length (f + 1) false (cs.map Con.prob)) j l))
+      (rs := up rs) (ts := upT ts) (fun i hi L hk => Tail2.FitsK_rename hsh (hw i hi L hk))
+      (fun c hc => by
+        simp only [cs, List.mem_cons, List.not_mem_nil, or_false] at hc
+        rcases hc with rfl | rfl
+        · exact ⟨Mono_rename mC _, mC₂, wC₁, kC₂, wC₂, h₂, c₂⟩
+        · exact ⟨Mono_rename ms _, Mono_rename ms' _, Sig2.WF_rename hs₁ s fw.2.1,
+            Sig2.WK_rename hsh _ gk.1, Sig2.WF_rename hsh _ gw.2.1, h₁, d₁⟩)
+      (fun j hj L hk => by
+        obtain ⟨r, r', hr, ht⟩ := rch_root (Mono_rename ms _) (sr₁ j hj (by rw [hk]; rfl)) d₁
+        exact ⟨_, List.mem_cons_of_mem _ (List.mem_cons_self ..), false, r, r', hr, rfl, ht⟩)
       (fun n j l nA nU mA mU l' => interp_eq_midL mm nA nU mA mU l')
     obtain ⟨rsL, hL, row, other⟩ := mapM_rows' (ks := ks)
       (g := fun i L => rowOf (fun l => (fns mm).interp L.lv Δ' Δ'
-        (boundsOf (collectS ks.length f 0 0 true s₁ (s'.rename (· + a))) i l)
-        (boundsOf (collectS ks.length f 0 0 true C₁ C₂) i l)) i
-        (collectS ks.length f 0 0 true C₁ C₂)) sol
-    obtain ⟨fit, d'', c'', free, ok⟩ := core (fun i => rsL.getD i (.var 0)) (fun j hj L hk =>
+        (boundsOf (collectAll ks.length (f + 1) true (cs.map Con.prob)) i l)
+        (boundsOf (collectAll ks.length (f + 1) false (cs.map Con.prob)) i l)) i
+        (collectAll ks.length (f + 1) false (cs.map Con.prob))) sol
+    obtain ⟨fit, all, free, ok⟩ := core (fun i => rsL.getD i (.var 0)) (fun j hj L hk =>
       Option.some.inj ((row j hj L hk).symm.trans (sol j hj L hk).choose_spec))
+    have c'' : Sub2 Δ' (C₁.subst (Subst2.inst ks.length 0 (upT ts) fun i => rsL.getD i (.var 0))) C₂ :=
+      all _ (List.mem_cons_self ..)
+    have d'' : Sub2 Δ' (s'.rename (· + a)) (s₁.subst (Subst2.inst ks.length 0 (upT ts)
+        fun i => rsL.getD i (.var 0))) := all _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
     -- the rows do not mention the result's binders
-    have fr := free a (by
-        show Sig2.rename _ (Sig2.rename _ s') = _
-        rw [Sig2_rename_rename]; congr 1; funext i; omega)
+    have fr := free a (fun c hc => by
+        simp only [cs, List.mem_cons, List.not_mem_nil, or_false] at hc
+        rcases hc with rfl | rfl
+        · rcases hC with fo | e
+          · exact .inr ⟨rfl, fo⟩
+          · left
+            have : (fun i => i - a + a) = fun i => i := by funext i; simp [a, e]
+            show Sig2.rename _ C₂ = C₂
+            rw [this]
+            rw [Sig2.rename_eq_subst]; exact Sig2.subst_id C₂
+        · left
+          show Sig2.rename _ (Sig2.rename _ s') = _
+          rw [Sig2_rename_rename]; congr 1; funext i; omega)
       (fun j _ π h => by
         simp only [up, Tail2.shift, Tail2.rename_tailVar] at h
         obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp h
@@ -881,9 +1020,9 @@ theorem leT_fct_complete {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Si
         (inst _ fitM.lacks okM fmM) ?_ ?_)
     · -- this is what the solver computes
       rw [hw₀]
-      have hsol : solveI (fns mm) Δ' ks probs none = some (fun _ => .int, fun i => rsL.getD i (.var 0)) := by
+      have hsol : solveI (fns mm) Δ' ks (cs.map Con.prob) none = some (fun _ => .int, fun i => rsL.getD i (.var 0)) := by
         unfold solveI
-        rw [hf, cU, cL]
+        rw [hf]
         exact Option.map_eq_some_iff.mpr ⟨rsL, hL, rfl⟩
       have hv' : wits ky (C₁.subst (Subst2.inst ks.length 0 (fun i => (ts₀ i).shift kx.length)
           fun i => (ownRows Δ ks rs₀ i).shift kx.length)) C'₁ = some (tv, rv) := hv
@@ -891,13 +1030,29 @@ theorem leT_fct_complete {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Si
       show (match wits ky (C₁.subst (Subst2.inst ks.length 0 (fun i => (ts₀ i).shift kx.length)
           fun i => (ownRows Δ ks rs₀ i).shift kx.length)) C'₁ with | none => _ | some v => _) = _
       rw [hv']
-      show (solveI (fns mm) Δ' ks probs none).bind _ = _
+      have hdem : demands ky (C.rename fun i => if i < kx.length then i + ks.length
+          else if i < kx.length + ks.length then i - kx.length else i + ks'.length)
+          (C'.rename (Ren.lift (· + kx.length) ky.length)) = false := demands_FO (Sig2.RowFO_rename fC')
+      simp only [hdem, Bool.false_eq_true, ite_false]
+      show (solveI (fns mm) Δ' ks (cs.map Con.prob) none).bind _ = _
       rw [hsol]
       exact Option.map_eq_some_iff.mpr ⟨M, hM, rfl⟩
     · simp only
       rw [otherM i (by rw [List.getElem?_eq_getElem hi, hk]; simp)]; rfl
     · simp only; rw [e₁]; exact dM
     · simp only; rw [e₂]; exact cM
+
+/-- **Completeness for functors with row parameters and abstract results.** -/
+theorem leT_fct_complete {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig2}
+    (ms : s.Mono) (mC : C.Mono) (ms' : s'.Mono) (mC' : C'.Mono)
+    (fk : (Sig2.fct ks s (.ex kx C)).WK Γ) (fw : (Sig2.fct ks s (.ex kx C)).WF Γ)
+    (gk : (Sig2.fct ks' s' (.ex ky C')).WK Γ) (gw : (Sig2.fct ks' s' (.ex ky C')).WF Γ)
+    (hty : TyRooted ks s) (hC : (C.rename (pull kx.length ks.length ks'.length)).RowFO ks.length ∨ kx = [])
+    (hty' : TyRooted ky C') (fC' : C'.RowFO ky.length)
+    (h : Sub2 Γ (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C'))) :
+    leT Γ (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) = true :=
+  fns_fct_complete (mvec_tag (fun _ _ => Nat.le_refl _) (Nat.le_refl _) (Nat.le_refl _) (Nat.lt_succ_self 1))
+    (Nat.le_max_left _ _) (Nat.le_max_right _ _) ms mC ms' mC' fk fw gk gw hty hC hty' fC' h
 
 /-! ## The fragment, and transitivity -/
 
@@ -924,18 +1079,20 @@ mutual
     | .tail (.nest r), h => Row2.RowFO_ren hg (r := r) h
 end
 
-/-- The left functor of the fragment. In the result, the parameters are above its own binders `kx`. -/
+/-- The left functor of the fragment. The parameters may occur anywhere in the domain, also inside functors. In the
+result too, unless it hides something: then they occur only as record tails. (In the result, the parameters are
+above its own binders `kx`.) -/
 structure FctFO (ks : List Kind2) (s : Sig2) (kx : List Kind2) (C : Sig2) : Prop where
   dom : s.Mono
   cod : C.Mono
   tys : TyRooted ks s
-  rowsD : s.RowFO ks.length
-  rowsC : (C.rename (pull kx.length ks.length 0)).RowFO ks.length
+  rows : (C.rename (pull kx.length ks.length 0)).RowFO ks.length ∨ kx = []
 
-theorem FctFO.rowsC' {ks kx : List Kind2} {s C : Sig2} (f : FctFO ks s kx C) (m : Nat) :
-    (C.rename (pull kx.length ks.length m)).RowFO ks.length := by
+theorem FctFO.rows' {ks kx : List Kind2} {s C : Sig2} (f : FctFO ks s kx C) (m : Nat) :
+    (C.rename (pull kx.length ks.length m)).RowFO ks.length ∨ kx = [] := by
+  refine f.rows.imp (fun h => ?_) id
   have := Sig2.RowFO_ren (g := fun i => if i < ks.length + kx.length then i else i + m)
-    (fun i hi => by split <;> omega) f.rowsC
+    (fun i hi => by split <;> omega) h
   rw [Sig2_rename_rename] at this
   have e : (fun i => if pull kx.length ks.length 0 i < ks.length + kx.length then
       pull kx.length ks.length 0 i else pull kx.length ks.length 0 i + m) =
@@ -960,15 +1117,15 @@ theorem leT_trans_fct {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' W : Sig
     (gk : (Sig2.fct ks' s' (.ex ky C')).WK Γ) (gw : (Sig2.fct ks' s' (.ex ky C')).WF Γ)
     (h₁ : leT Γ (.fct ks s (.ex kx C)) W = true) (h₂ : leT Γ W (.fct ks' s' (.ex ky C')) = true) :
     leT Γ (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) = true :=
-  leT_fct_complete f.dom f.cod ms' g.body fk fw gk gw f.tys f.rowsD (f.rowsC' _) g.tys g.rows
+  leT_fct_complete f.dom f.cod ms' g.body fk fw gk gw f.tys (f.rows' _) g.tys g.rows
     ((leT_sound h₁).trans (leT_sound h₂))
 
 /-- Sealing in two steps succeeds only if sealing in one does. -/
 theorem leAT_trans_ex {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {W : ASig2} (ma : a.Mono)
-    (g : ExFO ky b) (ak : a.WK (kx ++ Γ)) (aw : a.WF (kx ++ Γ)) (bk : b.WK (ky ++ Γ))
+    (mb : b.Mono) (ty : TyRooted ky b) (ak : a.WK (kx ++ Γ)) (aw : a.WF (kx ++ Γ)) (bk : b.WK (ky ++ Γ))
     (bw : (ASig2.ex ky b).WF Γ) (h₁ : leAT Γ (.ex kx a) W = true) (h₂ : leAT Γ W (.ex ky b) = true) :
     leAT Γ (.ex kx a) (.ex ky b) = true :=
-  leAT_ex_complete ma g.body ak aw bk bw g.tys g.rows
+  leAT_ex_complete ma mb ak aw bk bw ty
     (((fns_sound _).2 _ _ _ h₁).trans ((fns_sound _).2 _ _ _ h₂))
 
 /-! ## The hypotheses hold where they should -/

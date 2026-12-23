@@ -2182,3 +2182,12 @@ for uses of levels.
 result need not be compared at all: in the fragment a hidden row occurs only as a record tail, so any two
 values may be read as related there (`topR`). For the named components, forgetting the hidden rows is a
 conversion to one common signature, and what is related after forgetting was related before (`fgt_raise`).
+
+**Completeness for libraries, and rows inside functors (2026-12-23).** `InterpLib.lean`: structures that contain
+row-polymorphic functors (`Lib`), by induction on the checker's measure. `InterpRows.lean`: rows anywhere in
+bodies without binders (`rows_core`, bounds from both directions), so `SERVER` is covered by `leAT_ex_complete`. Not
+covered: a library whose *hidden* rows occur inside functors when it also contains polymorphic functors; and a
+functor whose result hides something while a row occurs inside a functor of the result.
+*A miss found while doing this* (`HidTest`): `F ≤ Gc ≤ G` accepted, `F ≤ G` rejected, because demands through a hidden
+row were ignored. Fixed by `solveHid`, not proved complete: chains of two parameters through one hidden row
+(`W₂ ≤ V ≤ W₁`) are not followed. The brute-force suites have not been rerun after the change.

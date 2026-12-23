@@ -136,3 +136,5 @@ import RowModules.SubW
 import RowModules.SubWSound
 import RowModules.RealExamplesTests
 import RowModules.CoherenceHide
+import RowModules.InterpRows
+import RowModules.InterpLib

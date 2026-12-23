@@ -109,11 +109,11 @@ theorem leAT_soundW {Γ : Ctx2} {x y : ASig2} (xk : x.WK Γ) (xw : x.WF Γ) (yk 
 theorem sub2_iff_subW_fct {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig2} (ms : s.Mono) (mC : C.Mono)
     (ms' : s'.Mono) (mC' : C'.Mono) (ak : (Sig2.fct ks s (.ex kx C)).WK Γ) (aw : (Sig2.fct ks s (.ex kx C)).WF Γ)
     (bk : (Sig2.fct ks' s' (.ex ky C')).WK Γ) (bw : (Sig2.fct ks' s' (.ex ky C')).WF Γ) (tr : TyRooted ks s)
-    (fo : s.RowFO ks.length) (fo' : (C.rename (pull kx.length ks.length ks'.length)).RowFO ks.length)
+    (fo : (C.rename (pull kx.length ks.length ks'.length)).RowFO ks.length ∨ kx = [])
     (tr' : TyRooted ky C') (fo'' : C'.RowFO ky.length) :
     Sub2 Γ (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) ↔
       SubW Γ (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) :=
-  ⟨fun h => leT_soundW ak aw bk bw (leT_fct_complete ms mC ms' mC' ak aw bk bw tr fo fo' tr' fo'' h), SubW.sub2⟩
+  ⟨fun h => leT_soundW ak aw bk bw (leT_fct_complete ms mC ms' mC' ak aw bk bw tr fo tr' fo'' h), SubW.sub2⟩
 
 end Interp
 

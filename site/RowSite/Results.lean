@@ -50,7 +50,9 @@ _Proved for all signatures_ when every row is the exact remainder: `subtypeB_com
 `elabModule_complete`.
 
 _Proved for any rows_ for sealing and for functors with row parameters, when the signatures inside
-bind nothing themselves and rows occur as tails of records: `leT_fct_complete`, `leAT_ex_complete`.
+bind nothing themselves: `leT_fct_complete`, `leAT_ex_complete`. Rows may also occur inside functors,
+except where a functor's result hides something. And for libraries that contain such functors, when
+hidden rows are tails of records: `leT_lib_complete`, `leAT_lib_complete`.
 
 _Tested elsewhere:_ all of about 159,000 solvable problems with polymorphic functors inside were
 solved. An earlier version missed some, so the list of cases was found by search, not derived.
@@ -59,7 +61,9 @@ solved. An earlier version missed some, so the list of cases was found by search
 :::claim "on a fragment" "Subtyping is transitive"
 The specification's is, always: `SubW.trans`. What the checker decides is proved transitive on the
 fragment above: `leT_trans_fct`, `leAT_trans_ex`. Elsewhere, none of about 107,000 tested chains
-broke. A broken one would mean a rejected program, not a wrong one.
+broke, but in December 2026 we found one of another kind by hand: a result that hides a row and uses it
+inside a functor. It is fixed and is now a test. A broken chain means a rejected program, not a wrong
+one.
 :::
 
 :::claim "open" "Is the specification's subtyping decidable?"

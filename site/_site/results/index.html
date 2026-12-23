@@ -126,10 +126,14 @@ restriction, are needed. The encoding is Lillibridge's, carried over to rows. Th
 halting problem is undecidable is Pierce's theorem, cited here and not formalized.
 <code>RowMachine.halts_iff_spec</code>.</p></details><details class="claim"><summary><span class="status part">on a fragment</span> The checker accepts all that the specification allows</summary><p><em>Proved for all signatures</em> when every row is the exact remainder: <code>subtypeB_complete</code>,
 <code>elabModule_complete</code>.</p><p><em>Proved for any rows</em> for sealing and for functors with row parameters, when the signatures inside
-bind nothing themselves and rows occur as tails of records: <code>leT_fct_complete</code>, <code>leAT_ex_complete</code>.</p><p><em>Tested elsewhere:</em> all of about 159,000 solvable problems with polymorphic functors inside were
+bind nothing themselves: <code>leT_fct_complete</code>, <code>leAT_ex_complete</code>. Rows may also occur inside functors,
+except where a functor's result hides something. And for libraries that contain such functors, when
+hidden rows are tails of records: <code>leT_lib_complete</code>, <code>leAT_lib_complete</code>.</p><p><em>Tested elsewhere:</em> all of about 159,000 solvable problems with polymorphic functors inside were
 solved. An earlier version missed some, so the list of cases was found by search, not derived.</p></details><details class="claim"><summary><span class="status part">on a fragment</span> Subtyping is transitive</summary><p>The specification's is, always: <code>SubW.trans</code>. What the checker decides is proved transitive on the
 fragment above: <code>leT_trans_fct</code>, <code>leAT_trans_ex</code>. Elsewhere, none of about 107,000 tested chains
-broke. A broken one would mean a rejected program, not a wrong one.</p></details><details class="claim"><summary><span class="status no">open</span> Is the specification's subtyping decidable?</summary><p>With levels, the checker decides a relation between exact subtyping and the specification's.</p></details></section><section><h2>Behaviour</h2><details class="claim"><summary><span class="status part">on a fragment</span> It does not matter which row the checker picks</summary><p>Several rows may do for one subtyping. The choice cannot be observed for sealing and for
+broke, but in December 2026 we found one of another kind by hand: a result that hides a row and uses it
+inside a functor. It is fixed and is now a test. A broken chain means a rejected program, not a wrong
+one.</p></details><details class="claim"><summary><span class="status no">open</span> Is the specification's subtyping decidable?</summary><p>With levels, the checker decides a relation between exact subtyping and the specification's.</p></details></section><section><h2>Behaviour</h2><details class="claim"><summary><span class="status part">on a fragment</span> It does not matter which row the checker picks</summary><p>Several rows may do for one subtyping. The choice cannot be observed for sealing and for
 functors with row parameters, with a plain or an abstract result, for signatures as in the
 fragment above: <code>seal_coherent</code>, <code>fct_coherent_ex</code>. The checker's coercions are of the form compared:
 <code>coeT_fctInstEx</code>. The rows compared must bind nothing inside, and the types chosen must be the

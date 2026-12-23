@@ -137,6 +137,51 @@ def hidRows (ky : List Kind2) (C' : Sig2) (rs : Nat → Tail2) (i : Nat) : Tail2
     | _ => .nest .nil
   | _ => .var 0
 
+/-- Rows from given bounds: `up` above, `lo` below. -/
+def solveB (R : Fns) (Δ : Ctx2) (ks : List Kind2) (up lo : Bounds) :
+    Option ((Nat → Ty) × (Nat → Tail2)) :=
+  ((List.range ks.length).mapM fun i => match (ks[i]? : Option Kind2) with
+    | some (.row K) => rowOf (fun l => R.interp K.lv Δ Δ (boundsOf lo i l) (boundsOf up i l)) i up
+    | _ => some (.var 0)).map fun (rs : List Tail2) => (fun _ => .int, fun i => rs.getD i (.var 0))
+
+/-- The bounds on hidden rows that do not mention the parameters `n`, whose types are `ts`. -/
+def ground (n : Nat) (ts : Nat → Ty) (b : Bounds) : Bounds :=
+  (b.1.filterMap fun (i, l, U) => if U.rowFv.all (n ≤ ·) then
+      some (i, l, U.subst (Subst2.inst n 0 ts fun _ => .nest .nil)) else none,
+   b.2.filterMap fun (i, k) => if n ≤ k then some (i, k - n) else none)
+
+/-- Rows that stand for the hidden ones in a demand: the `k`-th bound of each field. -/
+def standIn (ky : List Kind2) (C' : Sig2) (rs : Nat → Tail2) (b : Bounds) (k : Nat) (i : Nat) : Tail2 :=
+  match hidRows ky C' rs i with
+  | .nest .nil =>
+    let ls := ((b.1.filter (·.1 == i)).map (·.2.1)).eraseDups
+    .nest (Row2.ofFlat (ls.filterMap fun l =>
+      let us := boundsOf b i l
+      (us[k]?.orElse fun _ => us.head?).map (l, ·)) ((b.2.find? (·.1 == i)).map (·.2)))
+  | t => t
+
+/-- How many stand-ins cover all the bounds. -/
+def standIns (b : Bounds) : Nat := (b.1.map fun (i, l, _) => (boundsOf b i l).length).foldl max 1
+
+/-- A hidden row that the result also uses inside a functor stands between the argument's rows and what that
+functor accepts. So a demand on a parameter may come from there: above, the hidden row is replaced by its
+upper bounds, and below, by its lower ones. -/
+def solveHid (R : Fns) (Δ : Ctx2) (ks ky : List Kind2) (ts tv : Nat → Ty) (rv : Nat → Tail2) (C C' : Sig2)
+    (dom : Prob) : Option ((Nat → Ty) × (Nat → Tail2)) :=
+  let hp : List Prob := [(.ex [] C', .ex [] C, false)]
+  let hu := ground ks.length ts (collectAll ky.length (probFuel hp) false hp)
+  let hl := ground ks.length ts (collectAll ky.length (probFuel hp) true hp)
+  let with_ := fun (b : Bounds) => dom :: (List.range (standIns b)).map fun k =>
+    ((.ex [] C, .ex [] (C'.subst (Subst2.inst ky.length 0 tv (standIn ky C' rv b k))), true) : Prob)
+  solveB R Δ ks (collectAll ks.length (probFuel (with_ hu)) false (with_ hu))
+    (collectAll ks.length (probFuel (with_ hl)) true (with_ hl))
+
+/-- Whether the result demands something of its hidden rows. -/
+def demands (ky : List Kind2) (C C' : Sig2) : Bool :=
+  let hp : List Prob := [(.ex [] C', .ex [] C, false)]
+  let b := collectAll ky.length (probFuel hp) false hp
+  !(b.1.isEmpty && b.2.isEmpty)
+
 /-- The interpolated candidate for (fct). With an abstract result `∃ky. C'`, a demand on a row may
 mention `ky`. Type components are equal along subtyping, so the types behind `ky` are those of the
 argument's own fields: they are looked up first (`w`), and the demands are taken from `C'` with them.
@@ -155,8 +200,11 @@ def solveF (R : Fns) (Δ : Ctx2) (ks ks' : List Kind2) (s : Sig2) (x : ASig2) (s
     | none => solveI R Δ ks (fctProbs ks ks' s x s' x') (w₀.map fun (w : Wit) => w.1)
     | some v =>
       let C₂ := C'₁.subst (Subst2.inst b 0 v.1 (hidRows ky C'₁ v.2))
-      (solveI R (kx ++ Δ) ks [(.ex [] C₁, .ex [] C₂, true),
-          (.ex [] (s.rename (Ren.lift (· + (a + m)) n)), .ex [] (s'.rename (· + a)), false)] none).bind
+      let dom : Prob := (.ex [] (s.rename (Ren.lift (· + (a + m)) n)), .ex [] (s'.rename (· + a)), false)
+      (if demands ky C₁ C'₁ then
+          solveHid R (kx ++ Δ) ks ky (fun i => ((w₀.map fun (w : Wit) => w.1).getD (fun _ => .int) i).shift a)
+            v.1 v.2 C₁ C'₁ dom
+        else solveI R (kx ++ Δ) ks [(.ex [] C₁, .ex [] C₂, true), dom] none).bind
         fun r => ((List.range n).mapM fun i => match (ks[i]? : Option Kind2) with
             | some (.row _) => unshiftT? a (r.2 i)
             | _ => some (.var 0)).map fun (rs : List Tail2) =>
