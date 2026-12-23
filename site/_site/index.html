@@ -138,10 +138,10 @@ axioms.</p><ul><li><p><strong>Layer 1</strong> (row operations on signatures and
 into Layer 2; each of its results is the row-free instance of a Layer 2 theorem.</p></li><li><p><strong>Layer 2</strong> (row-polymorphic functors and abstract rows) is formalized: the checker, the
 operations, the normal form, the join with row sharing and the elaborator are proved sound,
 and complete on stated fragments.</p></li><li><p><strong>Declarative rules</strong> describe what the elaborator computes. Elaboration is sound for them, and
-complete for the exact rules, rooted or not. On programs without rows, the elaborator accepts
+complete for the rules with exact, stratified subtyping. On programs without rows, the elaborator accepts
 exactly F-ing's programs, with F-ing's signatures.</p></li><li><p><strong>The worked examples</strong> run on the Lean elaborator as tests.</p></li></ul><p>Subtyping and elaboration are total functions: rows are <strong>stratified</strong>, so a row passed to a
-functor may carry row-polymorphic functors of lower levels only. Without this the checker loops,
-on a two-line example adapted from Rossberg's OCaml loop. The completeness and F-ing results
-above are for the system without levels.</p><p>Open: the solver for row witnesses in functor subtyping beyond
+functor signature, when signatures are compared, may carry row-polymorphic functors of lower
+levels only. Without this the checker loops,
+on a two-line example adapted from Rossberg's OCaml loop.</p><p>Open: the solver for row witnesses in functor subtyping beyond
 first-order uses (proved on that fragment, tested elsewhere). See <a href="results/">Results</a>, which lists the caveats first,
 and <a href="roadmap/">Roadmap</a>.</p></section><section><h2>On this site</h2><ul><li><p><a href="idea/">The idea</a>: the operations, their semantics, and the subtle cases.</p></li><li><p><a href="semantics/">Semantics</a>: the calculus, from signatures with rows to elaboration into Fω.</p></li><li><p><a href="examples/">Examples</a>: the worked examples, each checked by the Lean elaborator.</p></li><li><p><a href="goals/">Goals</a>: aims, research targets and deliverables.</p></li><li><p><a href="results/">Results</a>: what is proved, with the Lean names of the theorems.</p></li><li><p><a href="roadmap/">Roadmap</a>: milestones and their order.</p></li><li><p><a href="related/">Related work</a>: prior work and how F-ing Rows relates to it.</p></li></ul></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>

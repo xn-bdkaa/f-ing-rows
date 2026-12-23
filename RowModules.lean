@@ -110,4 +110,8 @@ import RowModules.ElabDTests
 import RowModules.SubXWT
 import RowModules.HeightW
 import RowModules.SubTDComplete
+import RowModules.CoeTComplete
+import RowModules.DeclOk
+import RowModules.ElabDComplete
+import RowModules.FingOfficial
 import RowModules.Official

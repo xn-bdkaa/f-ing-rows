@@ -173,3 +173,17 @@ def Gunr : Sig2 := .fct [] (.str .nil)
 #guard !subtypeB [] TermLoop.N TermLoop.M
 
 end RowModules.ElabDTest
+
+/-! ## Application is not restricted by levels
+
+`Id` binds one row and is applied to a module that contains `Id` itself. -/
+
+namespace RowModules.ExamplesTests
+open RowModules.ElabDTest RowModules.Source2Tests
+
+#guard checkD (.struct (binds [
+  .module "Id" G1,
+  .module "Arg" (.struct (binds [.val "a" (.lit 1), .module "F" G1])),
+  .module "R" (.app ["Id"] ["Arg"])]))
+
+end RowModules.ExamplesTests

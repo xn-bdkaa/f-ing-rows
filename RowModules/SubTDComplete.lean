@@ -5,7 +5,7 @@ import RowModules.ElabD
 # The decision procedure is complete, rooted or not (2026-12-23)
 
 `complSolver lvl` runs the checker's solver at a fuel that is provably enough for the generator:
-the computed height of an exact derivation (`exactFuel`, from `hgtS` and `hgtA`), or the
+the computed height of an exact derivation (`exactFuel`, from `hgtS`), or the
 heuristic `solverFuel` if larger. With it, `subTD` accepts every exact subtyping between kinded,
 well-formed signatures whose row witnesses respect the levels (`subTD_complete_all`): no
 rootedness is assumed. The induction is that of `checker_exact`, on the fuel-free checker.
@@ -17,7 +17,9 @@ namespace RowModules
 def exactFuel (lvl : List Kind2 → Nat) (ks : List Kind2) (probs : List Prob) : Nat :=
   match probs with
   | [(.ex [] t, .ex [] s, false)] =>
-      hgtA lvl (max ((ASig2.ex [] s).tl lvl) ((ASig2.ex ks t).tl lvl)) (.ex [] s) (.ex ks t)
+      -- the outer witnesses are not level-checked: at application they need not respect levels
+      let b := t.subst (Subst2.inst ks.length 0 (fun _ => .int) (rowsOf ks s t))
+      hgtS lvl (max (s.tl lvl) (b.tl lvl)) s b + 1
   | [(x, x', true), (.ex [] s, .ex [] s', false)] =>
       hgtS lvl (max ((Sig2.fct ks s x).tl lvl) ((Sig2.fct [] s' x').tl lvl)) (.fct ks s x)
         (.fct [] s' x')
@@ -80,23 +82,26 @@ theorem SubXWT.fct_fuel {Γ : Ctx2} {n : Nat} {ks ks' : List Kind2} {s s' : Sig2
       rw [List.nil_append, List.length_nil, ASig2.rename_lift_inst] at c₂
       exact .fct ts₂ rs₂ (he₂.unshare _) hv₂ d₂ c₂
 
+/-- The body of an instantiation problem has a derivation below `exactFuel`. No level is asked of
+the outer witnesses. -/
+theorem SubXWT.inst_fuel {Δ : Ctx2} {n : Nat} {ks : List Kind2} {src tgt : Sig2} {ts : Nat → Ty}
+    {rs : Nat → Tail2} (he : ExactWitsW ks src tgt ts rs Δ)
+    (d : SubXWT lvl Δ n src (tgt.subst (Subst2.inst ks.length 0 ts rs))) :
+    ∃ H, exactFuel lvl ks [(.ex [] tgt, .ex [] src, false)] = H + 1 ∧
+      SubXWT lvl Δ H src (tgt.subst (Subst2.inst ks.length 0 ts rs)) :=
+  ⟨_, rfl, SubXWT.hgt _ d rfl (inst_er_eq (rowsOf_er he rfl rfl) rfl) (Nat.le_max_left _ _)
+    (Nat.le_max_right _ _)⟩
+
 theorem ASubXWT.ex_fuel {Γ : Ctx2} {n : Nat} {ks ks' : List Kind2} {s s' : Sig2}
     (h : ASubXWT lvl Γ n (.ex ks s) (.ex ks' s')) :
     ASubXWT lvl Γ (exactFuel lvl ks' (exProbs ks ks' s s')) (.ex ks s) (.ex ks' s') := by
   cases h with
   | ex ts rs he hv d =>
-    rename_i m
-    have S : ASubXWT lvl (ks ++ Γ) (m + 1) (.ex [] s)
-        (.ex ks' (s'.rename (Ren.lift (· + ks.length) ks'.length))) :=
-      .ex ts rs (he.shared _) hv
-        (by rw [List.nil_append, List.length_nil, Sig2.rename_lift_inst]; exact d)
-    have S' := ASubXWT.hgt _ S rfl rfl (Nat.le_max_left _ _) (Nat.le_max_right _ _)
-    simp only [exactFuel, exProbs]
-    generalize hgtA lvl _ _ _ = H at S' ⊢
-    cases S' with
-    | ex ts₂ rs₂ he₂ hv₂ d₂ =>
-      rw [List.nil_append, List.length_nil, Sig2.rename_lift_inst] at d₂
-      exact .ex ts₂ rs₂ (he₂.unshare _) hv₂ d₂
+    obtain ⟨H, hH, d'⟩ := SubXWT.inst_fuel (lvl := lvl) (he.shared ks.length)
+      (by rw [Sig2.rename_lift_inst]; exact d)
+    rw [exProbs, hH]
+    rw [Sig2.rename_lift_inst] at d'
+    exact .ex ts rs he hv d'
 
 end
 

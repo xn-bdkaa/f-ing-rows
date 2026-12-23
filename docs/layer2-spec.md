@@ -693,9 +693,11 @@ needed by *terminating* problems is also not bounded by any linear function of t
 (copy-swap families, `Archive/TermProbe.lean`).
 
 **Decision: stratified rows are the official system** (user, 2026-12-23; `Official.lean`).
-* *Rule.* A functor or `∃` that binds a row has a level, its number of binders (`stdLvl`). A row
-  that instantiates one of its row variables may carry row-binding functors and `∃` of strictly
-  lower level only. No annotations are needed. Copies keep their level, because substitution
+* *Rule.* A functor or `∃` that binds a row has a level, its number of binders (`stdLvl`). When
+  signatures are compared (functor subtyping, sealing), a row that instantiates one of its row
+  variables may carry row-binding functors and `∃` of strictly lower level only. *Applying* a
+  functor is not restricted (user decision 2026-12-23): its comparison is decided on its own.
+  No annotations are needed. Copies keep their level, because substitution
   never changes a binder list. The loop is excluded: its witness contains its own binder.
 * *Subtyping* is decided by `subtypeB`, a total function by well-founded recursion on the
   per-level counts of row-binding nodes from the top, then binder nodes, then size
@@ -705,12 +707,18 @@ needed by *terminating* problems is also not bounded by any linear function of t
 * *The solver's fuel* is the height of an exact derivation. It does not depend on types, so it
   is computed beforehand (`hgtS`, `SubXWT.hgt`, `complSolver`).
 * *Elaboration* is `elabModule`, total, with coercions by well-founded recursion (`CoeTW.lean`).
-  Terms are typed (`elabModule_typed`) and signatures derivable (`elabModule_decl`).
-* *Status against the unrestricted system.* `elabM2` stays as the reference without levels. Its
-  completeness (`elab_complete`) and conservativity over F-ing (`elab_iff_fing`) are **not yet
-  transferred** to `elabModule`. On the 83 checks of the test suite the two agree, signatures
-  included (`ElabDTests.lean`).
-* *Known gap.* A row-binding functor cannot pass through one with equally many binders. The
+  - Sound: terms are typed (`elabModule_typed`), signatures derivable (`elabModule_decl`).
+  - Complete: what the declarative rules derive with stratified exact subtyping (`stratRel`), it
+    returns (`elabModule_complete`, `ElabDComplete.lean`).
+  - Conservative: on row-free programs it accepts exactly F-ing's, with the same signatures
+    (`elabModule_iff_fing`, `FingOfficial.lean`).
+  Soundness is for `Sub2` and completeness for the smaller `stratRel`, so the elaborator may
+  accept more than the stratified rules: programs whose row witnesses are not exact (D8).
+* *The unrestricted system*, `elabM2`, stays as the reference without levels, with its own
+  completeness and conservativity (`elab_complete`, `elab_iff_fing`). On the 83 checks of the
+  test suite the two agree, signatures included (`ElabDTests.lean`).
+* *Known gap.* When signatures are compared, a row-binding functor cannot pass through one with
+  equally many binders. The
   theorems hold for every assignment of levels to binder lists, so declared levels would be
   covered, but only levels that can differ between equal binder lists close this gap.
 * *Archived* (`RowModules/Archive/`, `lake build RowModulesArchive`): the small- and medium-row

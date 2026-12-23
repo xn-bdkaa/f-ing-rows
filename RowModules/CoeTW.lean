@@ -224,11 +224,12 @@ def coeD (lvl : List Kind2 → Nat) (sv : SolverW) (Γ : Ctx2) (s t : Sig2) : Op
 def coeAD (lvl : List Kind2 → Nat) (sv : SolverW) (Γ : Ctx2) (x y : ASig2) : Option Tm :=
   coeA2TW lvl sv (max (x.tl lvl) (y.tl lvl)) Γ x y
 
-/-- Application matching without fuel. -/
+/-- Application matching without fuel. The levels do not restrict the witnesses of an application
+(user decision, 2026-12-23): its comparison is decided on its own, with its own level bound. -/
 def matchAppTW (lvl : List Kind2 → Nat) (sv : SolverW) (Γ : Ctx2) (s : Sig2) (ks : List Kind2)
     (t : Sig2) : Option ((Nat → Ty) × (Nat → Tail2)) :=
   let check := fun (ts : Nat → Ty) (rs : Nat → Tail2) =>
-    if lvlWitsB lvl ks rs && witFitsB Γ ks rs &&
+    if witFitsB Γ ks rs &&
         subTD lvl sv Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) then
       some (ts, rs)
     else none
@@ -244,7 +245,7 @@ theorem matchAppTW_sound {lvl : List Kind2 → Nat} {sv : SolverW} {Γ : Ctx2} {
     (h : matchAppTW lvl sv Γ s ks t = some (ts, rs)) :
     WitFits Γ ks rs ∧ Sub2 Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) := by
   unfold matchAppTW at h
-  have key : ∀ ts₀ rs₀, (if lvlWitsB lvl ks rs₀ && witFitsB Γ ks rs₀ &&
+  have key : ∀ ts₀ rs₀, (if witFitsB Γ ks rs₀ &&
       subTD lvl sv Γ s (t.subst (Subst2.inst ks.length 0 ts₀ rs₀)) then some (ts₀, rs₀) else none) =
       some (ts, rs) → WitFits Γ ks rs ∧ Sub2 Γ s (t.subst (Subst2.inst ks.length 0 ts rs)) := by
     intro ts₀ rs₀ h
@@ -253,7 +254,7 @@ theorem matchAppTW_sound {lvl : List Kind2 → Nat} {sv : SolverW} {Γ : Ctx2} {
       simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       simp only [Bool.and_eq_true] at hc
-      exact ⟨witFitsB_sound hc.1.2, subTD_sound lvl sv hc.2⟩
+      exact ⟨witFitsB_sound hc.1, subTD_sound lvl sv hc.2⟩
     · simp at h
   split at h
   · exact key _ _ h

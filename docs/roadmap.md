@@ -136,8 +136,9 @@ Each is self-contained and can be done before or alongside M2.
    rows are the official system** (`Official.lean`, `layer2-spec.md` §9): `subtypeB` decides
    subtyping (sound; complete for exact subtyping with level-respecting witnesses) and
    `elabModule` is a total, sound elaborator. Small and medium rows and the fuel results are
-   archived (`RowModules/Archive/`). Open: completeness and F-ing conservativity for
-   `elabModule` (proved for `elabM2`); declared levels.
+   archived (`RowModules/Archive/`). Completeness and F-ing conservativity
+   are proved for it (`elabModule_complete`, `elabModule_iff_fing`, 2026-12-23). Open, future
+   work: declared levels.
 3. *Unrooted completeness*. **Done 2026-12-19** (`checkerComplete`, `matchAppComplete`,
    `elab_complete`; `SubXHErase.lean`, `Match2GenExact.lean`, `SubXWKind.lean`,
    `Match2GenFctComplete.lean`, `CheckerExact.lean`). On the way: the generator's `[= Ξ]` case is

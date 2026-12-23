@@ -27,16 +27,18 @@ Read these before the list.
   well-formed operands). Completeness is proved for
   stated fragments only (below).
 - *Subtyping is decidable because rows are stratified.* A functor that binds a row has a level,
-  its number of binders, and a row passed to it may carry row-polymorphic functors of lower
-  levels only. Subtyping (`subtypeB`) is then a total function: sound, and complete for exact
-  subtyping within the levels. Elaboration (`elabModule`) is total and sound. Without levels the
-  checker loops on some inputs: with
+  its number of binders. When signatures are compared, a row may carry row-polymorphic functors
+  of lower levels only; applying a functor is not restricted. Subtyping (`subtypeB`) is then a
+  total function: sound, and complete for exact subtyping within the levels. So is elaboration
+  (`elabModule`): it returns whatever the declarative rules derive with that subtyping
+  (`elabModule_complete`), and on programs without rows it accepts exactly F-ing's, with F-ing's
+  signatures (`elabModule_iff_fing`). Without levels the checker loops on some inputs: with
   `N = ∀ρ. {p : ⟨..ρ⟩, q : {n : K}} → {}`, `K = {p : ⟨..ρ⟩, q : {..ρ}} → {}` and
   `M = K[ρ := n : N]`, checking `N ≤ M` forces `ρ := (n : N)`, and its domain check is `N ≤ M`
   again (Rossberg's OCaml loop, adapted; `TermLoop.lean`).
-- *Two theorems are about the system without levels.* Completeness of elaboration and
-  conservativity over F-ing are proved for the unrestricted elaborator (`elabM2`), and not yet
-  for the official one. The two agree on the whole test suite.
+- *Sound and complete are for different subtypings.* Soundness is for the specification's
+  relation, which has transitivity and any row witness; completeness is for exact witnesses
+  within the levels. Whether the specification's relation is decidable is open.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
   is not transitive for functor subtyping, so functor subtyping and sealing solve the row
   witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
@@ -171,8 +173,8 @@ fields and a tail whose type is the row's witness.
 # Known gaps
 
 - A declarative module judgement, elaboration completeness, and conservativity over F-ing.
-- Completeness of the official elaborator, and its conservativity over F-ing; levels declared
-  by the programmer; completeness of the row solver for functor subtyping; lacks
+- Decidability of the specification's own subtyping; levels declared by the programmer;
+  completeness of the row solver for functor subtyping; lacks
   implication for functor subtyping (tested only).
 - `with` among the proved row operations; stage 2b conservative over 2a beyond the join.
 - Unrooted rows are excluded by design: a hidden row must have a component or tail to be found.

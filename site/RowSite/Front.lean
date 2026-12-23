@@ -53,14 +53,14 @@ axioms.
   operations, the normal form, the join with row sharing and the elaborator are proved sound,
   and complete on stated fragments.
 - *Declarative rules* describe what the elaborator computes. Elaboration is sound for them, and
-  complete for the exact rules, rooted or not. On programs without rows, the elaborator accepts
+  complete for the rules with exact, stratified subtyping. On programs without rows, the elaborator accepts
   exactly F-ing's programs, with F-ing's signatures.
 - *The worked examples* run on the Lean elaborator as tests.
 
 Subtyping and elaboration are total functions: rows are *stratified*, so a row passed to a
-functor may carry row-polymorphic functors of lower levels only. Without this the checker loops,
-on a two-line example adapted from Rossberg's OCaml loop. The completeness and F-ing results
-above are for the system without levels.
+functor signature, when signatures are compared, may carry row-polymorphic functors of lower
+levels only. Without this the checker loops,
+on a two-line example adapted from Rossberg's OCaml loop.
 
 Open: the solver for row witnesses in functor subtyping beyond
 first-order uses (proved on that fragment, tested elsewhere). See [Results](results/), which lists the caveats first,

@@ -2003,3 +2003,17 @@ of the coercions. Archived in `RowModules/Archive/`, a separate target (`lake bu
 RowModulesArchive`): `SmallRows*`, `MediumRows*`, `SolverStable`, `StratRowsStable` (stabilisation
 of `subT`), `ElabT` (`elabMT`), `StratRowsTests`, `TermProbe`. File names in earlier entries refer
 to the old places.
+
+**The official elaborator is complete and conservative (2026-12-23), step (c) done.** About 1,100
+lines, against an estimate of 2,000 or more.
+* *Application drops the level check* (user decision). Termination needs levels only inside a
+  comparison. With the check, `Id` (one row binder) could not be applied to a module containing
+  `Id`; it is now a test. Hence `exactFuel` no longer level-checks the outer witnesses
+  (`SubXWT.inst_fuel`).
+* `CoeTComplete.lean`: coercions exist where the checker accepts, by the limit theorems.
+* `DeclOk.lean`: what the rules derive is well-kinded and well-formed, for any relation. This
+  replaces copies of `elabM2_ws` and `elabM2_wf`.
+* `ElabDComplete.lean`: `stratRel`, `elabMD_complete` (any relation that sealing and matching are
+  complete for), `elabMD_complete_strat`.
+* `FingOfficial.lean`: row-free exact subtyping respects any levels (`SubXH.strat`), so every
+  F-ing program elaborates; the converse is `elabMD_fing`; together `elabMD_iff_fing`.

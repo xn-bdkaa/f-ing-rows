@@ -3,10 +3,10 @@
 Status: **M1.3 done on the rooted fragment (2026-12-17); M1.4 done (2026-12-18)**, including the converse (`elab_iff_fing`). User decisions (§5): rules mirroring the elaborator; fuel as a
 parameter; M1.4 as a Lean theorem on signatures plus a spec check on terms.
 
-**Scope (2026-12-23).** These theorems are about the unrestricted elaborator `elabM2`, which is a
-semi-decision procedure: its checker loops on some inputs. The official elaborator is
-`elabModule` (stratified rows, `Official.lean`); completeness and conservativity are not yet
-transferred to it.
+**Scope (2026-12-23).** The text below is about the unrestricted elaborator `elabM2`, a
+semi-decision procedure: its checker loops on some inputs. Both results now also hold for the
+official, total elaborator `elabModule` (stratified rows): `elabModule_complete`, for the rules
+with stratified exact subtyping, and `elabModule_iff_fing`.
 
 ## 1. What the two items have to say
 

@@ -126,15 +126,17 @@ variables). Rows: one tail per record, lacks constraints on row variables, both 
 elaborator accept is correct, with no hypotheses (the laws of the row operations assume
 well-formed operands). Completeness is proved for
 stated fragments only (below).</p></li><li><p><strong>Subtyping is decidable because rows are stratified.</strong> A functor that binds a row has a level,
-its number of binders, and a row passed to it may carry row-polymorphic functors of lower
-levels only. Subtyping (<code>subtypeB</code>) is then a total function: sound, and complete for exact
-subtyping within the levels. Elaboration (<code>elabModule</code>) is total and sound. Without levels the
-checker loops on some inputs: with
+its number of binders. When signatures are compared, a row may carry row-polymorphic functors
+of lower levels only; applying a functor is not restricted. Subtyping (<code>subtypeB</code>) is then a
+total function: sound, and complete for exact subtyping within the levels. So is elaboration
+(<code>elabModule</code>): it returns whatever the declarative rules derive with that subtyping
+(<code>elabModule_complete</code>), and on programs without rows it accepts exactly F-ing's, with F-ing's
+signatures (<code>elabModule_iff_fing</code>). Without levels the checker loops on some inputs: with
 <code>N = ∀ρ. {p : ⟨..ρ⟩, q : {n : K}} → {}</code>, <code>K = {p : ⟨..ρ⟩, q : {..ρ}} → {}</code> and
 <code>M = K[ρ := n : N]</code>, checking <code>N ≤ M</code> forces <code>ρ := (n : N)</code>, and its domain check is <code>N ≤ M</code>
-again (Rossberg's OCaml loop, adapted; <code>TermLoop.lean</code>).</p></li><li><p><strong>Two theorems are about the system without levels.</strong> Completeness of elaboration and
-conservativity over F-ing are proved for the unrestricted elaborator (<code>elabM2</code>), and not yet
-for the official one. The two agree on the whole test suite.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
+again (Rossberg's OCaml loop, adapted; <code>TermLoop.lean</code>).</p></li><li><p><strong>Sound and complete are for different subtypings.</strong> Soundness is for the specification's
+relation, which has transitivity and any row witness; completeness is for exact witnesses
+within the levels. Whether the specification's relation is decidable is open.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
 is not transitive for functor subtyping, so functor subtyping and sealing solve the row
 witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
 It is proved to find a witness whenever one exists where the solved rows occur only as record
@@ -205,6 +207,6 @@ bounds instead, and application keeps the exact remainder.</p></li><li><p><stron
 wider argument can give an incomparable result. A stated property of the exact rule.</p></li><li><p><strong>Sharing must include absorption.</strong> A join statement over lower bounds that merely satisfy the
 meet's inclusions is false; principality holds over lower bounds that share as the join does.</p></li><li><p><strong>Sharing must be exact.</strong> A laxer rule made the join depend on the order of fields.</p></li><li><p><strong>Functor witnesses need the codomain.</strong> The domain alone can leave a quantified variable
 unconstrained that the codomain needs; both are solved together.</p></li><li><p><strong>Normal form is a coercion.</strong> It reorders fields and quantifiers, so at the term level it is
-not a no-op.</p></li></ul></section><section><h2>Known gaps</h2><ul><li><p>A declarative module judgement, elaboration completeness, and conservativity over F-ing.</p></li><li><p>Completeness of the official elaborator, and its conservativity over F-ing; levels declared
-by the programmer; completeness of the row solver for functor subtyping; lacks
+not a no-op.</p></li></ul></section><section><h2>Known gaps</h2><ul><li><p>A declarative module judgement, elaboration completeness, and conservativity over F-ing.</p></li><li><p>Decidability of the specification's own subtyping; levels declared by the programmer;
+completeness of the row solver for functor subtyping; lacks
 implication for functor subtyping (tested only).</p></li><li><p><code>with</code> among the proved row operations; stage 2b conservative over 2a beyond the join.</p></li><li><p>Unrooted rows are excluded by design: a hidden row must have a component or tail to be found.</p></li></ul></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>
