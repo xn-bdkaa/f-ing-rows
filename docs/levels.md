@@ -1,6 +1,7 @@
 # Levelled row kinds (design, step 1)
 
-Status: **prototype tested, nothing proved, not yet the official system** (2026-12-23).
+Status: **transitivity and substitution proved for the levelled relation** (`SubLevel.lean`,
+2026-12-23). `Kind2` has no levels yet, and the official system is unchanged.
 
 ## Why
 The official subtyping stratifies rows by the number of binders. It is not transitive: `Id1 ≤ Id2`
@@ -17,7 +18,12 @@ relations (`Sub2`, and exact stratified subtyping).
 * A row `r` has kind `row_i L` when it lacks `L` and `level r ≤ i`. The empty row has every level.
 * Subtyping instantiates `ρ : row_i L` only by rows of that kind. Nothing else changes.
 
-## Expected metatheory
+## Proved (`RowModules/SubLevel.lean`)
+`SubL` is `Sub2` plus the level condition on row witnesses, for any assignment `kl` of levels to
+row kinds: `Sig2.LvLe_subst` (substitution does not raise levels), `SubL.subst`, `SubL.refl`,
+`SubL.trans`, `SubL.sub` (contained in `Sub2`).
+
+## Metatheory: the arguments
 * *Substitution* does not raise levels: a variable of level `i` is replaced by a row of level at
   most `i`.
 * *Transitivity.* Composing witnesses is a substitution, `w₁[ρ₂ := w₂]`, so its level is at most
@@ -40,6 +46,21 @@ levels 0, apart from the tests about binder counts.
 * Completeness (step 2): the row solver relies on greatest lower bounds, which are not always
   greatest (`D8ProbeTests.lean`). The pools here did not hit such a case.
 
-## Decisions needed
-1. The level of an unannotated row: 0, or inferred.
-2. Whether application checks levels. Today it does not (user decision, 2026-12-23).
+## Decisions (user, 2026-12-23)
+1. An unannotated row has level 0; an annotation raises it.
+2. Application does not check levels.
+
+## Consequences for the rest of the development
+Levels must enter the specification's subtyping itself; a second relation beside `Sub2` is not enough.
+* *Normal form.* `Sub2` ignores levels, so it relates two functors that differ only in a binder's
+  level, both ways. Their normal forms differ, because `nf` keeps kinds. `Sig2.nf_canonical` would be
+  false for `Sub2`; it should hold for the levelled relation.
+* *Join.* Row sharing can push a component into a hidden row whose level is too low. With
+  `A = ∃ρ. {a : int, r : ⟨..ρ⟩}` and `B = ∃ρ. {r : ⟨b : IdSig, ..ρ⟩}`, `joinB` succeeds. With ρ at
+  level 0 in `A`, the result is not below `A`; at level 1 it is. So the join needs a level check,
+  and its definedness theorem (J4) has to account for it.
+* *Application* needs the condition without levels, so it gets its own premise.
+
+Plan: the payload of `Kind2.row` becomes a record of lacks labels and level, so existing patterns
+keep their shape, and `Tail2.Fits` gets the level condition. It is used in 47 files, most heavily
+in the join (`Join2bFits.lean`), the checker (`Match2.lean`) and the normal form.
