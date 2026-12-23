@@ -125,7 +125,7 @@ variables). Rows: one tail per record, lacks constraints on row variables, both 
 (row-polymorphic functors <code>∀ρ</code> and abstract rows <code>∃ρ</code>), row components <code>row r</code>.</p></section><section><h2>What the results do and do not say</h2><p>Read these before the list.</p><ul><li><p><strong>Soundness is unconditional; completeness is partial.</strong> Whatever the checker, the join and the
 elaborator accept is correct, with no hypotheses (the laws of the row operations assume
 well-formed operands). Completeness is for a smaller subtyping relation than the
-specification's, or for a stated fragment. The next three items are the main limits.</p></li><li><p><strong>Limit 1: soundness and completeness are for different subtypings.</strong> <code>subtypeB</code> and
+specification's, or for a stated fragment. The next four items are the main limits.</p></li><li><p><strong>Limit 1: soundness and completeness are for different subtypings.</strong> <code>subtypeB</code> and
 <code>elabModule</code> are <em>sound</em> for the specification's subtyping <code>Sub2</code>, which has transitivity and
 allows any row witness. They are <em>complete</em> only for <em>exact, stratified</em> subtyping: every row
 witness is the exact remainder and respects the levels below. So "complete" does not mean that
@@ -140,7 +140,12 @@ abstract rows, on either side. For example, let <code>IdSig</code> be the signat
 <code>(X : {F : IdSig}) → {F : IdSig}</code>, though the specification relates the two. With a
 monomorphic functor signature for <code>F</code> it is accepted. <em>Applying</em> a functor is not restricted:
 the identity functor can be applied to a module that contains the identity functor. These
-cases are tests (<code>ElabDTests.lean</code>).</p></li><li><p><strong>Stratified rows make the checker total.</strong> A functor that binds a row has a level,
+cases are tests (<code>ElabDTests.lean</code>).</p></li><li><p><strong>Limit 4: the subtyping that is decided is not transitive.</strong> Let <code>IdT</code> be
+<code>(X : {t : [= α], ..ρ}) → {..ρ}</code>, with two binders, and <code>C</code> be
+<code>(X : {t : [= int], F : IdSig}) → {F : IdSig}</code>. Then <code>IdSig ≤ IdT</code> and <code>IdT ≤ C</code> are accepted,
+but <code>IdSig ≤ C</code> is rejected, by limit 3. So sealing in two steps can succeed where sealing in
+one step fails. The specification's <code>Sub2</code> is transitive and relates all three. This is also a
+test.</p></li><li><p><strong>Stratified rows make the checker total.</strong> A functor that binds a row has a level,
 its number of binders, and a row may carry row-binding functors of lower levels only (limit 3).
 Subtyping (<code>subtypeB</code>) and elaboration (<code>elabModule</code>) are then total functions; the elaborator
 returns whatever the declarative rules derive with exact, stratified subtyping
@@ -225,5 +230,5 @@ wider argument can give an incomparable result. A stated property of the exact r
 meet's inclusions is false; principality holds over lower bounds that share as the join does.</p></li><li><p><strong>Sharing must be exact.</strong> A laxer rule made the join depend on the order of fields.</p></li><li><p><strong>Functor witnesses need the codomain.</strong> The domain alone can leave a quantified variable
 unconstrained that the codomain needs; both are solved together.</p></li><li><p><strong>Normal form is a coercion.</strong> It reorders fields and quantifiers, so at the term level it is
 not a no-op.</p></li></ul></section><section><h2>Known gaps</h2><ul><li><p>Decidability of the specification's own subtyping (limit 2).</p></li><li><p>Levels that can differ between functors with the same number of binders, for example declared
-by the programmer (limit 3).</p></li><li><p>Conservativity over F-ing beyond the fragment, and in Lean for terms.</p></li><li><p>Completeness of the row solver for functor subtyping; lacks
+by the programmer (limit 3), and a transitive decidable subtyping (limit 4).</p></li><li><p>Conservativity over F-ing beyond the fragment, and in Lean for terms.</p></li><li><p>Completeness of the row solver for functor subtyping; lacks
 implication for functor subtyping (tested only).</p></li><li><p><code>with</code> among the proved row operations; stage 2b conservative over 2a beyond the join.</p></li><li><p>Unrooted rows are excluded by design: a hidden row must have a component or tail to be found.</p></li></ul></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>

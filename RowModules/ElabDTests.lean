@@ -223,6 +223,11 @@ def Drop1 : Sig2 := .fct [.row []] (.str (.tail (.var 0))) (.ex [] (.str .nil))
 #guard subA genSolver 50 [] Id1 (Takes1 Id1)
 #guard subA genSolver 50 [] Id1 (Takes1 Id2)
 #guard subA genSolver 50 [] Id2 (Takes2 Id2)
+-- **the official subtyping is not transitive**: `Id1 ≤ Id2 ≤ C` but not `Id1 ≤ C`
+#guard subtypeB [] Id1 Id2
+#guard subtypeB [] Id2 (Takes2 Id1)
+#guard !subtypeB [] Id1 (Takes2 Id1)
+#guard subA genSolver 50 [] Id1 (Takes2 Id1)
 -- the row is not needed
 #guard subtypeB [] Drop1 (.fct [] (.str (.cons "F" Id1 .nil)) (.ex [] (.str .nil)))
 

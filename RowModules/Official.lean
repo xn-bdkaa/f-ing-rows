@@ -20,7 +20,8 @@ smaller: the elaborator may also accept programs that need non-exact row witness
 `elabM2` (`Source2.lean`) is the *unrestricted* system: no levels, a checker on fuel that loops
 on some inputs (`TermLoop.lean`). The theorems below hold for every level assignment (`subTD`,
 `elabMD`); `stdLvl` needs no annotations. Known gap: when signatures are compared, a row-binding
-functor cannot pass through one with the same number of binders or fewer (`ElabDTests.lean`).
+functor cannot pass through one with the same number of binders or fewer, and `subtypeB` is not
+transitive (`ElabDTests.lean`).
 -/
 
 namespace RowModules

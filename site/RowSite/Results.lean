@@ -25,7 +25,7 @@ Read these before the list.
 - *Soundness is unconditional; completeness is partial.* Whatever the checker, the join and the
   elaborator accept is correct, with no hypotheses (the laws of the row operations assume
   well-formed operands). Completeness is for a smaller subtyping relation than the
-  specification's, or for a stated fragment. The next three items are the main limits.
+  specification's, or for a stated fragment. The next four items are the main limits.
 - *Limit 1: soundness and completeness are for different subtypings.* `subtypeB` and
   `elabModule` are _sound_ for the specification's subtyping `Sub2`, which has transitivity and
   allows any row witness. They are _complete_ only for _exact, stratified_ subtyping: every row
@@ -44,6 +44,12 @@ Read these before the list.
   monomorphic functor signature for `F` it is accepted. _Applying_ a functor is not restricted:
   the identity functor can be applied to a module that contains the identity functor. These
   cases are tests (`ElabDTests.lean`).
+- *Limit 4: the subtyping that is decided is not transitive.* Let `IdT` be
+  `(X : {t : [= α], ..ρ}) → {..ρ}`, with two binders, and `C` be
+  `(X : {t : [= int], F : IdSig}) → {F : IdSig}`. Then `IdSig ≤ IdT` and `IdT ≤ C` are accepted,
+  but `IdSig ≤ C` is rejected, by limit 3. So sealing in two steps can succeed where sealing in
+  one step fails. The specification's `Sub2` is transitive and relates all three. This is also a
+  test.
 - *Stratified rows make the checker total.* A functor that binds a row has a level,
   its number of binders, and a row may carry row-binding functors of lower levels only (limit 3).
   Subtyping (`subtypeB`) and elaboration (`elabModule`) are then total functions; the elaborator
@@ -193,7 +199,7 @@ fields and a tail whose type is the row's witness.
 
 - Decidability of the specification's own subtyping (limit 2).
 - Levels that can differ between functors with the same number of binders, for example declared
-  by the programmer (limit 3).
+  by the programmer (limit 3), and a transitive decidable subtyping (limit 4).
 - Conservativity over F-ing beyond the fragment, and in Lean for terms.
 - Completeness of the row solver for functor subtyping; lacks
   implication for functor subtyping (tested only).

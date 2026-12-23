@@ -62,7 +62,7 @@ axioms.
 Subtyping and elaboration are total functions, because rows are *stratified*. Without this the
 checker loops on a two-line example, a row version of Lillibridge's loop for translucent sums.
 
-Three limits to keep in mind:
+Four limits to keep in mind:
 
 1. *Soundness and completeness are for different relations.* Whatever is accepted is correct for
    the specification's subtyping. Completeness is only for a smaller relation, exact stratified
@@ -71,6 +71,8 @@ Three limits to keep in mind:
 3. *A functor cannot receive its equals when signatures are compared.* In functor subtyping and
    sealing, a row may carry a row-polymorphic functor only if that functor has fewer binders than
    the one receiving the row. Applying a functor is not restricted.
+4. *The subtyping that is decided is not transitive.* `A ≤ B` and `B ≤ C` can be accepted while
+   `A ≤ C` is rejected. The specification's subtyping is transitive.
 
 Also open: the solver for row witnesses in functor subtyping beyond
 first-order uses (proved on that fragment, tested elsewhere). See [Results](results/), which lists the caveats first,

@@ -724,7 +724,10 @@ needed by *terminating* problems is also not bounded by any linear function of t
   as many binders or fewer. `(X : {..ρ}) → {..ρ}` is not accepted below
   `(X : {F : S}) → {F : S}` when `S` binds a row (tests in `ElabDTests.lean`), though `Sub2` relates
   them. It bites only when the row is needed: if the result does not mention ρ, the solver may
-  choose a smaller row. The
+  choose a smaller row.
+* *Not transitive.* `subtypeB` accepts `Id1 ≤ Id2` and `Id2 ≤ C` but rejects `Id1 ≤ C`
+  (`ElabDTests.lean`). A row variable carries no level, so a one-binder functor is instantiated
+  through a two-binder one. Next step: levels in the kinds of row variables. The
   theorems hold for every assignment of levels to binder lists, so declared levels would be
   covered, but only levels that can differ between equal binder lists close this gap.
 * *Archived* (`RowModules/Archive/`, `lake build RowModulesArchive`): the small- and medium-row
