@@ -56,9 +56,12 @@ some pairs of `Sub2`, and the decided relation is not transitive although `Sub2`
    low enough level. Trying the two ends is **not** enough: `Id@0 ≤ {a} → {a} ≤ (X : {a, G : Id@0}) → {a}`,
    and at level 0 only the middle one fits. What is needed is *interpolation*: from a derivation of
    `a ≤ b`, build some `W` between them of level at most `n`.
-   Prototype: `RowModules/Archive/Interpolate.lean`. It solves every pair in the pool that brute force
-   does, including 881 where neither end works. Open: several upper bounds at once, `∃` in codomains,
-   and the proof (if some `W` exists, `interp` finds one).
+   Prototype: `RowModules/Archive/Interpolate.lean`, for several upper bounds at once and abstract
+   results. Its answer keeps the upper bounds' binders, or eliminates them, or keeps the lower bound's
+   with lowered levels, naming the fields too high for the row that every bound provides. Against
+   brute force on fixed pools it solves all 36,118 solvable problems; in 9,435 neither end works.
+   The last two cases were added after misses, so whether the list is complete is open.
+   Then: use it in the checker and test whole functor problems; then prove it, first for a fragment.
 3. *Undecidability of `Sub2` without levels*, to justify them; decidability with them is open.
 4. *Determinism, normalisation, coherence, abstraction safety.*
 

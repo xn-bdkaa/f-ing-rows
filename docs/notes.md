@@ -2046,3 +2046,7 @@ record keeps the shape of existing patterns; no default level, so every site was
 **Step 2, first prototype (2026-12-23).** The idea of trying both the largest and the smallest row was
 refuted by search. Interpolation along the subtyping derivation works on the whole pool
 (`Archive/Interpolate.lean`, `levels.md`).
+
+**Interpolation with several bounds (2026-12-23).** Two shapes were found by misses: the lower bound's
+functor with its level lowered (`Id@1 ≤ Id@0`), and `∀ρ. {G : T, ..ρ} → …`, where a field too high for
+ρ is named because every bound provides it, with `T` interpolated too. No misses on the pools now.
