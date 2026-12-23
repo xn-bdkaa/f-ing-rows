@@ -6,7 +6,7 @@ import RowModules.Interp
 `leT` (`RowModules/Interp.lean`) against `subtypeB` on six pools of whole functor problems: every
 chain `A ≤ B ≤ C` is checked.
 
-    lake env lean --run RowModules/Archive/InterpChecker.lean      (about 3 minutes)
+    lake env lean --run RowModules/Archive/InterpChecker.lean      (about 5 minutes)
 
 `subtypeB` breaks 212 of 72,522 chains; `leT` breaks none of 72,857 and accepts everything `subtypeB`
 does. In an instrumented prototype no call was refused by the measure on these pools.

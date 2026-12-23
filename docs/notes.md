@@ -2060,3 +2060,6 @@ functions with one well-founded recursion exhausted the memory (Lean was killed 
 The working form: non-recursive functions taking the checker for smaller problems as an argument
 (`Fns`), and a single recursive definition `fns` whose decrease is a hypothesis of each call. It
 compiles in seconds, and soundness is one induction on the measure (`fns_sound`).
+
+**`leT` accepts all that `subtypeB` accepts (2026-12-23).** `fns_of_subTW`, by induction on the common
+measure. It uses the official solver (`complSolver`) as its second candidate, not a fixed fuel.

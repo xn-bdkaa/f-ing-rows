@@ -62,11 +62,13 @@ some pairs of `Sub2`, and the decided relation is not transitive although `Sub2`
    brute force on fixed pools it solves all 36,118 solvable problems; in 9,435 neither end works.
    The last two cases were added after misses, so whether the list is complete is open.
    *In a checker:* `RowModules/Interp.lean`, `leT`, tries interpolated rows as a third candidate. It is
-   a **total function**, and **sound** for `Sub2` (`leT_sound`). On whole functor problems it accepts
-   the known misses and everything `subtypeB` accepts, and it breaks none of 72,857 chains, where
+   a **total function**, **sound** for `Sub2` (`leT_sound`), and accepts everything `subtypeB` does
+   (`leT_of_subtypeB`), so it is complete for exact subtyping (`leT_complete`). On whole functor
+   problems it accepts the known misses, and it breaks none of 72,857 chains, where
    `subtypeB` breaks 212 of 72,522 (`Archive/InterpChecker.lean`). It is not the official checker.
    Totality is by comparing measures at each call and refusing calls that do not decrease. Open:
-   that no call is ever refused, a characterization of the interpolant, and completeness.
+   that no call is ever refused, a characterization of the interpolant, completeness for `Sub2`, and
+   coercions along `leT`, which the elaborator would need.
 3. *Undecidability of `Sub2` without levels*, to justify them; decidability with them is open.
 4. *Determinism, normalisation, coherence, abstraction safety.*
 
