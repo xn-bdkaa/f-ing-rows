@@ -27,6 +27,58 @@ the components of its argument that it does not name?
 To our knowledge, no published system combines ML-style signatures, abstract types included, with row operations or
 row polymorphism.
 
+# Motivation: functors that lose components
+
+A functor's result has the components its signature names. Whatever else its argument had is gone.
+This happens in published OCaml code.
+
+*Core puts the lost components back by hand.* `Identifiable.Extend` adds binary serialization to a
+module of the Base library, and returns only what its own signature `S` names:
+
+```
+module Extend (M : Base.Identifiable.S) (B : Binable0.S with type t = M.t) :
+  S with type t := M.t …
+```
+
+So `Core.Char` applies it to `Base.Char` and then includes `Base.Char` once more, to have the rest
+of it. (The second `include` also restores Base's own comparison functions.) `Core.Bool`,
+`Core.Unit` and `Core.Sign` do the same; a text search finds 11 files of this form, of which we
+read these four.
+
+*A wrapped store loses `connect`.* An example program of cohttp wraps a read-only file store, to
+generate index pages:
+
+```
+module Generated_index (KV : Mirage_kv.RO) : Mirage_kv.RO with type t = KV.t
+module Store = Generated_index (Dir)
+```
+
+`Dir` can `connect`; `Store` cannot. The program serves `Store`, but has to call `Dir.connect`.
+
+*A row variable, written by hand.* Base's `Make_let_syntax` passes its last argument through
+unchanged. To name that argument's signature, it takes one more module:
+
+```
+module Make_let_syntax (X : For_let_syntax) (Intf : sig module type S end) (Impl : Intf.S) : …
+```
+
+With rows, each of these functors names what it needs, and `..ρ` stands for the rest:
+
+```
+functor Generated_index [ρ # {t, get, exists, list}]
+    (KV : sig type t; val get : …; val exists : …; val list : …; ..ρ end)
+  = KV // struct val get = …; val exists = … end
+```
+
+Now `Store.connect` is there, at the right type. Versions of all three, simplified to our core
+language, run on the Lean elaborator (`RealExamplesTests.lean`): with a row the components
+survive, and for the first two the tests also check that they are lost without one. The originals
+use polymorphic values and type constructors such as `'a t`, which our core language does not
+have yet.
+
+Not every such functor is a problem. Many return only the new components on purpose, and their
+callers combine the two; that works well without rows.
+
 # The approach
 
 The design is built on F-ing modules (Rossberg, Russo and Dreyer), which elaborate ML modules into

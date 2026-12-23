@@ -127,7 +127,27 @@ interfaces are built from one another.</p><p>ML signatures are the module-level 
 they contain abstract type components, and later components may depend on earlier ones.
 What does the row algebra mean for them? And can a functor be <em>row-polymorphic</em>, keeping
 the components of its argument that it does not name?</p><p>To our knowledge, no published system combines ML-style signatures, abstract types included, with row operations or
-row polymorphism.</p></section><section><h2>The approach</h2><p>The design is built on F-ing modules (Rossberg, Russo and Dreyer), which elaborate ML modules into
+row polymorphism.</p></section><section><h2>Motivation: functors that lose components</h2><p>A functor's result has the components its signature names. Whatever else its argument had is gone.
+This happens in published OCaml code.</p><p><strong>Core puts the lost components back by hand.</strong> <code>Identifiable.Extend</code> adds binary serialization to a
+module of the Base library, and returns only what its own signature <code>S</code> names:</p><pre>module Extend (M : Base.Identifiable.S) (B : Binable0.S with type t = M.t) :
+  S with type t := M.t …
+</pre><p>So <code>Core.Char</code> applies it to <code>Base.Char</code> and then includes <code>Base.Char</code> once more, to have the rest
+of it. (The second <code>include</code> also restores Base's own comparison functions.) <code>Core.Bool</code>,
+<code>Core.Unit</code> and <code>Core.Sign</code> do the same; a text search finds 11 files of this form, of which we
+read these four.</p><p><strong>A wrapped store loses <code>connect</code>.</strong> An example program of cohttp wraps a read-only file store, to
+generate index pages:</p><pre>module Generated_index (KV : Mirage_kv.RO) : Mirage_kv.RO with type t = KV.t
+module Store = Generated_index (Dir)
+</pre><p><code>Dir</code> can <code>connect</code>; <code>Store</code> cannot. The program serves <code>Store</code>, but has to call <code>Dir.connect</code>.</p><p><strong>A row variable, written by hand.</strong> Base's <code>Make_let_syntax</code> passes its last argument through
+unchanged. To name that argument's signature, it takes one more module:</p><pre>module Make_let_syntax (X : For_let_syntax) (Intf : sig module type S end) (Impl : Intf.S) : …
+</pre><p>With rows, each of these functors names what it needs, and <code>..ρ</code> stands for the rest:</p><pre>functor Generated_index [ρ # {t, get, exists, list}]
+    (KV : sig type t; val get : …; val exists : …; val list : …; ..ρ end)
+  = KV // struct val get = …; val exists = … end
+</pre><p>Now <code>Store.connect</code> is there, at the right type. Versions of all three, simplified to our core
+language, run on the Lean elaborator (<code>RealExamplesTests.lean</code>): with a row the components
+survive, and for the first two the tests also check that they are lost without one. The originals
+use polymorphic values and type constructors such as <code>'a t</code>, which our core language does not
+have yet.</p><p>Not every such functor is a problem. Many return only the new components on purpose, and their
+callers combine the two; that works well without rows.</p></section><section><h2>The approach</h2><p>The design is built on F-ing modules (Rossberg, Russo and Dreyer), which elaborate ML modules into
 plain System Fω. F-ing hoists every abstract type of a signature into an outer existential, so the
 remaining record has no dependencies between fields:</p><pre>sig type t; val f : t → t end   ⟹   ∃α. { t : [= α], f : [α → α] }
 </pre><p>On this representation, row operations are always well-scoped. Removing <code>t</code> gives
