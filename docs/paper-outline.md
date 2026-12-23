@@ -31,16 +31,20 @@ terminate.
 | # | Claim | Theorem | Limits to state next to it |
 |---|---|---|---|
 | C1 | Row-polymorphic functors and abstract rows for ML signatures with abstract types, elaborated into Fω (System F at kind Ω) | `elabModule_typed`, `elab_representation2` | generative functors, kind Ω, monomorphic core |
-| C2 | Subtyping without levels is undecidable | `RowMachine.halts_iff_spec` | witnesses are well-formed (see "One relation"); undecidability of row machines is cited |
+| C2 | Subtyping without levels is undecidable | `RowMachine.halts_iff_spec` | expected, after Lillibridge; undecidability of row machines is cited |
 | C3 | With levels, subtyping and elaboration are total functions | `subtypeB`, `elabModule` (Lean functions) | what is decided lies between exact subtyping and the specification |
-| C4 | Soundness; completeness for exact subtyping | `subtypeB_sound`, `subtypeB_complete`, `elabModule_decl`, `elabModule_complete` | two different relations; say so in the abstract |
+| C4 | Soundness; completeness for exact subtyping | `subtypeB_soundW`, `subtypeB_complete`, `elabModule_declW`, `elabModule_complete` | two different relations; say so in the abstract |
 | C5 | Completeness for the specification's subtyping, on a fragment | `leT_fct_complete`, `leAT_ex_complete`, `leT_trans_fct` | no binders inside the bodies; rows are record tails; types rooted |
 | C6 | Conservative over F-ing | `elabModule_iff_fing` | the fragment of `FingRules.lean` only |
 | C7 | Closed modules normalise; hidden types and rows cannot be observed | `elabModule_normalises`, `module_abstraction` | clients with integer results |
 | C8 | The choice of rows cannot be observed | `fct_coherent`, `seal_coherent` | fragment of C5, functors with a plain result, chosen rows without binders |
 
-C2 and C3 are the centre. C1 is the motivation, C4 to C6 make it credible, C7 and C8 say what
-programmers get.
+C1 is the centre: the language, with examples from real libraries. C2 and C3 answer the question any reader
+of it will ask, whether checking is decidable. C4 to C6 make it credible, C7 and C8 say what programmers get.
+
+**How to present levels.** As a restriction with a default nobody has to write: a row cannot contain
+row-polymorphic functors when signatures are compared. That is level 0, and close to Blaudeau's "simple"
+abstract signatures. Higher levels are a remark: the proofs cover them, no known program needs them.
 
 ## Sections
 
@@ -48,7 +52,7 @@ programmers get.
 OCaml. The same functor with `..ρ`. The surprise: two lines of signatures on which a checker loops.
 Contributions.
 
-**2. Rows by example (3 pp).** `Cached`, `AddLogging`, and a server library that hides components
+**2. Rows by example (3 pp).** Functors from Core, cohttp and Base (`RealExamplesTests.lean`), `Cached`, `AddLogging`, and a server library that hides components
 (`ExamplesTests.lean`). Exact remainder at application; lacks constraints; abstract rows and
 `where row`; the algebra `+ − // \/` in one paragraph. When a level annotation is needed.
 
@@ -76,7 +80,8 @@ hidden field `b` that no client sees (`ReprRow.same`). Coherence.
 
 **8. Mechanization (1 p).** Size, what is executable, what is cited rather than proved, tests as evidence.
 
-**9. Related work (2 pp).** F-ing and 1ML (rows named as future work); Lillibridge, Harper–Lillibridge
+**9. Related work (2 pp).** OCaml's abstract module types and Blaudeau's predicative restriction (closest on
+levels); Hu and Lhoták on D<: (closest in method: undecidability, then decidable fragments, mechanized); F-ing and 1ML (rows named as future work); Lillibridge, Harper–Lillibridge
 and Pierce; Rose and Rω; Martini; Typed Racket mixins; Ur; Tang et al. on subtyping and row
 polymorphism. From `prior-art.md`.
 
@@ -94,14 +99,19 @@ polymorphism. From `prior-art.md`.
 * "First" without "to our knowledge". The searches in `prior-art.md` found no ML-style signatures with
   abstract types and rows; the argument by cost should be checked against work on F<: and on
   subtyping with invariant components before it is called new.
+* That levels are a new idea, or that programmers asked for them. 1ML has two, and Blaudeau suggests more.
+* That the loop is new: it is known for OCaml's abstract module types.
 * That this is 1ML with rows. There are no first-class modules, applicative functors or inference.
 
 ## Before writing
 
-**One relation (must).** C2 is about witnesses that are well-kinded and well-formed; `Sub2` asks only that they
-fit. As it stands the paper would define two relations. Either add well-formedness to `Sub2`, which the
-checker's witnesses satisfy, and re-prove what depends on it, or prove C2 without it. The first is more
-natural to read. To decide.
+**One relation: done (2026-12-23).** The specification's subtyping is `SubW`: witnesses are well-kinded,
+well-formed, and fit lacks constraints and levels. The checker and the elaborator are sound for it
+(`subtypeB_soundW`, `elabModule_declW`), it is transitive (`SubW.trans`), and without the level check it is
+the relation proved undecidable. `Sub2`, which asks less, is a proof tool.
+
+**Usefulness: first evidence (`usefulness.md`).** Rows: real cases in Core, Base and cohttp. Levels above 0: none
+in 27 projects.
 
 **Should**
 1. Coherence for functors with a row parameter **and** an abstract result. Such functors are natural (a
@@ -119,7 +129,7 @@ natural to read. To decide.
 ## Questions to settle
 
 1. Venue and length.
-2. Lead with the language (title 1) or with levels and undecidability (title 3)?
+2. Lead with the language (title 1)? Recommended after the literature check of 2026-12-23.
 3. How much of the signature algebra (join as sharing, override) belongs here? The outline gives it a
    paragraph; it could be a second paper.
 4. Names: "row machines" are Pierce's and have nothing to do with our rows. Say so once, or rename them?

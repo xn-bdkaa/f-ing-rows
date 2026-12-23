@@ -151,6 +151,9 @@ The rule is equivalence, as for `[= Ξ]`. In particular, the tails must be the s
 
 * As in Layer 1, the type witnesses τ̄ in (fct) are found from the domain and the codomain
   together (`layer1-spec.md` §9, `fctProbSrc`).
+* Witnesses are well-kinded and well-formed, and rows fit their lacks constraint and level (`SubW`,
+  `Subst2.WitSpec`; aligned 2026-12-23). Lean's `Sub2`, mentioned below, asks only that rows fit. It is wider, and
+  the checker is sound for the narrower one (`subtypeB_soundW`, `elabModule_declW`).
 * The row witnesses r̄ are **not** fixed to the exact remainder (D8, decided 2026-12-11).
   Declaratively, (fct) holds if *some* r̄ satisfies the three premises. Algorithmically, the
   exact remainder r̄₀ is tried first. Otherwise r̄ is computed from its bounds, as below.

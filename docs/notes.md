@@ -2171,3 +2171,9 @@ the encoding is so for free. The induction reads each variable of the other sign
 direction; it is linked to a parameter of ours (a component `⟨..ρ⟩` meets one), or rigid and unknown in one
 direction, and then the empty row does in the other. So registers can replace the witnesses a derivation
 happens to use, and each machine step costs at least one.
+
+**The specification's relation, and usefulness (2026-12-23).** `SubW` replaces `Sub2` as the specification's subtyping:
+witnesses must be well-formed. It was added beside `Sub2`, not by changing it: soundness is proved for the
+narrower relation, completeness for the wider, so both statements are the strong ones. Where the checker is
+complete the two agree (`sub2_iff_subW_fct`). `usefulness.md` looks for real functors that lose components, and
+for uses of levels.

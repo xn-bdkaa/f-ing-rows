@@ -118,8 +118,8 @@ may be incomplete.
    sums (thesis, 1997, §10.9), with `⟨..ρ⟩` for opaque types and `⟨x : A⟩` for transparent ones. Our rule compares
    row components by subtyping both ways, where his compares for equality; the proof for that is new here
    (`UndecidableU.lean`, `UndecidableEq.lean`).
-   *Provisos.* Witnesses are required to be well-kinded and well-formed (`Sub2` asks only that they fit).
-   That row machines are undecidable is cited, not formalized. Decidability of `Sub2` **with** levels is
+   The relation is the specification's `SubW` without the level check (`SubW.unlevelled`).
+   *Provisos.* That row machines are undecidable is cited, not formalized. Decidability of `Sub2` **with** levels is
    open; the official checker decides a relation between exact subtyping and `Sub2`.
 4. *Properties of the language.* Elaboration is a function, so a program has one meaning.
    **Normalisation** and **abstraction** are proved (`LogRel.lean`, `Abstraction.lean`): closed modules

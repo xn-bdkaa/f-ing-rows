@@ -30,13 +30,13 @@ Read these before the list.
   unless annotated. A row fits a variable of level `i` when everything in it is at level `i` or
   below: a row variable counts with its own level, and a functor or abstract signature binding a
   row of level `j` counts as `j + 1`. This is the idea of predicative universes, applied to rows.
-  It is part of the specification's subtyping `Sub2`, which is transitive (`Sub2.trans`), and it
+  It is part of the specification's subtyping `SubW`, which is transitive (`SubW.trans`), and it
   makes the checker `subtypeB` and the elaborator `elabModule` total functions. Without levels the
   checker loops, on a row version of Lillibridge's loop for translucent sums, which Rossberg
   carried over to OCaml (`TermLoop.lean`).
 - *Limit 1: soundness and completeness are for different subtypings.* `subtypeB` and
-  `elabModule` are _sound_ for the specification's `Sub2`, which allows any row witness of the
-  right kind. They are _complete_ only for _exact_ subtyping, where every row witness is the
+  `elabModule` are _sound_ for the specification's `SubW`, which allows any well-formed row of the
+  right kind (`subtypeB_soundW`, `elabModule_declW`). They are _complete_ only for _exact_ subtyping, where every row witness is the
   exact remainder (`subtypeB_complete`, `elabModule_complete`). So "complete" does not mean that
   every pair related by the specification is accepted; some are rejected. In the other direction,
   the elaborator may accept programs the exact rules do not derive, but never one the
@@ -47,8 +47,7 @@ Read these before the list.
   condition can encode row machines, whose halting problem is undecidable (Pierce): a machine
   halts exactly when one signature is a subtype of another (`RowMachine.halts_iff_spec`). So
   levels, or some other restriction, are needed. The encoding is Lillibridge's, for translucent
-  sums, carried over to rows. The proof asks witnesses to be well-formed, and Pierce's theorem is
-  cited, not formalized.
+  sums, carried over to rows. Pierce's theorem is cited, not formalized.
 - *Limit 3: a functor cannot receive its equals when signatures are compared.* In functor
   subtyping and in sealing, a row variable of level `i` cannot receive a functor that itself binds
   a row of level `i`. Let `IdSig` be `(X : {..ρ}) → {..ρ}` with `ρ` at level 0. It is not a subtype

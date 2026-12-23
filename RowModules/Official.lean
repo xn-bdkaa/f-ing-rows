@@ -10,7 +10,8 @@ binding a row of level `j` counting as `j + 1`. This is part of the specificatio
 (`RowE`).
 
 Subtyping and elaboration are total functions, without fuel:
-* `subtypeB`: sound for the spec relation (`subtypeB_sound`), complete for exact subtyping
+* `subtypeB`: sound for the spec relation (`subtypeB_sound` for `Sub2`; `subtypeB_soundW`, `SubWSound.lean`, for
+  `SubW`, the specification's relation with well-formed witnesses), complete for exact subtyping
   (`subtypeB_complete`): every row witness is the exact remainder.
 * `elabModule`: the term has the translated signature (`elabModule_typed`); the declarative rules
   derive the signature (`elabModule_decl`); whatever the rules derive with exact subtyping is

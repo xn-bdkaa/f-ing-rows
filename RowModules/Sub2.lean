@@ -4,6 +4,9 @@ import RowModules.Subst2Comp
 /-!
 # Subtyping with tails (spec §3) and S1
 
+**The specification's subtyping is `SubW` (`SubW.lean`, 2026-12-23)**: these rules with well-formed witnesses. `Sub2`
+asks only that rows fit, so it is wider. It is kept because completeness for it is the stronger statement.
+
 Declarative subtyping, generalizing Layer 1's `Sub` (F-ing, JFP 2014, Fig. 13):
 
     {r₁} ≤ {r₂}       every field of ⌊r₂⌋ is in ⌊r₁⌋ with a subtype, and

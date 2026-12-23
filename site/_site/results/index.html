@@ -129,12 +129,12 @@ specification's, or for a stated fragment. The next four items are the main limi
 unless annotated. A row fits a variable of level <code>i</code> when everything in it is at level <code>i</code> or
 below: a row variable counts with its own level, and a functor or abstract signature binding a
 row of level <code>j</code> counts as <code>j + 1</code>. This is the idea of predicative universes, applied to rows.
-It is part of the specification's subtyping <code>Sub2</code>, which is transitive (<code>Sub2.trans</code>), and it
+It is part of the specification's subtyping <code>SubW</code>, which is transitive (<code>SubW.trans</code>), and it
 makes the checker <code>subtypeB</code> and the elaborator <code>elabModule</code> total functions. Without levels the
 checker loops, on a row version of Lillibridge's loop for translucent sums, which Rossberg
 carried over to OCaml (<code>TermLoop.lean</code>).</p></li><li><p><strong>Limit 1: soundness and completeness are for different subtypings.</strong> <code>subtypeB</code> and
-<code>elabModule</code> are <em>sound</em> for the specification's <code>Sub2</code>, which allows any row witness of the
-right kind. They are <em>complete</em> only for <em>exact</em> subtyping, where every row witness is the
+<code>elabModule</code> are <em>sound</em> for the specification's <code>SubW</code>, which allows any well-formed row of the
+right kind (<code>subtypeB_soundW</code>, <code>elabModule_declW</code>). They are <em>complete</em> only for <em>exact</em> subtyping, where every row witness is the
 exact remainder (<code>subtypeB_complete</code>, <code>elabModule_complete</code>). So "complete" does not mean that
 every pair related by the specification is accepted; some are rejected. In the other direction,
 the elaborator may accept programs the exact rules do not derive, but never one the
@@ -143,8 +143,7 @@ the checker's relation, which lies between the two above.</p></li><li><p><strong
 condition can encode row machines, whose halting problem is undecidable (Pierce): a machine
 halts exactly when one signature is a subtype of another (<code>RowMachine.halts_iff_spec</code>). So
 levels, or some other restriction, are needed. The encoding is Lillibridge's, for translucent
-sums, carried over to rows. The proof asks witnesses to be well-formed, and Pierce's theorem is
-cited, not formalized.</p></li><li><p><strong>Limit 3: a functor cannot receive its equals when signatures are compared.</strong> In functor
+sums, carried over to rows. Pierce's theorem is cited, not formalized.</p></li><li><p><strong>Limit 3: a functor cannot receive its equals when signatures are compared.</strong> In functor
 subtyping and in sealing, a row variable of level <code>i</code> cannot receive a functor that itself binds
 a row of level <code>i</code>. Let <code>IdSig</code> be <code>(X : {..ρ}) → {..ρ}</code> with <code>ρ</code> at level 0. It is not a subtype
 of <code>(X : {F : IdSig}) → {F : IdSig}</code>; annotated with level 1, it is. <em>Applying</em> a functor does

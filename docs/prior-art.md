@@ -91,6 +91,19 @@ translucent sums undecidable, by Pierce's row machines (*Bounded quantification 
 isolates what is needed: contravariance, opaque types, transparent types, and forgetting from one to the
 other. `Undecidable.lean` follows it.
 
+**OCaml's abstract module types.** Blaudeau, *Rethinking OCaml abstract signatures* (Gallium blog, 1 December 2023,
+*read*). `module type T` as a parameter is close to a row variable without named fields. The post recalls that
+unrestricted instantiation makes the type checker loop, proposes that only *simple* signatures (abstract types
+allowed, abstract module types not) may instantiate one, and mentions universe-like levels above that: "we have
+found no example where this was useful". Our level 0 is close to his restriction. New here: named fields next to
+the variable, lacks constraints, rows as a component, and proofs. Not yet read in full: Blaudeau, Rémy, Radanne,
+*Fulfilling OCaml Modules with Transparency* (OOPSLA 2024) and *Avoiding Signature Avoidance in ML Modules with
+Zippers* (POPL 2025).
+
+**Undecidable subtyping, then decidable fragments.** Hu and Lhoták, *Undecidability of D<: and Its Decidable
+Fragments* (POPL 2020, [arXiv:1908.05294](https://arxiv.org/abs/1908.05294); introduction and conclusion *read*).
+Mechanized in Agda and Coq, by reduction from F<:⁻, with algorithms sound and complete for two fragments.
+
 **The loop.** Harper and Lillibridge (POPL 1994), Lillibridge's thesis (1997); Rossberg coded one of
 the thesis's examples in OCaml (Caml list, 12 July 1999). `TermLoop.lean` is the row version.
 

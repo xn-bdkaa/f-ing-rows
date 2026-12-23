@@ -132,3 +132,6 @@ import RowModules.Undecidable
 import RowModules.UndecidableU
 import RowModules.UndecidableEq
 import RowModules.UndecidableSpec
+import RowModules.SubW
+import RowModules.SubWSound
+import RowModules.RealExamplesTests
