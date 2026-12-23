@@ -2151,3 +2151,14 @@ to the functor's result, so that result must be a value of the instance. It is, 
 relation once more with the **same** row on both sides (`rowR_same`, `same_inst`).
 Open: abstract results together with row parameters, where both ends of a conversion are open; that the
 solver's rows have no binders inside, so that `coeT` itself is covered without that hypothesis.
+
+**Undecidability without levels (2026-12-23).** Lillibridge's thesis has a full proof (Thm 10.9.17), by
+Pierce's row machines; only contravariance, opaque and transparent types are needed. `Undecidable.lean`
+does it for rows. `¬A` is `A → {}`, and a register is a row `x : ¬F`. One step of the machine is two uses of
+rule (fct).
+*The gap for the specification's rule.* `⟨..ρ⟩` fixes `ρ` up to mutual subtyping only. Going from a
+derivation to a run is by induction on height; exchanging a witness for an equivalent one costs height
+(transitivity adds). A sandwich `state ≤ S ≤ₖ T ≤ L` with only the middle bounded does not close either, as the
+middle may be reflexivity. It would follow from: signatures that are subtypes of each other are equal up
+to a normal form, with height-preserving exchange. `ASig2.nf_canonical` says so for the relation with
+levels; at the tag `baseline-stratified` the relation had none.

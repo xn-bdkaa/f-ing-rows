@@ -139,7 +139,11 @@ exact remainder (<code>subtypeB_complete</code>, <code>elabModule_complete</code
 every pair related by the specification is accepted; some are rejected. In the other direction,
 the elaborator may accept programs the exact rules do not derive, but never one the
 specification's rules do not.</p></li><li><p><strong>Limit 2: whether the specification's own subtyping is decidable is open.</strong> What is decided is
-the checker's relation, which lies between the two above.</p></li><li><p><strong>Limit 3: a functor cannot receive its equals when signatures are compared.</strong> In functor
+the checker's relation, which lies between the two above.</p></li><li><p><strong>Without levels, a close variant is undecidable.</strong> If row components are compared for equality,
+subtyping without levels can encode row machines, whose halting problem is undecidable
+(Pierce). The encoding is Lillibridge's, for translucent sums, carried over to rows
+(<code>RowMachine.halts_iff</code>). For our own rule, which compares row components by subtyping both
+ways, only half is proved, so this supports the levels but does not show that they are needed.</p></li><li><p><strong>Limit 3: a functor cannot receive its equals when signatures are compared.</strong> In functor
 subtyping and in sealing, a row variable of level <code>i</code> cannot receive a functor that itself binds
 a row of level <code>i</code>. Let <code>IdSig</code> be <code>(X : {..ρ}) → {..ρ}</code> with <code>ρ</code> at level 0. It is not a subtype
 of <code>(X : {F : IdSig}) → {F : IdSig}</code>; annotated with level 1, it is. <em>Applying</em> a functor does

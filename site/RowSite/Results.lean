@@ -43,6 +43,11 @@ Read these before the list.
   specification's rules do not.
 - *Limit 2: whether the specification's own subtyping is decidable is open.* What is decided is
   the checker's relation, which lies between the two above.
+- *Without levels, a close variant is undecidable.* If row components are compared for equality,
+  subtyping without levels can encode row machines, whose halting problem is undecidable
+  (Pierce). The encoding is Lillibridge's, for translucent sums, carried over to rows
+  (`RowMachine.halts_iff`). For our own rule, which compares row components by subtyping both
+  ways, only half is proved, so this supports the levels but does not show that they are needed.
 - *Limit 3: a functor cannot receive its equals when signatures are compared.* In functor
   subtyping and in sealing, a row variable of level `i` cannot receive a functor that itself binds
   a row of level `i`. Let `IdSig` be `(X : {..ρ}) → {..ρ}` with `ρ` at level 0. It is not a subtype

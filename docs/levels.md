@@ -112,7 +112,13 @@ may be incomplete.
 ## Next
 2. *Bounds with binders*: polymorphic functors and components `[= Ξ]`, `[= r]` inside the signatures. The
    list of interpolation shapes may be incomplete there.
-3. *Undecidability of `Sub2` without levels*, to justify them; decidability with them is open.
+3. *Undecidability without levels.* **Proved when row components are compared for equality**
+   (`Undecidable.lean`, `halts_iff`): subtyping without levels then encodes Pierce's row machines, whose
+   halting is undecidable. The encoding is Lillibridge's for translucent sums (thesis, 1997, §10.9), with
+   `⟨..ρ⟩` for opaque types and `⟨x : A⟩` for transparent ones. That row machines are undecidable is cited,
+   not formalized. **Open for our own rule**, where `⟨r⟩ ≤ ⟨r'⟩` is subtyping both ways: halting machines are
+   accepted there too, but the converse needs that equivalent rows can be exchanged without making
+   derivations longer. Decidability of `Sub2` with levels is open.
 4. *Properties of the language.* Elaboration is a function, so a program has one meaning.
    **Normalisation** and **abstraction** are proved (`LogRel.lean`, `Abstraction.lean`): closed modules
    evaluate to a value, and a client cannot tell apart two modules of one signature that are related

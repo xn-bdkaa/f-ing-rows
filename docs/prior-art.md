@@ -86,6 +86,11 @@ No follow-up extending 1ML or F-ing with rows was found (2015–2026; searched a
   (generative) arrows, and inference (incomplete). We have none of the first, third or fourth;
   our functors are higher-order but generative and second-class.
 
+**Undecidability.** Lillibridge's thesis (CMU-CS-97-122, 1997, §10.6-10.9, *read*) proves subtyping of
+translucent sums undecidable, by Pierce's row machines (*Bounded quantification is undecidable*), and
+isolates what is needed: contravariance, opaque types, transparent types, and forgetting from one to the
+other. `Undecidable.lean` follows it.
+
 **The loop.** Harper and Lillibridge (POPL 1994), Lillibridge's thesis (1997); Rossberg coded one of
 the thesis's examples in OCaml (Caml list, 12 July 1999). `TermLoop.lean` is the row version.
 
