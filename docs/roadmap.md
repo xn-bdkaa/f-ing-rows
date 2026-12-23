@@ -142,8 +142,9 @@ Each is self-contained and can be done before or alongside M2.
    are *stratified rows*, for every level assignment on binder lists (`subT_sound`,
    `subT_stable_gen`, `subT_complete`). These are stabilisation
    results; decidability is by fuel-free definitions: `subTD` for subtyping (sound, complete on
-   rooted signatures) and `elabMD` for elaboration (total and sound, `ElabD.lean`). Next for this
-   line: unrooted completeness, completeness of `elabMD`, declared levels in `Kind2`.
+   rooted signatures) and `elabMD` for elaboration (total and sound, `ElabD.lean`). Unrooted
+   completeness of `subTD` is done (2026-12-23, `subTD_complete_all`). Next for this line:
+   completeness of `elabMD`, declared levels in `Kind2`.
 3. *Unrooted completeness*. **Done 2026-12-19** (`checkerComplete`, `matchAppComplete`,
    `elab_complete`; `SubXHErase.lean`, `Match2GenExact.lean`, `SubXWKind.lean`,
    `Match2GenFctComplete.lean`, `CheckerExact.lean`). On the way: the generator's `[= Ξ]` case is

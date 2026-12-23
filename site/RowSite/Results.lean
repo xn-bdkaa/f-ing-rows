@@ -35,8 +35,8 @@ Read these before the list.
   their fields, as in 1ML) gives a sound checker. *Medium* rows may also carry functors and
   module-type components that bind no row variable, and *stratified* rows may carry
   row-polymorphic functors of lower levels. For stratified rows there is a decision procedure
-  without fuel (`subTD`), sound, and complete on rooted signatures for exact subtyping with such
-  witnesses; and an elaborator without fuel (`elabMD`), total and sound. Its completeness is not
+  without fuel (`subTD`), sound, and complete for exact subtyping with such witnesses
+  (`subTD_complete_all`); and an elaborator without fuel (`elabMD`), total and sound. Its completeness is not
   proved. Impredicative self-application, such as the loop, is excluded by every level
   assignment.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
@@ -173,8 +173,8 @@ fields and a tail whose type is the row's witness.
 # Known gaps
 
 - A declarative module judgement, elaboration completeness, and conservativity over F-ing.
-- Decidability of subtyping (the checker loops on some inputs); completeness of the decidable
-  checker beyond rooted signatures, and of the decidable elaborator; completeness of the row solver for functor subtyping; lacks
+- Decidability of subtyping (the checker loops on some inputs); completeness of the
+  decidable elaborator; completeness of the row solver for functor subtyping; lacks
   implication for functor subtyping (tested only).
 - `with` among the proved row operations; stage 2b conservative over 2a beyond the join.
 - Unrooted rows are excluded by design: a hidden row must have a component or tail to be found.

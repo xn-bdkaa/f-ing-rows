@@ -737,7 +737,16 @@ application by `matchAppTW`, and modules by recursion on syntax. It is a total f
 for typing (`elabMD_sound`) and for the declarative rules (`elabMD_decl`). With
 `lvl = List.length` and `stdSolver` it agrees with `elabM2` on all 83 checks of the test suite
 (`ElabDTests.lean`). It stands beside `elabM2`, which is unchanged. Not proved: completeness of
-`elabMD`, and of `subTD` on unrooted signatures.
+`elabMD`.
+
+**Complete without rootedness** (2026-12-23; `SubXWT.lean`, `HeightW.lean`,
+`SubTDComplete.lean`). `subTD lvl (complSolver lvl)` accepts every exact subtyping between
+kinded, well-formed signatures whose row witnesses respect the levels, rooted or not
+(`subTD_complete_all`). `complSolver` runs the checker's solver at a provably sufficient fuel:
+the height of an exact derivation does not depend on types, so it is computed by well-founded
+recursion with row witnesses found by lookup (`hgtS`, `SubXWT.hgt`). The decision is relative
+to *exact* subtyping: a problem that only the spec relation `Sub2` derives may be rejected
+(D8 finds some of these).
 * The measure is the multiset of levels: per-level counts from the top, then binder nodes,
   size and a tag, compared lexicographically (`LexF`, `lexF_wf`).
 * `lvl = 0` gives medium rows.

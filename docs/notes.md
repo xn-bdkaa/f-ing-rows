@@ -1978,7 +1978,20 @@ coercions and elaborator.
   where the fuel must be shown sufficient.
 * `ElabDTests.lean`: the 83 checks of the suite pass with `stdSolver`. With exact witnesses only,
   some fail: sealing at an unrooted type parameter (`∃t. {x : t, ..}`) needs the generator.
-* Whether the generator really loops on an unrooted variant of N/M is not established. The
+* (Step (b), same day, is below.) Whether the generator really loops on an unrooted variant of N/M is not established. The
   variant tried returns `none` at once at the computed fuel. Completeness of `subS` for an exact
 relation restricted to small witnesses. Whether the language should adopt small rows (kinds
 `row L` ranging over small rows).
+
+**Unrooted completeness of the decision procedure (2026-12-23), step (b) done.** The generator
+needs fuel at least the height of an exact derivation, and copying rules out a simple size
+formula. But heights depend only on the type-erased skeleton (`SubXW.reheight`), and row
+witnesses are found by lookup, so the height is computable:
+* `SubXWT.lean`: `SubXW` with levels, `Sig2.tl_er` (levels survive erasure), `reheight`.
+* `HeightW.lean`: `hgtS`, `hgtR`, `hgtA` by well-founded recursion with `rowsOf` and `int` for
+  types. `SubXWT.hgt`: a derivable problem has a derivation of exactly that height.
+* `SubTDComplete.lean`: `complSolver`, and `subTW_exact`, the induction of `checker_exact` on
+  the fuel-free checker. Result: `subTD_complete_all`.
+On the k-level copy-swap family (`m = 8`) the computed heights are 37, 50, 63 for 2 to 4 levels,
+close to the measured least fuel (35, 47, 59), and `subTD` accepts at once. The 83 suite checks
+pass with `complSolver`.

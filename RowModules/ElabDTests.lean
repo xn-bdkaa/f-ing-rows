@@ -1,11 +1,12 @@
-import RowModules.ElabD
+import RowModules.SubTDComplete
+import RowModules.TermLoop
 import RowModules.ExamplesTests
 
 /-!
 # The decidable elaborator on the test suite (2026-12-19)
 
 Every `#guard check` / `#guard fails` of `Source2Tests.lean` and `ExamplesTests.lean`, rerun with
-the decidable elaborator `elabMD` (levels: number of binders; solver: `stdSolver`).
+the decidable elaborator `elabMD` (levels: number of binders; solver: `complSolver`).
 -/
 
 namespace RowModules.ElabDTest
@@ -13,11 +14,11 @@ namespace RowModules.ElabDTest
 def byLen : List Kind2 → Nat := List.length
 
 def checkD (M : ModE2) : Bool :=
-  match elabMD byLen stdSolver Source2Tests.C₀ M with
+  match elabMD byLen (complSolver byLen) Source2Tests.C₀ M with
   | some (x, e) => Tm.infer [] e == some x.tr
   | none => false
 
-def failsD (M : ModE2) : Bool := (elabMD byLen stdSolver Source2Tests.C₀ M).isNone
+def failsD (M : ModE2) : Bool := (elabMD byLen (complSolver byLen) Source2Tests.C₀ M).isNone
 
 end RowModules.ElabDTest
 
@@ -158,3 +159,19 @@ open RowModules.ElabDTest RowModules.Source2Tests
   .module "B" (.app ["F"] ["A"])]))
 
 end RowModules.ExamplesTests
+
+/-! ## An unrooted type parameter, decided -/
+
+namespace RowModules.ElabDTest
+
+/-- `{x : int, f : int → int}` against `∃t. {x : t, f : t → t}`, inside functor codomains. -/
+def Funr : Sig2 := .fct [] (.str .nil)
+  (.ex [] (.str (.cons "x" (.val .int) (.cons "f" (.val (.arr .int .int)) .nil))))
+def Gunr : Sig2 := .fct [] (.str .nil)
+  (.ex [.ty] (.str (.cons "x" (.val (.var 0)) (.cons "f" (.val (.arr (.var 0) (.var 0))) .nil))))
+
+#guard subTD byLen (complSolver byLen) [] Funr Gunr
+#guard !subTD byLen (fun _ _ _ => none) [] Funr Gunr
+#guard !subTD byLen (complSolver byLen) [] TermLoop.N TermLoop.M
+
+end RowModules.ElabDTest

@@ -114,3 +114,6 @@ import RowModules.CoeTW
 import RowModules.CoeTWEq
 import RowModules.ElabD
 import RowModules.ElabDTests
+import RowModules.SubXWT
+import RowModules.HeightW
+import RowModules.SubTDComplete
