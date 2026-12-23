@@ -2050,3 +2050,7 @@ refuted by search. Interpolation along the subtyping derivation works on the who
 **Interpolation with several bounds (2026-12-23).** Two shapes were found by misses: the lower bound's
 functor with its level lowered (`Id@1 ≤ Id@0`), and `∀ρ. {G : T, ..ρ} → …`, where a field too high for
 ρ is named because every bound provides it, with `T` interpolated too. No misses on the pools now.
+
+**A checker with interpolated rows (2026-12-23).** `Archive/InterpChecker.lean`: no broken chains on
+four pools of functor problems (rows demanded once, twice, in opposite directions, and polymorphic
+functors on both sides), against 177 for `subtypeB`. Termination and completeness are open.

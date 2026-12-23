@@ -61,7 +61,11 @@ some pairs of `Sub2`, and the decided relation is not transitive although `Sub2`
    with lowered levels, naming the fields too high for the row that every bound provides. Against
    brute force on fixed pools it solves all 36,118 solvable problems; in 9,435 neither end works.
    The last two cases were added after misses, so whether the list is complete is open.
-   Then: use it in the checker and test whole functor problems; then prove it, first for a fragment.
+   *In a checker:* `RowModules/Archive/InterpChecker.lean` adds interpolated rows as a third candidate.
+   On whole functor problems it accepts the known misses and everything `subtypeB` accepts, and it
+   breaks none of 71,491 chains, where `subtypeB` breaks 177 of 71,197. So the misses of the row
+   solver do explain the lack of transitivity on these pools. Open: termination, a characterization
+   of the interpolant, and the proof.
 3. *Undecidability of `Sub2` without levels*, to justify them; decidability with them is open.
 4. *Determinism, normalisation, coherence, abstraction safety.*
 
