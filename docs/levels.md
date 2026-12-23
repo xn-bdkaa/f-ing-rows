@@ -74,19 +74,25 @@ level at most `n`, polymorphic or not, `midL as bs` is between them all, at leve
 So the checker's interpolation finds a field type whenever there is one (`interp_mono`). The checker
 decides `Sub2` itself there (`leT_iff_mono`), and what it accepts is transitive (`leT_trans_mono`).
 
-*Proved for functors with row parameters* (`InterpRow.lean`, `InterpFct.lean`). `leT_fct_complete`: the
-checker accepts every pair `∀ks. Σ → C ≤ ∀ks'. Σ' → C'` of `Sub2`, whatever rows its derivation uses,
-when `Σ, C, Σ', C'` have no binders inside, the functors are well-kinded and well-formed, and the
-parameters `ks` occur, if rows, only as record tails reached through record fields, any number of times,
-and, if types, rooted in `Σ`. What it accepts is transitive between such functors
-(`leT_trans_fct`).
+*Proved for functors with row parameters and abstract results, and for sealing* (`InterpRow.lean`,
+`InterpFct.lean`). `leT_fct_complete`: the checker accepts every pair
+`∀ks. Σ → ∃kx. C ≤ ∀ks'. Σ' → ∃ky. C'` of `Sub2`, whatever witnesses its derivation uses, when the four
+bodies have no binders inside, everything is well-kinded and well-formed, and what matching has to find
+(`ks`, `ky`) occurs, if a row, only as record tails reached through record fields, any number of times,
+and, if a type, rooted. `leAT_ex_complete` is the same for `∃kx. Σ ≤ ∃ky. Σ'`. What the checker accepts
+is transitive there (`leT_trans_fct`, `leAT_trans_ex`).
 
 M4's proof does not carry over as it is: it uses that the solved row is above the given one, and an
 interpolated row is not comparable to it. The two premises are proved from the bounds instead
 (`dom_new`, `cod_new`).
 
-*Tested, not proved.* No broken chains among 72,857 in five pools of whole functor problems, where
-`subTD` breaks 212 of 72,522 (`Archive/InterpChecker.lean`). Single fields against brute force: all
+*Abstract results needed a fix.* A demand that mentions a type hidden by the result was dropped, so
+`∀ρ#p. {..ρ} → {..ρ} ≤ {p, t : [= int]} → ∃α. {t : [= α]}` was rejected although the pair with the
+concrete result was accepted: transitivity failed. The first five test pools had no such functor. The
+hidden types are now looked up in the argument's own fields first (`solveF`).
+
+*Tested, not proved.* No broken chains among 89,634 in six pools of whole functor problems, where
+`subTD` breaks 702 of 88,455 (`Archive/InterpChecker.lean`). Single fields against brute force: all
 36,118 solvable problems solved; in 9,435 neither end works (`Archive/Interpolate.lean`).
 
 *Speed.* A candidate that repeats a refused one is skipped, and nothing is interpolated without a row
@@ -100,8 +106,8 @@ characterization of the interpolant. Two of its cases were added after misses, s
 may be incomplete.
 
 ## Next
-2. *Abstract results and sealing* (rule (ex)), still without binders in the bounds. Then bounds with
-   binders, where the list of interpolation shapes may be incomplete.
+2. *Bounds with binders*: polymorphic functors and components `[= Ξ]`, `[= r]` inside the signatures. The
+   list of interpolation shapes may be incomplete there.
 3. *Undecidability of `Sub2` without levels*, to justify them; decidability with them is open.
 4. *Determinism, normalisation, coherence, abstraction safety.*
 

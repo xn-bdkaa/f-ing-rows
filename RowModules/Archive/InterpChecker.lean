@@ -4,13 +4,13 @@ import RowModules.TermLoop
 /-!
 # Transitivity test for the checker with interpolated rows (2026-12-23)
 
-`leT` (`RowModules/Interp.lean`) against `subTD` on five pools of whole functor problems: every
+`leT` (`RowModules/Interp.lean`) against `subTD` on six pools of whole functor problems: every
 chain `A ≤ B ≤ C` is checked.
 
     lake env lean --run RowModules/Archive/InterpChecker.lean      (about 2 minutes)
 
-`subTD` breaks 212 of 72,522 chains; `leT` breaks none of 72,857 and accepts everything `subTD`
-does. In an instrumented prototype no call was refused by the measure on these pools.
+`subTD` breaks 702 of 88,455 chains; `leT` breaks none of 89,634 and accepts everything `subTD`
+does. The pool "abstract results" was added after a miss outside the first five. In an instrumented prototype no call was refused by the measure on these pools.
 A test, not a proof.
 -/
 open RowModules
@@ -107,6 +107,30 @@ def tower : List Sig2 :=
   g1.flatMap (fun d => g1.flatMap fun c => [fn (.str (.cons "p" vI (Row2.ofFlat [("F", d)] none))) (one "F" c),
     fn (.str (.cons "p" vI (Row2.ofFlat [("F", d)] none))) (R [("u", one "F" c), ("v", one "F" d)]),
     fn (.str (.cons "p" vI (Row2.ofFlat [("F", d)] none))) (R [("u", one "F" c), ("g", .rcomp (Row2.ofFlat [("F", d)] none)), ("f", fn (one "F" c) E)])])
+/-- abstract results: hidden types and rows, with the row demanded beside them -/
+def abst : List Sig2 :=
+  let tI : Sig2 := .typ .int; let tA : Sig2 := .typ (.var 0); let vA : Sig2 := .val (.var 0)
+  let k := fun i => [Kind2.row ⟨["p", "h"], i⟩]
+  let rowUnder := fun d => Row2.tail (.var d)
+  let left := [0, 1].flatMap fun i => [Row2.nil, Row2.cons "p" vI .nil].flatMap fun pre =>
+    let d := Sig2.str (match pre with | .nil => tl | _ => .cons "p" vI tl)
+    [ .fct (k i) d (.ex [] (.str tl)), .fct (k i) d (.ex [] (R [("u", .str tl), ("v", .str tl)])),
+      .fct (k i) d (.ex [.ty] (.str (.cons "h" tA (rowUnder 1)))),
+      .fct (k i) d (.ex [] (R [("u", .str tl), ("f", fn (.str tl) E)])) ]
+  let args : List (List (Label × Sig2)) := [[("t", tI)], [("t", tI), ("x", vI)], [("F", fn E E)],
+    [("t", tI), ("F", fn E E)], [("t", tI), ("F", Id 0)], []]
+  let ups := [fn E E, fn (one "G" (Id 0)) E, fn (one "x" vI) E]
+  let res : List ASig2 :=
+    [ .ex [] (R [("t", tI)]), .ex [.ty] (R [("t", tA)]), .ex [.ty] (R [("t", tA), ("x", vA)]), .ex [] E,
+      .ex [] (R [("t", tI), ("x", vI)]), .ex [.ty] (R [("t", tA), ("x", vI)]),
+      .ex [.row ⟨["t"], 0⟩] (.str (.cons "t" tI tl)), .ex [.row ⟨[], 1⟩] (.str tl),
+      .ex [.ty] (R [("u", R [("t", tA)]), ("v", R [("x", vA)])]),
+      .ex [.ty] (R [("u", R [("t", tA)]), ("v", E)]),
+      .ex [.ty] (R [("u", R [("t", tA)]), ("f", fn (R [("t", tA), ("x", vA)]) E)]),
+      .ex [.ty] (R [("h", tA), ("t", tI)]), .ex [.ty, .ty] (R [("h", tA), ("t", .typ (.var 1))]) ] ++
+    ups.flatMap fun c => [.ex [] (R [("F", c)]), .ex [.ty] (R [("t", tA), ("F", c)]),
+      .ex [.ty] (R [("t", tA), ("F", fn (R [("x", vA)]) E)]), .ex [] (R [("t", tI), ("F", c)])]
+  left ++ args.flatMap fun a => res.map fun x => .fct [] (R (("p", vI) :: a)) x
 def prep (P : List Sig2) : Array Sig2 := (P.filter fun s => s.wfB [] && s.wkB []).eraseDups.toArray
 
 def broken (M : Array (Array Bool)) : Nat × Nat × List (Nat × Nat × Nat) := Id.run do
@@ -128,6 +152,7 @@ def runW (name : String) (P : Array Sig2) : IO Unit := do
 def main : IO Unit := do
   let F := fun i => Sig2.fct [.row ⟨["p"], i⟩] (.str tl) (.ex [] (.str tl))
   let G := fun x u => fn (.str (.cons "p" vI (Row2.ofFlat [("F", x)] none))) (one "F" u)
+  if (← IO.getEnv "ONLY").isSome then runW "abstract results" (prep abst); return
   IO.println s!"level example: old {oldB [] (F 0) (G (fn E E) (fn (one "G" (Id 0)) E))}, new {leU (F 0) (G (fn E E) (fn (one "G" (Id 0)) E))}"
   let H := Sig2.fct [.row ⟨["p"], 1⟩] (.str tl) (.ex [] (R [("u", .str tl), ("v", .str tl)]))
   let H' := fn (.str (.cons "p" vI (Row2.ofFlat [("F", Id 0)] none))) (R [("u", one "F" (fn (one "a" vI) (one "a" vI))), ("v", one "F" (fn (one "b" vI) (one "b" vI)))])
@@ -138,5 +163,6 @@ def main : IO Unit := do
   runW "two demands" (prep (polys ++ insts2))
   runW "opposite uses" (prep hard1)
   runW "polymorphic both sides" (prep hard2)
+  runW "abstract results" (prep abst)
 end Interp
 def main := Interp.main

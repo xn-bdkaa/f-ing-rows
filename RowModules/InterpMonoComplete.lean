@@ -101,7 +101,7 @@ theorem interp_mono {K : Nat} (m₀ : LV K) {Γ : Ctx2} {n : Nat} {as bs : List 
     (h₁ : ∀ a ∈ as, Sub2 Γ a w) (h₂ : ∀ b ∈ bs, Sub2 Γ w b) (hl : w.LvLe Γ n) :
     ∃ v, (fns m₀).interp n Γ Γ as bs = some v ∧ (∀ a ∈ as, Sub2 Γ a v) ∧ (∀ b ∈ bs, Sub2 Γ v b) ∧
       v.LvLe Γ n := by
-  obtain ⟨d₁, d₂, l, -⟩ := midL_complete ha hb ma mb fun a h b h' => ⟨w, h₁ a h, h₂ b h', hl⟩
+  obtain ⟨-, d₁, d₂, l, -⟩ := midL_complete ha hb ma mb fun a h b h' => ⟨w, h₁ a h, h₂ b h', hl⟩
   exact ⟨_, interp_eq_midL m₀ ha hb ma mb l, d₁, d₂, l⟩
 
 end Interp

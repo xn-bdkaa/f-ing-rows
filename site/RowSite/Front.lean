@@ -74,7 +74,7 @@ Four limits to keep in mind:
    sealing, a row variable can receive a row-polymorphic functor only of a lower level. A level
    annotation raises the limit. Applying a functor is not restricted.
 4. *The subtyping that is decided is proved transitive only on a fragment.* No case is known where `A ≤ B` and
-   `B ≤ C` are accepted and `A ≤ C` is missed: tests cover about 73,000 such chains. The
+   `B ≤ C` are accepted and `A ≤ C` is missed: tests cover about 90,000 such chains. The
    specification's subtyping is proved transitive.
 
 Also open: the solver for row witnesses in functor subtyping beyond

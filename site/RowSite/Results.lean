@@ -50,7 +50,7 @@ Read these before the list.
   not check levels: the identity functor can be applied to a module that contains the identity
   functor. These cases are tests (`ElabDTests.lean`).
 - *Limit 4: the subtyping that is decided is proved transitive only on a fragment* (below). The
-  specification's is transitive. Elsewhere the checker is tested: none of about 73,000 chains `A ≤ B ≤ C`, in fixed families of functor
+  specification's is transitive. Elsewhere the checker is tested: none of about 90,000 chains `A ≤ B ≤ C`, in fixed families of functor
   signatures, is broken. If one were, sealing in two steps could succeed where sealing in one step
   fails: a gap in completeness, not in soundness.
 - *Rows are interpolated between their bounds.* When neither the exact remainder nor the largest row
@@ -61,9 +61,11 @@ Read these before the list.
   found whenever one exists. The core step is proved for bounds without binders: if any type of the
   required level lies between the bounds, the checker finds one (`midL_complete`, `interp_mono`), and
   for signatures without binders it decides the specification's subtyping (`leT_iff_mono`). For
-  functors with row parameters, it accepts every pair the specification relates, and is transitive,
-  when the signatures inside have no binders and the parameters occur only as tails of records reached
-  through record fields (`leT_fct_complete`, `leT_trans_fct`). Against brute force on
+  sealing, and for functors with row parameters and abstract results, it accepts every pair the
+  specification relates, and is transitive, when the signatures inside have no binders and what
+  matching has to find occurs, if a row, only as tails of records reached through record fields, and,
+  if a type, as a type component (`leT_fct_complete`, `leAT_ex_complete`, `leT_trans_fct`,
+  `leAT_trans_ex`). Against brute force on
   single fields, all 36,118 solvable problems were solved.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
   is not transitive for functor subtyping, so functor subtyping and sealing solve the row

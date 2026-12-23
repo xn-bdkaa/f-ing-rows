@@ -252,6 +252,11 @@ theorem reach_dom : ∀ {a b : Sig2} {r r' : Row2}, Reach a b r r' → a.WF (ks 
 
 end Rows
 
+theorem reach_free {d : Nat} : ∀ {a b : Sig2} {r r' : Row2}, Reach a b r r' → b.Free d →
+    (Sig2.str r').Free d
+  | _, _, _, _, .here, h => h
+  | _, _, _, _, .field _ hb hr, h => reach_free hr (Free_fields h _ hb)
+
 /-! ## A row parameter occurs in the domain -/
 
 theorem reach_root {Δ : Ctx2} {σ : Subst2} {i : Nat} {s : Sig2} (hs : s.Mono) : s.Rooted i →
@@ -293,6 +298,8 @@ theorem rowI_core (hw : WitFits Δ ks rs) (ms : s.Mono) (mC : C.Mono) (ms' : s'.
         (∀ j (hj : j < ks.length) L (hk : ks[j] = .row L), rs' j = (sol j hj L hk).choose) →
         WitFits Δ ks rs' ∧ Sub2 Δ s' (s.subst (Subst2.inst ks.length 0 ts rs')) ∧
           Sub2 Δ (C.subst (Subst2.inst ks.length 0 ts rs')) C' ∧
+          (∀ d, s'.Free d → (∀ j < ks.length, ∀ π, (rs j).tailVar = some π → d ≤ π) →
+            ∀ j (hj : j < ks.length) L, ks[j] = .row L → (rs' j).rename (fun i => i - d + d) = rs' j) ∧
           ∀ j (hj : j < ks.length) L, ks[j] = .row L →
             (rs' j).WK Δ ∧ (rs' j).WF Δ ∧ ∀ p ∈ (rs' j).fields, p.2.Mono := by
   let k := ks.length
@@ -372,7 +379,7 @@ theorem rowI_core (hw : WitFits Δ ks rs) (ms : s.Mono) (mC : C.Mono) (ms' : s'.
     have lc := ((Tail2.LvLe_iff _).mp (hw j hj L hk).2).1 _ hcm
     have ok := midL_complete nA nU (fun a h => (hA a h).2.1) (fun u h => (hU' u h).2.1)
       (fun a h u h' => ⟨c, (hA a h).1, (hU' u h').1, lc⟩)
-    exact ⟨hh L.lv j l nA nU (fun a h => (hA a h).2.1) (fun u h => (hU' u h).2.1) ok.2.2.1, ok⟩
+    exact ⟨hh L.lv j l nA nU (fun a h => (hA a h).2.1) (fun u h => (hU' u h).2.1) ok.2.2.2.1, ok⟩
   -- the solved rows
   have solved : ∀ j (hj : j < k) L, ks[j] = .row L → ∃ fs t,
       rowOf (h L.lv j) j B = some (.nest (Row2.ofFlat fs t)) ∧ (fs.map Prod.fst).Nodup ∧
@@ -392,7 +399,7 @@ theorem rowI_core (hw : WitFits Δ ks rs) (ms : s.Mono) (mC : C.Mono) (ms' : s'.
       (fs.map Prod.fst).Nodup ∧
       (∀ p ∈ fs, (∃ c, (p.1, c) ∈ (rs j).fields) ∧ (∀ A ∈ boundsOf Lo j p.1, Sub2 Δ A p.2) ∧
         (∀ U ∈ boundsOf B j p.1, Sub2 Δ p.2 U) ∧ p.2.LvLe Δ L.lv ∧
-        p.2.Mono ∧ p.2.WK Δ ∧ p.2.WF Δ) ∧
+        p.2.Mono ∧ (p.2.WK Δ ∧ p.2.WF Δ) ∧ ∀ d, s'.Free d → p.2.Free d) ∧
       (∀ l U, (j, l, U) ∈ B.1 → ∃ G, (l, G) ∈ fs) ∧ (∀ π, t = some π ↔ (j, π) ∈ B.2) := by
     intro j hj L hk
     obtain ⟨fs, t, e, nd, hfs, hl, ht⟩ := solved j hj L hk
@@ -402,14 +409,18 @@ theorem rowI_core (hw : WitFits Δ ks rs) (ms : s.Mono) (mC : C.Mono) (ms' : s'.
       exact Option.some.inj (hsp.symm.trans e)
     · obtain ⟨⟨U, hU⟩, e⟩ := hfs p hp
       obtain ⟨c, hcm, -, -, hA, hU'⟩ := fld j hj L hk p.1 U hU
-      obtain ⟨e', d₁, d₂, lm, m, ok⟩ := itp j hj L hk p.1 U hU
+      obtain ⟨e', fr, d₁, d₂, lm, m, ok⟩ := itp j hj L hk p.1 U hU
       rw [e', Option.some.injEq] at e
       rw [← e]
-      exact ⟨⟨c, hcm⟩, d₁, d₂, lm, m, ok (fun a h => (hA a h).2.2) fun u h => (hU' u h).2.2⟩
+      exact ⟨⟨c, hcm⟩, d₁, d₂, lm, m, ok (fun a h => (hA a h).2.2) fun u h => (hU' u h).2.2,
+        fun d hd => fr d (.inl fun A hA => by
+          obtain ⟨q, q', hq, -, -, hm', -⟩ := sndL.1 _ (mem_boundsOf.mp hA)
+          exact Free_fields (reach_free hq hd) _ hm')⟩
   have tailGiven : ∀ {j π}, j < k → (j, π) ∈ B.2 → (rs j).tailVar = some π := fun hj hπ => by
     obtain ⟨r, r', hr, ht, _, e⟩ := sndB.2 _ hπ
     exact (atC hr ht hj).2 _ e
-  refine ⟨fun j hj L hk => ?_, dom_new ms fs hd ?_, cod_new hw mC fC Cw hc ?_, fun j hj L hk => ?_⟩
+  refine ⟨fun j hj L hk => ?_, dom_new ms fs hd ?_, cod_new hw mC fC Cw hc ?_, fun d hd ht' j hj L hk => ?_,
+    fun j hj L hk => ?_⟩
   · -- the new row fits
     obtain ⟨fs, t, e, nd, hfs, -, ht⟩ := solved' j hj L hk
     have hR := hw j hj L hk
@@ -464,13 +475,18 @@ theorem rowI_core (hw : WitFits Δ ks rs) (ms : s.Mono) (mC : C.Mono) (ms' : s'.
     exact ⟨G, hG, (hfs' _ hG).2.2.1 _ (mem_boundsOf.mpr hB)⟩
   · obtain ⟨fs, t, e, -, hfs, -, ht⟩ := solved' j hj L hk
     rw [e]
+    simp only [Tail2.rename, Tail2.nest.injEq]
+    exact Free_ofFlat (fun p hp => (hfs p hp).2.2.2.2.2.2 d hd) fun π hπ =>
+      ht' j hj π (tailGiven hj ((ht π).mp hπ))
+  · obtain ⟨fs, t, e, -, hfs, -, ht⟩ := solved' j hj L hk
+    rw [e]
     refine ⟨Row2.WK_ofFlat (fun p hp => ?_) fun π hπ => ?_,
       (Row2.WF_iff _ _).mpr fun p hp => ?_, fun p hp => ?_⟩
-    · exact (hfs p hp).2.2.2.2.2.1
+    · exact (hfs p hp).2.2.2.2.2.1.1
     · obtain ⟨⟨K, hK, -⟩, -⟩ := (hw j hj L hk).1.2.2.2 π (tailGiven hj ((ht π).mp hπ))
       exact ⟨K, hK⟩
     · rw [Row2.ofFlat_fields] at hp
-      exact (hfs p hp).2.2.2.2.2.2
+      exact (hfs p hp).2.2.2.2.2.1.2
     · rw [Tail2.ofFlat_fields] at hp
       exact (hfs p hp).2.2.2.2.1
 

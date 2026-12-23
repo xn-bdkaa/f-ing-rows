@@ -2096,3 +2096,14 @@ gone from `leT_fct_complete`. The induction needs a weaker hypothesis than a com
 `W` below several functors has a different instance for each, so only *pairs* of bounds stay separated
 (`Pairs`). That is enough, because a record's field is demanded pair by pair, and the lower bounds agree
 on tails. Lower bounds exist because a row parameter is rooted in the domain (`reach_root`).
+
+**Abstract results and sealing (2026-12-23).** Before proving (∃), a probe found a miss: a demand on a
+row that mentions a type hidden by the result was dropped by the collector. The test pools had no
+functor with a row parameter against an abstract result. Fix (`solveF`): the types behind the result's
+binders are looked up in the argument's own fields (`ownRows`), since `[= τ]` is invariant; its rows are
+taken empty; the problem is then solved under the left result's binders, and the rows are moved out of
+them. Pool "abstract results": the checker without interpolation breaks 490 of 15,933 chains, the
+official one none of 16,777.
+Proofs: `leAT_ex_complete` (nothing is demanded of hidden rows, `drop_rows`), `leT_fct_complete` with
+`∃` on both sides. `midL` mentions only variables that both sides mention (`Sig2.Free`), so the rows can
+be moved out.

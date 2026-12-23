@@ -115,13 +115,60 @@ def sameWit (n : Nat) (w w' : Wit) : Bool :=
 
 def Kind2.isRow : Kind2 → Bool | .row _ => true | .ty => false
 
+/-- A tail moved out of `d` binders it does not mention. -/
+def unshiftT? (d : Nat) (t : Tail2) : Option Tail2 :=
+  if Sig2.str (.tail ((t.rename (· - d)).rename (· + d))) = Sig2.str (.tail t) then
+    some (t.rename (· - d)) else none
+
+/-- The argument's own rows: the exact remainder without what the parameter must lack. Its level may be
+too high, so it is no candidate; it tells which types a result can hide. -/
+def ownRows (Δ : Ctx2) (ks : List Kind2) (rs : Nat → Tail2) (i : Nat) : Tail2 :=
+  match ks[i]? with
+  | some (.row K) => .nest (Row2.ofFlat ((rs i).fields.filter fun p => p.1 ∉ K.lacks)
+      ((rs i).tailVar.filter fun π => Δ.lacksB π K.lacks))
+  | _ => .var 0
+
+/-- Rows for the binders of an abstract result: nothing is demanded of a record tail, and a row
+component is as found. -/
+def hidRows (ky : List Kind2) (C' : Sig2) (rs : Nat → Tail2) (i : Nat) : Tail2 :=
+  match ky[i]? with
+  | some (.row _) => match (C'.rowRoot i).bind fun p => C'.lookupPath p with
+    | some (Sig2.rcomp _) => rs i
+    | _ => .nest .nil
+  | _ => .var 0
+
+/-- The interpolated candidate for (fct). With an abstract result `∃ky. C'`, a demand on a row may
+mention `ky`. Type components are equal along subtyping, so the types behind `ky` are those of the
+argument's own fields: they are looked up first (`w`), and the demands are taken from `C'` with them.
+All is done under the binders `kx` of the left result, which the rows cannot mention. -/
+def solveF (R : Fns) (Δ : Ctx2) (ks ks' : List Kind2) (s : Sig2) (x : ASig2) (s' : Sig2) (x' : ASig2)
+    (w₀ : Option Wit) : Option Wit :=
+  match x, x' with
+  | .ex kx C, .ex ky C' =>
+    let n := ks.length; let m := ks'.length; let a := kx.length; let b := ky.length
+    let C₁ := C.rename fun i => if i < a then i + n else if i < a + n then i - a else i + m
+    let C'₁ := C'.rename (Ren.lift (· + a) b)
+    let hid := w₀.bind fun w =>
+      wits ky (C₁.subst (Subst2.inst n 0 (fun i => (w.1 i).shift a)
+        fun i => (ownRows Δ ks w.2 i).shift a)) C'₁
+    match hid with
+    | none => solveI R Δ ks (fctProbs ks ks' s x s' x') (w₀.map fun (w : Wit) => w.1)
+    | some v =>
+      let C₂ := C'₁.subst (Subst2.inst b 0 v.1 (hidRows ky C'₁ v.2))
+      (solveI R (kx ++ Δ) ks [(.ex [] C₁, .ex [] C₂, true),
+          (.ex [] (s.rename (Ren.lift (· + (a + m)) n)), .ex [] (s'.rename (· + a)), false)] none).bind
+        fun r => ((List.range n).mapM fun i => match (ks[i]? : Option Kind2) with
+            | some (.row _) => unshiftT? a (r.2 i)
+            | _ => some (.var 0)).map fun (rs : List Tail2) =>
+          ((w₀.map fun (w : Wit) => w.1).getD fun _ => .int, fun i => rs.getD i (.var 0))
+
 /-- The first candidate that `p` accepts: the exact witness `w₀`, the solver's (D8 or the generator),
 the interpolated one. A candidate that repeats one already refused is skipped, and nothing is
 interpolated when there is no row to solve for: otherwise refusing nested functors takes time
 exponential in their depth. An interpolated witness must be well-kinded and well-formed, so that a
 coercion exists. -/
-def firstOk (R : Fns) (Δ : Ctx2) (ks : List Kind2) (w₀ : Option Wit) (probs : List Prob)
-    (p : Wit → Bool) : Option Wit :=
+def firstOk (itp : Option Wit → Option Wit) (Δ : Ctx2) (ks : List Kind2) (w₀ : Option Wit)
+    (probs : List Prob) (p : Wit → Bool) : Option Wit :=
   match w₀.filter p with
   | some w => some w
   | none =>
@@ -130,7 +177,7 @@ def firstOk (R : Fns) (Δ : Ctx2) (ks : List Kind2) (w₀ : Option Wit) (probs :
   | some w => some w
   | none =>
     if !ks.any Kind2.isRow then none else
-    (solveI R Δ ks probs ((w₀.orElse fun _ => sol).map (·.1))).filter fun w =>
+    (itp (w₀.orElse fun _ => sol)).filter fun w =>
       witOkB Δ ks w.1 w.2 && !(w₀.any (sameWit ks.length w)) && !(sol.any (sameWit ks.length w)) && p w
 
 /-- Domain and codomain of the result, under `m` binders already in Δ. `ub`: the upper bounds there. -/
@@ -177,7 +224,7 @@ def leS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v �
     let try_ := fun (w : (Nat → Ty) × (Nat → Tail2)) =>
       let σ := Subst2.inst ks.length ks'.length w.1 w.2
       witFitsB Δ ks w.2 && R.le Δ s' (s₀.subst σ) && R.leA Δ (x.subst σ) x'
-    (firstOk R Δ ks (wits ks s' s₀) (fctProbs ks ks' s₀ x s' x') try_).isSome
+    (firstOk (solveF R Δ ks ks' s₀ x s' x') Δ ks (wits ks s' s₀) (fctProbs ks ks' s₀ x s' x') try_).isSome
   | _, _ => false
   else false
 
@@ -189,7 +236,8 @@ def leAS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v 
   match x, y with
   | .ex ks s, .ex ks' s' =>
     let Δ := ks ++ Γ
-    (firstOk R Δ ks' (wits ks' s s') (exProbs ks ks' s s') fun w =>
+    (firstOk (fun w => solveI R Δ ks' (exProbs ks ks' s s') (w.map (·.1))) Δ ks' (wits ks' s s')
+        (exProbs ks ks' s s') fun w =>
       witFitsB Δ ks' w.2 && R.le Δ s (s'.subst (Subst2.inst ks'.length ks.length w.1 w.2))).isSome
   else false
 
@@ -353,7 +401,7 @@ theorem leR_sound {R : Fns} {Γ : Ctx2} (ih : ∀ s t, R.le Γ s t = true → Su
   exact ⟨n + 1, .str g (Row2.tailLeB_sound h.1)⟩
 
 /-- What `firstOk` returns was accepted, and where it comes from. -/
-theorem firstOk_spec {R : Fns} {Δ : Ctx2} {ks : List Kind2} {w₀ : Option Wit} {probs : List Prob}
+theorem firstOk_spec {R : Option Wit → Option Wit} {Δ : Ctx2} {ks : List Kind2} {w₀ : Option Wit} {probs : List Prob}
     {p : Wit → Bool} {w : Wit} (h : firstOk R Δ ks w₀ probs p = some w) :
     p w = true ∧ (w₀ = some w ∨ complSolver maxLv Δ ks probs = some w ∨ witOkB Δ ks w.1 w.2 = true) := by
   unfold firstOk at h
@@ -376,7 +424,7 @@ theorem firstOk_spec {R : Fns} {Δ : Ctx2} {ks : List Kind2} {w₀ : Option Wit}
         exact ⟨h₂.2, .inr (.inr h₂.1.1.1)⟩
 
 /-- An accepted exact or solver's witness is enough. -/
-theorem firstOk_of {R : Fns} {Δ : Ctx2} {ks : List Kind2} {w₀ : Option Wit} {probs : List Prob}
+theorem firstOk_of {R : Option Wit → Option Wit} {Δ : Ctx2} {ks : List Kind2} {w₀ : Option Wit} {probs : List Prob}
     {p : Wit → Bool} (hp : ∀ w w', sameWit ks.length w w' = true → p w = p w') {w : Wit}
     (h : w₀ = some w ∨ complSolver maxLv Δ ks probs = some w) (hw : p w = true) :
     (firstOk R Δ ks w₀ probs p).isSome := by
@@ -550,7 +598,7 @@ theorem fns_of_subTW {K : Nat} : ∀ m : LV K,
               asubTW maxLv (complSolver maxLv) K (ks' ++ Γ)
                 (x.subst (Subst2.inst ks.length ks'.length w.1 w.2)) x'
             else false) = true →
-          (firstOk R (ks' ++ Γ) ks (wits ks s' s₀) (fctProbs ks ks' s₀ x s' x') fun w =>
+          (firstOk (solveF R (ks' ++ Γ) ks ks' s₀ x s' x') (ks' ++ Γ) ks (wits ks s' s₀) (fctProbs ks ks' s₀ x s' x') fun w =>
             witFitsB (ks' ++ Γ) ks w.2 &&
               R.le (ks' ++ Γ) s' (s₀.subst (Subst2.inst ks.length ks'.length w.1 w.2)) &&
               R.leA (ks' ++ Γ) (x.subst (Subst2.inst ks.length ks'.length w.1 w.2)) x').isSome := fun w hc hw => by
@@ -592,7 +640,8 @@ theorem fns_of_subTW {K : Nat} : ∀ m : LV K,
           witFitsB (ks ++ Γ) ks' w.2 && subTW maxLv (complSolver maxLv) K (ks ++ Γ) s
             (s'.subst (Subst2.inst ks'.length ks.length w.1 w.2))
           else false) = true →
-        (firstOk R (ks ++ Γ) ks' (wits ks' s s') (exProbs ks ks' s s') fun w =>
+        (firstOk (fun w => solveI R (ks ++ Γ) ks' (exProbs ks ks' s s') (w.map (·.1))) (ks ++ Γ) ks'
+          (wits ks' s s') (exProbs ks ks' s s') fun w =>
           witFitsB (ks ++ Γ) ks' w.2 &&
             R.le (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length w.1 w.2))).isSome := fun w hc hw => by
       split at hw

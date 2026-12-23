@@ -36,7 +36,7 @@ theorem witOkB_good {Δ : Ctx2} {ks : List Kind2} {w : Wit} (h : witOkB Δ ks w.
     simp only [List.getElem?_eq_getElem hi, hk] at this
     exact Tail2.wfB_sound _ this
 
-theorem firstOk_good {R : Fns} {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {probs : List Prob}
+theorem firstOk_good {R : Option Wit → Option Wit} {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {probs : List Prob}
     {p : Wit → Bool} {w : Wit} (hk : src.WK Δ) (hw : src.WF Δ)
     (h : firstOk R Δ ks (wits ks src tgt) probs p = some w) : WitGood Δ ks w := by
   rcases (firstOk_spec h).2 with h | h | h
@@ -49,7 +49,7 @@ theorem firstOk_good {R : Fns} {Δ : Ctx2} {ks : List Kind2} {src tgt : Sig2} {p
 /-- The witness (fct) uses, chosen as in the checker, and checked to be well-kinded. -/
 def pickFct (R : Fns) (Γ : Ctx2) (ks : List Kind2) (s : Sig2) (x : ASig2) (ks' : List Kind2)
     (s' : Sig2) (x' : ASig2) : Option Wit :=
-  (firstOk R (ks' ++ Γ) ks (wits ks s' s) (fctProbs ks ks' s x s' x') fun w =>
+  (firstOk (solveF R (ks' ++ Γ) ks ks' s x s' x') (ks' ++ Γ) ks (wits ks s' s) (fctProbs ks ks' s x s' x') fun w =>
     witFitsB (ks' ++ Γ) ks w.2 && R.le (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length w.1 w.2)) &&
       R.leA (ks' ++ Γ) (x.subst (Subst2.inst ks.length ks'.length w.1 w.2)) x').filter fun w =>
     witWKB (ks' ++ Γ) ks w.1 w.2
@@ -57,7 +57,8 @@ def pickFct (R : Fns) (Γ : Ctx2) (ks : List Kind2) (s : Sig2) (x : ASig2) (ks' 
 /-- The witness (ex) uses. -/
 def pickEx (R : Fns) (Γ : Ctx2) (ks : List Kind2) (s : Sig2) (ks' : List Kind2) (s' : Sig2) :
     Option Wit :=
-  (firstOk R (ks ++ Γ) ks' (wits ks' s s') (exProbs ks ks' s s') fun w =>
+  (firstOk (fun w => solveI R (ks ++ Γ) ks' (exProbs ks ks' s s') (w.map (·.1))) (ks ++ Γ) ks'
+    (wits ks' s s') (exProbs ks ks' s s') fun w =>
     witFitsB (ks ++ Γ) ks' w.2 && R.le (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length w.1 w.2))).filter
     fun w => witWKB (ks ++ Γ) ks' w.1 w.2
 

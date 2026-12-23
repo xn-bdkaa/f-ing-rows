@@ -280,8 +280,53 @@ theorem Ctx2.Lacks.sub {Γ : Ctx2} {j : Nat} {L L' : List Label} (h : Γ.Lacks j
     (hs : ∀ l ∈ L', l ∈ L) : Γ.Lacks j L' := by
   obtain ⟨K, hK, hl⟩ := h; exact ⟨K, hK, fun l hm => hl l (hs l hm)⟩
 
+/-- `s` does not mention the innermost `d` binders. -/
+def Sig2.Free (d : Nat) (s : Sig2) : Prop := s.rename (fun i => i - d + d) = s
+
+theorem Free_fields {d : Nat} {r : Row2} (h : (Sig2.str r).Free d) : ∀ p ∈ r.fields, p.2.Free d := by
+  have e : r.rename (fun i => i - d + d) = r := by
+    simpa only [Sig2.Free, Sig2.rename, Sig2.str.injEq] using h
+  have e' : r.fields.map (fun p => (p.1, p.2.rename fun i => i - d + d)) = r.fields.map id := by
+    rw [← Row2.rename_fields, e, List.map_id]
+  intro p hp
+  exact congrArg Prod.snd (List.map_inj_left.mp e' p hp)
+
+theorem Free_tail {d : Nat} {r : Row2} (h : (Sig2.str r).Free d) {π : Nat} (hπ : r.tailVar = some π) :
+    d ≤ π := by
+  have e : r.rename (fun i => i - d + d) = r := by
+    simpa only [Sig2.Free, Sig2.rename, Sig2.str.injEq] using h
+  have := Row2.rename_tailVar (fun i => i - d + d) r
+  rw [e, hπ, Option.map_some, Option.some.injEq] at this
+  omega
+
+theorem rename_ofFlat' (g : Nat → Nat) : ∀ (fs : List (Label × Sig2)) (t : Option Nat),
+    (Row2.ofFlat fs t).rename g = Row2.ofFlat (fs.map fun p => (p.1, p.2.rename g)) (t.map g)
+  | [], none => rfl
+  | [], some _ => rfl
+  | (l, s) :: fs, t => by
+      simp only [Row2.ofFlat, Row2.rename, List.map_cons, rename_ofFlat' g fs t]
+
+theorem Free_ofFlat {d : Nat} {fs : List (Label × Sig2)} {t : Option Nat}
+    (hf : ∀ p ∈ fs, p.2.Free d) (ht : ∀ π, t = some π → d ≤ π) :
+    (Row2.ofFlat fs t).rename (fun i => i - d + d) = Row2.ofFlat fs t := by
+  rw [rename_ofFlat']
+  congr 1
+  · have e : ∀ p ∈ fs, (p.1, p.2.rename fun i => i - d + d) = id p := fun p hp => by
+      rw [show p.2.rename (fun i => i - d + d) = p.2 from hf p hp]; rfl
+    rw [List.map_congr_left e, List.map_id]
+  · cases t with
+    | none => rfl
+    | some π => simp only [Option.map_some, Option.some.injEq]; have := ht π rfl; omega
+
+theorem Free_fct {d : Nat} {s t : Sig2} :
+    (Sig2.fct [] s (.ex [] t)).Free d ↔ s.Free d ∧ t.Free d := by
+  have e : ∀ g : Nat → Nat, Ren.lift g 0 = g := fun g => by funext i; simp [Ren.lift]
+  simp only [Sig2.Free, Sig2.rename, ASig2.rename, List.length_nil, e, Sig2.fct.injEq, ASig2.ex.injEq,
+    true_and]
+
 /-- What the interpolant of `as` and `bs` satisfies. -/
 def MidOk (Γ : Ctx2) (n : Nat) (as bs : List Sig2) (m : Sig2) : Prop :=
+  (∀ d, (∀ a ∈ as, a.Free d) ∨ (∀ b ∈ bs, b.Free d) → m.Free d) ∧
   (∀ a ∈ as, Sub2 Γ a m) ∧ (∀ b ∈ bs, Sub2 Γ m b) ∧ m.LvLe Γ n ∧ m.Mono ∧
     ((∀ a ∈ as, a.WK Γ ∧ a.WF Γ) → (∀ b ∈ bs, b.WK Γ ∧ b.WF Γ) → m.WK Γ ∧ m.WF Γ)
 
@@ -305,7 +350,8 @@ theorem midL_complete_aux {Γ : Ctx2} {n : Nat} : ∀ (N : Nat) {as bs : List Si
         obtain ⟨_, h⟩ := hb b₀ (List.mem_cons_self ..) ▸ hp.le ha (List.mem_cons_self ..)
         cases h; rfl
       rw [midL] <;> try simp
-      exact ⟨fun a h => ha a h ▸ Sub2.refl _ _, fun b h => hb b h ▸ Sub2.refl _ _, trivial, .val,
+      exact ⟨fun d h => h.elim (fun h => h _ (List.mem_cons_self ..)) (fun h => hb b₀ (List.mem_cons_self ..) ▸ h _ (List.mem_cons_self ..)),
+        fun a h => ha a h ▸ Sub2.refl _ _, fun b h => hb b h ▸ Sub2.refl _ _, trivial, .val,
         fun w _ => w _ (List.mem_cons_self ..)⟩
     | @typ t =>
       have hb : ∀ b ∈ b₀ :: bs', b = .typ t := fun b hb => by
@@ -314,7 +360,8 @@ theorem midL_complete_aux {Γ : Ctx2} {n : Nat} : ∀ (N : Nat) {as bs : List Si
         obtain ⟨_, h⟩ := hb b₀ (List.mem_cons_self ..) ▸ hp.le ha (List.mem_cons_self ..)
         cases h; rfl
       rw [midL] <;> try simp
-      exact ⟨fun a h => ha a h ▸ Sub2.refl _ _, fun b h => hb b h ▸ Sub2.refl _ _, trivial, .typ,
+      exact ⟨fun d h => h.elim (fun h => h _ (List.mem_cons_self ..)) (fun h => hb b₀ (List.mem_cons_self ..) ▸ h _ (List.mem_cons_self ..)),
+        fun a h => ha a h ▸ Sub2.refl _ _, fun b h => hb b h ▸ Sub2.refl _ _, trivial, .typ,
         fun w _ => w _ (List.mem_cons_self ..)⟩
     | @str ra₀ na₀ fa₀ =>
       obtain ⟨rb₀, rfl⟩ := SubH.str_left le₀.choose_spec
@@ -403,12 +450,26 @@ theorem midL_complete_aux {Γ : Ctx2} {n : Nat} : ∀ (N : Nat) {as bs : List Si
         exact ⟨hl, rfl⟩
       have keys : (L.map fun l => (l, midL (As.filterMap (·.fld l)) (Bs.filterMap (·.fld l)))).map
           Prod.fst = L := by rw [List.map_map]; exact List.map_id _
-      refine ⟨fun a ha => ?_, fun b hb => ?_, ?_, ?_, fun wa wb => ?_⟩
+      refine ⟨fun d hd => ?_, fun a ha => ?_, fun b hb => ?_, ?_, ?_, fun wa wb => ?_⟩
+      · show Sig2.rename _ (Sig2.str _) = _
+        simp only [Sig2.rename, Sig2.str.injEq]
+        refine Free_ofFlat (fun p h => ?_) fun π h => ?_
+        · obtain ⟨l, hl, rfl⟩ := List.mem_map.mp h
+          have down : ∀ {xs : List Sig2}, (∀ x ∈ xs, x.Free d) →
+              ∀ c ∈ xs.filterMap (·.fld l), c.Free d := fun {xs} h c hc => by
+            obtain ⟨x, hx, e⟩ := List.mem_filterMap.mp hc
+            cases x <;> simp only [Sig2.fld, reduceCtorEq] at e
+            exact Free_fields (h _ hx) _ (List.mem_of_lookup e)
+          exact (key l hl).1 d (hd.imp down down)
+        · obtain ⟨⟨rb, hrb, e⟩, h'⟩ := htail π h
+          rcases hd with hd | hd
+          · exact Free_tail (hd _ a₀m) (h' _ a₀m)
+          · exact Free_tail (hd _ hrb) e
       · obtain ⟨ra, rfl⟩ := has a ha
         refine Sub2.of_fields (fun p h => ?_) ?_
         · obtain ⟨hl, e⟩ := mem h
           obtain ⟨c, hc, hm⟩ := hfa _ hl _ ha
-          exact ⟨c, hm, e ▸ (key _ hl).1 c (List.mem_filterMap.mpr ⟨_, ha, hc⟩)⟩
+          exact ⟨c, hm, e ▸ (key _ hl).2.1 c (List.mem_filterMap.mpr ⟨_, ha, hc⟩)⟩
         · unfold Row2.TailLe
           rw [Row2.ofFlat_tailVar]
           cases ht : Bs.findSome? Sig2.tail? with
@@ -420,7 +481,7 @@ theorem midL_complete_aux {Γ : Ctx2} {n : Nat} : ∀ (N : Nat) {as bs : List Si
           refine ⟨_, by rw [Row2.ofFlat_fields]; exact List.mem_map.mpr ⟨p.1, hl, rfl⟩, ?_⟩
           cases mb _ hb with
           | str nd _ =>
-            exact (key _ hl).2.1 p.2 (List.mem_filterMap.mpr ⟨_, hb, lookup_of_mem_nodupL nd h⟩)
+            exact (key _ hl).2.2.1 p.2 (List.mem_filterMap.mpr ⟨_, hb, lookup_of_mem_nodupL nd h⟩)
         · unfold Row2.TailLe
           rw [Row2.ofFlat_tailVar]
           cases ht : rb.tailVar with
@@ -435,7 +496,7 @@ theorem midL_complete_aux {Γ : Ctx2} {n : Nat} : ∀ (N : Nat) {as bs : List Si
             · rw [ht] at t; cases t
             · rw [e, ← t₁, ← t, ht]
       · refine (Row2.LvLe_iff _).mpr ⟨fun p h => ?_, fun π h => ?_⟩
-        · obtain ⟨hl, e⟩ := mem h; rw [e]; exact (key _ hl).2.2.1
+        · obtain ⟨hl, e⟩ := mem h; rw [e]; exact (key _ hl).2.2.2.1
         · rw [Row2.ofFlat_tailVar] at h
           obtain ⟨⟨rb, hb, e⟩, -⟩ := htail π h
           obtain ⟨w, h₁, h₂, hl'⟩ := hp _ a₀m _ hb
@@ -445,7 +506,7 @@ theorem midL_complete_aux {Γ : Ctx2} {n : Nat} : ∀ (N : Nat) {as bs : List Si
           · exact ((Row2.LvLe_iff _).mp hl').2 π (t.symm.trans e)
       · refine .str ?_ fun p h => ?_
         · rw [Row2.labels_ofFlat, keys]; exact ndl
-        · obtain ⟨hl, e⟩ := mem h; rw [e]; exact (key _ hl).2.2.2.1
+        · obtain ⟨hl, e⟩ := mem h; rw [e]; exact (key _ hl).2.2.2.2.1
       · -- well-kinded and well-formed
         have sub : ∀ l ∈ L, l ∈ ra₀.labels := fun l hl => by
           obtain ⟨c, -, hm⟩ := hfa l hl _ a₀m
@@ -458,7 +519,7 @@ theorem midL_complete_aux {Γ : Ctx2} {n : Nat} : ∀ (N : Nat) {as bs : List Si
             cases x <;> simp only [Sig2.fld, reduceCtorEq] at e
             have hm := List.mem_of_lookup e
             exact ⟨((Row2.WK_iff _ _).mp (h _ hx).1).1 _ hm, Row2.WF_of_fields (h _ hx).2.2.2 _ hm⟩
-          exact (key l hl).2.2.2.2 (down wa) (down wb)
+          exact (key l hl).2.2.2.2.2 (down wa) (down wb)
         obtain ⟨k₀, w₀⟩ := wa _ a₀m
         refine ⟨Row2.WK_ofFlat (fun p h => ?_) fun π h => ((Row2.WK_iff _ _).mp k₀).2 π
           ((htail π h).2 _ a₀m), Sig2.WF_str_ofFlat (by rw [keys]; exact ndl) (by
@@ -496,7 +557,7 @@ theorem midL_complete_aux {Γ : Ctx2} {n : Nat} : ∀ (N : Nat) {as bs : List Si
         fun h => List.mem_filterMap.mpr ⟨_, h, rfl⟩
       have sD := szL_step (g := Sig2.dom?) (fun _ _ => dom_lt) (bs := As) (List.ne_nil_of_mem b₀m)
       have sC := szL_step (g := Sig2.cod?) (fun _ _ => cod_lt) (bs := Bs) (List.ne_nil_of_mem a₀m)
-      obtain ⟨d₁, d₂, d₃, d₄, d₅⟩ := midL_complete_aux (Γ := Γ) (n := n) N
+      obtain ⟨d₀, d₁, d₂, d₃, d₄, d₅⟩ := midL_complete_aux (Γ := Γ) (n := n) N
         (as := Bs.filterMap Sig2.dom?) (bs := As.filterMap Sig2.dom?) (by omega)
         (List.ne_nil_of_mem (mD b₀m)) (List.ne_nil_of_mem (mD a₀m))
         (fun c hc => by obtain ⟨_, h⟩ := invD hc; cases mb _ h with | fct h _ => exact h)
@@ -506,7 +567,7 @@ theorem midL_complete_aux {Γ : Ctx2} {n : Nat} : ∀ (N : Nat) {as bs : List Si
           obtain ⟨w, h₁, h₂, hl⟩ := hp _ ha _ hb
           obtain ⟨d, _, e₁, e₂, e₃, -⟩ := fct_between h₁ h₂ hl
           exact ⟨d, e₁, e₂, e₃⟩)
-      obtain ⟨c₁, c₂, c₃, c₄, c₅⟩ := midL_complete_aux (Γ := Γ) (n := n) N
+      obtain ⟨c₀, c₁, c₂, c₃, c₄, c₅⟩ := midL_complete_aux (Γ := Γ) (n := n) N
         (as := As.filterMap Sig2.cod?) (bs := Bs.filterMap Sig2.cod?) (by omega)
         (List.ne_nil_of_mem (mC a₀m)) (List.ne_nil_of_mem (mC b₀m))
         (fun c hc => by obtain ⟨_, h⟩ := invC hc; cases ma _ h with | fct _ h => exact h)
@@ -516,8 +577,13 @@ theorem midL_complete_aux {Γ : Ctx2} {n : Nat} : ∀ (N : Nat) {as bs : List Si
           obtain ⟨w, h₁, h₂, hl⟩ := hp _ ha _ hb
           obtain ⟨_, c, -, -, -, e₁, e₂, e₃⟩ := fct_between h₁ h₂ hl
           exact ex_between e₁ e₂ e₃)
-      refine ⟨fun a ha => ?_, fun b hb => ?_, ⟨fun _ h => by simp at h, d₃, fun _ h => by simp at h, c₃⟩,
+      refine ⟨fun d hd => ?_, fun a ha => ?_, fun b hb => ?_, ⟨fun _ h => by simp at h, d₃, fun _ h => by simp at h, c₃⟩,
         .fct d₄ c₄, fun wa wb => ?_⟩
+      · have fD : ∀ {xs : List Sig2}, (∀ x ∈ xs, x.Free d) → ∀ c ∈ xs.filterMap Sig2.dom?, c.Free d :=
+          fun h c hc => by obtain ⟨_, hx⟩ := invD hc; exact (Free_fct.mp (h _ hx)).1
+        have fC : ∀ {xs : List Sig2}, (∀ x ∈ xs, x.Free d) → ∀ c ∈ xs.filterMap Sig2.cod?, c.Free d :=
+          fun h c hc => by obtain ⟨_, hx⟩ := invC hc; exact (Free_fct.mp (h _ hx)).2
+        exact Free_fct.mpr ⟨d₀ d (hd.symm.imp fD fD), c₀ d (hd.imp fC fC)⟩
       · obtain ⟨_, _, rfl, -, -⟩ := has a ha
         exact Sub2.mono_fct (d₂ _ (mD ha)) (c₁ _ (mC ha))
       · obtain ⟨_, _, rfl, -, -⟩ := hbs b hb
@@ -536,7 +602,7 @@ theorem midL_complete_aux {Γ : Ctx2} {n : Nat} : ∀ (N : Nat) {as bs : List Si
 /-- **Interpolation is complete without binders**, for any number of bounds. If each lower bound is
 separated from each upper one by some signature of level at most `n`, not necessarily the same for all
 pairs, then one signature, `midL as bs`, of level at most `n`, is above all the lower bounds and below
-all the upper ones. -/
+all the upper ones. It mentions only variables that both sides mention (`Sig2.Free`). -/
 theorem midL_complete {Γ : Ctx2} {n : Nat} {as bs : List Sig2} (ha : as ≠ []) (hb : bs ≠ [])
     (ma : ∀ a ∈ as, a.Mono) (mb : ∀ b ∈ bs, b.Mono) (h : Pairs Γ n as bs) :
     MidOk Γ n as bs (midL as bs) := midL_complete_aux _ (Nat.le_refl _) ha hb ma mb h
@@ -546,7 +612,7 @@ theorem mid_complete {Γ : Ctx2} {n : Nat} {a b w : Sig2} (ha : a.Mono) (hb : b.
     (h₁ : Sub2 Γ a w) (h₂ : Sub2 Γ w b) (hl : w.LvLe Γ n) :
     Sub2 Γ a (mid a b) ∧ Sub2 Γ (mid a b) b ∧ (mid a b).LvLe Γ n := by
   have one : ∀ {x c : Sig2}, x ∈ [c] → x = c := fun h => by simpa using h
-  obtain ⟨p, q, r, -⟩ := midL_complete (Γ := Γ) (n := n) (as := [a]) (bs := [b]) (by simp) (by simp)
+  obtain ⟨-, p, q, r, -⟩ := midL_complete (Γ := Γ) (n := n) (as := [a]) (bs := [b]) (by simp) (by simp)
     (fun x h => one h ▸ ha) (fun x h => one h ▸ hb) fun x h y h' => ⟨w, one h ▸ h₁, one h' ▸ h₂, hl⟩
   exact ⟨p a (by simp), q b (by simp), r⟩
 
