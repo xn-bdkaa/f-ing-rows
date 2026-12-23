@@ -2142,3 +2142,12 @@ order). The relation need not be symmetric or transitive, so abstract types may 
 *Next:* rule (fct) with row parameters, on the fragment of `leT_fct_complete`: read `ρ` by the pairs of
 rows the two coercions make of related arguments; the result needs `A → W₁ → U` against `A → W₂ → U`,
 which is `Conv.comp` with `Conv.coherent`.
+
+**Coherence for row parameters (2026-12-23).** `CoherenceRow.lean`, as planned. A row parameter is read as
+`RowR`: two values, each converted from one of two related records. `intro_rel`: arguments converted into two
+instances of `Σ` are related at `Σ` itself, which is also coherence of sealing. `elim_rel`: results related
+at `C`, converted out of the two instances, are related. One extra step: the second conversion must apply
+to the functor's result, so that result must be a value of the instance. It is, by using the functor's
+relation once more with the **same** row on both sides (`rowR_same`, `same_inst`).
+Open: abstract results together with row parameters, where both ends of a conversion are open; that the
+solver's rows have no binders inside, so that `coeT` itself is covered without that hypothesis.

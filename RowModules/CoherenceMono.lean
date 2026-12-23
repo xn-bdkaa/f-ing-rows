@@ -15,8 +15,8 @@ row. For signatures without binders:
   one (`coeT_trans_coherent`).
 
 So `A → W₁ → U` and `A → W₂ → U` behave alike. This is the step that coherence of rule (fct) needs: a field
-of a row is converted into the chosen row, and out of it again. That rule itself, with row parameters, is
-tested (`Archive/Coherence.lean`) and not proved.
+of a row is converted into the chosen row, and out of it again. That rule itself is in
+`CoherenceRow.lean`.
 -/
 
 namespace RowModules

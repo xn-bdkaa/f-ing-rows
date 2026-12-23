@@ -127,3 +127,4 @@ import RowModules.Join2bLevels
 import RowModules.LogRel
 import RowModules.Abstraction
 import RowModules.CoherenceMono
+import RowModules.CoherenceRow

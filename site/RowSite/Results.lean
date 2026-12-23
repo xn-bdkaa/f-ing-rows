@@ -176,11 +176,12 @@ fields and a tail whose type is the row's witness.
   For example, a field in a hidden row cannot be observed (`ReprRow.same`). By a logical relation for the
   target; clients are compared by integer results. `fundamental`, `abstraction`,
   `module_abstraction`.
-- *Coherence, in part.* The checker may choose among several rows. Can a program observe the
-  choice? For signatures without binders the way taken does not matter: converting through one
-  signature or another, or in one step, gives results that behave alike (`coeT_two_ways`,
-  `coeT_trans_coherent`). For functors with row parameters this is tested only
-  (`Archive/Coherence.lean`).
+- *Coherence, on a fragment.* Several rows may do for one subtyping. The choice cannot be observed:
+  two coercions that hide different rows when sealing, or that instantiate a functor's row
+  parameters differently, take values that behave alike to values that behave alike
+  (`seal_coherent`, `fct_coherent`). This is for signatures without binders inside, rows used as
+  tails of records reached through record fields, and functors with a plain result. For such
+  signatures, sealing in two steps also behaves like sealing in one (`coeT_trans_coherent`).
 - *Kinding in the target.* Scoping is a separate judgement on target types and terms. Every
   signature elaboration builds is well-kinded (all operations, both joins included), so a
   closed program elaborates to a term with no free type variable: every annotation, and every

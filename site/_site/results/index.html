@@ -225,11 +225,12 @@ value a module evaluates to has exactly the fields of its signature.
 there, when each hidden type or row may be read as any relation between its two implementations.
 For example, a field in a hidden row cannot be observed (<code>ReprRow.same</code>). By a logical relation for the
 target; clients are compared by integer results. <code>fundamental</code>, <code>abstraction</code>,
-<code>module_abstraction</code>.</p></li><li><p><strong>Coherence, in part.</strong> The checker may choose among several rows. Can a program observe the
-choice? For signatures without binders the way taken does not matter: converting through one
-signature or another, or in one step, gives results that behave alike (<code>coeT_two_ways</code>,
-<code>coeT_trans_coherent</code>). For functors with row parameters this is tested only
-(<code>Archive/Coherence.lean</code>).</p></li><li><p><strong>Kinding in the target.</strong> Scoping is a separate judgement on target types and terms. Every
+<code>module_abstraction</code>.</p></li><li><p><strong>Coherence, on a fragment.</strong> Several rows may do for one subtyping. The choice cannot be observed:
+two coercions that hide different rows when sealing, or that instantiate a functor's row
+parameters differently, take values that behave alike to values that behave alike
+(<code>seal_coherent</code>, <code>fct_coherent</code>). This is for signatures without binders inside, rows used as
+tails of records reached through record fields, and functors with a plain result. For such
+signatures, sealing in two steps also behaves like sealing in one (<code>coeT_trans_coherent</code>).</p></li><li><p><strong>Kinding in the target.</strong> Scoping is a separate judgement on target types and terms. Every
 signature elaboration builds is well-kinded (all operations, both joins included), so a
 closed program elaborates to a term with no free type variable: every annotation, and every
 witness the solver contributed, is in scope. <code>elab_ws</code>, <code>elabS2_wk</code>, <code>ASig2.joinB_wk</code>,

@@ -117,10 +117,11 @@ may be incomplete.
    **Normalisation** and **abstraction** are proved (`LogRel.lean`, `Abstraction.lean`): closed modules
    evaluate to a value, and a client cannot tell apart two modules of one signature that are related
    there, whatever types and rows they hide. **Coherence**, whether the choice of row witnesses can be
-   observed, is proved for signatures without binders, where it says that the signature passed through on
-   the way does not matter (`CoherenceMono.lean`: `coeT_two_ways`, `coeT_trans_coherent`). For functors with
-   row parameters it is tested: on 476 pairs with several rows that work, all their coercions behaved
-   alike in 8,128 runs (`Archive/Coherence.lean`). The proof for them is next.
+   observed: it cannot, on the fragment of `leT_fct_complete`, for sealing (`seal_coherent`) and for
+   functors with row parameters and a plain result (`fct_coherent`, `CoherenceRow.lean`). Without binders,
+   the signature passed through on the way does not matter either (`CoherenceMono.lean`). Not covered:
+   functors with row parameters **and** an abstract result, and polymorphic functors inside. Tested on 476
+   pairs with several rows that work, 8,128 runs, no difference (`Archive/Coherence.lean`).
 
 ## Evidence
 `RowModules/Archive/LevelledRows.lean`: pools of well-formed signatures with levels 0, 1 and 2 in
