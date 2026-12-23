@@ -225,8 +225,11 @@ value a module evaluates to has exactly the fields of its signature.
 there, when each hidden type or row may be read as any relation between its two implementations.
 For example, a field in a hidden row cannot be observed (<code>ReprRow.same</code>). By a logical relation for the
 target; clients are compared by integer results. <code>fundamental</code>, <code>abstraction</code>,
-<code>module_abstraction</code>. <em>Open:</em> coherence, that is, whether two derivations of one subtyping with
-different row witnesses give coercions that behave alike.</p></li><li><p><strong>Kinding in the target.</strong> Scoping is a separate judgement on target types and terms. Every
+<code>module_abstraction</code>.</p></li><li><p><strong>Coherence, in part.</strong> The checker may choose among several rows. Can a program observe the
+choice? For signatures without binders the way taken does not matter: converting through one
+signature or another, or in one step, gives results that behave alike (<code>coeT_two_ways</code>,
+<code>coeT_trans_coherent</code>). For functors with row parameters this is tested only
+(<code>Archive/Coherence.lean</code>).</p></li><li><p><strong>Kinding in the target.</strong> Scoping is a separate judgement on target types and terms. Every
 signature elaboration builds is well-kinded (all operations, both joins included), so a
 closed program elaborates to a term with no free type variable: every annotation, and every
 witness the solver contributed, is in scope. <code>elab_ws</code>, <code>elabS2_wk</code>, <code>ASig2.joinB_wk</code>,

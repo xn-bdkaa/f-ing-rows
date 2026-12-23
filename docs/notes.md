@@ -2132,3 +2132,13 @@ required.
 with a row parameter the two instantiate it at different rows; the relation to pick for the parameter is
 the pairs of the two coerced arguments. The result then composes the coercion into the row's field with
 the one out of it, so the induction must be about compositions `A ≤ W ≤ U`, not single coercions.
+
+**Coherence, first part (2026-12-23).** `Archive/Coherence.lean` compares the coercions of all rows that
+work, on built inhabitants: no differences; a control (changed constants) is seen in 1,024 of 1,576
+comparisons. `CoherenceMono.lean`: a *conversion* is what one or several coercions do to values (`Conv`).
+Two conversions between the same signatures take related values to related values, by induction on the
+first with inversion of the second; they compose, by induction on the middle signature (domains swap the
+order). The relation need not be symmetric or transitive, so abstract types may be read by any relation.
+*Next:* rule (fct) with row parameters, on the fragment of `leT_fct_complete`: read `ρ` by the pairs of
+rows the two coercions make of related arguments; the result needs `A → W₁ → U` against `A → W₂ → U`,
+which is `Conv.comp` with `Conv.coherent`.

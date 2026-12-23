@@ -175,9 +175,12 @@ fields and a tail whose type is the row's witness.
   there, when each hidden type or row may be read as any relation between its two implementations.
   For example, a field in a hidden row cannot be observed (`ReprRow.same`). By a logical relation for the
   target; clients are compared by integer results. `fundamental`, `abstraction`,
-  `module_abstraction`. _Open:_ coherence, that is, whether two derivations of one subtyping with
-  different row witnesses give coercions that behave alike.
-
+  `module_abstraction`.
+- *Coherence, in part.* The checker may choose among several rows. Can a program observe the
+  choice? For signatures without binders the way taken does not matter: converting through one
+  signature or another, or in one step, gives results that behave alike (`coeT_two_ways`,
+  `coeT_trans_coherent`). For functors with row parameters this is tested only
+  (`Archive/Coherence.lean`).
 - *Kinding in the target.* Scoping is a separate judgement on target types and terms. Every
   signature elaboration builds is well-kinded (all operations, both joins included), so a
   closed program elaborates to a term with no free type variable: every annotation, and every

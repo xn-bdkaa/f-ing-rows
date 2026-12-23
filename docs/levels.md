@@ -116,8 +116,11 @@ may be incomplete.
 4. *Properties of the language.* Elaboration is a function, so a program has one meaning.
    **Normalisation** and **abstraction** are proved (`LogRel.lean`, `Abstraction.lean`): closed modules
    evaluate to a value, and a client cannot tell apart two modules of one signature that are related
-   there, whatever types and rows they hide. **Coherence** is open: whether two derivations of `S ≤ T`,
-   with different row witnesses, give coercions that behave alike.
+   there, whatever types and rows they hide. **Coherence**, whether the choice of row witnesses can be
+   observed, is proved for signatures without binders, where it says that the signature passed through on
+   the way does not matter (`CoherenceMono.lean`: `coeT_two_ways`, `coeT_trans_coherent`). For functors with
+   row parameters it is tested: on 476 pairs with several rows that work, all their coercions behaved
+   alike in 8,128 runs (`Archive/Coherence.lean`). The proof for them is next.
 
 ## Evidence
 `RowModules/Archive/LevelledRows.lean`: pools of well-formed signatures with levels 0, 1 and 2 in
