@@ -141,8 +141,9 @@ and complete on stated fragments.</p></li><li><p><strong>Declarative rules</stro
 complete for the narrower rules with exact subtyping.</p></li><li><p><strong>Conservative over a fragment of F-ing</strong> (generative functors, type components of kind Ω, a
 monomorphic core): on programs without rows, the elaborator accepts exactly the programs
 F-ing's rules for that fragment accept, with F-ing's signatures.</p></li><li><p><strong>The worked examples</strong> run on the Lean elaborator as tests.</p></li></ul><p>Subtyping and elaboration are total functions, because rows have <em>levels</em>, like predicative
-universes. Without them the checker loops on a two-line example, a row version of Lillibridge's
-loop for translucent sums.</p><p>Four limits to keep in mind:</p><ol start="1"><li><p><strong>Soundness and completeness are for different relations.</strong> Whatever is accepted is correct for
+universes. Without them subtyping is undecidable: it can encode a machine whose halting problem is
+undecidable. The checker already loops on a two-line example, a row version of Lillibridge's loop
+for translucent sums.</p><p>Four limits to keep in mind:</p><ol start="1"><li><p><strong>Soundness and completeness are for different relations.</strong> Whatever is accepted is correct for
 the specification's subtyping. Completeness is proved for a smaller relation, exact subtyping, and
 for the specification's own only on a fragment of functor signatures: elsewhere a program that
 needs more may be rejected.</p></li><li><p><strong>The specification's own subtyping is not known to be decidable.</strong></p></li><li><p><strong>A functor cannot receive its equals when signatures are compared.</strong> In functor subtyping and

@@ -112,13 +112,15 @@ may be incomplete.
 ## Next
 2. *Bounds with binders*: polymorphic functors and components `[= Ξ]`, `[= r]` inside the signatures. The
    list of interpolation shapes may be incomplete there.
-3. *Undecidability without levels.* **Proved when row components are compared for equality**
-   (`Undecidable.lean`, `halts_iff`): subtyping without levels then encodes Pierce's row machines, whose
-   halting is undecidable. The encoding is Lillibridge's for translucent sums (thesis, 1997, §10.9), with
-   `⟨..ρ⟩` for opaque types and `⟨x : A⟩` for transparent ones. That row machines are undecidable is cited,
-   not formalized. **Open for our own rule**, where `⟨r⟩ ≤ ⟨r'⟩` is subtyping both ways: halting machines are
-   accepted there too, but the converse needs that equivalent rows can be exchanged without making
-   derivations longer. Decidability of `Sub2` with levels is open.
+3. *Undecidability without levels.* **Proved** (`halts_iff_spec`, `UndecidableSpec.lean`): the
+   specification's subtyping without the level condition encodes Pierce's row machines, whose halting is
+   undecidable. So levels, or some other restriction, are needed. The encoding is Lillibridge's for translucent
+   sums (thesis, 1997, §10.9), with `⟨..ρ⟩` for opaque types and `⟨x : A⟩` for transparent ones. Our rule compares
+   row components by subtyping both ways, where his compares for equality; the proof for that is new here
+   (`UndecidableU.lean`, `UndecidableEq.lean`).
+   *Provisos.* Witnesses are required to be well-kinded and well-formed (`Sub2` asks only that they fit).
+   That row machines are undecidable is cited, not formalized. Decidability of `Sub2` **with** levels is
+   open; the official checker decides a relation between exact subtyping and `Sub2`.
 4. *Properties of the language.* Elaboration is a function, so a program has one meaning.
    **Normalisation** and **abstraction** are proved (`LogRel.lean`, `Abstraction.lean`): closed modules
    evaluate to a value, and a client cannot tell apart two modules of one signature that are related

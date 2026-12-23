@@ -16,9 +16,8 @@ constraints, not levels; and row components `⟨r⟩` are related only when equa
 transparent types are. `halts_iff`: a machine halts if and only if `state ≤ L` for its encoding. So a
 decision procedure for `EH` would decide halting (`decideHalts`).
 
-*Not shown:* the same for the specification's own rule, where `⟨r⟩ ≤ ⟨r'⟩` when each record is a subtype of the
-other. There a witness is determined only up to equivalence. That a halting machine's encoding is
-accepted holds there too, since `EH` is included in it; the converse is open.
+The same for the specification's own rule, where `⟨r⟩ ≤ ⟨r'⟩` when each record is a subtype of the other, is
+`halts_iff_spec` (`UndecidableSpec.lean`).
 -/
 
 open RowModules

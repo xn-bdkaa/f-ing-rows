@@ -2162,3 +2162,12 @@ derivation to a run is by induction on height; exchanging a witness for an equiv
 middle may be reflexivity. It would follow from: signatures that are subtypes of each other are equal up
 to a normal form, with height-preserving exchange. `ASig2.nf_canonical` says so for the relation with
 levels; at the tag `baseline-stratified` the relation had none.
+
+**Undecidability for the specification's own rule (2026-12-23).** The gap above is closed, without normal
+forms. Derivations are measured by *cost*: how deeply instantiations that put a row with fields for a
+parameter are nested. Matching binders with binders, or with the empty row, is free. Substitution keeps the
+cost and transitivity adds it (`CH.subst`, `CH.trans`). `free_equiv`: what is equivalent to a signature of
+the encoding is so for free. The induction reads each variable of the other signature in two ways, one per
+direction; it is linked to a parameter of ours (a component `⟨..ρ⟩` meets one), or rigid and unknown in one
+direction, and then the empty row does in the other. So registers can replace the witnesses a derivation
+happens to use, and each machine step costs at least one.

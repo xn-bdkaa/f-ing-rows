@@ -60,8 +60,9 @@ axioms.
 - *The worked examples* run on the Lean elaborator as tests.
 
 Subtyping and elaboration are total functions, because rows have _levels_, like predicative
-universes. Without them the checker loops on a two-line example, a row version of Lillibridge's
-loop for translucent sums.
+universes. Without them subtyping is undecidable: it can encode a machine whose halting problem is
+undecidable. The checker already loops on a two-line example, a row version of Lillibridge's loop
+for translucent sums.
 
 Four limits to keep in mind:
 
