@@ -675,8 +675,8 @@ re-heighted (heights depend only on the type-erased skeleton, `SubXW.reheight`).
 generator's `[= Ξ]` case is mutual exact subtyping (no normal-form equations), `SubXH.sig` has no
 normal-form condition, and `genSolver`'s guard kind-cleans proposed type witnesses.
 
-**The checker does not terminate** (2026-12-19, `TermLoop.lean`; `notes.md`, "Termination").
-The checker and the coercions run on fuel; soundness holds for any fuel and completeness for
+**The unrestricted checker does not terminate** (2026-12-19, `TermLoop.lean`; `notes.md`,
+"Termination"). `subA` and its coercions run on fuel; soundness holds for any fuel and completeness for
 enough fuel, so the fuelled checker is a semi-decision procedure: a derivable `Σ ≤ Σ'` is
 accepted at some fuel, but a non-derivable one may be refuted only by running out of fuel. A
 two-line loop, Rossberg's OCaml loop adapted to rows, shows this happens:
@@ -690,75 +690,32 @@ solver, in particular the exact rule), so it is a genuine non-subtyping that the
 refute. Non-derivability in the spec relation `Sub2`, which has transitivity, is not proved. The earlier claim that such loops need instantiation to add binders to a functor's
 prefix was wrong: copying a functor that mentions the binder being instantiated suffices. Fuel
 needed by *terminating* problems is also not bounded by any linear function of the depth
-(copy-swap families, `TermProbe.lean`). **Small rows terminate** (`SmallRows.lean`, `SmallRowsStable.lean`): `subS` is the checker
-that tries a witness only when its rows are *small*, with no binder node (functor, `[= Ξ]`, `∃`)
-among their fields at any depth, as in 1ML's small types. It is sound (`subS_sound`), and its answer no longer changes from some fuel on
-(`subS_stable`), so a fuel-free version halts. That holds for the exact rule and for any solver
-whose proposals stabilise in fuel (`SolverStable`). The solver need not propose small rows,
-since `subS` checks that itself. The checker's own solver does stabilise (`genSolver_stable`,
-`SolverStable.lean`), so `subS genSolver` terminates (`subS_stable_gen`). D8 saturates once the
-fuel exceeds its first argument's depth. The generator is a chain of `Option` binds, so a
-successful run is unchanged by more fuel, and its output stabilises even if it loops (it is then
-`none` at every fuel). It is also complete (`subS_complete`, `SmallRowsComplete.lean`, any
-solver): on rooted, kinded, well-formed signatures it accepts every exact subtyping whose
-functor and `∃` witnesses are small (`SubXHS`). So `subS genSolver` is sound, terminating, and
-complete for exact subtyping with small witnesses on the rooted fragment.
+(copy-swap families, `Archive/TermProbe.lean`).
 
-**Medium rows terminate too** (user goal 2026-12-19: make as much as possible decidable;
-`MediumRows.lean`, `MediumRowsStable.lean`, `MediumRowsComplete.lean`). A *medium* row witness
-may contain functors and `[= Ξ]` components, as long as none of them binds a row variable
-(`Sig2.rbn = 0`). This is exactly what the loop needs excluded: its witness holds the
-row-polymorphic `N`. `subM` checks medium witnesses. It is sound (`subM_sound`), terminates with
-the checker's solver (`subM_stable_gen`), and is complete for exact subtyping with medium
-witnesses on the rooted fragment (`subM_complete`). The termination measure is (row-binding
-nodes, binder nodes, size), compared lexicographically. Small rows are medium. `MediumTest`
-shows a functor field that `subM` and `subA` accept and `subS` rejects. Only witnesses that
-carry row-polymorphic functors or row-binding `[= Ξ]` are left to the fuel-bounded `subA`.
-
-**Stratified rows terminate** (user decision 2026-12-19; `StratRows.lean`,
-`StratRowsStable.lean`, `StratRowsComplete.lean`, `StratRowsTests.lean`). Every row-binding node
-gets a level `lvl ks`, an arbitrary function of its binder list. Substitution never changes
-binder lists, so copies keep their levels. A witness for the row binders of `ks` may carry
-row-binding nodes of lower levels only. For **every** assignment, `subT lvl` is sound
-(`subT_sound`). Its answer stabilises in fuel with the checker's solver (`subT_stable_gen`). It
-is complete on the rooted fragment for exact subtyping whose witnesses respect the levels
-(`subT_complete`). *Caveat (2026-12-19):* stabilisation gives no computable fuel bound when the
-generator (unification for unrooted types) is involved. Its stabilisation is classical, and it
-is not level-checked, so it may loop. With exact witnesses (any fuel-free solver), subtyping is decided by
-`subTD` (`StratRowsW.lean`, `StratRowsWEq.lean`). It is a total function defined by well-founded
-recursion, sound (`subTD_sound`), and complete on rooted signatures for exact subtyping with
-level-respecting witnesses (`subTD_complete`). Any fuel-free solver may be plugged in, since the checker
-re-checks its proposals. `stdSolver` runs the checker's solver at a fuel computed from the
-problem's size, a heuristic bound with no theorem that it suffices.
-
-**A decidable elaborator** (2026-12-23; `CoeTW.lean`, `CoeTWEq.lean`, `ElabD.lean`).
-`elabMD lvl sv` has no fuel: coercions (`coeD`, `coeAD`) are defined by well-founded recursion,
-application by `matchAppTW`, and modules by recursion on syntax. It is a total function, sound
-for typing (`elabMD_sound`) and for the declarative rules (`elabMD_decl`). With
-`lvl = List.length` and `stdSolver` it agrees with `elabM2` on all 83 checks of the test suite
-(`ElabDTests.lean`). It stands beside `elabM2`, which is unchanged. Not proved: completeness of
-`elabMD`.
-
-**Complete without rootedness** (2026-12-23; `SubXWT.lean`, `HeightW.lean`,
-`SubTDComplete.lean`). `subTD lvl (complSolver lvl)` accepts every exact subtyping between
-kinded, well-formed signatures whose row witnesses respect the levels, rooted or not
-(`subTD_complete_all`). `complSolver` runs the checker's solver at a provably sufficient fuel:
-the height of an exact derivation does not depend on types, so it is computed by well-founded
-recursion with row witnesses found by lookup (`hgtS`, `SubXWT.hgt`). The decision is relative
-to *exact* subtyping: a problem that only the spec relation `Sub2` derives may be rejected
-(D8 finds some of these).
-* The measure is the multiset of levels: per-level counts from the top, then binder nodes,
-  size and a tag, compared lexicographically (`LexF`, `lexF_wf`).
-* `lvl = 0` gives medium rows.
-* Every assignment excludes the loop, whose witness contains its own binding node.
-* The annotation-free assignment `lvl ks = ks.length` already lets a one-binder row-polymorphic
-  functor pass through a two-binder one (`StratTest`).
-* Not covered by any assignment that depends only on binder lists: passing a functor through one
-  with the same binder list. Declared levels on row binders would cover that. They need a level
-  in `Kind2`, and the theorems already hold for them. The measure is (binder nodes, size): small substitutions add no binder node
-(`Sig2.bn_subst`). It rejects the loop's witness at once. On 3,000 random problems it agreed
-with `subA` (exact rule) on every one. The checker's real solver and the elaborator still use
-`subA`; switching the language to small rows is a design option, not done.
+**Decision: stratified rows are the official system** (user, 2026-12-23; `Official.lean`).
+* *Rule.* A functor or `∃` that binds a row has a level, its number of binders (`stdLvl`). A row
+  that instantiates one of its row variables may carry row-binding functors and `∃` of strictly
+  lower level only. No annotations are needed. Copies keep their level, because substitution
+  never changes a binder list. The loop is excluded: its witness contains its own binder.
+* *Subtyping* is decided by `subtypeB`, a total function by well-founded recursion on the
+  per-level counts of row-binding nodes from the top, then binder nodes, then size
+  (`StratRowsMeasure.lean`, `StratRowsW.lean`). It is sound for `Sub2` (`subtypeB_sound`) and
+  complete for exact subtyping with level-respecting row witnesses, rooted or not
+  (`subtypeB_complete`). A pair that only `Sub2` relates may be rejected; D8 finds some.
+* *The solver's fuel* is the height of an exact derivation. It does not depend on types, so it
+  is computed beforehand (`hgtS`, `SubXWT.hgt`, `complSolver`).
+* *Elaboration* is `elabModule`, total, with coercions by well-founded recursion (`CoeTW.lean`).
+  Terms are typed (`elabModule_typed`) and signatures derivable (`elabModule_decl`).
+* *Status against the unrestricted system.* `elabM2` stays as the reference without levels. Its
+  completeness (`elab_complete`) and conservativity over F-ing (`elab_iff_fing`) are **not yet
+  transferred** to `elabModule`. On the 83 checks of the test suite the two agree, signatures
+  included (`ElabDTests.lean`).
+* *Known gap.* A row-binding functor cannot pass through one with equally many binders. The
+  theorems hold for every assignment of levels to binder lists, so declared levels would be
+  covered, but only levels that can differ between equal binder lists close this gap.
+* *Archived* (`RowModules/Archive/`, `lake build RowModulesArchive`): the small- and medium-row
+  checkers, which are special cases (medium rows are `lvl = 0`), the results that answers
+  stabilise in fuel, the level-checked elaborator with fuel, and the probes.
 
 **Lean syntax (2026-12-11).** `Syntax2.lean`, `Subst2.lean` and `Translate2.lean` define the
 objects of §1 (both stages), well-formedness (§2), substitution and the translation (§6), with

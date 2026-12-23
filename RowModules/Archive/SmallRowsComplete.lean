@@ -1,4 +1,4 @@
-import RowModules.SmallRows
+import RowModules.Archive.SmallRows
 import RowModules.CheckerRooted
 
 /-!
@@ -10,6 +10,9 @@ solver (`subS_complete`), because the exact witnesses are tried first and are th
 derivation uses. Together with `subS_sound` and `subS_stable_gen`, `subS genSolver` is a sound
 and terminating checker for exact subtyping with small witnesses, and complete for it on the
 rooted fragment.
+
+**Archived (2026-12-23).** Superseded by the stratified checker (`StratRows.lean`, `Official.lean`);
+kept for later research. Built by `lake build RowModulesArchive`.
 -/
 
 namespace RowModules

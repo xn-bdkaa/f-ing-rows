@@ -6,7 +6,7 @@ import RowModules.CoeTWEq
 
 `hgtS lvl K s t` follows the exact checker with row witnesses found by lookup (`rowsOf`) and
 `int` for every type witness, by well-founded recursion on the measure of
-`StratRowsStable.lean`. Heights do not depend on types, so if `s ≤ t` has a level-respecting
+`StratRowsMeasure.lean`. Heights do not depend on types, so if `s ≤ t` has a level-respecting
 exact derivation at all, it has one of height `hgtS lvl K s t` (`SubXWT.hgt`), also when `hgtS`
 is computed from any erase-equal signatures. This is the fuel the generator needs.
 -/

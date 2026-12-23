@@ -1,24 +1,22 @@
-import RowModules.SubTDComplete
+import RowModules.Official
 import RowModules.TermLoop
 import RowModules.ExamplesTests
 
 /-!
-# The decidable elaborator on the test suite (2026-12-19)
+# The official elaborator on the test suite
 
 Every `#guard check` / `#guard fails` of `Source2Tests.lean` and `ExamplesTests.lean`, rerun with
-the decidable elaborator `elabMD` (levels: number of binders; solver: `complSolver`).
+`elabModule`. An accepted module must also get the same signature as from `elabM2`.
 -/
 
 namespace RowModules.ElabDTest
 
-def byLen : List Kind2 → Nat := List.length
-
 def checkD (M : ModE2) : Bool :=
-  match elabMD byLen (complSolver byLen) Source2Tests.C₀ M with
-  | some (x, e) => Tm.infer [] e == some x.tr
-  | none => false
+  match elabModule Source2Tests.C₀ M, elabM2 Source2Tests.C₀ M with
+  | some (x, e), some (y, _) => Tm.infer [] e == some x.tr && decide (Sig2.sig x = Sig2.sig y)
+  | _, _ => false
 
-def failsD (M : ModE2) : Bool := (elabMD byLen (complSolver byLen) Source2Tests.C₀ M).isNone
+def failsD (M : ModE2) : Bool := (elabModule Source2Tests.C₀ M).isNone
 
 end RowModules.ElabDTest
 
@@ -170,8 +168,8 @@ def Funr : Sig2 := .fct [] (.str .nil)
 def Gunr : Sig2 := .fct [] (.str .nil)
   (.ex [.ty] (.str (.cons "x" (.val (.var 0)) (.cons "f" (.val (.arr (.var 0) (.var 0))) .nil))))
 
-#guard subTD byLen (complSolver byLen) [] Funr Gunr
-#guard !subTD byLen (fun _ _ _ => none) [] Funr Gunr
-#guard !subTD byLen (complSolver byLen) [] TermLoop.N TermLoop.M
+#guard subtypeB [] Funr Gunr
+#guard !subTD stdLvl (fun _ _ _ => none) [] Funr Gunr
+#guard !subtypeB [] TermLoop.N TermLoop.M
 
 end RowModules.ElabDTest

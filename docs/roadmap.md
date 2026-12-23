@@ -11,8 +11,8 @@ with the gaps below: target type safety (M1.1), kinding (M1.2), elaboration comp
 rooted fragment (M1.3), conservativity over F-ing (M1.4).** The core scope (M0–M2) and its
 deliverables (D-Lean, D-Spec, D-Doc) are complete. The results are weaker than first stated in these ways:
 * completeness is proved on fragments only (exact rule: first-order linear targets; unrooted
-  types: given exact row witnesses), and the checker runs on fuel: it does **not** terminate on all inputs
-  (two-line loop, `TermLoop.lean`, 2026-12-19), so it is a semi-decision procedure;
+  types: given exact row witnesses), and the unrestricted checker does **not** terminate on all inputs
+  (two-line loop, `TermLoop.lean`); the official, stratified one is total (2026-12-23);
 * D8's row-witness solver is proved best (M4) on the first-order fragment when its glbs are
   greatest, and tested elsewhere; ⊓ is not always greatest (counterexample, 2026-12-19);
   lacks implication (M3) is tested only;
@@ -128,23 +128,16 @@ Each is self-contained and can be done before or alongside M2.
    `joinFlex_J4_defined` is again "iff the shared components agree". About 1,000 lines.
 2. *Fuel and termination.* The elaborator recurses on syntax; the checker runs on fuel.
    Recorded as open (user decision 2026-12-18) after a paper analysis, then explored
-   (2026-12-19, `TermProbe.lean`): needed fuel is not bounded by any linear function of the
+   (2026-12-19, `Archive/TermProbe.lean`): needed fuel is not bounded by any linear function of the
    depth (copy-swap families). **Resolved negatively 2026-12-19** (`TermLoop.lean`,
    `loop_false`): a two-line loop, Rossberg's OCaml loop adapted to rows, on which the exact
    checker reaches the same problem again three fuel units deeper; `not_subXH`: the problem has
-   no exact derivation, so the checker cannot refute a genuine non-subtyping. *Small rows
-   terminate* (`SmallRowsStable.lean`, `subS_stable`): the variant that accepts only witnesses
-   without binder nodes is sound and stabilises in fuel, with the exact rule and with the
-   checker's own solver (`genSolver_stable`, `subS_stable_gen`), and complete for exact
-   subtyping with small witnesses on the rooted fragment (`subS_complete`). *Medium rows*
-   (witnesses may carry functors and `[= Ξ]` that bind no row) are sound, terminating and
-   complete on the rooted fragment too (`subM_sound`, `subM_stable_gen`, `subM_complete`). So
-   are *stratified rows*, for every level assignment on binder lists (`subT_sound`,
-   `subT_stable_gen`, `subT_complete`). These are stabilisation
-   results; decidability is by fuel-free definitions: `subTD` for subtyping (sound, complete on
-   rooted signatures) and `elabMD` for elaboration (total and sound, `ElabD.lean`). Unrooted
-   completeness of `subTD` is done (2026-12-23, `subTD_complete_all`). Next for this line:
-   completeness of `elabMD`, declared levels in `Kind2`.
+   no exact derivation, so the checker cannot refute a genuine non-subtyping. **Decided 2026-12-23: stratified
+   rows are the official system** (`Official.lean`, `layer2-spec.md` §9): `subtypeB` decides
+   subtyping (sound; complete for exact subtyping with level-respecting witnesses) and
+   `elabModule` is a total, sound elaborator. Small and medium rows and the fuel results are
+   archived (`RowModules/Archive/`). Open: completeness and F-ing conservativity for
+   `elabModule` (proved for `elabM2`); declared levels.
 3. *Unrooted completeness*. **Done 2026-12-19** (`checkerComplete`, `matchAppComplete`,
    `elab_complete`; `SubXHErase.lean`, `Match2GenExact.lean`, `SubXWKind.lean`,
    `Match2GenFctComplete.lean`, `CheckerExact.lean`). On the way: the generator's `[= Ξ]` case is

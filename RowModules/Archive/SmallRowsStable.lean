@@ -1,4 +1,4 @@
-import RowModules.SmallRows
+import RowModules.Archive.SmallRows
 
 /-!
 # The small-row checker stabilises (2026-12-19)
@@ -9,6 +9,9 @@ number of binder nodes of the two sides, then on their size. A binder step (func
 `[= Ξ]`) removes a node on each side, and the substituted side gains none because the witnesses
 are small (`Sig2.bn_subst`). A record step descends into fields, which are smaller and have no
 more binder nodes.
+
+**Archived (2026-12-23).** Superseded by the stratified checker (`StratRows.lean`, `Official.lean`);
+kept for later research. Built by `lake build RowModulesArchive`.
 -/
 
 namespace RowModules
@@ -42,26 +45,6 @@ theorem Stab.all {α : Type} (l : List α) (P : Nat → α → Bool)
   | cons a l ih =>
     exact Stab.of_eq (fun f => by simp [List.all_cons])
       ((h a (by simp)).and (ih fun b hb => h b (by simp [hb])))
-
-mutual
-  theorem Row2.fields_bound : ∀ r : Row2, ∀ p ∈ r.fields, p.2.bn ≤ r.bn ∧ p.2.ssz + 1 ≤ r.ssz
-    | .nil, p, h => by simp [Row2.fields] at h
-    | .cons l s r, p, h => by
-        simp only [Row2.fields, List.mem_cons] at h
-        rcases h with rfl | h
-        · simp only [Row2.bn, Row2.ssz]; omega
-        · have := Row2.fields_bound r p h
-          simp only [Row2.bn, Row2.ssz]; omega
-    | .tail t, p, h => by
-        have := Tail2.fields_bound t p h
-        simpa [Row2.bn, Row2.ssz] using this
-  theorem Tail2.fields_bound : ∀ t : Tail2, ∀ p ∈ t.fields, p.2.bn ≤ t.bn ∧ p.2.ssz + 1 ≤ t.ssz
-    | .var _, p, h => by simp [Tail2.fields] at h
-    | .nest r, p, h => by
-        have := Row2.fields_bound r p h
-        simp only [Tail2.fields] at h
-        simp only [Tail2.bn, Tail2.ssz]; omega
-end
 
 /-- `g` agrees with `g'` from some fuel on. -/
 theorem Stab.of_ev {g g' : Nat → Bool} (h : ∃ f₁, ∀ f ≥ f₁, g f = g' f) (hs : Stab g') :

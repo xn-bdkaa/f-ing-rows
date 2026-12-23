@@ -3,3 +3,7 @@ defaultTargets = ["RowModules"]
 
 [[lean_lib]]
 name = "RowModules"
+
+# Superseded developments, kept for later research: `lake build RowModulesArchive`.
+[[lean_lib]]
+name = "RowModulesArchive"

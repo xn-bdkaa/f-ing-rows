@@ -9,6 +9,9 @@ decided. For a problem, `needFuel` is the least fuel at which `subO` decides it.
 (its failures still read as "no proposal").
 
 Plan: `docs/notes.md`, "Termination: exploration plan".
+
+**Archived (2026-12-23).** Superseded by the stratified checker (`StratRows.lean`, `Official.lean`);
+kept for later research. Built by `lake build RowModulesArchive`.
 -/
 
 namespace RowModules.TermProbe

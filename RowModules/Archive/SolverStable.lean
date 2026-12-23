@@ -1,4 +1,4 @@
-import RowModules.SmallRowsStable
+import RowModules.Archive.SmallRowsStable
 import RowModules.Match2GenSolver
 
 /-!
@@ -14,6 +14,9 @@ on. With `subS_stable` this gives a terminating small-row checker *with* the rea
 * The generator (`gSub2`, `matchG2`, `matchFctG2`): a chain of `Option` binds with no fallback,
   so a successful run is unchanged by more fuel (`gSub2_mono`). Its result is therefore
   eventually constant even when it does not terminate (then it is `none` at every fuel).
+
+**Archived (2026-12-23).** Superseded by the stratified checker (`StratRows.lean`, `Official.lean`);
+kept for later research. Built by `lake build RowModulesArchive`.
 -/
 
 namespace RowModules

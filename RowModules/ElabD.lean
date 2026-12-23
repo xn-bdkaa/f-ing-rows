@@ -1,5 +1,5 @@
 import RowModules.CoeTWEq
-import RowModules.ElabTSound
+import RowModules.ElabSound2
 
 /-!
 # The decidable elaborator (2026-12-19)

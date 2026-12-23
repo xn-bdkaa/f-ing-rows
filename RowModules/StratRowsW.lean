@@ -1,10 +1,10 @@
-import RowModules.StratRowsStable
+import RowModules.StratRowsMeasure
 
 /-!
 # The stratified checker without fuel (2026-12-19)
 
 `subTW lvl sv K` is `subT lvl` with no fuel, defined by well-founded recursion on the measure of
-`StratRowsStable.lean`. It is a total, computable function: the decision procedure.
+`StratRowsMeasure.lean`. It is a total, computable function: the decision procedure.
 * `K` bounds the levels. At the top it is the inputs' top level, and subproblems never exceed it
   (`Sig2.tl_subst`).
 * `sv` is a fuel-free solver (`SolverW`). With `fun _ _ _ => none` it is the exact rule.

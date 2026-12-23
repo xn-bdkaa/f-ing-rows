@@ -1,4 +1,4 @@
-import RowModules.MediumRows
+import RowModules.Archive.MediumRows
 import RowModules.CheckerRooted
 
 /-!
@@ -8,6 +8,9 @@ import RowModules.CheckerRooted
 kinded, well-formed signatures, `subM` accepts every `SubXHM` problem at enough fuel, for any
 solver (`subM_complete`). With `subM_sound` and `subM_stable_gen`, `subM genSolver` is a sound and
 terminating checker, complete for exact subtyping with medium witnesses on the rooted fragment.
+
+**Archived (2026-12-23).** Superseded by the stratified checker (`StratRows.lean`, `Official.lean`);
+kept for later research. Built by `lake build RowModulesArchive`.
 -/
 
 namespace RowModules

@@ -1,4 +1,4 @@
-import RowModules.SmallRows
+import RowModules.Measure
 
 /-!
 # Medium row witnesses: a larger terminating fragment (2026-12-19)
@@ -16,12 +16,12 @@ Witnesses at type-binder positions, which never occur in well-formed terms, must
   small rows, so binder nodes drop.
 * `subM_complete` (`MediumRowsComplete.lean`): complete on the rooted fragment for exact subtyping
   with medium witnesses.
+
+**Archived (2026-12-23).** Superseded by the stratified checker (`StratRows.lean`, `Official.lean`);
+kept for later research. Built by `lake build RowModulesArchive`.
 -/
 
 namespace RowModules
-
-/-- Some binder of `ks` is a row binder. -/
-def hasRow (ks : List Kind2) : Bool := ks.any fun k => match k with | .row _ => true | _ => false
 
 mutual
   /-- Row-binding nodes: functors and `∃` with a row binder. -/

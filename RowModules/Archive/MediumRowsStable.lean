@@ -1,5 +1,5 @@
-import RowModules.MediumRows
-import RowModules.SolverStable
+import RowModules.Archive.MediumRows
+import RowModules.Archive.SolverStable
 
 /-!
 # The medium-row checker stabilises (2026-12-19)
@@ -8,6 +8,9 @@ By induction on row-binding nodes, then binder nodes, then size. Instantiating r
 a row-binding node and adds none (`Sig2.rbn_subst`), though it may add type-only functors.
 Instantiating only type binders substitutes small rows (`mediumWitsB_small`), so binder nodes
 drop. `[= Ξ]` steps drop binder nodes, and record steps descend into strictly smaller fields.
+
+**Archived (2026-12-23).** Superseded by the stratified checker (`StratRows.lean`, `Official.lean`);
+kept for later research. Built by `lake build RowModulesArchive`.
 -/
 
 namespace RowModules

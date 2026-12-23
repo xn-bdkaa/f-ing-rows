@@ -123,7 +123,8 @@ F-ing and porting to 1ML.</p><section><h2>M0. Layer 1 — done</h2><p>Row operat
 soundness and the representation invariant. Since generalized into Layer 2. See
 <a href="results/">Results</a>.</p></section><section><h2>M1. Close the formal gaps (core) — done, with stated gaps</h2><p>Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.</p><p>The stated gaps are being closed, in this order: the join's well-formedness check (<em>done</em>: it
 provably always passes below a sharing lower bound), termination of the checker (<em>resolved
-negatively</em>: a two-line loop, see Results), completeness with
+negatively</em> for unrestricted rows, by a two-line loop; the official system stratifies rows and
+is decidable, see Results), completeness with
 unrooted type parameters (<em>done</em>), and D8's solver (<em>done</em> on the first-order fragment; its glb is
 not always greatest, see Results).</p><ol start="1"><li><p><strong>Target type safety.</strong> A small-step semantics for the target, term substitution, progress and
 preservation. This removes the caveat on the representation theorem: values produced by
@@ -188,7 +189,7 @@ that still occurs without a component to name it is an error. Type and row varia
 index space, so the translation keeps indices and commutes with substitution (proved).</p></li><li><p><strong>Matching with a tail variable.</strong> Deterministic and decidable; the exact remainder is sound.
 <em>Done:</em> sound and exact, complete for the usual functor domains, and with unrooted type
 variables solved by unification (complete given exact row witnesses). The checker runs on
-fuel and does not terminate on all inputs (a two-line loop).</p></li><li><p><strong>Subtyping with tails.</strong> Reflexive and transitive; functor subtyping corresponds to lacks
+fuel and loops on some inputs without levels; with stratified rows it is a total function.</p></li><li><p><strong>Subtyping with tails.</strong> Reflexive and transitive; functor subtyping corresponds to lacks
 implication. <em>Done</em> for the declarative relation; lacks implication is tested, not proved.</p></li><li><p><strong>Elaboration.</strong> Source syntax for row-polymorphic functors, with elaboration soundness and the
 representation invariant extended. <em>Done;</em> coercion generation is also proved complete with
 respect to the checker.</p></li><li><p><strong>Conservativity.</strong> With no row variables, every rule coincides with Layer 1. Holds by

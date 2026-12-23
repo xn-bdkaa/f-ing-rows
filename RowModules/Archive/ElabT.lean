@@ -1,15 +1,136 @@
-import RowModules.ElabT
+import RowModules.CoeT
 import RowModules.ElabSound2
 
 /-!
-# The decidable elaborator is sound (2026-12-19)
+# The level-checked elaborator with fuel, and its soundness (2026-12-19)
 
-As for `elabM2`: the elaborated term has the translated signature (`elabMT_sound`), and the
-declarative rules with the spec's subtyping derive the signature (`elabMT_decl`). The proofs are
-those of `ElabSound2.lean` and `Decl2Sound.lean`, with the level-checked matching and coercions.
+`elabMT lvl` is `elabM2` with level-checked matching and coercions, on fuel.
+
+**Archived (2026-12-23).** Superseded by the stratified checker (`StratRows.lean`, `Official.lean`);
+kept for later research. Built by `lake build RowModulesArchive`.
 -/
 
 namespace RowModules
+
+/-! ## The elaborator, with levels -/
+
+mutual
+  def elabMT (lvl : List Kind2 → Nat) (C : Cx) : ModE2 → Option (ASig2 × Tm)
+    | .path p => (C.env.resolve p).map fun (t, s) => (.ex [] s, .pack [] t s.tr)
+    | .struct Bs =>
+        -- shadowing may leave binders unused or unrooted: finish as module operations do
+        (elabBsT lvl C [] .nil (.pack [] .rnil .rnil) Bs).bind fun (x, e) => finishM true C x e
+    | .fct rows X S M =>
+        let C₁ := C.bind (rowKinds rows) (rows.map fun r => some r.1)
+        match elabS2 C₁ S with
+        | some (.ex ks s) =>
+            let C₂ := (C₁.bind ks (anon ks.length)).push { name := some X, sig := s }
+            (elabMT lvl C₂ M).bind fun (x, e) =>
+              let ks' := ks ++ rowKinds rows
+              if s.rootsAllB ks' then
+                some (.ex [] (.fct ks' s x),
+                  .pack [] (.tlam ks'.length (.lam s.tr e)) (Sig2.fct ks' s x).tr)
+              else none
+        | none => none
+    | .app P₁ P₂ =>
+        match C.env.resolve P₁, C.env.resolve P₂ with
+        | some (t₁, .fct ks s x), some (t₂, s₂) =>
+            match matchAppT lvl genSolver C.fuel C.kinds s₂ ks s with
+            | some (ts, rs) =>
+                let σ := Subst2.inst ks.length 0 ts rs
+                if s₂.wkB C.kinds && s.wkB (ks ++ C.kinds) && x.wkB (ks ++ C.kinds) &&
+                    witWKB C.kinds ks ts rs && appDetB ks s x &&
+                    exactRowsB s₂ s ks rs then
+                  (coe2T lvl genSolver C.fuel C.kinds s₂ (s.subst σ)).map fun c =>
+                    (x.subst σ, .app (.tapp t₁ (Subst2.witTys ks ts rs)) (.app c t₂))
+                else none
+            | none => none
+        | _, _ => none
+    | .seal M S =>
+        match elabMT lvl C M, elabS2 C S with
+        | some (x, e), some y =>
+            if x.wkB C.kinds && y.wkB C.kinds then
+              (coeA2T lvl genSolver C.fuel C.kinds x y).map fun c => (y, .app c e)
+            else none
+        | _, _ => none
+    | .ext M₁ M₂ =>
+        match elabMT lvl C M₁, elabMT lvl C M₂ with
+        | some (.ex ks₁ (.str r₁), e₁), some (.ex ks₂ (.str r₂), e₂) =>
+            match ASig2.ext C.kinds (.ex ks₁ (.str r₁)) (.ex ks₂ (.str r₂)) with
+            | some (.ex ks (.str R)) =>
+                if ks.length = ks₁.length + ks₂.length then
+                  (Tm.buildR [] [(.var 1, ASig2.left ks₂.length r₁),
+                      (.var 0, ASig2.right ks₁.length ks₂.length r₂)] R).map fun body =>
+                    (.ex ks (.str R),
+                     repack2 ks₁.length ks₂.length e₁ (e₂.under ks₁.length) body R.tr)
+                else none
+            | _ => none
+        | _, _ => none
+    | .over M₁ M₂ =>
+        match elabMT lvl C M₁, elabMT lvl C M₂ with
+        | some (.ex ks₁ (.str r₁), e₁), some (.ex ks₂ (.str r₂), e₂) =>
+            match ASig2.overrideWith (fun ks s => some (.ex ks s)) C.kinds (.ex ks₁ (.str r₁))
+                (.ex ks₂ (.str r₂)) with
+            | some (.ex ks (.str R)) =>
+                if ks.length = ks₁.length + ks₂.length then
+                  (Tm.buildR [] [(.var 1, ASig2.left ks₂.length r₁),
+                      (.var 0, ASig2.right ks₁.length ks₂.length r₂)] R).bind fun body =>
+                    finishM false C (.ex ks (.str R))
+                      (repack2 ks₁.length ks₂.length e₁ (e₂.under ks₁.length) body R.tr)
+                else none
+            | _ => none
+        | _, _ => none
+    | .remove M p =>
+        match elabMT lvl C M with
+        | some (.ex ks s, e) =>
+            match s.removePath p, Tm.removePath2 p s (.var 0) with
+            | some s', some (t, s'') =>
+                if s'' = s' then finishM false C (.ex ks s') (repack1 ks.length e t s'.tr) else none
+            | _, _ => none
+        | none => none
+    | .with_ M Bs =>
+        match elabMT lvl C M with
+        | some (.ex ks (.str r), e) => (elabBsT lvl C ks r e Bs).bind fun (x, e') => finishM true C x e'
+        | _ => none
+  def elabBT (lvl : List Kind2 → Nat) (C : Cx) : BindE2 → Option (ASig2 × Tm)
+    | .val l E => (elabE2 C.env E).map fun (τ, t) =>
+        (.ex [] (closedRec [(l, .val τ)]), .pack [] (.rcons l t .rnil) (closedRec [(l, .val τ)]).tr)
+    | .typ l T => (elabTy2 C.env T).map fun τ =>
+        (.ex [] (closedRec [(l, .typ τ)]),
+         .pack [] (.rcons l (.lam τ.toF .rnil) .rnil) (closedRec [(l, .typ τ)]).tr)
+    | .module l M =>
+        match elabMT lvl C M with
+        | some (.ex ks s, e) =>
+            some (.ex ks (closedRec [(l, s)]),
+              repack1 ks.length e (.rcons l (.var 0) .rnil) (closedRec [(l, s)]).tr)
+        | none => none
+    | .sig l S => (elabS2 C S).map fun x =>
+        (.ex [] (closedRec [(l, .sig x)]),
+         .pack [] (.rcons l (.lam x.tr .rnil) .rnil) (closedRec [(l, .sig x)]).tr)
+    | .include M => elabMT lvl C M
+    | .row l S => match elabS2 C S with
+        | some (.ex [] (.str r)) =>
+            some (.ex [] (closedRec [(l, .rcomp r)]),
+              .pack [] (.rcons l (.lam r.tr .rnil) .rnil) (closedRec [(l, .rcomp r)]).tr)
+        | _ => none
+  /-- Bindings after a structure `e : ∃ks.{cur}`; later bindings shadow earlier ones. -/
+  def elabBsT (lvl : List Kind2 → Nat) (C : Cx) (ks : List Kind2) (cur : Row2) (e : Tm) : Binds2 → Option (ASig2 × Tm)
+    | .nil => some (.ex ks (.str cur), e)
+    | .cons B Bs =>
+        match elabBT lvl ((C.bind ks (anon ks.length)).push { name := none, sig := .str cur }) B with
+        | some (.ex kb (.str rB), eB) =>
+            let curS := cur.rename (· + kb.length)
+            match seqRow (kb ++ ks ++ C.kinds) true curS rB with
+            | some R =>
+                match Tm.buildR [] [(.var 0, rB), (.var 1, curS)] R with
+                | some body => elabBsT lvl C (kb ++ ks) R (repack2 ks.length kb.length e eB body R.tr) Bs
+                | none => none
+            | none => none
+        | _ => none
+end
+
+
+
 
 section
 variable (lvl : List Kind2 → Nat)

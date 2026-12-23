@@ -1,4 +1,4 @@
-import RowModules.MediumRows
+import RowModules.Measure
 
 /-!
 # Stratified row witnesses: the largest terminating fragment so far (2026-12-19)
@@ -15,7 +15,7 @@ well-formed terms, must be small. `subT lvl` is `subA` with that check.
 * Levels declared on row binders, once `Kind2` carries them, are one such assignment. Until then
   the theorems are stated for every `lvl`.
 
-`subT_sound` (here), `subT_stable` (`StratRowsStable.lean`): termination by the multiset of
+`subT_sound` (here), `subT_stable` (`Archive/StratRowsStable.lean`): termination by the multiset of
 levels, encoded as per-level counts compared lexicographically from the top level, then binder
 nodes, size and a tag.
 -/

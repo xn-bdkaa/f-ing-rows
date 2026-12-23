@@ -1,12 +1,12 @@
 import RowModules.StratRowsWEq
-import RowModules.ElabT
+import RowModules.CoeT
 
 /-!
 # Coercions and application without fuel (2026-12-19)
 
-The level-checked coercion generator and application matching of `ElabT.lean`, without fuel:
+The level-checked coercion generator and application matching of `CoeT.lean`, without fuel:
 `coe2TW`, `coeRTW` and `coeA2TW` by well-founded recursion on the measure of
-`StratRowsStable.lean` (as `subTW`), with witnesses chosen by `pickFctTW` and `pickExTW`, which
+`StratRowsMeasure.lean` (as `subTW`), with witnesses chosen by `pickFctTW` and `pickExTW`, which
 use the fuel-free checker. `matchAppTW` uses `subTD`. With `CoeTWEq.lean` they are the limits of
 the fuelled versions, so they inherit typing and soundness.
 -/

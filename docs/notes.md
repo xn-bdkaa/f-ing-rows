@@ -1995,3 +1995,11 @@ witnesses are found by lookup, so the height is computable:
 On the k-level copy-swap family (`m = 8`) the computed heights are 37, 50, 63 for 2 to 4 levels,
 close to the measured least fuel (35, 47, 59), and `subTD` accepts at once. The 83 suite checks
 pass with `complSolver`.
+
+**Consolidation (2026-12-23, user decision: stratified, archive the rest).** `Official.lean`
+names the official system (`stdLvl`, `subtypeB`, `elabModule`). Shared definitions moved to
+`Measure.lean` and `StratRowsMeasure.lean`; `ElabT.lean` became `CoeT.lean`, the fuelled scaffold
+of the coercions. Archived in `RowModules/Archive/`, a separate target (`lake build
+RowModulesArchive`): `SmallRows*`, `MediumRows*`, `SolverStable`, `StratRowsStable` (stabilisation
+of `subT`), `ElabT` (`elabMT`), `StratRowsTests`, `TermProbe`. File names in earlier entries refer
+to the old places.
