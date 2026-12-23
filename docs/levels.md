@@ -61,11 +61,12 @@ some pairs of `Sub2`, and the decided relation is not transitive although `Sub2`
    with lowered levels, naming the fields too high for the row that every bound provides. Against
    brute force on fixed pools it solves all 36,118 solvable problems; in 9,435 neither end works.
    The last two cases were added after misses, so whether the list is complete is open.
-   *In a checker:* `RowModules/Archive/InterpChecker.lean` adds interpolated rows as a third candidate.
-   On whole functor problems it accepts the known misses and everything `subtypeB` accepts, and it
-   breaks none of 71,491 chains, where `subtypeB` breaks 177 of 71,197. So the misses of the row
-   solver do explain the lack of transitivity on these pools. Open: termination, a characterization
-   of the interpolant, and the proof.
+   *In a checker:* `RowModules/Interp.lean`, `leT`, tries interpolated rows as a third candidate. It is
+   a **total function**, and **sound** for `Sub2` (`leT_sound`). On whole functor problems it accepts
+   the known misses and everything `subtypeB` accepts, and it breaks none of 72,857 chains, where
+   `subtypeB` breaks 212 of 72,522 (`Archive/InterpChecker.lean`). It is not the official checker.
+   Totality is by comparing measures at each call and refusing calls that do not decrease. Open:
+   that no call is ever refused, a characterization of the interpolant, and completeness.
 3. *Undecidability of `Sub2` without levels*, to justify them; decidability with them is open.
 4. *Determinism, normalisation, coherence, abstraction safety.*
 

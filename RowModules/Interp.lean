@@ -1,0 +1,393 @@
+import RowModules.Official
+import RowModules.D8ProbeTests
+import RowModules.TermLoop
+
+/-!
+# A total checker with rows by interpolation (step 2 of `docs/levels.md`, 2026-12-23)
+
+`Interp.le` is the subtyping checker with a third candidate for row witnesses. When the exact
+remainder and D8's row fail, each field of the row is *interpolated*: built between its lower bounds
+(from the domain) and its upper bounds (from the codomain), at the level of the row variable.
+
+**Termination.** The checker's functions are not recursive: each gets the checker for smaller problems
+(`Fns`), and one definition, `fns`, ties the recursion. A function compares its own problem with its
+caller's measure: row-binding nodes per level from the top, then binder nodes, then size (`mvec`).
+A problem that is not smaller is refused, so the checker is total whatever the interpolant is.
+Refusals are not expected: a step removes a functor from a bound and adds only binders of lower
+levels. None occurred on the test pools; that none can occur is not proved, and completeness would
+need it.
+
+**Soundness.** `le_sound`, `leA_sound`: what the checker accepts holds in `Sub2`. The interpolated
+rows need no proof, since every witness is checked.
+
+**Completeness** for `Sub2` is open, and so is the transitivity of `leT`. This is not the official
+checker (`Official.lean`).
+-/
+
+open RowModules
+
+namespace Interp
+
+/-! ## The measure -/
+
+instance LexF.dec : ∀ N u v, Decidable (LexF N u v)
+  | 0, u, v => inferInstanceAs (Decidable (u 0 < v 0))
+  | N + 1, u, v =>
+    have := LexF.dec N (fun i => u (i + 1)) (fun i => v (i + 1))
+    inferInstanceAs (Decidable (u 0 < v 0 ∨ (u 0 = v 0 ∧ LexF N _ _)))
+
+/-- The measure of a problem: the signatures it is about, and a tag (comparison 1,
+interpolation 2). -/
+def meas (K : Nat) (ss : List Sig2) (tag : Nat) : LV K :=
+  ⟨mvec K (fun l => (ss.map (Sig2.cn maxLv l)).sum) (ss.map Sig2.bn).sum (ss.map Sig2.ssz).sum tag⟩
+
+/-! ## Helpers -/
+
+def E : Sig2 := .str .nil
+def beqA (x y : ASig2) : Bool := decide (Sig2.sig x = Sig2.sig y)
+def lv (Γ : Ctx2) (n : Nat) (s : Sig2) : Bool := s.lvLeB Γ n
+def cutTail (Λ : Ctx2) (n : Nat) (t : Tail2) : Tail2 :=
+  .nest (Row2.ofFlat (t.fields.filter fun p => lv Λ n p.2)
+    (t.tailVar.bind fun k => if (Tail2.var k).lvLeB Λ n then some k else none))
+def raise (n : Nat) (ks : List Kind2) : List Kind2 := ks.map fun k => match k with | .row K => .row ⟨K.lacks, n + 1⟩ | k => k
+def unshiftA? (d : Nat) (x : ASig2) : Option ASig2 :=
+  (Sig2.unshift? d (.sig x)).bind fun | .sig y => some y | _ => none
+/-- under `off` inner and `post` outer blocks: weaken from Γ' (its own binders at 0) into a joint context -/
+def shiftBlock (own before after : Nat) (s : Sig2) : Sig2 :=
+  -- own binders 0..own-1 ↦ +before ; outer i ↦ i + before + after
+  s.rename fun i => if i < own then i + before else i + before + after
+def shiftBlockA (own before after : Nat) (x : ASig2) : ASig2 :=
+  match shiftBlock own before after (.sig x) with | .sig y => y | _ => x
+
+/-- Several functors' bodies, each moved under all of their binders at once. -/
+def placeBlocks (tot : Nat) (before : Nat) : List (List Kind2 × Sig2 × ASig2) → List (Sig2 × ASig2)
+  | [] => []
+  | (k, s, x) :: r => (shiftBlock k.length before (tot - before - k.length) s,
+      shiftBlockA k.length before (tot - before - k.length) x) :: placeBlocks tot (before + k.length) r
+
+mutual
+  /-- Drop covariant fields of level above `n`. -/
+  def coarsen (n : Nat) (Λ : Ctx2) : Sig2 → Sig2
+    | .str r => .str (coarsenR n Λ r)
+    | .fct ks s x => .fct ks s (coarsenA n (ks ++ Λ) x)
+    | s => s
+  def coarsenA (n : Nat) (Λ : Ctx2) : ASig2 → ASig2
+    | .ex ks s => .ex ks (coarsen n (ks ++ Λ) s)
+  def coarsenR (n : Nat) (Λ : Ctx2) : Row2 → Row2
+    | .nil => .nil
+    | .cons l s r => if lv Λ n (coarsen n Λ s) then .cons l (coarsen n Λ s) (coarsenR n Λ r) else coarsenR n Λ r
+    | .tail (.var k) => .tail (.var k)
+    | .tail (.nest r) => .tail (.nest (coarsenR n Λ r))
+end
+
+/-! ## The checker
+
+Each function below is not recursive: it gets the checker for smaller problems, `R : Fns`. The
+recursion is tied once, in `fns`. -/
+
+/-- The checker's functions, for problems below a given measure. -/
+structure Fns where
+  le : Ctx2 → Sig2 → Sig2 → Bool
+  leA : Ctx2 → ASig2 → ASig2 → Bool
+  interp : Nat → Ctx2 → Ctx2 → List Sig2 → List Sig2 → Option Sig2
+  interpA : Nat → Ctx2 → Ctx2 → List ASig2 → List ASig2 → Option ASig2
+
+def leR (R : Fns) (Γ : Ctx2) (r r' : Row2) : Bool :=
+  r.tailLeB r' && r'.fields.all fun (l, t) => match r.lookup l with | some s => R.le Γ s t | none => false
+
+/-- Rows from lower and upper bounds, by interpolation. -/
+def solveI (R : Fns) (Δ : Ctx2) (ks : List Kind2) (probs : List Prob) (ts : Option (Nat → Ty)) :
+    Option ((Nat → Ty) × (Nat → Tail2)) := do
+  let n := ks.length
+  let B : Bounds := probs.foldl (init := ([], [])) fun acc (a, b, pos) =>
+    let (u, t) := collectA n 40 0 0 pos a b; (acc.1 ++ u, acc.2 ++ t)
+  let Lo : Bounds := probs.foldl (init := ([], [])) fun acc (a, b, pos) =>
+    let (u, t) := collectA n 40 0 0 (!pos) a b; (acc.1 ++ u, acc.2 ++ t)
+  let rs ← (List.range n).mapM fun i => match (ks[i]? : Option Kind2) with
+    | some (Kind2.row Kρ) => do
+      let up := B.1.filter (·.1 == i); let lo := Lo.1.filter (·.1 == i)
+      let ls := (up.map (·.2.1)).eraseDups
+      let fs ← ls.mapM fun l => do
+        let us := (up.filter (·.2.1 == l)).map (·.2.2); let os := (lo.filter (·.2.1 == l)).map (·.2.2)
+        return (l, ← R.interp Kρ.lv Δ Δ os us)
+      match ((B.2.filter (·.1 == i)).map (·.2)).eraseDups with
+      | [] => some (Tail2.nest (Row2.ofFlat fs none))
+      | [π] => some (.nest (Row2.ofFlat fs (some π)))
+      | _ => none
+    | _ => some (.nest .nil)
+  return (ts.getD fun _ => .int, fun i => rs.getD i (.nest .nil))
+
+/-- Candidate witnesses, computed on demand: exact, D8 or the generator, interpolated. -/
+def cands (R : Fns) (Δ : Ctx2) (ks : List Kind2) (w₀ : Option ((Nat → Ty) × (Nat → Tail2))) (probs : List Prob) :
+    List (Unit → (Nat → Ty) × (Nat → Tail2)) :=
+  let bad : (Nat → Ty) × (Nat → Tail2) := (fun _ => .int, fun _ => .nest (.cons "@none" E .nil))
+  (match w₀ with | some w => [fun _ => w] | none => []) ++
+  [fun _ => (genSolver 40 Δ ks probs).getD bad,
+   fun _ => (solveI R Δ ks probs ((w₀.orElse fun _ => genSolver 40 Δ ks probs).map (·.1))).getD bad]
+
+/-- Domain and codomain of the result, under `m` binders already in Δ. `ub`: the upper bounds there. -/
+def fctUnder (R : Fns) (n : Nat) (Δ Λ : Ctx2) (m : Nat) (as : List Sig2) (ub : List (Sig2 × ASig2))
+    (k : Sig2 → ASig2 → Option Sig2) : Option Sig2 := do
+  -- instantiate each lower bound against all upper bounds at once
+  let inst ← as.mapM fun
+    | .fct ks s x =>
+      let sΔ := s.rename (Ren.lift (· + m) ks.length)
+      let xΔ := x.rename (Ren.lift (· + m) ks.length)
+      let good := fun (w : (Nat → Ty) × (Nat → Tail2)) =>
+        let σ := Subst2.inst ks.length 0 w.1 w.2
+        witFitsB Δ ks w.2 && ub.all fun (d, c) => R.le Δ d (sΔ.subst σ) && R.leA Δ (xΔ.subst σ) c
+      let c1 := ub.filterMap fun (d, _) => wits ks d sΔ
+      let probs := ub.flatMap fun (d, c) => [(xΔ, c, true), (.ex [] sΔ, .ex [] d, false)]
+      let c2 := (d8Solver 40 Δ ks probs).toList
+      let c3 := ub.filterMap fun (d, c) => genSolver 40 Δ ks [(xΔ, c, true), (.ex [] sΔ, .ex [] d, false)]
+      let ws := c1 ++ c2 ++ c3
+      let nl : (Nat → Ty) × (Nat → Tail2) := ((ws.head?.map (·.1)).getD fun _ => .int, fun _ => .nest .nil)
+      let ws := ws ++ ws.map (fun w => (w.1, fun i => cutTail Λ n (w.2 i))) ++ [nl]
+      let gs := ws.filter good
+      if gs.isEmpty then none else some (gs.map fun w =>
+        let σ := Subst2.inst ks.length 0 w.1 w.2; (sΔ.subst σ, xΔ.subst σ))
+    | _ => none
+  -- try the combinations (one choice per lower bound)
+  let combos := inst.foldr (fun cs acc => cs.flatMap fun c => acc.map (c :: ·)) [[]]
+  combos.findSome? fun cb => do
+    let d ← R.interp n Δ Λ (ub.map (·.1)) (cb.map (·.1))
+    let c ← R.interpA n Δ Λ (cb.map (·.2)) (ub.map (·.2))
+    k d c
+
+/-- The checker, with rows by interpolation when the exact and D8 candidates fail. -/
+def leS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v → Fns) (Γ : Ctx2) (s t : Sig2) : Bool :=
+  if s = t then true else
+  let mm := meas K [s, t] 1
+  if hm : LexF (K + 2) mm.v m₀.v then
+  let R := rec mm hm
+  match s, t with
+  | .str r, .str r' => leR R Γ r r'
+  | .rcomp r, .rcomp r' => leR R Γ r r' && leR R Γ r' r
+  | .sig x, .sig y => R.leA Γ x y && R.leA Γ y x
+  | .fct ks s₀ x, .fct ks' s' x' =>
+    let Δ := ks' ++ Γ
+    let try_ := fun (w : (Nat → Ty) × (Nat → Tail2)) =>
+      let σ := Subst2.inst ks.length ks'.length w.1 w.2
+      witFitsB Δ ks w.2 && R.le Δ s' (s₀.subst σ) && R.leA Δ (x.subst σ) x'
+    (cands R Δ ks (wits ks s' s₀) (fctProbs ks ks' s₀ x s' x')).any fun w => try_ (w ())
+  | _, _ => false
+  else false
+
+def leAS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v → Fns) (Γ : Ctx2) (x y : ASig2) : Bool :=
+  if beqA x y then true else
+  let mm := meas K [.sig x, .sig y] 1
+  if hm : LexF (K + 2) mm.v m₀.v then
+  let R := rec mm hm
+  match x, y with
+  | .ex ks s, .ex ks' s' =>
+    let Δ := ks ++ Γ
+    (cands R Δ ks' (wits ks' s s') (exProbs ks ks' s s')).any fun w' =>
+      let w := w' ()
+      witFitsB Δ ks' w.2 && R.le Δ s (s'.subst (Subst2.inst ks'.length ks.length w.1 w.2))
+  else false
+
+/-- Something above all `as` and below all `bs`, of level at most `n` in Λ; `as` nonempty or `bs` nonempty. -/
+def interpS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v → Fns) (le₀ : Ctx2 → Sig2 → Sig2 → Bool) (n : Nat) (Γ Λ : Ctx2) (as bs : List Sig2) : Option Sig2 :=
+  -- a bound on both sides: the answer is equivalent to it
+  match as.find? (· ∈ bs) with
+  | some c => [c, c.nf].find? fun w => lv Λ n w && as.all (fun a => a == c || le₀ Γ a c) &&
+      bs.all fun b => b == c || le₀ Γ c b
+  | none =>
+  let mm := meas K (as ++ bs) 2
+  if hm : LexF (K + 2) mm.v m₀.v then
+  let R := rec mm hm
+  -- no answer exists unless every lower bound is below every upper one
+  if !(as.all fun a => bs.all fun b => R.le Γ a b) then none else
+  let ok := fun w => lv Λ n w && as.all (R.le Γ · w) && bs.all (R.le Γ w ·)
+  match (bs ++ as).find? ok with
+  | some w => some w
+  | none =>
+  match ((bs ++ as).map Sig2.nf).find? ok with
+  | some w => some w
+  | none =>
+  match as, bs with
+  | .str _ :: _, .str _ :: _ => do
+      let ra ← as.mapM fun | .str r => some r | _ => none
+      let rb ← bs.mapM fun | .str r => some r | _ => none
+      let ls := (rb.flatMap Row2.labels).eraseDups
+      let fs ← ls.mapM fun l => do
+        let lo ← ra.mapM (·.lookup l)
+        let w ← R.interp n Γ Λ lo (rb.filterMap (·.lookup l)); return (l, w)
+      let w := Sig2.str (Row2.ofFlat fs (rb.findSome? Row2.tailVar))
+      if lv Λ n w then some w else none
+  | .fct ks s x :: as', .fct ks' s' x' :: bs' =>
+      -- (1) keep the binders of the upper bounds, if they agree and are low
+      let same := bs'.all fun | .fct k _ _ => k == ks' | _ => false
+      let r1 := if same && kindsLtB ks' n then do
+          let Δ := ks' ++ Γ
+          let ub := (s', x') :: bs'.filterMap fun | .fct _ s x => some (s, x) | _ => none
+          fctUnder R n Δ (ks' ++ Λ) ks'.length (.fct ks s x :: as') ub fun d c => some (.fct ks' d c)
+        else none
+      match r1.filter (lv Λ n ·) with
+      | some w => some w
+      | none =>
+      -- (2) eliminate them: all upper bounds in one joint context, a monomorphic result
+      let blocks := (.fct ks' s' x' :: bs').filterMap fun | .fct k s x => some (k, s, x) | _ => none
+      let tot := (blocks.map (·.1.length)).sum
+      let kall := blocks.flatMap (·.1)
+      let r2 := fctUnder R n (kall ++ Γ) (raise n kall ++ Λ) tot (.fct ks s x :: as') (placeBlocks tot 0 blocks)
+        fun d c => do return .fct [] (← d.unshift? tot) (← unshiftA? tot c)
+      match r2.filter (lv Λ n ·) with
+      | some w => some w
+      | none =>
+      -- (3) keep the lower bound's binder, its levels lowered to fit, and coarsen what is too high
+      if as'.isEmpty && (n > 0 || Kind2.allTy ks) then
+        let ks₀ := ks.map fun k => match k with | .row K => .row ⟨K.lacks, min K.lv (n - 1)⟩ | k => k
+        let w := Sig2.fct ks₀ s (coarsenA n (ks₀ ++ Λ) x)
+        if ok w then some w else
+        -- (4) also name, in place of each row, the fields too high for it that every bound provides
+        let insts := bs.filterMap fun
+          | .fct k s' x' =>
+            let sΔ := s.rename (Ren.lift (· + k.length) ks.length)
+            let xΔ := x.rename (Ren.lift (· + k.length) ks.length)
+            ((wits ks s' sΔ).toList ++ (genSolver 40 (k ++ Γ) ks [(xΔ, x', true), (.ex [] sΔ, .ex [] s', false)]).toList).head?.map
+              fun w => (k.length, w)
+          | _ => none
+        if insts.length != bs.length then none else
+        let named : Nat → List (Label × Sig2) := fun i => match insts with
+          | [] => []
+          | (d, w) :: rest => ((w.2 i).fields.filterMap fun (p : Label × Sig2) =>
+              -- the field's type: above what every bound provides, below what every result demands
+              match (Sig2.unshift? d p.2), rest.mapM (fun ((d', w') : Nat × (Nat → Ty) × (Nat → Tail2)) =>
+                  ((w'.2 i).fields.lookup p.1).bind (Sig2.unshift? d')) with
+              | some t, some ts =>
+                let lo := t :: ts
+                let up := bs.filterMap fun
+                  | .fct k _ (.ex k' (.str r')) => (r'.lookup p.1).bind (Sig2.unshift? (k.length + k'.length))
+                  | _ => none
+                if lo.all (lv Λ (n - 1)) then none else
+                ((R.interp n Γ Λ lo up).orElse fun _ => R.interp n Γ Λ lo []).map (p.1, ·)
+              | _, _ => none)
+        let ks₁ := ks₀.mapIdx fun i k => match k with
+          | .row K => .row ⟨K.lacks ++ (named i).map Prod.fst, K.lv⟩ | k => k
+        let σ := Subst2.inst ks.length ks.length Ty.var fun i =>
+          .nest (Row2.ofFlat ((named i).map fun (p : Label × Sig2) => (p.1, p.2.rename (· + ks.length))) (some i))
+        let σ : Subst2 := ⟨σ.ty, fun i => if i < ks.length ∧ (named i).isEmpty then .var i else σ.row i⟩
+        let w := Sig2.fct ks₁ (s.subst σ) (coarsenA n (ks₁ ++ Λ) (x.subst σ))
+        if ok w && w.wfB Γ then some w else none
+      else none
+  | _, _ => none
+  else none
+
+/-- The same for abstract signatures. -/
+def interpAS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v → Fns) (n : Nat) (Γ Λ : Ctx2) (as bs : List ASig2) : Option ASig2 :=
+  let mm := meas K ((as ++ bs).map Sig2.sig) 2
+  if hm : LexF (K + 2) mm.v m₀.v then
+  let R := rec mm hm
+  if !(as.all fun a => bs.all fun b => R.leA Γ a b) then none else
+  let ok := fun (w : ASig2) => w.lvLeB Λ n && as.all (R.leA Γ · w) && bs.all (R.leA Γ w ·)
+  match (bs ++ as ++ (bs ++ as).map ASig2.nf).find? ok with
+  | some w => some w
+  | none =>
+  match as, bs with
+  | [.ex ks s], .ex ks' s' :: bs' =>
+      -- under the lower bound's binders, against the instantiated upper bounds
+      let go := fun (keep : Bool) => do
+        let Δ := ks ++ Γ
+        let Λ' := (if keep then ks else raise n ks) ++ Λ
+        let ub ← (.ex ks' s' :: bs').mapM fun
+          | .ex k t =>
+            let tΔ := t.rename (Ren.lift (· + ks.length) k.length)
+            let good := fun (w : (Nat → Ty) × (Nat → Tail2)) =>
+              witFitsB Δ k w.2 && R.le Δ s (tΔ.subst (Subst2.inst k.length 0 w.1 w.2))
+            let ws := (wits k s tΔ).toList ++ (genSolver 40 Δ k [(.ex [] tΔ, .ex [] s, false)]).toList
+            (ws.find? good).map fun w => tΔ.subst (Subst2.inst k.length 0 w.1 w.2)
+        let w ← R.interp n Δ Λ' [s] ub
+        if keep then some (.ex ks w) else (w.unshift? ks.length).map (.ex [])
+      match ((if kindsLtB ks n then go true else none).filter ok).orElse fun _ => (go false).filter ok with
+      | some w => some w
+      | none =>
+        -- keep the upper bound's binders and coarsen nothing: its own body, if some field is too high
+        none
+  | _, _ => none
+  else none
+
+/-- **The recursion**: the functions at `m₀` call those at smaller measures only. -/
+def fns {K : Nat} (m₀ : LV K) : Fns :=
+  { le := leS m₀ fun mm _ => fns mm
+    leA := leAS m₀ fun mm _ => fns mm
+    interp := interpS m₀ (fun mm _ => fns mm) (leS m₀ fun mm _ => fns mm)
+    interpA := interpAS m₀ fun mm _ => fns mm }
+termination_by m₀
+decreasing_by all_goals assumption
+
+/-- The checker, from the inputs' own measure. -/
+def leT (Γ : Ctx2) (a b : Sig2) : Bool :=
+  let K := max (a.tl maxLv) (b.tl maxLv)
+  (fns (meas K [a, b] 2)).le Γ a b
+
+/-! ## Soundness -/
+
+theorem beqA_eq {x y : ASig2} (h : beqA x y = true) : x = y := by
+  simpa [beqA] using h
+
+theorem leR_sound {R : Fns} {Γ : Ctx2} (ih : ∀ s t, R.le Γ s t = true → Sub2 Γ s t) {r r' : Row2}
+    (h : leR R Γ r r' = true) : Sub2 Γ (.str r) (.str r') := by
+  simp only [leR, Bool.and_eq_true, List.all_eq_true] at h
+  obtain ⟨n, g⟩ := FSubH.of_all (Γ := Γ) (r := r) r'.fields (fun p hp => by
+    have := h.2 p hp
+    split at this
+    · rename_i s₁ hl; exact ⟨s₁, List.mem_of_lookup hl, ih _ _ this⟩
+    · cases this)
+  exact ⟨n + 1, .str g (Row2.tailLeB_sound h.1)⟩
+
+/-- **What the checker accepts holds in the specification**, whatever rows it tries. -/
+theorem fns_sound {K : Nat} : ∀ m₀ : LV K,
+    (∀ Γ s t, (fns m₀).le Γ s t = true → Sub2 Γ s t) ∧
+      ∀ Γ x y, (fns m₀).leA Γ x y = true → ASub2 Γ x y := by
+  intro m₀
+  induction m₀ using (InvImage.wf LV.v (lexF_wf (K + 2))).induction with
+  | _ m₀ ih =>
+  refine ⟨fun Γ s t h => ?_, fun Γ x y h => ?_⟩
+  · rw [fns] at h
+    simp only [leS] at h
+    split at h
+    · rename_i e; exact e ▸ Sub2.refl Γ s
+    split at h
+    case isFalse => cases h
+    rename_i hm
+    obtain ⟨ihS, ihA⟩ := ih _ hm
+    split at h
+    · exact leR_sound (ihS Γ) h
+    · simp only [Bool.and_eq_true] at h
+      exact Sub2.rcomp_of (leR_sound (ihS Γ) h.1) (leR_sound (ihS Γ) h.2)
+    · simp only [Bool.and_eq_true] at h
+      exact Sub2.sig_of (ihA _ _ _ h.1) (ihA _ _ _ h.2)
+    · obtain ⟨w, -, hw⟩ := List.any_eq_true.mp h
+      simp only [Bool.and_eq_true] at hw
+      exact Sub2.fct_of _ _ (witFitsB_sound hw.1.1) (ihS _ _ _ hw.1.2) (ihA _ _ _ hw.2)
+    · cases h
+  · rw [fns] at h
+    simp only [leAS] at h
+    split at h
+    · rename_i e; exact beqA_eq e ▸ ASub2.refl Γ x
+    split at h
+    case isFalse => cases h
+    rename_i hm
+    obtain ⟨ihS, -⟩ := ih _ hm
+    obtain ⟨ks, s⟩ := x
+    obtain ⟨ks', s'⟩ := y
+    obtain ⟨w, -, hw⟩ := List.any_eq_true.mp h
+    simp only [Bool.and_eq_true] at hw
+    exact ASub2.ex_of _ _ (witFitsB_sound hw.1) (ihS _ _ _ hw.2)
+
+theorem leT_sound {Γ : Ctx2} {a b : Sig2} (h : leT Γ a b = true) : Sub2 Γ a b :=
+  (fns_sound _).1 Γ a b h
+
+/-! ## The known misses are accepted -/
+
+-- a row whose largest candidate has too high a level
+#guard leT [] (LevelLimit.F 0) (LevelLimit.G LevelLimit.X LevelLimit.U)
+#guard !subtypeB [] (LevelLimit.F 0) (LevelLimit.G LevelLimit.X LevelLimit.U)
+-- a glb that is not greatest
+#guard leT [] (.fct [.row ⟨["m"], 1⟩] (Probe.rec [] (some 0)) (.ex [] GlbLimit.C))
+  (.fct [] GlbLimit.D' (.ex [] GlbLimit.C'))
+-- the loop
+#guard (List.range 3).all fun i => !leT [] (TermLoop.N i) (TermLoop.M i)
+
+end Interp

@@ -2054,3 +2054,9 @@ functor with its level lowered (`Id@1 ≤ Id@0`), and `∀ρ. {G : T, ..ρ} → 
 **A checker with interpolated rows (2026-12-23).** `Archive/InterpChecker.lean`: no broken chains on
 four pools of functor problems (rows demanded once, twice, in opposite directions, and polymorphic
 functors on both sides), against 177 for `subtypeB`. Termination and completeness are open.
+
+**The interpolating checker is total and sound (2026-12-23).** `Interp.lean`. Eight mutually recursive
+functions with one well-founded recursion exhausted the memory (Lean was killed by the kernel).
+The working form: non-recursive functions taking the checker for smaller problems as an argument
+(`Fns`), and a single recursive definition `fns` whose decrease is a hypothesis of each call. It
+compiles in seconds, and soundness is one induction on the measure (`fns_sound`).
