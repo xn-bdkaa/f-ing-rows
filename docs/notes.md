@@ -2028,3 +2028,17 @@ decidability story with 1ML; the findings are in `prior-art.md` §1.
   size" is 1ML's.
 * *The same-binder-count limit, tested.* A first example was accepted, because the solver may pick
   a smaller row when the result does not mention ρ. With the identity functor it is rejected.
+
+**Levels in the kinds of rows (2026-12-23).** `Kind2.row` carries `RowK` (lacks labels, level). The
+record keeps the shape of existing patterns; no default level, so every site was visited.
+* `Tail2.Fits` stays the lacks condition, which application uses (`WitLacks`, `witLacksB`).
+  `Tail2.FitsK` adds the level, for subtyping (`WitFits`, `Subst2.LOk`).
+* Exact subtyping: `ExactWits` for application, `ExactWitsK` with levels for `SubXH`. The generator does
+  not know levels, so `SubXW` has none; `SubXWT` has them, and `SubXWT.reheight` transfers them to
+  the generator's derivation by erasure (`Sig2.LvLe_er`). `matchG2_sound` (for `Sub2`) is gone: it
+  would need levels, nothing used it, and `matchG2_soundX` with the checker's re-check replaces it.
+* Join: `LevelLemmas.lean` (`LvLe_change`, `LvLe_vars`: levels of instances, both ways) and
+  `Join2bLevels.lean`. Every fresh row of the meet is requested by an operand's row
+  (`Sig2.meetB_req`), which bounds its level.
+* `lvl := maxLv` for the measure: `LvW` follows from the level premise, so `subtypeB_complete` and
+  `elabModule_complete` are for exact subtyping itself.

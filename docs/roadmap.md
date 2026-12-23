@@ -5,14 +5,14 @@ design questions: `design.md` §8.
 
 ## Status and caveats (2026-12-18)
 
-M0 and M2 are done: Layers 1 and 2 are one Lean development (about 30k lines, no `sorry`,
+M0 and M2 are done: Layers 1 and 2 are one Lean development (about 50k lines with tests, no `sorry`,
 standard axioms only); Layer 1 has been generalized into Layer 2 and retired. **M1 (core) is done,
 with the gaps below: target type safety (M1.1), kinding (M1.2), elaboration completeness on the
 rooted fragment (M1.3), conservativity over F-ing (M1.4).** The core scope (M0–M2) and its
 deliverables (D-Lean, D-Spec, D-Doc) are complete. The results are weaker than first stated in these ways:
 * completeness is proved on fragments only (exact rule: first-order linear targets; unrooted
   types: given exact row witnesses), and the unrestricted checker does **not** terminate on all inputs
-  (two-line loop, `TermLoop.lean`); the official, stratified one is total (2026-12-23);
+  (two-line loop, `TermLoop.lean`); with levelled row kinds it is total (2026-12-23);
 * D8's row-witness solver is proved best (M4) on the first-order fragment when its glbs are
   greatest, and tested elsewhere; ⊓ is not always greatest (counterexample, 2026-12-19);
   lacks implication (M3) is tested only;
@@ -129,17 +129,16 @@ Each is self-contained and can be done before or alongside M2.
 2. *Fuel and termination.* The elaborator recurses on syntax; the checker runs on fuel.
    Recorded as open (user decision 2026-12-18) after a paper analysis, then explored
    (2026-12-19, `Archive/TermProbe.lean`): needed fuel is not bounded by any linear function of the
-   depth (copy-swap families). **Resolved negatively 2026-12-19** (`TermLoop.lean`,
+   depth (copy-swap families). **Resolved negatively 2026-12-19, for rows without levels** (`TermLoop.lean`,
    `loop_false`): a two-line loop, Rossberg's OCaml loop adapted to rows, on which the exact
    checker reaches the same problem again three fuel units deeper; `not_subXH`: the problem has
-   no exact derivation, so the checker cannot refute a genuine non-subtyping. **Decided 2026-12-23: stratified
-   rows are the official system** (`Official.lean`, `layer2-spec.md` §9): `subtypeB` decides
-   subtyping (sound; complete for exact subtyping with level-respecting witnesses) and
-   `elabModule` is a total, sound elaborator. Small and medium rows and the fuel results are
-   archived (`RowModules/Archive/`). Completeness (for exact stratified
-   subtyping) and conservativity (over the fragment of `FingRules.lean`) are proved for it
-   (`elabModule_complete`, `elabModule_iff_fing`, 2026-12-23). Open, future
-   work: declared levels.
+   no exact derivation, so the checker cannot refute a genuine non-subtyping. **Decided 2026-12-23: row kinds
+   have levels** (`levels.md`, `Official.lean`, `layer2-spec.md` §9): `subtypeB` decides
+   subtyping (sound for the transitive `Sub2`; complete for exact subtyping) and
+   `elabModule` is a total, sound elaborator. Completeness (for exact subtyping) and conservativity
+   (over the fragment of `FingRules.lean`) are proved for it (`elabModule_complete`,
+   `elabModule_iff_fing`). Earlier variants are archived or at the tag `baseline-stratified`.
+   Open: a row solver complete for `Sub2` (step 2 of `levels.md`), and `Sub2`'s decidability.
 3. *Unrooted completeness*. **Done 2026-12-19** (`checkerComplete`, `matchAppComplete`,
    `elab_complete`; `SubXHErase.lean`, `Match2GenExact.lean`, `SubXWKind.lean`,
    `Match2GenFctComplete.lean`, `CheckerExact.lean`). On the way: the generator's `[= Ξ]` case is

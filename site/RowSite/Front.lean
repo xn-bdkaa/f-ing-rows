@@ -53,26 +53,27 @@ axioms.
   operations, the normal form, the join with row sharing and the elaborator are proved sound,
   and complete on stated fragments.
 - *Declarative rules* describe what the elaborator computes. Elaboration is sound for them, and
-  complete for the narrower rules with exact, stratified subtyping.
+  complete for the narrower rules with exact subtyping.
 - *Conservative over a fragment of F-ing* (generative functors, type components of kind Ω, a
   monomorphic core): on programs without rows, the elaborator accepts exactly the programs
   F-ing's rules for that fragment accept, with F-ing's signatures.
 - *The worked examples* run on the Lean elaborator as tests.
 
-Subtyping and elaboration are total functions, because rows are *stratified*. Without this the
-checker loops on a two-line example, a row version of Lillibridge's loop for translucent sums.
+Subtyping and elaboration are total functions, because rows have _levels_, like predicative
+universes. Without them the checker loops on a two-line example, a row version of Lillibridge's
+loop for translucent sums.
 
 Four limits to keep in mind:
 
 1. *Soundness and completeness are for different relations.* Whatever is accepted is correct for
-   the specification's subtyping. Completeness is only for a smaller relation, exact stratified
-   subtyping: a program that needs more may be rejected.
+   the specification's subtyping. Completeness is only for a smaller relation, exact subtyping: a
+   program that needs more may be rejected.
 2. *The specification's own subtyping is not known to be decidable.*
 3. *A functor cannot receive its equals when signatures are compared.* In functor subtyping and
-   sealing, a row may carry a row-polymorphic functor only if that functor has fewer binders than
-   the one receiving the row. Applying a functor is not restricted.
+   sealing, a row variable can receive a row-polymorphic functor only of a lower level. A level
+   annotation raises the limit. Applying a functor is not restricted.
 4. *The subtyping that is decided is not transitive.* `A ≤ B` and `B ≤ C` can be accepted while
-   `A ≤ C` is rejected. The specification's subtyping is transitive.
+   `A ≤ C` is missed. The specification's subtyping is transitive.
 
 Also open: the solver for row witnesses in functor subtyping beyond
 first-order uses (proved on that fragment, tested elsewhere). See [Results](results/), which lists the caveats first,

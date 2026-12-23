@@ -5,7 +5,8 @@ import RowModules.DeclOk
 /-!
 # The official elaborator is complete (2026-12-23)
 
-`stratRel lvl` is exact subtyping with level-respecting row witnesses, as a relation for the
+`stratRel lvl` is exact subtyping whose row witnesses also respect the measure `lvl` (automatic for
+`maxLv`, `DeclM.strat`), as a relation for the
 declarative rules. If they derive `M : Ξ`, the fuel-free elaborator returns `Ξ`
 (`elabMD_complete`, for any relation whose coercions and matching the elaborator finds;
 `elabMD_complete_strat` for `stratRel`). Levels restrict subtyping and sealing only: the rule for

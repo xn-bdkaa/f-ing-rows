@@ -3,7 +3,7 @@ open Verso Genre Blog
 
 #doc (Page) "Results" =>
 
-Everything below is machine-checked in Lean 4 (about 30,000 lines), with no `sorry` and only
+Everything below is machine-checked in Lean 4 (about 50,000 lines with tests and prototypes), with no `sorry` and only
 Lean's standard axioms. The operations, the checker and the elaborator are executable functions,
 and tests run the examples of the design on them.
 
@@ -26,52 +26,50 @@ Read these before the list.
   elaborator accept is correct, with no hypotheses (the laws of the row operations assume
   well-formed operands). Completeness is for a smaller subtyping relation than the
   specification's, or for a stated fragment. The next four items are the main limits.
+- *Rows have levels.* The kind of a row variable says which labels it lacks and its _level_, `0`
+  unless annotated. A row fits a variable of level `i` when everything in it is at level `i` or
+  below: a row variable counts with its own level, and a functor or abstract signature binding a
+  row of level `j` counts as `j + 1`. This is the idea of predicative universes, applied to rows.
+  It is part of the specification's subtyping `Sub2`, which is transitive (`Sub2.trans`), and it
+  makes the checker `subtypeB` and the elaborator `elabModule` total functions. Without levels the
+  checker loops, on a row version of Lillibridge's loop for translucent sums, which Rossberg
+  carried over to OCaml (`TermLoop.lean`).
 - *Limit 1: soundness and completeness are for different subtypings.* `subtypeB` and
-  `elabModule` are _sound_ for the specification's subtyping `Sub2`, which has transitivity and
-  allows any row witness. They are _complete_ only for _exact, stratified_ subtyping: every row
-  witness is the exact remainder and respects the levels below. So "complete" does not mean that
+  `elabModule` are _sound_ for the specification's `Sub2`, which allows any row witness of the
+  right kind. They are _complete_ only for _exact_ subtyping, where every row witness is the
+  exact remainder (`subtypeB_complete`, `elabModule_complete`). So "complete" does not mean that
   every pair related by the specification is accepted; some are rejected. In the other direction,
   the elaborator may accept programs the exact rules do not derive, but never one the
   specification's rules do not.
 - *Limit 2: whether the specification's own subtyping is decidable is open.* What is decided is
   the checker's relation, which lies between the two above.
 - *Limit 3: a functor cannot receive its equals when signatures are compared.* In functor
-  subtyping and in sealing, a row may carry a row-binding functor only if it has strictly fewer
-  binders than the functor signature receiving the row. The same goes for signatures with
-  abstract rows, on either side. For example, let `IdSig` be the signature
-  `(X : {..ρ}) → {..ρ}`, with one binder. It is _not_ accepted as a subtype of
-  `(X : {F : IdSig}) → {F : IdSig}`, though the specification relates the two. With a
-  monomorphic functor signature for `F` it is accepted. _Applying_ a functor is not restricted:
-  the identity functor can be applied to a module that contains the identity functor. These
-  cases are tests (`ElabDTests.lean`).
-- *Limit 4: the subtyping that is decided is not transitive.* Let `IdT` be
-  `(X : {t : [= α], ..ρ}) → {..ρ}`, with two binders, and `C` be
-  `(X : {t : [= int], F : IdSig}) → {F : IdSig}`. Then `IdSig ≤ IdT` and `IdT ≤ C` are accepted,
-  but `IdSig ≤ C` is rejected, by limit 3. So sealing in two steps can succeed where sealing in
-  one step fails. The specification's `Sub2` is transitive and relates all three. This is also a
-  test.
-- *Stratified rows make the checker total.* A functor that binds a row has a level,
-  its number of binders, and a row may carry row-binding functors of lower levels only (limit 3).
-  Subtyping (`subtypeB`) and elaboration (`elabModule`) are then total functions; the elaborator
-  returns whatever the declarative rules derive with exact, stratified subtyping
-  (`elabModule_complete`). Without levels the checker loops on some inputs: with
-  `N = ∀ρ. {p : ⟨..ρ⟩, q : {n : K}} → {}`, `K = {p : ⟨..ρ⟩, q : {..ρ}} → {}` and
-  `M = K[ρ := n : N]`, checking `N ≤ M` forces `ρ := (n : N)`, and its domain check is `N ≤ M`
-  again (`TermLoop.lean`). This is a row version of Lillibridge's loop for translucent sums, which
-  Rossberg carried over to OCaml.
+  subtyping and in sealing, a row variable of level `i` cannot receive a functor that itself binds
+  a row of level `i`. Let `IdSig` be `(X : {..ρ}) → {..ρ}` with `ρ` at level 0. It is not a subtype
+  of `(X : {F : IdSig}) → {F : IdSig}`; annotated with level 1, it is. _Applying_ a functor does
+  not check levels: the identity functor can be applied to a module that contains the identity
+  functor. These cases are tests (`ElabDTests.lean`).
+- *Limit 4: the subtyping that is decided is not transitive.* The specification's is, but the
+  checker can accept `A ≤ B` and `B ≤ C` and miss `A ≤ C`, when the exact remainder does not fit
+  and the solver's row does not work. So sealing in two steps can succeed where sealing in one
+  step fails. This is a gap in completeness, not in soundness, and also a test.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
   is not transitive for functor subtyping, so functor subtyping and sealing solve the row
   witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
   It is proved to find a witness whenever one exists where the solved rows occur only as record
   tails reached through record fields, provided its greatest lower bounds are greatest. They are
   not always: a polymorphic functor can lie below two monomorphic bounds but not below their
-  computed ⊓, and the solver then misses a witness. Elsewhere the solver is tested by small-scope
+  computed ⊓, and the solver then misses a witness. It also misses one when the row it proposes, the
+  largest, has too high a level while a smaller one would do; there are cases where only the
+  largest works too (`D8ProbeTests.lean`). Elsewhere the solver is tested by small-scope
   brute force.
 - *The join with row sharing is principal, not the greatest lower bound.* For abstract rows the
   greatest lower bound fails for the same variance reason that makes application non-monotone.
   The join is proved principal among lower bounds that share rows as it does, for lower bounds
   whose witnesses are well-formed. It is defined exactly when the components it pairs agree,
-  with shared functor components checked rather than unified (as in Layer 1).
+  with shared functor components checked rather than unified (as in Layer 1). Sharing can push a
+  component into a hidden row, so the join also checks levels, and is undefined when a row's level
+  is too low. Below a sharing lower bound this check always passes.
 - *Unrooted type parameters are covered.* Completeness of elaboration does not need every type
   parameter to be named by a component (an extension of F-ing).
 - *Conservativity is over a fragment of F-ing, not all of it.* The reference is our Lean
@@ -118,7 +116,7 @@ Read these before the list.
 
 - *Unrooted type variables.* A type hidden without a name is found by unification under binders
   (a mixed prefix). The generator is sound, and complete whenever subtyping holds with exact row
-  witnesses at every level. `matchG2_sound`, `matchG2_complete`.
+  witnesses at every level. `matchG2_soundX`, `matchG2_complete`.
 
 - *Unification.* Sound, most general and complete, also for equations under binders.
   `unify_spec`, `unify_complete`, `unifyD_spec`, `unifyD_complete`.
@@ -198,8 +196,8 @@ fields and a tail whose type is the row's witness.
 # Known gaps
 
 - Decidability of the specification's own subtyping (limit 2).
-- Levels that can differ between functors with the same number of binders, for example declared
-  by the programmer (limit 3), and a transitive decidable subtyping (limit 4).
+- A row solver that is complete for the specification, which would make the decided subtyping
+  transitive (limits 1 and 4).
 - Conservativity over F-ing beyond the fragment, and in Lean for terms.
 - Completeness of the row solver for functor subtyping; lacks
   implication for functor subtyping (tested only).

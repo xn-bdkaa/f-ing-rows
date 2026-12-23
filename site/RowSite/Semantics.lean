@@ -74,7 +74,8 @@ Declaratively the witnesses are existential. Algorithmically, _matching_ finds t
 2. **Types** are looked up at their type component. A type that is no longer named by a
    component (_unrooted_, after removing its field) is found by first-order unification on value
    types instead.
-3. **Lacks constraints** are checked on the chosen witnesses.
+3. **Lacks constraints** are checked on the chosen witnesses. Subtyping and sealing also check
+   their _levels_; application does not.
 
 For nested functor subtyping, where the exact remainder is not transitive, an untrusted solver
 proposes row witnesses from their bounds, and the checker re-checks them (decision D8).
@@ -133,13 +134,14 @@ shape, with existential witnesses at application and subtyping premises at seali
 
 - **Sound:** whatever the elaborator returns, the rules give.
 - **Deterministic:** the rules give a module at most one signature.
-- **Complete for a narrower subtyping:** whatever the rules give with _exact, stratified_
+- **Complete for a narrower subtyping:** whatever the rules give with _exact_
   subtyping, the elaborator returns. It need not return everything the rules give with the
   specification's subtyping.
 - **Conservative over a fragment of F-ing:** on programs without rows, the elaborator accepts
   exactly what F-ing's rules accept, with F-ing's signatures. The fragment has generative functors
   only, type components of kind Ω and a monomorphic core.
 
-Subtyping is stratified: when signatures are compared, a row may carry a row-binding functor only
-if it has strictly fewer binders than the one receiving the row. Application is not restricted.
+Row variables have levels, 0 unless annotated: when signatures are compared, a row may carry a
+row-binding functor only of a level below the variable that receives it. Application does not
+check levels.
 [Results](results/) states the limits in full.

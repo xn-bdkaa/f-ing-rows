@@ -5,8 +5,8 @@ parameter; M1.4 as a Lean theorem on signatures plus a spec check on terms.
 
 **Scope (2026-12-23).** The text below is about the unrestricted elaborator `elabM2`, a
 semi-decision procedure: its checker loops on some inputs. Both results now also hold for the
-official, total elaborator `elabModule` (stratified rows): `elabModule_complete`, for the rules
-with stratified exact subtyping, and `elabModule_iff_fing`.
+official, total elaborator `elabModule` (levelled rows): `elabModule_complete`, for the rules
+with exact subtyping, and `elabModule_iff_fing`.
 
 ## 1. What the two items have to say
 

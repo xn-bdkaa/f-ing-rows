@@ -23,8 +23,8 @@ Stated for Layer 1, and now for the generalized Layer 2. Each is self-contained.
 
 The stated gaps are being closed, in this order: the join's well-formedness check (_done_: it
 provably always passes below a sharing lower bound), termination of the checker (_resolved
-negatively_ for unrestricted rows, by a two-line loop; the official system stratifies rows and
-is decidable, see Results), completeness with
+negatively_ for unrestricted rows, by a two-line loop; rows with levels are decided by a total
+function, see Results), completeness with
 unrooted type parameters (_done_), and D8's solver (_done_ on the first-order fragment; its glb is
 not always greatest, see Results).
 
@@ -113,7 +113,7 @@ formalized as one concrete instance (simple rows), with its generalisation point
 5. *Matching with a tail variable.* Deterministic and decidable; the exact remainder is sound.
    _Done:_ sound and exact, complete for the usual functor domains, and with unrooted type
    variables solved by unification (complete given exact row witnesses). The checker runs on
-   fuel and loops on some inputs without levels; with stratified rows it is a total function.
+   fuel and loops on some inputs without levels; with levels it is a total function.
 
 6. *Subtyping with tails.* Reflexive and transitive; functor subtyping corresponds to lacks
    implication. _Done_ for the declarative relation; lacks implication is tested, not proved.

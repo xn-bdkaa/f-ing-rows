@@ -80,7 +80,7 @@ No follow-up extending 1ML or F-ing with rows was found (2015–2026; searched a
   `type` in matching. Large ones need an explicit wrap (§5.1), which subtyping does not enter.
 * The termination measure is lexicographic: quantifiers, then size (§4.3, Lemma 4.4). Our measure
   for small rows was the same argument; the stratified one counts row binders per level first.
-* Levels here are finer than two but are for rows only. Type variables range over core types. So
+* Levels here (`levels.md`) are finer than two but are for rows only. Type variables range over core types. So
   this is not a universe hierarchy for types and not a generalization of 1ML.
 * 1ML has first-class modules, higher-order functions as functors, pure (applicative) and impure
   (generative) arrows, and inference (incomplete). We have none of the first, third or fourth;
