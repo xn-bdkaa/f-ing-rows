@@ -68,20 +68,18 @@ high for the row that every bound provides.
 | The elaborator with it is sound, complete for exact subtyping, and F-ing's on the row-free fragment | `Official.lean`, through `Interp.alg` (`InterpAlg.lean`) |
 
 *Proved without binders* (records and functors with no type or row parameters and no abstract
-result; `InterpMono.lean`, `InterpMonoComplete.lean`). There is one canonical interpolant `mid A B`: if
-any `W` of level at most `n` lies between `A` and `B`, polymorphic or not, `mid A B` does too
-(`mid_complete`). So with one bound on each side the checker's interpolation finds a field type whenever
-there is one (`interp_mono`). The checker decides `Sub2` itself there (`leT_iff_mono`), and what it
-accepts is transitive (`leT_trans_mono`).
+result; `InterpMono.lean`, `InterpMonoComplete.lean`). There is one canonical interpolant `midL as bs`
+for any number of bounds. If each lower bound is separated from each upper one by some signature of
+level at most `n`, polymorphic or not, `midL as bs` is between them all, at level `n` (`midL_complete`).
+So the checker's interpolation finds a field type whenever there is one (`interp_mono`). The checker
+decides `Sub2` itself there (`leT_iff_mono`), and what it accepts is transitive (`leT_trans_mono`).
 
 *Proved for functors with row parameters* (`InterpRow.lean`, `InterpFct.lean`). `leT_fct_complete`: the
 checker accepts every pair `∀ks. Σ → C ≤ ∀ks'. Σ' → C'` of `Sub2`, whatever rows its derivation uses,
-when
-* `Σ, C, Σ', C'` have no binders inside, are well-kinded and well-formed;
-* the row parameters occur only as record tails reached through record fields, and the type parameters
-  are rooted in `Σ`;
-* each field demanded of a row has one upper and one lower bound, for example when the parameter occurs
-  once in the domain and once in the codomain.
+when `Σ, C, Σ', C'` have no binders inside, the functors are well-kinded and well-formed, and the
+parameters `ks` occur, if rows, only as record tails reached through record fields, any number of times,
+and, if types, rooted in `Σ`. What it accepts is transitive between such functors
+(`leT_trans_fct`).
 
 M4's proof does not carry over as it is: it uses that the solved row is above the given one, and an
 interpolated row is not comparable to it. The two premises are proved from the bounds instead
@@ -102,9 +100,8 @@ characterization of the interpolant. Two of its cases were added after misses, s
 may be incomplete.
 
 ## Next
-2. *Several bounds on one field*, still without binders in them: the least upper bound of the lower ones
-   and the greatest lower bound of the upper ones, or an interpolant of several. Then rule (ex), then
-   bounds with binders.
+2. *Abstract results and sealing* (rule (ex)), still without binders in the bounds. Then bounds with
+   binders, where the list of interpolation shapes may be incomplete.
 3. *Undecidability of `Sub2` without levels*, to justify them; decidability with them is open.
 4. *Determinism, normalisation, coherence, abstraction safety.*
 

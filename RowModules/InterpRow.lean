@@ -10,8 +10,8 @@ M4 proposes the **largest** row, and everything follows from monotonicity. An in
 comparable to the given one, so both premises are proved from the bounds themselves:
 * `dom_new`: the domain holds if every field of the new row is above the argument's (`DomOk`);
 * `cod_new`: the codomain holds if every demanded field is there, below its bound (`CodOk`);
-* `rowI_core`: if some rows of the right levels pass the premises, and each field of a row has one lower
-  and one upper bound (`OneBound`), then the rows with `mid A U` at each field pass them.
+* `rowI_core`: if some rows of the right levels pass the premises, then the rows with `midL` of the
+  bounds at each field do. A row parameter may occur any number of times, in the domain and the codomain.
 -/
 
 namespace RowModules
@@ -252,74 +252,24 @@ theorem reach_dom : ∀ {a b : Sig2} {r r' : Row2}, Reach a b r r' → a.WF (ks 
 
 end Rows
 
-/-! ## The interpolant is in the fragment, well-kinded and well-formed -/
+/-! ## A row parameter occurs in the domain -/
 
-theorem mid_ok_aux {Γ : Ctx2} : ∀ (N : Nat) {a b : Sig2}, a.ssz + b.ssz ≤ N → a.Mono → b.Mono →
-    a.WK Γ → a.WF Γ → b.WK Γ → b.WF Γ → (mid a b).Mono ∧ (mid a b).WK Γ ∧ (mid a b).WF Γ
-  | 0, a, b, hN, _, _, _, _, _, _ => by cases a <;> simp [Sig2.ssz] at hN
-  | N + 1, a, b, hN, ha, hb, ak, aw, bk, bw => by
-    have same : mid a b = a → (mid a b).Mono ∧ (mid a b).WK Γ ∧ (mid a b).WF Γ := fun e => by
-      rw [e]; exact ⟨ha, ak, aw⟩
-    cases ha with
-    | val => exact same (by cases b <;> rw [mid] <;> simp)
-    | typ => exact same (by cases b <;> rw [mid] <;> simp)
-    | @str ra na fa =>
-      cases hb with
-      | val => exact same (by rw [mid] <;> simp)
-      | typ => exact same (by rw [mid] <;> simp)
-      | fct => exact same (by rw [mid] <;> simp)
-      | @str rb nb fb =>
-        rw [mid]
-        -- the fields
-        generalize hF : List.map _ rb.fields.attach = F
-        have key : ∀ p ∈ F, p.2.Mono ∧ p.2.WK Γ ∧ p.2.WF Γ := by
-          intro p hp
-          rw [← hF] at hp
-          obtain ⟨⟨⟨l, sb⟩, hm⟩, -, rfl⟩ := List.mem_map.mp hp
-          have okb := And.intro (((Row2.WK_iff _ _).mp bk).1 _ hm) (Row2.WF_of_fields bw.2.2 _ hm)
-          simp only
-          split
-          · rename_i sa hs
-            have ms := List.mem_of_lookup hs
-            have b₁ := (Row2.fields_bound ra _ ms).2
-            have b₂ := (Row2.fields_bound rb _ hm).2
-            simp only [Sig2.ssz] at hN b₁ b₂
-            exact mid_ok_aux N (by omega) (fa _ ms) (fb _ hm) (((Row2.WK_iff _ _).mp ak).1 _ ms)
-              (Row2.WF_of_fields aw.2.2 _ ms) okb.1 okb.2
-          · exact ⟨fb _ hm, okb⟩
-        have lab : F.map Prod.fst = rb.labels := by
-          rw [← hF, List.map_map]
-          exact (List.attach_map_val (f := Prod.fst) (l := rb.fields))
-        refine ⟨.str ?_ ?_, Row2.WK_ofFlat (fun p hp => (key p hp).2.1)
-          ((Row2.WK_iff _ _).mp bk).2, Sig2.WF_str_ofFlat ?_ ?_ ?_ fun p hp => (key p hp).2.2⟩
-        · rw [Row2.labels_ofFlat, lab]; exact nb
-        · rw [Row2.ofFlat_fields]; exact fun p hp => (key p hp).1
-        · rw [lab]; exact nb
-        · rw [lab]; exact bw.1.2
-        · rw [lab]; exact bw.2.1
-    | @fct s t ms mt =>
-      cases hb with
-      | val => exact same (by rw [mid] <;> simp)
-      | typ => exact same (by rw [mid] <;> simp)
-      | str => exact same (by rw [mid] <;> simp)
-      | @fct s' t' ms' mt' =>
-        simp only [Sig2.ssz, ASig2.ssz] at hN
-        obtain ⟨m₁, k₁, w₁⟩ := mid_ok_aux N (by omega) ms' ms bk.1 bw.2.1 ak.1 aw.2.1
-        obtain ⟨m₂, k₂, w₂⟩ := mid_ok_aux N (by omega) mt mt' ak.2 aw.2.2.2 bk.2 bw.2.2.2
-        rw [mid]
-        exact ⟨.fct m₁ m₂, ⟨k₁, k₂⟩, fun i hi => absurd hi (Nat.not_lt_zero i), w₁,
-          fun i hi => absurd hi (Nat.not_lt_zero i), w₂⟩
-
-theorem mid_ok {Γ : Ctx2} {a b : Sig2} (ha : a.Mono) (hb : b.Mono) (ak : a.WK Γ) (aw : a.WF Γ)
-    (bk : b.WK Γ) (bw : b.WF Γ) : (mid a b).Mono ∧ (mid a b).WK Γ ∧ (mid a b).WF Γ :=
-  mid_ok_aux _ (Nat.le_refl _) ha hb ak aw bk bw
+theorem reach_root {Δ : Ctx2} {σ : Subst2} {i : Nat} {s : Sig2} (hs : s.Mono) : s.Rooted i →
+    ∀ {s' : Sig2}, Sub2 Δ s' (s.subst σ) → ∃ r r', Reach s s' r r' ∧ r.tailVar = some i := by
+  induction hs with
+  | val | typ => exact fun h => h.elim
+  | fct => exact fun h => h.elim
+  | @str r hn _ ih =>
+    intro h s' d
+    obtain ⟨r', rfl⟩ := SubH.str_right (b := r.subst σ) d.choose_spec
+    rcases h with h | h
+    · exact ⟨r, r', .here, h⟩
+    · obtain ⟨⟨l, c⟩, hm, hc⟩ := Row2.mem_of_RootedIn h
+      obtain ⟨c₀, hc₀, dc⟩ := (Sub2.str_inv' (b := r.subst σ) d).2 (Row2.mem_subst_fields hm)
+      obtain ⟨q, q', hq, ht⟩ := ih _ hm hc dc
+      exact ⟨q, q', .field (lookup_of_mem_nodupL hn hm) hc₀ hq, ht⟩
 
 /-! ## The core -/
-
-/-- Each demanded field of row `j` has exactly one upper bound (in `B`) and one lower bound (in
-`Lo`). -/
-def OneBound (B Lo : Bounds) (j : Nat) : Prop :=
-  ∀ l U, (j, l, U) ∈ B.1 → boundsOf B j l = [U] ∧ ∃ A, boundsOf Lo j l = [A]
 
 section Core
 variable {Δ : Ctx2} {ks : List Kind2} {s C s' C' : Sig2} {ts : Nat → Ty} {rs : Nat → Tail2}
@@ -330,14 +280,13 @@ field interpolated for row `j` of level `n`; it is asked only where a field exis
 theorem rowI_core (hw : WitFits Δ ks rs) (ms : s.Mono) (mC : C.Mono) (ms' : s'.Mono) (mC' : C'.Mono)
     (sw : s.WF (ks ++ Δ)) (Cw : C.WF (ks ++ Δ)) (sk' : s'.WK Δ) (sw' : s'.WF Δ) (Ck' : C'.WK Δ)
     (Cw' : C'.WF Δ) (fs : s.RowFO ks.length) (fC : C.RowFO ks.length)
-    (hd : Sub2 Δ s' (s.subst (Subst2.inst ks.length 0 ts rs)))
+    (sr : s.RootsAll ks) (hd : Sub2 Δ s' (s.subst (Subst2.inst ks.length 0 ts rs)))
     (hc : Sub2 Δ (C.subst (Subst2.inst ks.length 0 ts rs)) C')
     (hfs : s.recDepth < f) (hfC : C.recDepth < f)
-    (one : ∀ j (hj : j < ks.length) L, ks[j] = .row L →
-      OneBound (collectS ks.length f 0 0 true C C') (collectS ks.length f 0 0 true s s') j)
-    (hh : ∀ n j l A U, boundsOf (collectS ks.length f 0 0 true s s') j l = [A] →
-      boundsOf (collectS ks.length f 0 0 true C C') j l = [U] → A.Mono → U.Mono →
-      (mid A U).LvLe Δ n → h n j l = some (mid A U)) :
+    (hh : ∀ n j l, let As := boundsOf (collectS ks.length f 0 0 true s s') j l
+      let Us := boundsOf (collectS ks.length f 0 0 true C C') j l
+      As ≠ [] → Us ≠ [] → (∀ a ∈ As, a.Mono) → (∀ u ∈ Us, u.Mono) → (midL As Us).LvLe Δ n →
+        h n j l = some (midL As Us)) :
     ∃ sol : ∀ j (hj : j < ks.length) L, ks[j] = .row L → ∃ w,
         rowOf (h L.lv j) j (collectS ks.length f 0 0 true C C') = some w,
       ∀ rs' : Nat → Tail2,
@@ -387,40 +336,50 @@ theorem rowI_core (hw : WitFits Δ ks rs) (ms : s.Mono) (mC : C.Mono) (ms' : s'.
     · unfold Row2.TailLe at t
       rw [Row2.subst_tailVar, ht] at t
       simpa [Subst2.inst, show j < ks.length from hj] using t
-  -- one field: its bounds, and the given field between them
-  have fld : ∀ j (hj : j < k) L, ks[j] = .row L → ∀ l U, (j, l, U) ∈ B.1 → ∃ A c,
-      boundsOf Lo j l = [A] ∧ boundsOf B j l = [U] ∧ (l, c) ∈ (rs j).fields ∧ Sub2 Δ A c ∧
-        Sub2 Δ c U ∧ A.Mono ∧ U.Mono ∧ (A.WK Δ ∧ A.WF Δ) ∧ (U.WK Δ ∧ U.WF Δ) := by
+  -- one field: the given one is above the lower bounds and below the upper ones
+  have fld : ∀ j (hj : j < k) L, ks[j] = .row L → ∀ l U, (j, l, U) ∈ B.1 → ∃ c,
+      (l, c) ∈ (rs j).fields ∧ boundsOf Lo j l ≠ [] ∧ boundsOf B j l ≠ [] ∧
+        (∀ A ∈ boundsOf Lo j l, Sub2 Δ A c ∧ A.Mono ∧ A.WK Δ ∧ A.WF Δ) ∧
+        (∀ U ∈ boundsOf B j l, Sub2 Δ c U ∧ U.Mono ∧ U.WK Δ ∧ U.WF Δ) := by
     intro j hj L hk l U hU
-    obtain ⟨bU, A, bA⟩ := one j hj L hk l U hU
     obtain ⟨r, r', hr, ht, _, hm, hn⟩ := sndB.1 _ hU
-    obtain ⟨c, hcm, dU⟩ := (atC hr ht hj).1 (l, U) hm hn
-    have hA : (j, l, A) ∈ Lo.1 := mem_boundsOf.mp (by
-      show A ∈ boundsOf Lo j l; rw [show boundsOf Lo j l = [A] from bA]; exact List.mem_singleton_self _)
-    obtain ⟨q, q', hq, ht', _, hm', _⟩ := sndL.1 _ hA
-    obtain ⟨_, A₂, hA₂, dA⟩ := (atD hq ht' hj L hk).1 _ hcm
-    have mq := reach_mono hq ms'
-    have mr := reach_mono hr mC'
-    cases mq with
-    | str nq fq =>
-    cases mr with
-    | str nr fr =>
-    have e := lookup_of_mem_nodupL nq hA₂
-    rw [lookup_of_mem_nodupL nq hm', Option.some.injEq] at e
-    simp only at e
-    subst e
-    exact ⟨_, c, bA, bU, hcm, dA, dU, fq _ hm', fr _ hm, reach_fields hq sk' sw' _ hm',
-      reach_fields hr Ck' Cw' _ hm⟩
+    obtain ⟨c, hcm, -⟩ := (atC hr ht hj).1 (l, U) hm hn
+    refine ⟨c, hcm, ?_, List.ne_nil_of_mem (mem_boundsOf.mpr hU), fun A hA => ?_, fun U' hU' => ?_⟩
+    · obtain ⟨q, q', hq, ht'⟩ := reach_root ms (sr j hj (by rw [hk]; rfl)) hd
+      obtain ⟨hn', A, hA, -⟩ := (atD hq ht' hj L hk).1 _ hcm
+      exact List.ne_nil_of_mem (mem_boundsOf.mpr
+        ((collectS_pos_complete k hq fs f hfs j ht' hj).1 (l, A) hA hn'))
+    · obtain ⟨q, q', hq, ht', _, hm', _⟩ := sndL.1 _ (mem_boundsOf.mp hA)
+      obtain ⟨_, A₂, hA₂, dA⟩ := (atD hq ht' hj L hk).1 _ hcm
+      cases reach_mono hq ms' with
+      | str nq fq =>
+        have e := lookup_of_mem_nodupL nq hA₂
+        rw [lookup_of_mem_nodupL nq hm', Option.some.injEq] at e
+        simp only at e
+        subst e
+        exact ⟨dA, fq _ hm', reach_fields hq sk' sw' _ hm'⟩
+    · obtain ⟨q, q', hq, ht', _, hm', hn'⟩ := sndB.1 _ (mem_boundsOf.mp hU')
+      obtain ⟨c', hc', d⟩ := (atC hq ht' hj).1 (l, U') hm' hn'
+      rw [Tail2.mem_unique (hw j hj L hk).1.1 hcm hc']
+      cases reach_mono hq mC' with
+      | str _ fq => exact ⟨d, fq _ hm', reach_fields hq Ck' Cw' _ hm'⟩
+  -- the interpolant of its bounds
+  have itp : ∀ j (hj : j < k) L, ks[j] = .row L → ∀ l U, (j, l, U) ∈ B.1 →
+      h L.lv j l = some (midL (boundsOf Lo j l) (boundsOf B j l)) ∧
+        MidOk Δ L.lv (boundsOf Lo j l) (boundsOf B j l) (midL (boundsOf Lo j l) (boundsOf B j l)) := by
+    intro j hj L hk l U hU
+    obtain ⟨c, hcm, nA, nU, hA, hU'⟩ := fld j hj L hk l U hU
+    have lc := ((Tail2.LvLe_iff _).mp (hw j hj L hk).2).1 _ hcm
+    have ok := midL_complete nA nU (fun a h => (hA a h).2.1) (fun u h => (hU' u h).2.1)
+      (fun a h u h' => ⟨c, (hA a h).1, (hU' u h').1, lc⟩)
+    exact ⟨hh L.lv j l nA nU (fun a h => (hA a h).2.1) (fun u h => (hU' u h).2.1) ok.2.2.1, ok⟩
   -- the solved rows
   have solved : ∀ j (hj : j < k) L, ks[j] = .row L → ∃ fs t,
       rowOf (h L.lv j) j B = some (.nest (Row2.ofFlat fs t)) ∧ (fs.map Prod.fst).Nodup ∧
       (∀ p ∈ fs, (∃ U, (j, p.1, U) ∈ B.1) ∧ h L.lv j p.1 = some p.2) ∧
       (∀ l U, (j, l, U) ∈ B.1 → ∃ G, (l, G) ∈ fs) ∧ (∀ π, t = some π ↔ (j, π) ∈ B.2) :=
     fun j hj L hk => rowOf_spec
-      (fun l U hU => by
-        obtain ⟨A, c, bA, bU, hcm, dA, dU, mA, mU, -⟩ := fld j hj L hk l U hU
-        have lc := ((Tail2.LvLe_iff _).mp (hw j hj L hk).2).1 _ hcm
-        exact ⟨_, hh _ _ _ _ _ bA bU mA mU (mid_complete mA mU dA dU lc).2.2⟩)
+      (fun l U hU => ⟨_, (itp j hj L hk l U hU).1⟩)
       (fun π π' h₁ h₂ => by
         obtain ⟨r₁, r₁', hr₁, ht₁, _, hπ₁⟩ := sndB.2 (j, π) h₁
         obtain ⟨r₂, r₂', hr₂, ht₂, _, hπ₂⟩ := sndB.2 (j, π') h₂
@@ -431,8 +390,8 @@ theorem rowI_core (hw : WitFits Δ ks rs) (ms : s.Mono) (mC : C.Mono) (ms' : s'.
   -- a solved field is the interpolant of its bounds
   have solved' : ∀ j (hj : j < k) L, ks[j] = .row L → ∃ fs t, rs' j = .nest (Row2.ofFlat fs t) ∧
       (fs.map Prod.fst).Nodup ∧
-      (∀ p ∈ fs, ∃ A U c, boundsOf Lo j p.1 = [A] ∧ boundsOf B j p.1 = [U] ∧
-        (p.1, c) ∈ (rs j).fields ∧ Sub2 Δ A p.2 ∧ Sub2 Δ p.2 U ∧ p.2.LvLe Δ L.lv ∧
+      (∀ p ∈ fs, (∃ c, (p.1, c) ∈ (rs j).fields) ∧ (∀ A ∈ boundsOf Lo j p.1, Sub2 Δ A p.2) ∧
+        (∀ U ∈ boundsOf B j p.1, Sub2 Δ p.2 U) ∧ p.2.LvLe Δ L.lv ∧
         p.2.Mono ∧ p.2.WK Δ ∧ p.2.WF Δ) ∧
       (∀ l U, (j, l, U) ∈ B.1 → ∃ G, (l, G) ∈ fs) ∧ (∀ π, t = some π ↔ (j, π) ∈ B.2) := by
     intro j hj L hk
@@ -442,13 +401,11 @@ theorem rowI_core (hw : WitFits Δ ks rs) (ms : s.Mono) (mC : C.Mono) (ms' : s'.
       rw [hrs' j hj L hk]
       exact Option.some.inj (hsp.symm.trans e)
     · obtain ⟨⟨U, hU⟩, e⟩ := hfs p hp
-      obtain ⟨A, c, bA, bU, hcm, dA, dU, mA, mU, oA, oU⟩ := fld j hj L hk p.1 U hU
-      have lc := ((Tail2.LvLe_iff _).mp (hw j hj L hk).2).1 _ hcm
-      obtain ⟨d₁, d₂, lm⟩ := mid_complete mA mU dA dU lc
-      rw [hh _ _ _ _ _ bA bU mA mU lm, Option.some.injEq] at e
-      obtain ⟨m, wk, wf⟩ := mid_ok mA mU oA.1 oA.2 oU.1 oU.2
+      obtain ⟨c, hcm, -, -, hA, hU'⟩ := fld j hj L hk p.1 U hU
+      obtain ⟨e', d₁, d₂, lm, m, ok⟩ := itp j hj L hk p.1 U hU
+      rw [e', Option.some.injEq] at e
       rw [← e]
-      exact ⟨A, U, c, bA, bU, hcm, d₁, d₂, lm, m, wk, wf⟩
+      exact ⟨⟨c, hcm⟩, d₁, d₂, lm, m, ok (fun a h => (hA a h).2.2) fun u h => (hU' u h).2.2⟩
   have tailGiven : ∀ {j π}, j < k → (j, π) ∈ B.2 → (rs j).tailVar = some π := fun hj hπ => by
     obtain ⟨r, r', hr, ht, _, e⟩ := sndB.2 _ hπ
     exact (atC hr ht hj).2 _ e
@@ -460,7 +417,7 @@ theorem rowI_core (hw : WitFits Δ ks rs) (ms : s.Mono) (mC : C.Mono) (ms' : s'.
     have sub : ∀ l ∈ (Tail2.nest (Row2.ofFlat fs t)).labels, l ∈ (rs j).labels := fun l hl => by
       simp only [Tail2.labels, Tail2.ofFlat_fields, List.mem_map] at hl
       obtain ⟨p, hp, rfl⟩ := hl
-      obtain ⟨_, _, c, -, -, hcm, -⟩ := hfs p hp
+      obtain ⟨⟨c, hcm⟩, -⟩ := hfs p hp
       exact List.mem_map.mpr ⟨_, hcm, rfl⟩
     refine ⟨⟨by simp only [Tail2.labels, Tail2.ofFlat_fields]; exact nd,
       fun h => hR.1.2.1 (sub _ h), fun l hl => hR.1.2.2.1 l (sub l hl), fun π hπ => ?_⟩,
@@ -469,7 +426,7 @@ theorem rowI_core (hw : WitFits Δ ks rs) (ms : s.Mono) (mC : C.Mono) (ms' : s'.
       obtain ⟨h₁, h₂⟩ := hR.1.2.2.2 π (tailGiven hj ((ht π).mp hπ))
       exact ⟨h₁, h₂.mono sub⟩
     · rw [Tail2.ofFlat_fields] at hp
-      obtain ⟨_, _, _, -, -, -, -, -, l, -⟩ := hfs p hp
+      obtain ⟨-, -, -, l, -⟩ := hfs p hp
       exact l
     · rw [Tail2.ofFlat_tailVar] at hπ
       exact ((Tail2.LvLe_iff _).mp hR.2).2 π (tailGiven hj ((ht π).mp hπ))
@@ -481,13 +438,10 @@ theorem rowI_core (hw : WitFits Δ ks rs) (ms : s.Mono) (mC : C.Mono) (ms' : s'.
     unfold DomOk
     rw [e, Tail2.ofFlat_fields, Tail2.ofFlat_tailVar]
     refine ⟨fun p hp => ?_, ?_⟩
-    · obtain ⟨A, U, c, bA, -, hcm, dA, -⟩ := hfs' p hp
+    · obtain ⟨⟨c, hcm⟩, dA, -⟩ := hfs' p hp
       obtain ⟨hn, A₂, hA₂, -⟩ := (atD hr ht hj L hL).1 _ hcm
       have hB := (collectS_pos_complete k hr fs f hfs j ht hj).1 (p.1, A₂) hA₂ hn
-      have := mem_boundsOf.mpr hB
-      rw [show boundsOf _ j p.1 = [A] from bA, List.mem_singleton] at this
-      subst this
-      exact ⟨_, hA₂, dA⟩
+      exact ⟨_, hA₂, dA _ (mem_boundsOf.mpr hB)⟩
     · cases htt : t with
       | none => exact .inl rfl
       | some π =>
@@ -507,21 +461,18 @@ theorem rowI_core (hw : WitFits Δ ks rs) (ms : s.Mono) (mC : C.Mono) (ms' : s'.
     refine ⟨fun p hp hn => ?_, fun π hπ => (ht' π).mpr (cpl.2 π hπ)⟩
     have hB := cpl.1 p hp hn
     obtain ⟨G, hG⟩ := hl _ _ hB
-    obtain ⟨_, U, _, -, bU, -, -, dU, -⟩ := hfs' _ hG
-    have := mem_boundsOf.mpr hB
-    rw [show boundsOf _ j p.1 = [U] from bU, List.mem_singleton] at this
-    exact ⟨G, hG, by rw [this]; exact dU⟩
+    exact ⟨G, hG, (hfs' _ hG).2.2.1 _ (mem_boundsOf.mpr hB)⟩
   · obtain ⟨fs, t, e, -, hfs, -, ht⟩ := solved' j hj L hk
     rw [e]
     refine ⟨Row2.WK_ofFlat (fun p hp => ?_) fun π hπ => ?_,
       (Row2.WF_iff _ _).mpr fun p hp => ?_, fun p hp => ?_⟩
-    · obtain ⟨_, _, _, -, -, -, -, -, -, -, h, -⟩ := hfs p hp; exact h
+    · exact (hfs p hp).2.2.2.2.2.1
     · obtain ⟨⟨K, hK, -⟩, -⟩ := (hw j hj L hk).1.2.2.2 π (tailGiven hj ((ht π).mp hπ))
       exact ⟨K, hK⟩
     · rw [Row2.ofFlat_fields] at hp
-      obtain ⟨_, _, _, -, -, -, -, -, -, -, -, h⟩ := hfs p hp; exact h
+      exact (hfs p hp).2.2.2.2.2.2
     · rw [Tail2.ofFlat_fields] at hp
-      obtain ⟨_, _, _, -, -, -, -, -, -, h, -⟩ := hfs p hp; exact h
+      exact (hfs p hp).2.2.2.2.1
 
 end Core
 

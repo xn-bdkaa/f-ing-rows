@@ -2090,3 +2090,9 @@ monotonicity needs the solved row above the given one. The solver's collection n
 computed from the problem (`probFuel`), not on 40. `FctTest` has a pair that meets every
 hypothesis, that the checker without interpolation rejects. Open: several bounds on one field, abstract
 results, bounds with binders.
+
+**Several bounds (2026-12-23).** `mid` became `midL as bs`, and the condition of one bound on each side is
+gone from `leT_fct_complete`. The induction needs a weaker hypothesis than a common `W`: a polymorphic
+`W` below several functors has a different instance for each, so only *pairs* of bounds stay separated
+(`Pairs`). That is enough, because a record's field is demanded pair by pair, and the lower bounds agree
+on tails. Lower bounds exist because a row parameter is rooted in the domain (`reach_root`).

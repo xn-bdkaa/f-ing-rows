@@ -49,8 +49,8 @@ Read these before the list.
   of `(X : {F : IdSig}) → {F : IdSig}`; annotated with level 1, it is. _Applying_ a functor does
   not check levels: the identity functor can be applied to a module that contains the identity
   functor. These cases are tests (`ElabDTests.lean`).
-- *Limit 4: the subtyping that is decided is not proved transitive.* The specification's is. For the
-  checker it is tested: none of about 73,000 chains `A ≤ B ≤ C`, in fixed families of functor
+- *Limit 4: the subtyping that is decided is proved transitive only on a fragment* (below). The
+  specification's is transitive. Elsewhere the checker is tested: none of about 73,000 chains `A ≤ B ≤ C`, in fixed families of functor
   signatures, is broken. If one were, sealing in two steps could succeed where sealing in one step
   fails: a gap in completeness, not in soundness.
 - *Rows are interpolated between their bounds.* When neither the exact remainder nor the largest row
@@ -59,11 +59,11 @@ Read these before the list.
   correct and has a well-typed coercion (`leT_of_subTD`, `leT_sound`, `coeT_typed`,
   `coeT_isSome`). It is not proved in general that a row is
   found whenever one exists. The core step is proved for bounds without binders: if any type of the
-  required level lies between two bounds, the checker finds one (`mid_complete`, `interp_mono`), and
+  required level lies between the bounds, the checker finds one (`midL_complete`, `interp_mono`), and
   for signatures without binders it decides the specification's subtyping (`leT_iff_mono`). For
-  functors with row parameters, it accepts every pair the specification relates when the signatures
-  inside have no binders, the parameters occur only as tails of records reached through record
-  fields, and each field demanded of a row has one bound on each side (`leT_fct_complete`). Against brute force on
+  functors with row parameters, it accepts every pair the specification relates, and is transitive,
+  when the signatures inside have no binders and the parameters occur only as tails of records reached
+  through record fields (`leT_fct_complete`, `leT_trans_fct`). Against brute force on
   single fields, all 36,118 solvable problems were solved.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
   is not transitive for functor subtyping, so functor subtyping and sealing solve the row

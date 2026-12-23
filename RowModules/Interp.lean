@@ -193,11 +193,11 @@ def leAS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v 
       witFitsB Δ ks' w.2 && R.le Δ s (s'.subst (Subst2.inst ks'.length ks.length w.1 w.2))).isSome
   else false
 
-/-- One lower and one upper bound without binders: the canonical interpolant (`InterpMono.lean`), when
-its level is low enough. -/
-def monoMid (low : Sig2 → Bool) : List Sig2 → List Sig2 → Option Sig2
-  | [a], [b] => if a.monoB && b.monoB && low (mid a b) then some (mid a b) else none
-  | _, _ => none
+/-- Bounds without binders: the canonical interpolant (`InterpMono.lean`), when its level is low
+enough. -/
+def monoMid (low : Sig2 → Bool) (as bs : List Sig2) : Option Sig2 :=
+  if !as.isEmpty && !bs.isEmpty && as.all Sig2.monoB && bs.all Sig2.monoB && low (midL as bs) then
+    some (midL as bs) else none
 
 /-- Something above all `as` and below all `bs`, of level at most `n` in Λ; `as` nonempty or `bs` nonempty. -/
 def interpS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v → Fns) (le₀ : Ctx2 → Sig2 → Sig2 → Bool) (n : Nat) (Γ Λ : Ctx2) (as bs : List Sig2) : Option Sig2 :=

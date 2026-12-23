@@ -1,19 +1,20 @@
 import RowModules.InterpMonoComplete
 
 /-!
-# Functors with row parameters: the checker is complete with one bound on each side (2026-12-23)
+# Functors with row parameters: the checker is complete for `Sub2` (2026-12-23)
 
 `leT_fct_complete`: for `∀ks. Σ → C` and `∀ks'. Σ' → C'`, the official checker accepts **every** pair
 that the specification's `Sub2` relates, when
-* `Σ, C, Σ', C'` have no binders inside (`Sig2.Mono`), are well-kinded and well-formed;
-* the row parameters `ks` occur only as record tails reached through record fields (`RowFO`), and the
-  type parameters are rooted in `Σ` (`TyRooted`);
-* each field demanded of a row has one upper and one lower bound (`OneBoundFct`). This holds when the
-  parameter occurs once in the domain and once in the codomain. A repeated demand is not covered, even
-  with the same bound.
+* `Σ, C, Σ', C'` have no binders inside (`Sig2.Mono`), and the functors are well-kinded and well-formed;
+* the parameters `ks` of the left functor occur, if rows, only as record tails reached through record
+  fields (`RowFO`), any number of times, and, if types, rooted in `Σ` (`TyRooted`).
 
-Witnesses are unrestricted: `Sub2` may use any rows of the right levels. Neither the exact remainder nor
-D8's largest row is enough here (`LevelLimit` in `D8ProbeTests.lean`).
+The parameters `ks'` of the right functor may occur anywhere. Witnesses are unrestricted: `Sub2` may use
+any rows of the right levels. Neither the exact remainder nor D8's largest row is enough here
+(`LevelLimit` in `D8ProbeTests.lean`, `FctTest` below).
+
+`leT_trans_fct`: so what the checker accepts is transitive between functors of the fragment, through any
+middle signature.
 -/
 
 open RowModules
@@ -207,11 +208,6 @@ theorem ex_nil_inv {Γ : Ctx2} {a b : Sig2} (h : ASub2 Γ (.ex [] a) (.ex [] b))
   cases h with
   | ex ts rs _ d => rw [List.length_nil, Sig2.subst_inst00] at d; exact ⟨_, d⟩
 
-theorem interp_eq_mid {K : Nat} (m₀ : LV K) {Δ : Ctx2} {n : Nat} {a b : Sig2} (ha : a.Mono)
-    (hb : b.Mono) (l : (mid a b).LvLe Δ n) : (fns m₀).interp n Δ Δ [a] [b] = some (mid a b) := by
-  rw [fns]
-  simp only [interpS, monoMid, ha.monoB, hb.monoB, lv, (Sig2.lvLeB_iff _).mpr l, Bool.and_self, ite_true]
-
 theorem lvlWitsB_of_lv {Δ : Ctx2} {ks : List Kind2} {rs : Nat → Tail2} (h : WitFits Δ ks rs)
     (hb : ∀ i (hi : i < ks.length), ks[i] = .ty → (rs i).bn = 0) : lvlWitsB maxLv ks rs = true := by
   refine List.all_eq_true.mpr fun i hi => ?_
@@ -223,20 +219,12 @@ theorem lvlWitsB_of_lv {Δ : Ctx2} {ks : List Kind2} {rs : Nat → Tail2} (h : W
 
 /-! ## Rule (fct) -/
 
-/-- Each field demanded of a row parameter has one upper and one lower bound, as the checker collects
-them. -/
-def OneBoundFct (ks ks' : List Kind2) (s C s' C' : Sig2) : Prop :=
-  let p := fctProbs ks ks' s (.ex [] C) s' (.ex [] C')
-  ∀ j (hj : j < ks.length) L, ks[j] = .row L →
-    OneBound (collectAll ks.length (probFuel p) false p) (collectAll ks.length (probFuel p) true p) j
-
 /-- **Completeness for functors with row parameters**, for the specification's subtyping. -/
 theorem leT_fct_complete {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2}
     (ms : s.Mono) (mC : C.Mono) (ms' : s'.Mono) (mC' : C'.Mono)
     (fk : (Sig2.fct ks s (.ex [] C)).WK Γ) (fw : (Sig2.fct ks s (.ex [] C)).WF Γ)
     (gk : (Sig2.fct ks' s' (.ex [] C')).WK Γ) (gw : (Sig2.fct ks' s' (.ex [] C')).WF Γ)
     (hty : TyRooted ks s) (fs : s.RowFO ks.length) (fC : C.RowFO ks.length)
-    (one : OneBoundFct ks ks' s C s' C')
     (h : Sub2 Γ (.fct ks s (.ex [] C)) (.fct ks' s' (.ex [] C'))) :
     leT Γ (.fct ks s (.ex [] C)) (.fct ks' s' (.ex [] C')) = true := by
   let F := Sig2.fct ks s (.ex [] C)
@@ -346,8 +334,7 @@ theorem leT_fct_complete {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2}
       rfl
     have fs₁ : (s.rename g).RowFO ks.length := Sig2.RowFO_rename fs
     have fC₁ : (C.rename g).RowFO ks.length := Sig2.RowFO_rename fC
-    unfold OneBoundFct at one
-    simp only [hprobs] at one ⊢
+    rw [hprobs]
     obtain ⟨f, hf, h₁, h₂⟩ : ∃ f, probFuel [(.ex [] (C.rename g), .ex [] C', true),
         (.ex [] (s.rename g), .ex [] s', false)] = f + 1 ∧ (s.rename g).recDepth < f ∧
         (C.rename g).recDepth < f := by
@@ -356,18 +343,15 @@ theorem leT_fct_complete {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2}
         have := Sig2.recDepth_le_ssz (C.rename g)
         simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, ASig2.ssz]
         omega
-    rw [hf] at one
     obtain ⟨cU, cL⟩ := collectAll_fct (f := f) (C' := C') (s' := s') fs₁ fC₁
-    rw [cU, cL] at one
     obtain ⟨sol, core⟩ := rowI_core
       (h := fun n j l => (fns mm).interp n Δ Δ
         (boundsOf (collectS ks.length f 0 0 true (s.rename g) s') j l)
         (boundsOf (collectS ks.length f 0 0 true (C.rename g) C') j l)) hw
       (Mono_rename ms g) (Mono_rename mC g) ms' mC' (Sig2.WF_rename hR s fw.2.1)
       (Sig2.WF_rename hR C fw.2.2.2) gk.1 gw.2.1 gk.2 gw.2.2.2 fs₁ fC₁
-      (by rw [Sig2.rename_lift_inst]; exact hd) (by rw [Sig2.rename_lift_inst]; exact hc) h₁ h₂ one
-      (fun n j l A U bA bU mA mU l' => by
-        rw [bA, bU]; exact interp_eq_mid mm mA mU l')
+      (Sig2.RootsAll_rename _ fw.1) (by rw [Sig2.rename_lift_inst]; exact hd) (by rw [Sig2.rename_lift_inst]; exact hc) h₁ h₂
+      (fun n j l nA nU mA mU l' => interp_eq_midL mm nA nU mA mU l')
     obtain ⟨rsL, hL, row, other⟩ := mapM_rows' (ks := ks)
       (g := fun i L => rowOf (fun l => (fns mm).interp L.lv Δ Δ
         (boundsOf (collectS ks.length f 0 0 true (s.rename g) s') i l)
@@ -403,16 +387,27 @@ theorem leT_fct_complete {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2}
       · simp only; rw [e s fk.1]; exact d'
       · simp only; rw [e C fk.2]; exact c'
 
+/-- The fragment of `leT_fct_complete`, for the left functor. -/
+structure FctFO (ks : List Kind2) (s C : Sig2) : Prop where
+  dom : s.Mono
+  cod : C.Mono
+  tys : TyRooted ks s
+  rowsD : s.RowFO ks.length
+  rowsC : C.RowFO ks.length
+
+/-- **Transitivity** between functors of the fragment, through any signature. -/
+theorem leT_trans_fct {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' W : Sig2} (f : FctFO ks s C)
+    (ms' : s'.Mono) (mC' : C'.Mono)
+    (fk : (Sig2.fct ks s (.ex [] C)).WK Γ) (fw : (Sig2.fct ks s (.ex [] C)).WF Γ)
+    (gk : (Sig2.fct ks' s' (.ex [] C')).WK Γ) (gw : (Sig2.fct ks' s' (.ex [] C')).WF Γ)
+    (h₁ : leT Γ (.fct ks s (.ex [] C)) W = true) (h₂ : leT Γ W (.fct ks' s' (.ex [] C')) = true) :
+    leT Γ (.fct ks s (.ex [] C)) (.fct ks' s' (.ex [] C')) = true :=
+  leT_fct_complete f.dom f.cod ms' mC' fk fw gk gw f.tys f.rowsD f.rowsC
+    ((leT_sound h₁).trans (leT_sound h₂))
+
 /-! ## The hypotheses hold where they should -/
 
 namespace FctTest
-
-/-- `OneBoundFct`, decided. -/
-def oneBoundB (ks ks' : List Kind2) (s C s' C' : Sig2) : Bool :=
-  let p := fctProbs ks ks' s (.ex [] C) s' (.ex [] C')
-  let up := collectAll ks.length (probFuel p) false p
-  let lo := collectAll ks.length (probFuel p) true p
-  up.1.all fun e => boundsOf up e.1 e.2.1 == [e.2.2] && (boundsOf lo e.1 e.2.1).length == 1
 
 def ks : List Kind2 := [.row ⟨["p"], 0⟩]
 /-- `{..ρ}`, with `ρ` at level 0 and lacking `p`. -/
@@ -420,17 +415,23 @@ def R : Sig2 := .str (.tail (.var 0))
 /-- `{p : int, F : A}` and `{F : B}`, where only `mid A B` has level 0 (`MidTest`). -/
 def D : Sig2 := .str (.cons "p" (.val .int) (.cons "F" MidTest.A .nil))
 def C' : Sig2 := .str (.cons "F" MidTest.B .nil)
+/-- `{u : {..ρ}, v : {..ρ}}` against `{u : {F : B}, v : {F : {x : {a, ..π}}}}`: two demands on `F`. -/
+def R₂ : Sig2 := .str (.cons "u" R (.cons "v" R .nil))
+def C₂ (x : Sig2) : Sig2 := .str (.cons "u" C' (.cons "v" (.str (.cons "F" (.str (.cons "x" x .nil)) .nil)) .nil))
 
--- the hypotheses of `leT_fct_complete` that can be decided
-#guard R.monoB && D.monoB && C'.monoB && oneBoundB ks [] R R D C' &&
-  (Sig2.fct ks R (.ex [] R)).wkB MidTest.Γ && (Sig2.fct ks R (.ex [] R)).wfB MidTest.Γ &&
-  (Sig2.fct [] D (.ex [] C')).wkB MidTest.Γ && (Sig2.fct [] D (.ex [] C')).wfB MidTest.Γ
--- the pair is accepted, and only thanks to interpolation
-#guard leT MidTest.Γ (.fct ks R (.ex [] R)) (.fct [] D (.ex [] C'))
-#guard !subTD maxLv (complSolver maxLv) MidTest.Γ (.fct ks R (.ex [] R)) (.fct [] D (.ex [] C'))
--- two demands on one field, with different bounds, are outside the fragment
-#guard !oneBoundB ks [] R (.str (.cons "u" R (.cons "v" R .nil))) D
-  (.str (.cons "u" C' (.cons "v" (.str (.cons "F" MidTest.A .nil)) .nil)))
+def okB (C C' : Sig2) : Bool :=
+  R.monoB && C.monoB && D.monoB && C'.monoB &&
+    (Sig2.fct ks R (.ex [] C)).wkB MidTest.Γ && (Sig2.fct ks R (.ex [] C)).wfB MidTest.Γ &&
+    (Sig2.fct [] D (.ex [] C')).wkB MidTest.Γ && (Sig2.fct [] D (.ex [] C')).wfB MidTest.Γ
+def new (C C' : Sig2) : Bool := leT MidTest.Γ (.fct ks R (.ex [] C)) (.fct [] D (.ex [] C'))
+def old (C C' : Sig2) : Bool :=
+  subTD maxLv (complSolver maxLv) MidTest.Γ (.fct ks R (.ex [] C)) (.fct [] D (.ex [] C'))
+
+-- within the fragment, accepted, and only thanks to interpolation
+#guard okB R C' && new R C' && !old R C'
+#guard okB R₂ (C₂ MidTest.cl) && new R₂ (C₂ MidTest.cl) && !old R₂ (C₂ MidTest.cl)
+-- a demand for the tail of level 1 cannot be met by a row of level 0
+#guard okB R₂ (C₂ MidTest.op) && !new R₂ (C₂ MidTest.op)
 
 end FctTest
 

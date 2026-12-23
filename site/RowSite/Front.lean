@@ -73,7 +73,7 @@ Four limits to keep in mind:
 3. *A functor cannot receive its equals when signatures are compared.* In functor subtyping and
    sealing, a row variable can receive a row-polymorphic functor only of a lower level. A level
    annotation raises the limit. Applying a functor is not restricted.
-4. *The subtyping that is decided is not proved transitive.* No case is known where `A ≤ B` and
+4. *The subtyping that is decided is proved transitive only on a fragment.* No case is known where `A ≤ B` and
    `B ≤ C` are accepted and `A ≤ C` is missed: tests cover about 73,000 such chains. The
    specification's subtyping is proved transitive.
 

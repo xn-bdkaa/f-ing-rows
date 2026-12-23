@@ -6,11 +6,10 @@ import RowModules.InterpAlg
 On signatures without binders (`Sig2.Mono`, `InterpMono.lean`):
 * `leT_iff_mono`: the official checker decides the specification's `Sub2`, not only exact subtyping.
 * `leT_trans_mono`: so what it accepts is transitive there.
-* `interp_mono`: with one lower and one upper bound, the checker's interpolation finds a signature of
-  level at most `n` between them whenever there is one, and what it finds is one.
+* `interp_mono`: the checker's interpolation finds a signature of level at most `n` between any number
+  of bounds whenever there is one, and what it finds is one.
 
-*Not covered:* that rule (fct) with a row binder passes these bounds to the interpolation. That is the
-remaining step to completeness for functors with rows on this fragment.
+Functors with row parameters over such signatures are in `InterpFct.lean`.
 -/
 
 open RowModules
@@ -84,14 +83,25 @@ theorem leT_trans_mono {Γ : Ctx2} {a b c : Sig2} (ha : a.Mono) (hc : c.Mono) (a
     leT Γ a c = true :=
   (leT_iff_mono ha hc ak aw ck cw).mpr ((leT_sound h₁).trans (leT_sound h₂))
 
-/-- **The checker's interpolation is complete without binders.** If some signature of level at most
-`n` lies between `a` and `b`, it returns one that does. -/
-theorem interp_mono {K : Nat} (m₀ : LV K) {Γ : Ctx2} {n : Nat} {a b w : Sig2} (ha : a.Mono)
-    (hb : b.Mono) (h₁ : Sub2 Γ a w) (h₂ : Sub2 Γ w b) (hl : w.LvLe Γ n) :
-    ∃ v, (fns m₀).interp n Γ Γ [a] [b] = some v ∧ Sub2 Γ a v ∧ Sub2 Γ v b ∧ v.LvLe Γ n := by
-  obtain ⟨d₁, d₂, l⟩ := mid_complete ha hb h₁ h₂ hl
-  refine ⟨mid a b, ?_, d₁, d₂, l⟩
+theorem interp_eq_midL {K : Nat} (m₀ : LV K) {Δ : Ctx2} {n : Nat} {as bs : List Sig2} (ha : as ≠ [])
+    (hb : bs ≠ []) (ma : ∀ a ∈ as, a.Mono) (mb : ∀ b ∈ bs, b.Mono) (l : (midL as bs).LvLe Δ n) :
+    (fns m₀).interp n Δ Δ as bs = some (midL as bs) := by
+  have h : monoMid (lv Δ n) as bs = some (midL as bs) := by
+    unfold monoMid
+    rw [if_pos]
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, List.all_eq_true]
+    exact ⟨⟨⟨⟨ha, hb⟩, fun a h => (ma a h).monoB⟩, fun b h => (mb b h).monoB⟩, (Sig2.lvLeB_iff _).mpr l⟩
   rw [fns]
-  simp only [interpS, monoMid, ha.monoB, hb.monoB, lv, (Sig2.lvLeB_iff _).mpr l, Bool.and_self, ite_true]
+  simp only [interpS, h]
+
+/-- **The checker's interpolation is complete without binders**, for any number of bounds. If some
+signature of level at most `n` lies between them, it returns one that does. -/
+theorem interp_mono {K : Nat} (m₀ : LV K) {Γ : Ctx2} {n : Nat} {as bs : List Sig2} {w : Sig2}
+    (ha : as ≠ []) (hb : bs ≠ []) (ma : ∀ a ∈ as, a.Mono) (mb : ∀ b ∈ bs, b.Mono)
+    (h₁ : ∀ a ∈ as, Sub2 Γ a w) (h₂ : ∀ b ∈ bs, Sub2 Γ w b) (hl : w.LvLe Γ n) :
+    ∃ v, (fns m₀).interp n Γ Γ as bs = some v ∧ (∀ a ∈ as, Sub2 Γ a v) ∧ (∀ b ∈ bs, Sub2 Γ v b) ∧
+      v.LvLe Γ n := by
+  obtain ⟨d₁, d₂, l, -⟩ := midL_complete ha hb ma mb fun a h b h' => ⟨w, h₁ a h, h₂ b h', hl⟩
+  exact ⟨_, interp_eq_midL m₀ ha hb ma mb l, d₁, d₂, l⟩
 
 end Interp
