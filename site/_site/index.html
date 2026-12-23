@@ -115,61 +115,30 @@
        hovered binding, and the tactics that expand to a proof state) */
     --verso-code-hover-bg-color: #eeeeee;
 }
-</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"F-ing Rows"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="semantics/">Semantics</a></li><li><a href="examples/">Examples</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>F-ing Rows</h1><p>F-ing Rows makes rows first-class at the level of ML signatures, in the way types are at the
-level of values. Signatures can be <em>computed with</em>: extended, restricted, overridden and joined.
-They can be <em>quantified over universally</em>: functors pass through components they do not know
-about. And they can be <em>abstracted existentially</em>: a signature can hide which components exist,
-while the implementation still uses them.</p><p>All of this lives alongside ML's abstract types, elaborates into plain System Fω, and comes with
-metatheory machine-checked in Lean 4.</p><section><h2>The question</h2><p>In a core language, records have row types, and rows come with an algebra:
-disjoint extension, removal, difference, left-biased override and join.
-In Haskell's Handle pattern, an interface is a record of methods, and that algebra is how
-interfaces are built from one another.</p><p>ML signatures are the module-level counterpart of record types. They differ from records in two ways:
-they contain abstract type components, and later components may depend on earlier ones.
-What does the row algebra mean for them? And can a functor be <em>row-polymorphic</em>, keeping
-the components of its argument that it does not name?</p><p>To our knowledge, no published system combines ML-style signatures, abstract types included, with row operations or
-row polymorphism.</p></section><section><h2>Motivation: functors that lose components</h2><p>A functor's result has the components its signature names. Whatever else its argument had is gone.
-This happens in published OCaml code.</p><p><strong>Core puts the lost components back by hand.</strong> <code>Identifiable.Extend</code> adds binary serialization to a
-module of the Base library, and returns only what its own signature <code>S</code> names:</p><pre>module Extend (M : Base.Identifiable.S) (B : Binable0.S with type t = M.t) :
-  S with type t := M.t …
-</pre><p>So <code>Core.Char</code> applies it to <code>Base.Char</code> and then includes <code>Base.Char</code> once more, to have the rest
-of it. (The second <code>include</code> also restores Base's own comparison functions.) <code>Core.Bool</code>,
-<code>Core.Unit</code> and <code>Core.Sign</code> do the same; a text search finds 11 files of this form, of which we
-read these four.</p><p><strong>A wrapped store loses <code>connect</code>.</strong> An example program of cohttp wraps a read-only file store, to
-generate index pages:</p><pre>module Generated_index (KV : Mirage_kv.RO) : Mirage_kv.RO with type t = KV.t
+</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">F-ing Rows</a><nav class="top" role="navigation"><ol><li><a href="tour/">Tour</a></li><li><a href="semantics/">Calculus</a></li><li><a href="results/">Results</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>F-ing Rows</h1><p>In ML, a functor's result has the components its signature names. Whatever else its argument had is
+gone. F-ing Rows adds row variables to ML signatures, so that a functor can keep what it does
+not name.</p><section><h2>The problem</h2><p>An example program of cohttp wraps a read-only file store, to generate index pages:</p><pre>module Generated_index (KV : Mirage_kv.RO)
+  : Mirage_kv.RO with type t = KV.t
+
 module Store = Generated_index (Dir)
-</pre><p><code>Dir</code> can <code>connect</code>; <code>Store</code> cannot. The program serves <code>Store</code>, but has to call <code>Dir.connect</code>.</p><p><strong>A row variable, written by hand.</strong> Base's <code>Make_let_syntax</code> passes its last argument through
-unchanged. To name that argument's signature, it takes one more module:</p><pre>module Make_let_syntax (X : For_let_syntax) (Intf : sig module type S end) (Impl : Intf.S) : …
-</pre><p>With rows, each of these functors names what it needs, and <code>..ρ</code> stands for the rest:</p><pre>functor Generated_index [ρ # {t, get, exists, list}]
-    (KV : sig type t; val get : …; val exists : …; val list : …; ..ρ end)
-  = struct val get = …; val exists = … end // KV        (* the left operand wins *)
-</pre><p>Now <code>Store.connect</code> is there, at the right type. Versions of all three, simplified to our core
-language, run on the Lean elaborator (<code>RealExamplesTests.lean</code>): with a row the components
-survive, and for the first two the tests also check that they are lost without one. The originals
-use polymorphic values and type constructors such as <code>'a t</code>, which our core language does not
-have yet.</p><p>Not every such functor is a problem. Many return only the new components on purpose, and their
-callers combine the two; that works well without rows.</p></section><section><h2>The approach</h2><p>The design is built on F-ing modules (Rossberg, Russo and Dreyer), which elaborate ML modules into
-plain System Fω. F-ing hoists every abstract type of a signature into an outer existential, so the
-remaining record has no dependencies between fields:</p><pre>sig type t; val f : t → t end   ⟹   ∃α. { t : [= α], f : [α → α] }
-</pre><p>On this representation, row operations are always well-scoped. Removing <code>t</code> gives
-<code>∃α. { f : [α → α] }</code>: a module whose type is hidden but whose function still works on it.
-No avoidance problem arises, and the hard part of rows for modules becomes bookkeeping on
-existential prefixes. Everything elaborates into plain Fω, so F-ing's soundness carries over.</p></section><section><h2>Status</h2><p>Both layers are formalized in one Lean development, with no <code>sorry</code> and only the standard
-axioms.</p><ul><li><p><strong>Layer 1</strong> (row operations on signatures and modules) was formalized first and then generalized
-into Layer 2; each of its results is the row-free instance of a Layer 2 theorem.</p></li><li><p><strong>Layer 2</strong> (row-polymorphic functors and abstract rows) is formalized: the checker, the
-operations, the normal form, the join with row sharing and the elaborator are proved sound,
-and complete on stated fragments.</p></li><li><p><strong>Declarative rules</strong> describe what the elaborator computes. Elaboration is sound for them, and
-complete for the narrower rules with exact subtyping.</p></li><li><p><strong>Conservative over a fragment of F-ing</strong> (generative functors, type components of kind Ω, a
-monomorphic core): on programs without rows, the elaborator accepts exactly the programs
-F-ing's rules for that fragment accept, with F-ing's signatures.</p></li><li><p><strong>The worked examples</strong> run on the Lean elaborator as tests.</p></li></ul><p>Subtyping and elaboration are total functions, because rows have <em>levels</em>, like predicative
-universes. Without them subtyping is undecidable: it can encode a machine whose halting problem is
-undecidable. The checker already loops on a two-line example, a row version of Lillibridge's loop
-for translucent sums.</p><p>Four limits to keep in mind:</p><ol start="1"><li><p><strong>Soundness and completeness are for different relations.</strong> Whatever is accepted is correct for
-the specification's subtyping. Completeness is proved for a smaller relation, exact subtyping, and
-for the specification's own only on a fragment of functor signatures: elsewhere a program that
-needs more may be rejected.</p></li><li><p><strong>The specification's own subtyping is not known to be decidable.</strong></p></li><li><p><strong>A functor cannot receive its equals when signatures are compared.</strong> In functor subtyping and
-sealing, a row variable can receive a row-polymorphic functor only of a lower level. A level
-annotation raises the limit. Applying a functor is not restricted.</p></li><li><p><strong>The subtyping that is decided is proved transitive only on a fragment.</strong> No case is known where <code>A ≤ B</code> and
-<code>B ≤ C</code> are accepted and <code>A ≤ C</code> is missed: tests cover about 107,000 such chains. The
-specification's subtyping is proved transitive.</p></li></ol><p>Also open: the solver for row witnesses in functor subtyping beyond
-first-order uses (proved on that fragment, tested elsewhere). See <a href="results/">Results</a>, which lists the caveats first,
-and <a href="roadmap/">Roadmap</a>.</p></section><section><h2>On this site</h2><ul><li><p><a href="idea/">The idea</a>: the operations, their semantics, and the subtle cases.</p></li><li><p><a href="semantics/">Semantics</a>: the calculus, from signatures with rows to elaboration into Fω.</p></li><li><p><a href="examples/">Examples</a>: the worked examples, each checked by the Lean elaborator.</p></li><li><p><a href="goals/">Goals</a>: aims, research targets and deliverables.</p></li><li><p><a href="results/">Results</a>: what is proved, with the Lean names of the theorems.</p></li><li><p><a href="roadmap/">Roadmap</a>: milestones and their order.</p></li><li><p><a href="related/">Related work</a>: prior work and how F-ing Rows relates to it.</p></li></ul></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>
+</pre><p><code>Dir</code> can <code>connect</code>. <code>Store</code> cannot, so the program serves <code>Store</code> but has to call <code>Dir.connect</code>.</p><p>With a row variable <code>ρ</code>, the functor names what it needs and <code>..ρ</code> stands for the rest:</p><pre>functor Generated_index [ρ # {t, get, exists, list}]
+    (KV : sig type t; val get : …; val exists : …; val list : …;
+              ..ρ end)
+  = struct val get = …; val exists = … end // KV
+</pre><p>Now <code>Store.connect</code> is there, and works with <code>Store.get</code>.</p><details class="more"><summary>The same problem in Jane Street's Core and Base</summary><p><strong>Core puts the lost components back by hand.</strong> <code>Identifiable.Extend</code> adds binary serialization to a
+module of Base and returns only what its signature names. So <code>Core.Char</code> applies it to <code>Base.Char</code>
+and then includes <code>Base.Char</code> once more (which also restores Base's comparison functions).
+A text search finds 11 files of this form; we read four.</p><p><strong>Base writes a row variable by hand.</strong> <code>Make_let_syntax</code> passes its last argument through unchanged,
+and takes one more module only to name that argument's signature:</p><pre>module Make_let_syntax
+    (X : For_let_syntax)
+    (Intf : sig module type S end)
+    (Impl : Intf.S) : …
+</pre><p>Versions of all three functors, simplified to our small core language, are tests of the Lean
+elaborator. Many OCaml functors return only the new components on purpose, and that works well
+without rows.</p></details></section><section><h2>The answer</h2><ul><li><p>A functor can pass through components it does not know: <code>∀ρ</code>.</p></li><li><p>A signature can hide <em>which</em> components exist, while the implementation still uses them: <code>∃ρ</code>.</p></li><li><p>ML's abstract types work as before, also inside a row.</p></li></ul><p>It is an extension of F-ing modules (Rossberg, Russo, Dreyer) and elaborates to plain System Fω. To
+our knowledge, no published system combines rows with ML signatures that have abstract types.</p></section><section><h2>What is known about it</h2><p>Machine-checked in Lean 4: accepted programs have well-typed translations, checking always
+terminates, and hidden types and rows cannot be observed. One restriction makes checking
+terminate: when signatures are compared, a row may not contain row-polymorphic functors, unless
+annotated. Without any such restriction, subtyping is undecidable.</p><p>The main limits: the checker may reject programs that the specification allows, and the core
+language is small, without polymorphic values or type constructors. This is a calculus with an
+executable checker, not yet a language to write programs in.</p></section><section><h2>Read on</h2><ul><li><p><a href="tour/">Tour</a>: what rows do, in five examples.</p></li><li><p><a href="semantics/">Calculus</a>: the grammar and the rules, on one page.</p></li><li><p><a href="results/">Results</a>: what is proved, what is only tested, and what is open.</p></li><li><p><a href="related/">Related work</a>: the closest systems.</p></li><li><p><a href="https://github.com/xn-bdkaa/f-ing-rows">Source</a>: the Lean development and the design notes.</p></li></ul></section></article></main><footer class="inner site-footer">Built with Verso from Lean sources.</footer></body></html>

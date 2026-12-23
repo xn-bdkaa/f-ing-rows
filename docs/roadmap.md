@@ -103,8 +103,8 @@ proved for it, and widening it is later work (M3).
 * **D-Doc.** A self-contained account of the design: motivation (the Handle pattern), the
   semantics, worked examples (weather providers, `AddLogging`, `Cached`), the theorems with their
   Lean names, and comparison with prior art. *(Done 2026-12-18 as the site (user decision):
-  Front, Idea, Semantics (new), Examples (new, each example checked by `ExamplesTests.lean`),
-  Goals, Results, Roadmap, Related; with `layer2.md`, `design.md`, `prior-art.md` as the long
+  since 2026-12-23: Front, Tour (its examples are checked by `ExamplesTests.lean`), Calculus,
+  Results, Related; with `layer2.md`, `design.md`, `prior-art.md` as the long
   form.)*
 
 ## Milestones

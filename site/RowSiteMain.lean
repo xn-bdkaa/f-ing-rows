@@ -20,7 +20,7 @@ def theme : Theme := { Theme.default with
         <body>
           <header class="site-header">
             <div class="inner">
-              <a class="brand" href=".">"F-ing Rows"</a>
+              <a class="brand" href=".">F-ing Rows</a>
               { ← topNav }
             </div>
           </header>
@@ -28,7 +28,7 @@ def theme : Theme := { Theme.default with
             { (← param "content") }
           </main>
           <footer class="inner site-footer">
-            "Built with Verso from Lean sources."
+            Built with Verso from Lean sources.
           </footer>
         </body>
       </html>
@@ -37,12 +37,13 @@ def theme : Theme := { Theme.default with
 
 def rowSite : Site := site RowSite.Front /
   static "static" ← "static"
-  "idea" RowSite.Idea
+  static "idea" ← "redirect/idea"
+  static "examples" ← "redirect/examples"
+  static "goals" ← "redirect/goals"
+  static "roadmap" ← "redirect/roadmap"
+  "tour" RowSite.Tour
   "semantics" RowSite.Semantics
-  "examples" RowSite.Examples
-  "goals" RowSite.Goals
   "results" RowSite.Results
-  "roadmap" RowSite.Roadmap
   "related" RowSite.Related
 
 def main (options : List String) : IO UInt32 :=

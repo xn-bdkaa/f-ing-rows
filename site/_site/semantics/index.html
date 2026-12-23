@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="script-src 'self'; base-uri 'self'"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>Semantics — F-ing Rows</title><base href=".././"/><style>:root {
+<html lang="en"><head><meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="script-src 'self'; base-uri 'self'"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="color-scheme" content="light dark"/><title>Calculus — F-ing Rows</title><base href=".././"/><style>:root {
     /** Typography **/
     /* The font family used for headers, ToC entries, etc */
     --verso-structure-font-family: "Helvetica Neue", "Segoe UI", "Roboto", Arial, sans-serif;
@@ -115,59 +115,36 @@
        hovered binding, and the tactics that expand to a proof state) */
     --verso-code-hover-bg-color: #eeeeee;
 }
-</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"F-ing Rows"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="semantics/">Semantics</a></li><li><a href="examples/">Examples</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>Semantics</h1><p>This page sketches the calculus: its semantic signatures, operations, subtyping and matching,
-the join, the normal form, and the elaboration into System Fω. The full rules are in
-<code>layer2-spec.md</code>; the theorems, with their Lean names, are on <a href="../results/">Results</a>.</p><section><h2>Semantic signatures with rows</h2><p>As in F-ing, every signature denotes a <em>semantic signature</em> whose abstract parts are hoisted into
-an outer existential. Layer 2 adds rows, which are record bodies that may end in a row variable:</p><pre>Ξ ::= ∃κ̄. Σ                         abstract signatures
-Σ ::= [τ] | [= τ] | [= Ξ]           values, type components, signature components
-    | { r }                         records (structures)
-    | [= r]                         row components
-    | ∀κ̄. Σ → Ξ                     functors
-r ::= ∅ | l : Σ, r | ..ρ            rows, optionally ending in a row variable
-κ ::= type | row # L                binders: types, and rows lacking the labels L
-</pre><p>A binder is either a type or a row with a <em>lacks constraint</em> <code>ρ # L</code>, meaning that <code>ρ</code> has none of
-the labels in <code>L</code>. Binders sit in one de Bruijn index space.</p><p>A signature is <em>well-formed</em> when:</p><ul><li><p>every record has distinct labels;</p></li><li><p>a record's tail lacks the record's own labels;</p></li><li><p>every row binder is <em>rooted</em>, that is, it is the tail of some record or row component reached
-through records.</p></li></ul><p>Rooting is what lets matching find row witnesses.</p></section><section><h2>Operations</h2><p>The record part of a semantic signature has no dependencies between fields, so the row
-operations act on it directly and handle the existential prefix by bookkeeping:</p><pre>S₁ + S₂     disjoint extension; at most one operand may have a tail, which must lack the other's labels
-S − p       removal of a component, at any path
-S₁ \ S₂    difference: remove S₂'s labels
-S₁ // S₂    override: S₁'s components win
-S with D    dependent extension and override
-S where type p = T     substitute for an abstract type, drop its binder
-S where row p = S'     substitute for an abstract row
-S₁ \/ S₂    join (signatures only)
-</pre><p>After an operation, binders that no longer occur are collected, and a row binder that still
-occurs must still be rooted. Structures and <code>with</code> collect only unused row binders, and keep
-unused type binders as F-ing does.</p></section><section><h2>Subtyping and matching</h2><p>Subtyping is F-ing's, with rows:</p><ul><li><p><strong>Records:</strong> width and depth subtyping on the named fields. A tail on the right must be the
-same row variable as on the left.</p></li><li><p><strong>Row components:</strong> related both ways.</p></li><li><p><strong>Functors:</strong> contravariant in the domain, covariant in the codomain. The left functor's binders
-are instantiated with witnesses under the right functor's binders.</p></li><li><p><strong>Existentials:</strong> the right signature's binders are instantiated with witnesses under the left
-signature's binders.</p></li></ul><p>Declaratively the witnesses are existential. Algorithmically, <em>matching</em> finds them:</p><ol start="1"><li><p><strong>Rows</strong> use the <em>exact remainder</em>: the source's fields that the target does not name, plus
-the source's tail. This keeps matching deterministic and predictable (decision D1). A
-functor's row parameter keeps exactly the components it did not name.</p></li><li><p><strong>Types</strong> are looked up at their type component. A type that is no longer named by a
-component (<em>unrooted</em>, after removing its field) is found by first-order unification on value
-types instead.</p></li><li><p><strong>Lacks constraints</strong> are checked on the chosen witnesses. Subtyping and sealing also check
-their <em>levels</em>; application does not.</p></li></ol><p>For nested functor subtyping, where the exact remainder is not transitive, an untrusted solver
-proposes row witnesses from their bounds, and the checker re-checks them (decision D8).</p><p>Application also requires that every type parameter the result uses is determined by the
-argument: it must occur in the domain at a value or type component reached through records.</p></section><section><h2>The join</h2><p>The join <code>S₁ \/ S₂</code> is the semantic counterpart of SML's <code>sharing</code>. For records, it takes the
-union of the fields and unifies the abstract types of fields the two sides share.</p><p>With abstract rows, the two operands may describe the same hidden row with different visible
-fields. A Rémy-style row solver equates them: each view's row absorbs the fields that only the
-other view shows, and fresh rows stand for what remains hidden. The join is <em>principal</em> among the
-lower bounds that share rows the same way, but not the greatest lower bound. For abstract rows
-the greatest lower bound fails, for the same variance reason that makes application
-non-monotone. The join checks that its result is well-formed; below a sharing lower bound the
-check always passes.</p></section><section><h2>The normal form</h2><p><code>nf</code> puts a signature into a canonical form:</p><ul><li><p>unused binders dropped;</p></li><li><p>binders ordered by first occurrence;</p></li><li><p>record fields sorted;</p></li><li><p>nested tails flattened.</p></li></ul><p>On well-formed signatures, two signatures are equivalent (subtypes of each other) exactly when
-their normal forms are equal. The join compares shared components by normal form.</p></section><section><h2>Elaboration into System Fω</h2><p>Signatures translate to Fω types: records become record types, and a record's tail becomes a
-nested record under a reserved label <code>•</code>, whose type is the row variable. A row binder becomes
-an ordinary type variable.</p><p>Modules elaborate to terms of these types:</p><ul><li><p><strong>Structures</strong> pack their components, with later bindings shadowing earlier ones.</p></li><li><p><strong>Functors</strong> abstract over their type and row parameters, then over the argument.</p></li><li><p><strong>Application</strong> passes the witnesses found by matching as type arguments, after coercing the
-argument to the instantiated domain.</p></li><li><p><strong>Sealing</strong> coerces and packs the abstract parts fresh.</p></li></ul><p>Coercions are generated from subtyping and <em>rebuild</em> records with exactly the target's fields.
-So a module's run-time fields are exactly its static fields (the representation invariant). This
-is what makes rows sound next to width subtyping, unlike Typed Racket, where the combination
-is unsound.</p></section><section><h2>Declarative rules</h2><p>The elaborator implements a declarative judgement <code>C ⊢ M : Ξ</code>. Its rules have the elaborator's
-shape, with existential witnesses at application and subtyping premises at sealing.</p><ul><li><p><strong>Sound:</strong> whatever the elaborator returns, the rules give.</p></li><li><p><strong>Deterministic:</strong> the rules give a module at most one signature.</p></li><li><p><strong>Complete for a narrower subtyping:</strong> whatever the rules give with <em>exact</em>
-subtyping, the elaborator returns. It need not return everything the rules give with the
-specification's subtyping.</p></li><li><p><strong>Conservative over a fragment of F-ing:</strong> on programs without rows, the elaborator accepts
-exactly what F-ing's rules accept, with F-ing's signatures. The fragment has generative functors
-only, type components of kind Ω and a monomorphic core.</p></li></ul><p>Row variables have levels, 0 unless annotated: when signatures are compared, a row may carry a
-row-binding functor only of a level below the variable that receives it. Application does not
-check levels.
-<a href="results/">Results</a> states the limits in full.</p></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>
+</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">F-ing Rows</a><nav class="top" role="navigation"><ol><li><a href="tour/">Tour</a></li><li><a href="semantics/">Calculus</a></li><li><a href="results/">Results</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>Calculus</h1><section><h2>Signatures</h2><pre>Ξ ::= ∃κ̄. Σ                    abstract signatures
+Σ ::= [τ]                      values
+    | [= τ] | [= Ξ] | [= r]    type, signature and row components
+    | { r }                    structures
+    | ∀κ̄. Σ → Ξ                functors
+r ::= ∅ | l : Σ, r | ..ρ       rows, which may end in a row variable
+κ ::= type | row # L           types, and rows lacking the labels L
+</pre><p>As in F-ing, abstract types and rows are bound outside, by <code>∃</code> or <code>∀</code>, and fields do not depend on
+each other.</p><details class="more"><summary>Well-formed signatures</summary><ul><li><p>A record has distinct labels, and its tail lacks them.</p></li><li><p>Every row binder is <em>rooted</em>: it is the tail of a record or a row component, reached through
+records. This is how matching finds rows.</p></li><li><p>A type binder in a signature written by the user need not be rooted: <code>∃α. { f : [α → α] }</code>.</p></li></ul></details></section><section><h2>Subtyping</h2><pre>{r₁} ≤ {r₂}           if each field of r₂ is in r₁, at a subtype,
+                      and r₂ has no tail, or the tail of r₁
+[= r₁] ≤ [= r₂]       if {r₁} ≤ {r₂} and {r₂} ≤ {r₁}
+[= Ξ₁] ≤ [= Ξ₂]       if Ξ₁ ≤ Ξ₂ and Ξ₂ ≤ Ξ₁
+
+∀κ̄. Σ → Ξ  ≤  ∀κ̄'. Σ' → Ξ'
+                      if Σ' ≤ Σ and Ξ ≤ Ξ', for some choice of κ̄
+∃κ̄. Σ  ≤  ∃κ̄'. Σ'
+                      if Σ ≤ Σ', for some choice of κ̄'
+</pre><p>A row chosen for <code>ρ</code> must be well-formed, lack <code>ρ</code>'s labels, and respect its level.</p><details class="more"><summary>Levels</summary><p>A row variable has a level, 0 unless annotated. A row fits a variable of level <code>i</code> when everything
+in it is at level <code>i</code> or below. A row variable counts with its own level, and a functor or <code>∃</code> that
+binds a row of level <code>j</code> counts as <code>j + 1</code>. This is the idea of predicative universes, applied to
+rows. Application does not check levels.</p></details><details class="more"><summary>How the checker finds the types and rows</summary><ul><li><p><strong>Rows:</strong> first the exact remainder, the fields that the other side does not name. If that fails, the
+largest row its bounds allow. If that fails too, a row between the bounds, field by field.</p></li><li><p><strong>Types:</strong> by looking up the type component. A type without a name is found by unification.</p></li></ul><p>Every choice is checked again, so a wrong guess can only reject a program.</p></details></section><section><h2>Modules</h2><pre>M ::= p | struct B̄ end
+    | functor [ρ # L] (X : S) ⇒ M | p₁ p₂ | M :&gt; S
+    | M + M | M − p | M // M | M with B̄
+</pre><p><strong>Application</strong> takes the exact remainder of the argument for each row, and requires that every type
+the result mentions is determined by the argument. <strong>Sealing</strong> chooses types and rows once and hides
+them: each sealing makes fresh ones.</p></section><section><h2>Elaboration</h2><p>Modules become System F terms, and signatures become types. A record's tail becomes a nested record
+under a reserved label, and a row variable becomes an ordinary type variable.</p><p>Subtyping becomes a function that <em>rebuilds</em> the record with exactly the fields of the larger
+signature. So a module has at run time the fields its signature says, and nothing hidden can clash
+with a component added later. This is what makes rows sound next to width subtyping.</p><details class="more"><summary>The normal form</summary><p><code>nf</code> drops unused binders, orders the rest by first use, sorts fields and flattens tails. Two
+well-formed signatures are subtypes of each other exactly when their normal forms are equal.</p></details><p>The full rules are in
+<a href="https://github.com/xn-bdkaa/f-ing-rows/blob/main/docs/layer2-spec.md">layer2-spec.md</a>.</p></section></article></main><footer class="inner site-footer">Built with Verso from Lean sources.</footer></body></html>

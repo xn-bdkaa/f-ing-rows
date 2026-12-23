@@ -1,113 +1,66 @@
 import VersoBlog
+import RowSite.Blocks
 open Verso Genre Blog
 
 #doc (Page) "Related Work" =>
 
-To our knowledge, no published work applies row types or row polymorphism to ML-style module
-signatures with abstract type components. The closest results either have rows over records or
-classes _without_ abstract types, or ML modules _without_ rows.
+To our knowledge, no published work gives ML signatures with abstract types row variables. The
+closest systems have rows without abstract types, or ML modules without rows.
 
-# The base: F-ing modules and 1ML
+# The closest
 
-- *Rossberg, Russo, Dreyer. F-ing Modules.* TLDI 2010; JFP 2014.
-  ML modules elaborate into plain System Fω, with abstract types hoisted into an outer existential.
-  Width and depth subtyping are coercive. This is the representation on which row operations
-  become well-scoped. Matching is decidable because every abstract type is named by a component,
-  and because signatures abstract over types only, never over signatures; soundness of the
-  generative system is mechanized in Coq. F-ing covers more than our fragment: higher kinds, applicative functors, first-class
-  modules, and any core language.
+- *Rossberg, Russo, Dreyer: F-ing Modules* (TLDI 2010, JFP 2014). Our base. ML modules as System Fω,
+  with abstract types in an outer quantifier. It covers more than our fragment.
 
-- *Russo. Non-Dependent Types for Standard ML Modules.* PPDP 1999.
-  Semantic structures as unordered finite maps, and generativity as existential quantification:
-  the origin of the non-dependent view F-ing builds on.
+- *Rossberg: 1ML* (ICFP 2015, JFP 2018). Modules as ordinary values. It names row polymorphism as
+  future work, to make type inference complete. It stays decidable by splitting types into small
+  and large, a two-level version of our idea.
 
-- *Rossberg. 1ML: Core and Modules United.* ICFP 2015; JFP 2018.
-  Modules as first-class values over the same semantic signatures. Proposes row polymorphism as
-  future work, to recast width subtyping as quantification over row variables and so recover
-  completeness of type inference. Porting F-ing Rows to 1ML is our future work.
-  1ML stays decidable by a two-way split: in matching, an abstract type may only be instantiated by
-  a _small_ type, one that contains no abstract type or functor over types. Its termination
-  measure (quantifiers first, then size) is the same idea as ours, which first counts row
-  binders per level. Our levels are finer than two, but apply to _rows_ only: our type variables range over
-  core types, as in ML. 1ML is more expressive elsewhere: first-class modules, type constructors
-  as functors, pure (applicative) functors, and type inference. It also warns that quantifying
-  over rows makes types large, which is the problem our levels address.
+- *Harper, Lillibridge* (POPL 1994); *Lillibridge: Translucent Sums* (thesis, 1997). Matching is
+  undecidable once signatures can be abstracted. Our proof carries Lillibridge's encoding of
+  Pierce's row machines over to rows.
 
-- *Harper, Lillibridge. A Type-Theoretic Approach to Higher-Order Modules with Sharing.* POPL 1994;
-  *Lillibridge. Translucent Sums.* PhD thesis, CMU, 1997; *Rossberg. Undecidability of OCaml type
-  checking.* Caml mailing list, 1999.
-  Matching is undecidable once signatures can be abstracted. Rossberg coded one of Lillibridge's
-  examples in OCaml, whose checker then loops. Our looping example is a version with rows.
+- *Blaudeau: [Rethinking OCaml abstract signatures](https://gallium.inria.fr/blog/rethinking-ocaml-abstract-signatures/)*
+  (2023). An abstract module type is close to a row variable without named fields, and has the same
+  loop. He proposes a restriction close to our level 0, and found no need for more.
 
-- *Harper, Mitchell. On the Type Structure of Standard ML.* TOPLAS 1993.
-  XML: predicative modules with two universes, the precedent for 1ML's small and large types.
+- *Hu, Lhoták: [Undecidability of D<: and Its Decidable Fragments](https://arxiv.org/abs/1908.05294)*
+  (POPL 2020). The closest in method: a mechanized proof that subtyping is undecidable, then
+  decidable fragments.
 
-- *Rossberg. 1ML with Special Effects.* WadlerFest 2016.
-  Effect polymorphism and generativity polymorphism, which row variables would interact with.
+- *Takikawa and others: Gradual Typing for First-Class Classes* (OOPSLA 2012). Typed Racket's mixins
+  are row-polymorphic, but without width subtyping: a forgotten method is still there at run
+  time. Our subtyping rebuilds the record, so it is not.
 
-# Limits of rows
+- *Makholm, Wells: mixin modules* (ICFP 2005). Rows for modules, without abstract types, which they
+  name as further work.
 
-- *Tang, Hillerström, McKinna, Steuwer, Dardha, Fu, Lindley. Structural Subtyping as Parametric
-  Polymorphism.* OOPSLA 2023. [arXiv:2304.08267](https://arxiv.org/abs/2304.08267)
-  For core records and variants, full structural subtyping cannot be encoded by row and presence
-  polymorphism. This is why F-ing Rows keeps subtyping and adds row variables alongside it.
+:::more "Limits of rows"
+*Tang and others: [Structural Subtyping as Parametric Polymorphism](https://arxiv.org/abs/2304.08267)*
+(OOPSLA 2023). Rows cannot replace subtyping in full. This is why we keep both.
+:::
 
-- *Takikawa, Strickland, Dimoulas, Tobin-Hochstadt, Felleisen. Gradual Typing for First-Class
-  Classes.* OOPSLA 2012; *Takikawa et al. Towards Practical Gradual Typing.* ECOOP 2015.
-  Typed Racket gives mixins row-polymorphic class types, but forbids width subtyping on them,
-  because forgotten methods remain at run time. Coercive subtyping, and our representation
-  invariant, avoid this.
+:::more "Theories of rows"
+- *Morris, McKinna: Rows by Any Other Name* (POPL 2019). Rose: a general theory of rows, translated to
+  System F.
+- *Hubers, Morris: Generic Programming with Extensible Data Types* (ICFP 2023). Fω with such rows.
+- *Gaster, Jones: Extensible Records and Variants* (1996). The source of "lacks" constraints.
+- *Harper, Pierce: Symmetric Concatenation* (POPL 1991). Merging records with disjoint fields.
+- *Leijen: Scoped Labels* (TFP 2005). Rows with duplicate labels.
+- *Chlipala: Ur* (PLDI 2010) and *Garrigue: Private Row Types* (APLAS 2006). Rows _inside_ ML signatures.
+:::
 
-# Rows over module-like things
+:::more "Other module systems"
+- *Russo: Non-Dependent Types for Standard ML Modules* (PPDP 1999). The view of signatures F-ing
+  builds on.
+- *Harper, Mitchell: On the Type Structure of Standard ML* (TOPLAS 1993). Modules with two universes.
+- *Rossberg: 1ML with Special Effects* (WadlerFest 2016). Pure and generative functors by effects.
+- *Dreyer, Rossberg: MixML* (ICFP 2008). Linking as merging.
+- *White, Bour, Yallop: Modular Implicits* (2014). Implicit module arguments.
+- *Tan, Khan, Oliveira: Polymorphic First-Class Environments* (2026) and *Toohey, Jamalzadeh, Xie:
+  Record Types Everywhere* (2026). Environments as records.
+:::
 
-- *Makholm, Wells. Type Inference, Principal Typings, and Let-Polymorphism for First-Class Mixin
-  Modules.* ICFP 2005.
-  Mixin modules typed by symmetric record concatenation with row variables. The authors name
-  ML-style type abstraction as further work: the gap F-ing Rows addresses.
-
-- *Harper, Pierce. A Record Calculus Based on Symmetric Concatenation.* POPL 1991.
-  Merging records with disjoint fields: the ancestor of disjointness constraints for extension.
-
-- *Gaster, Jones. A Polymorphic Type System for Extensible Records and Variants.* 1996.
-  Lacks predicates, the source of the constraints on row variables in Layer 2.
-
-- *Leijen. Extensible Records with Scoped Labels.* TFP 2005.
-  Row-typed records with duplicate labels, used to encode first-class modules at the term level.
-
-# Row theories
-
-- *Morris, McKinna. Abstracting Extensible Data Types: Or, Rows by Any Other Name.* POPL 2019.
-  Rose: row theories with containment and combination predicates, translated into System F by
-  evidence passing. Layer 1 needs only its simple row theory, and Layer 2's plain-Fω target
-  follows its evidence-passing approach.
-
-- *Hubers, Morris. Generic Programming with Extensible Data Types.* ICFP 2023.
-  Rω, an extension of Fω with Rose-style rows; the alternative target for Layer 2.
-
-- *Chlipala. Ur: Statically-Typed Metaprogramming with Type-Level Record Computation.* PLDI 2010.
-  Type-level records with disjointness constraints. Rows live _inside_ Ur's signatures, not as
-  signatures.
-
-- *Garrigue. Private Row Types: Abstracting the Unnamed.* APLAS 2006.
-  Abstracting core-level row variables in OCaml signatures: rows inside modules, the converse
-  direction.
-
-# Other module systems
-
-- *Dreyer, Rossberg. Mixin' Up the ML Module System.* ICFP 2008.
-  MixML: linking as merge without overriding. Renaming and removal are left as future work.
-
-- *White, Bour, Yallop. Modular Implicits.* 2014.
-  Implicit module arguments resolved by width matching; with Layer 2, they could be
-  row-polymorphic.
-
-- *Tan, Khan, Oliveira. Polymorphic First-Class Environments.* 2026.
-  Run-time merge of dependency-carrying environments.
-
-- *Toohey, Jamalzadeh, Xie. Record Types Everywhere.* 2026.
-  First-class environments modelled with record types, mechanised in Lean 4.
-
-# The paper collection
-
-The literature survey started from a curated collection of papers on ML module systems:
-[modules-papers](https://github.com/xn-bdkaa/modules-papers).
+More detail, and what we read in full or only in part, is in
+[prior-art.md](https://github.com/xn-bdkaa/f-ing-rows/blob/main/docs/prior-art.md). The survey started
+from [modules-papers](https://github.com/xn-bdkaa/modules-papers).

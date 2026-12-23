@@ -115,146 +115,27 @@
        hovered binding, and the tactics that expand to a proof state) */
     --verso-code-hover-bg-color: #eeeeee;
 }
-</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">"F-ing Rows"</a><nav class="top" role="navigation"><ol><li><a href="idea/">The Idea</a></li><li><a href="semantics/">Semantics</a></li><li><a href="examples/">Examples</a></li><li><a href="goals/">Goals</a></li><li><a href="results/">Results</a></li><li><a href="roadmap/">Roadmap</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>Results</h1><p>Everything below is machine-checked in Lean 4 (about 50,000 lines with tests and prototypes), with no <code>sorry</code> and only
-Lean's standard axioms. The operations, the checker and the elaborator are executable functions,
-and tests run the examples of the design on them.</p><p>There is one calculus. Layer 1 (row operations on signatures) was formalized first and then
-generalized into Layer 2 (row-polymorphic functors and abstract rows); its separate development
-has been retired, and each of its results is the row-free instance of a Layer 2 theorem.</p><section><h2>The fragment</h2><p>F-ing modules restricted to: type components of kind Ω, a monomorphic core language, generative
-functors, and F-ing's kernel restriction (functor application and sealing apply to module
-variables). Rows: one tail per record, lacks constraints on row variables, both row quantifiers
-(row-polymorphic functors <code>∀ρ</code> and abstract rows <code>∃ρ</code>), row components <code>row r</code>.</p></section><section><h2>What the results do and do not say</h2><p>Read these before the list.</p><ul><li><p><strong>Soundness is unconditional; completeness is partial.</strong> Whatever the checker, the join and the
-elaborator accept is correct, with no hypotheses (the laws of the row operations assume
-well-formed operands). Completeness is for a smaller subtyping relation than the
-specification's, or for a stated fragment. The next four items are the main limits.</p></li><li><p><strong>Rows have levels.</strong> The kind of a row variable says which labels it lacks and its <em>level</em>, <code>0</code>
-unless annotated. A row fits a variable of level <code>i</code> when everything in it is at level <code>i</code> or
-below: a row variable counts with its own level, and a functor or abstract signature binding a
-row of level <code>j</code> counts as <code>j + 1</code>. This is the idea of predicative universes, applied to rows.
-It is part of the specification's subtyping <code>SubW</code>, which is transitive (<code>SubW.trans</code>), and it
-makes the checker <code>subtypeB</code> and the elaborator <code>elabModule</code> total functions. Without levels the
-checker loops, on a row version of Lillibridge's loop for translucent sums, which Rossberg
-carried over to OCaml (<code>TermLoop.lean</code>).</p></li><li><p><strong>Limit 1: soundness and completeness are for different subtypings.</strong> <code>subtypeB</code> and
-<code>elabModule</code> are <em>sound</em> for the specification's <code>SubW</code>, which allows any well-formed row of the
-right kind (<code>subtypeB_soundW</code>, <code>elabModule_declW</code>). They are <em>complete</em> only for <em>exact</em> subtyping, where every row witness is the
-exact remainder (<code>subtypeB_complete</code>, <code>elabModule_complete</code>). So "complete" does not mean that
-every pair related by the specification is accepted; some are rejected. In the other direction,
-the elaborator may accept programs the exact rules do not derive, but never one the
-specification's rules do not.</p></li><li><p><strong>Limit 2: whether the specification's own subtyping is decidable is open.</strong> What is decided is
-the checker's relation, which lies between the two above.</p></li><li><p><strong>Without levels, subtyping is undecidable.</strong> The specification's subtyping without the level
-condition can encode row machines, whose halting problem is undecidable (Pierce): a machine
-halts exactly when one signature is a subtype of another (<code>RowMachine.halts_iff_spec</code>). So
-levels, or some other restriction, are needed. The encoding is Lillibridge's, for translucent
-sums, carried over to rows. Pierce's theorem is cited, not formalized.</p></li><li><p><strong>Limit 3: a functor cannot receive its equals when signatures are compared.</strong> In functor
-subtyping and in sealing, a row variable of level <code>i</code> cannot receive a functor that itself binds
-a row of level <code>i</code>. Let <code>IdSig</code> be <code>(X : {..ρ}) → {..ρ}</code> with <code>ρ</code> at level 0. It is not a subtype
-of <code>(X : {F : IdSig}) → {F : IdSig}</code>; annotated with level 1, it is. <em>Applying</em> a functor does
-not check levels: the identity functor can be applied to a module that contains the identity
-functor. These cases are tests (<code>ElabDTests.lean</code>).</p></li><li><p><strong>Limit 4: the subtyping that is decided is proved transitive only on a fragment</strong> (below). The
-specification's is transitive. Elsewhere the checker is tested: none of about 107,000 chains <code>A ≤ B ≤ C</code>, in fixed families of functor
-signatures, is broken. If one were, sealing in two steps could succeed where sealing in one step
-fails: a gap in completeness, not in soundness.</p></li><li><p><strong>Rows are interpolated between their bounds.</strong> When neither the exact remainder nor the largest row
-works, the checker looks for a type between the bounds on each field, of a low enough level
-(<code>Interp.lean</code>). It is proved that this loses nothing and that everything accepted is
-correct and has a well-typed coercion (<code>leT_of_subTD</code>, <code>leT_sound</code>, <code>coeT_typed</code>,
-<code>coeT_isSome</code>). It is not proved in general that a row is
-found whenever one exists. The core step is proved for bounds without binders: if any type of the
-required level lies between the bounds, the checker finds one (<code>midL_complete</code>, <code>interp_mono</code>), and
-for signatures without binders it decides the specification's subtyping (<code>leT_iff_mono</code>). For
-sealing, and for functors with row parameters and abstract results, it accepts every pair the
-specification relates, and is transitive, when the signatures inside have no binders and what
-matching has to find occurs, if a row, only as tails of records reached through record fields, and,
-if a type, as a type component (<code>leT_fct_complete</code>, <code>leAT_ex_complete</code>, <code>leT_trans_fct</code>,
-<code>leAT_trans_ex</code>). With
-polymorphic functors inside it is tested only: against brute force on two families of
-signatures, all of about 159,000 solvable problems were solved. An earlier version missed some,
-so the list of cases the checker tries is found by search, not derived.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
-is not transitive for functor subtyping, so functor subtyping and sealing solve the row
-witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
-It is proved to find a witness whenever one exists where the solved rows occur only as record
-tails reached through record fields, provided its greatest lower bounds are greatest. They are
-not always: a polymorphic functor can lie below two monomorphic bounds but not below their
-computed ⊓. Nor is the largest row, which the solver proposes, always of a low enough level
-(<code>D8ProbeTests.lean</code>). Interpolation, above, handles the known cases of both. Elsewhere the solver is tested by small-scope
-brute force.</p></li><li><p><strong>The join with row sharing is principal, not the greatest lower bound.</strong> For abstract rows the
-greatest lower bound fails for the same variance reason that makes application non-monotone.
-The join is proved principal among lower bounds that share rows as it does, for lower bounds
-whose witnesses are well-formed. It is defined exactly when the components it pairs agree,
-with shared functor components checked rather than unified (as in Layer 1). Sharing can push a
-component into a hidden row, so the join also checks levels, and is undefined when a row's level
-is too low. Below a sharing lower bound this check always passes.</p></li><li><p><strong>Unrooted type parameters are covered.</strong> Completeness of elaboration does not need every type
-parameter to be named by a component (an extension of F-ing).</p></li><li><p><strong>Conservativity is over a fragment of F-ing, not all of it.</strong> The reference is our Lean
-transcription of the rules of the JFP 2014 paper (Figs. 11, 13 and 14), restricted to
-paths, structures, <code>include</code>, higher-order generative functors, sealing, nested signatures and <code>where type</code>, with type components of kind Ω and a monomorphic core.
-On closed programs of that fragment the elaborator accepts exactly what those rules accept, with
-the same signatures (<code>elabModule_iff_fing</code>). Outside it: higher kinds, applicative functors,
-first-class modules, a polymorphic core with its own subtyping. Projection and application take
-paths, not arbitrary modules. The theorem compares signatures; that the terms agree with
-F-ing's is a check on paper.</p></li></ul></section><section><h2>Signatures</h2><ul><li><p><strong>Substitution.</strong> Translation to the target commutes with substitution, and substitution
-preserves well-formedness when the rows fit their lacks constraints.
-<code>Sig2.tr_subst</code>, <code>Sig2.WF_subst</code>.</p></li><li><p><strong>Subtyping metatheory.</strong> The declarative relation, with explicit type and row witnesses, is
-reflexive, transitive and stable under substitution; equal instances of a signature have
-agreeing witnesses. <code>Sub2.refl</code>, <code>Sub2.trans</code>, <code>Sub2.subst</code>, <code>Sig2.inj</code>.</p></li><li><p><strong>Row operations (W1–W3 with tails).</strong> Each operation on open records returns a well-formed
-signature. Removal and difference give supertypes, extension a subtype of both parts, and
-override is below its left operand. Removing a component under <code>∃</code> needs no avoidance; a hidden
-row that no longer occurs is collected.
-<code>ASig2.remove_sub</code>, <code>ASig2.diff_sub</code>, <code>ASig2.ext_sub</code>, <code>ASig2.override_sub</code>.</p></li><li><p><strong>Normal form.</strong> Flattening nested tails, collapsing unobservable rows, and canonical field and
-binder order. The normal form is well-formed, equivalent to its input and idempotent; two
-well-formed signatures are equivalent exactly when their normal forms are equal; and it
-commutes with substitution.
-<code>Sig2.nf_wf</code>, <code>Sig2.nf_eqv</code>, <code>Sig2.nf_nf</code>, <code>Sig2.nf_canonical</code>, <code>Sig2.nf_subst</code>.</p></li></ul></section><section><h2>Matching and subtyping</h2><ul><li><p><strong>The checker is sound.</strong> Matching takes the exact remainder of the argument as the row witness,
-then falls back on the solver; whatever it accepts is derivable.
-<code>subA_sound</code>, <code>asubA_sound</code>, <code>matchApp_sound</code>.</p></li><li><p><strong>Exactness and completeness of the exact rule.</strong> At its root, the remainder gives the argument's
-exact label set; application matching succeeds whenever the exact-remainder witnesses work, for
-the usual functor domains (first-order, each row variable the tail of one record).
-<code>Row2.rem_exact</code>, <code>matchApp_complete</code>, <code>subA_complete_FO</code>.</p></li><li><p><strong>Unrooted type variables.</strong> A type hidden without a name is found by unification under binders
-(a mixed prefix). The generator is sound, and complete whenever subtyping holds with exact row
-witnesses at every level. <code>matchG2_soundX</code>, <code>matchG2_complete</code>.</p></li><li><p><strong>Unification.</strong> Sound, most general and complete, also for equations under binders.
-<code>unify_spec</code>, <code>unify_complete</code>, <code>unifyD_spec</code>, <code>unifyD_complete</code>.</p></li></ul></section><section><h2>Join</h2><ul><li><p><strong>Without abstract rows (stage 2a).</strong> The join is below both operands, is their greatest lower
-bound, and is defined whenever a common lower bound exists, except for shared functor
-components. <code>ASig2.join_sub</code>, <code>ASig2.join_glb</code>, <code>ASig2.join_defined</code>.</p></li><li><p><strong>With row sharing (stage 2b).</strong> Hidden rows of the two operands are unified (Rémy-style, with
-lacks checks). The join is below both operands, coincides with the stage 2a join when no rows
-are hidden, and is principal among sharing lower bounds. The row solver finishes within its
-step budget and succeeds whenever the operands can share.
-<code>ASig2.joinB_sub</code>, <code>ASig2.joinB_allTy</code>, <code>joinFlex_J4_defined</code>, <code>joinResult_wfB</code>, <code>joinFlex_J4_principal</code>,
-<code>joinFlex_J4_of_sub</code>, <code>solveRows_fuel</code>, <code>solveRows_complete</code>.</p></li></ul></section><section><h2>Elaboration</h2><p>The target is System F at kind Ω with a type checker; an open record is a product of its named
-fields and a tail whose type is the row's witness.</p><ul><li><p><strong>Coercions.</strong> Coercions are well-typed, and the coercion generator succeeds whenever the checker
-accepts, with the solver elaboration uses. <code>coe2_typed</code>, <code>coeA2_typed</code>, <code>coe2_complete</code>,
-<code>coe2_complete_gen</code>.</p></li><li><p><strong>Elaboration soundness.</strong> Elaborated terms have the translated signature: structures,
-row-polymorphic functors, application, sealing, module row operations, abstract rows and
-<code>where row</code>. <code>elabM2_sound</code>.</p></li><li><p><strong>Representation.</strong> Every value of an elaborated type has exactly the fields of its signature,
-with a tail field exactly where it has a tail. <code>representation2</code>, <code>elab_representation2</code>.</p></li><li><p><strong>Type safety of the target.</strong> A call-by-value small-step semantics; a step keeps the type, and a
-closed well-typed term is a value or steps. So elaborated modules never get stuck, and the
-value a module evaluates to has exactly the fields of its signature.
-<code>Step.preserve</code>, <code>Tm.progress</code>, <code>type_safety</code>, <code>elab_safe</code>, <code>eval_representation2</code>.</p></li><li><p><strong>Normalisation.</strong> Every closed module evaluates to a value. The language has no recursion.
-<code>normalisation</code>, <code>elabModule_normalises</code>.</p></li><li><p><strong>Abstraction.</strong> A client cannot tell apart two modules of the same signature that are related
-there, when each hidden type or row may be read as any relation between its two implementations.
-For example, a field in a hidden row cannot be observed (<code>ReprRow.same</code>). By a logical relation for the
-target; clients are compared by integer results. <code>fundamental</code>, <code>abstraction</code>,
-<code>module_abstraction</code>.</p></li><li><p><strong>Coherence, on a fragment.</strong> Several rows may do for one subtyping. The choice cannot be observed:
-two coercions that hide different rows when sealing, or that instantiate a functor's row
-parameters differently, take values that behave alike to values that behave alike
-(<code>seal_coherent</code>, <code>fct_coherent</code>). This is for signatures without binders inside, rows used as
-tails of records reached through record fields, and functors with a plain result. For such
-signatures, sealing in two steps also behaves like sealing in one (<code>coeT_trans_coherent</code>).</p></li><li><p><strong>Kinding in the target.</strong> Scoping is a separate judgement on target types and terms. Every
-signature elaboration builds is well-kinded (all operations, both joins included), so a
-closed program elaborates to a term with no free type variable: every annotation, and every
-witness the solver contributed, is in scope. <code>elab_ws</code>, <code>elabS2_wk</code>, <code>ASig2.joinB_wk</code>,
-<code>coe2_ws</code>, <code>Sig2.WS_tr</code>.</p></li><li><p><strong>Declarative rules and completeness.</strong> Relational module rules with the elaborator's shape
-(witnesses at application, subtyping premises), a determined application (every parameter the
-codomain uses is found in the domain), and a parameter for the subtyping relation. A module has
-at most one signature; whatever the elaborator returns, the rules give with the spec's
-subtyping; whatever the exact rules give, the elaborator returns, for enough fuel. Elaborated
-signatures are well-formed. <code>DeclM.det</code>, <code>elabM2_decl</code>, <code>elab_complete</code>, <code>checkerComplete</code>,
-<code>matchAppComplete</code>, <code>elab_wf</code>.</p></li><li><p><strong>Conservativity over F-ing.</strong> F-ing's subtyping coincides with exact subtyping on row-free
-signatures; F-ing's signature rules agree with our signature elaboration; F-ing's module rules
-agree with our row-free rules (rootedness by polarity: targets' and functors' binders rooted).
-On the fragment above, the elaborator accepts exactly F-ing's programs, with F-ing's
-signatures. <code>elabModule_iff_fing</code>, <code>FSub.exact</code>, <code>SubXH.fing</code>, <code>fingS_iff</code>, <code>fingM_iff</code>,
-<code>subA_fing</code>, <code>elab_iff_fing</code>.</p></li><li><p><strong>Layer 1 as the row-free instance.</strong> <code>Sig.emb_subst</code>, <code>Sig.tr_emb</code>.</p></li></ul></section><section><h2>Lessons</h2><ul><li><p><strong>The exact remainder is not transitive for functor subtyping.</strong> Found by law checks on a
-prototype before any proof; functor subtyping and sealing solve the row witness from its
-bounds instead, and application keeps the exact remainder.</p></li><li><p><strong>Application is non-monotone</strong> when the row variable occurs contravariantly in the result: a
-wider argument can give an incomparable result. A stated property of the exact rule.</p></li><li><p><strong>Sharing must include absorption.</strong> A join statement over lower bounds that merely satisfy the
-meet's inclusions is false; principality holds over lower bounds that share as the join does.</p></li><li><p><strong>Sharing must be exact.</strong> A laxer rule made the join depend on the order of fields.</p></li><li><p><strong>Functor witnesses need the codomain.</strong> The domain alone can leave a quantified variable
-unconstrained that the codomain needs; both are solved together.</p></li><li><p><strong>Normal form is a coercion.</strong> It reorders fields and quantifiers, so at the term level it is
-not a no-op.</p></li></ul></section><section><h2>Known gaps</h2><ul><li><p>Decidability of the specification's own subtyping (limit 2).</p></li><li><p>A row solver that is complete for the specification, which would make the decided subtyping
-transitive (limits 1 and 4).</p></li><li><p>Conservativity over F-ing beyond the fragment, and in Lean for terms.</p></li><li><p>Completeness of the row solver for functor subtyping; lacks
-implication for functor subtyping (tested only).</p></li><li><p><code>with</code> among the proved row operations; stage 2b conservative over 2a beyond the join.</p></li><li><p>Unrooted rows are excluded by design: a hidden row must have a component or tail to be found.</p></li></ul></section></article></main><footer class="inner site-footer">"Built with Verso from Lean sources."</footer></body></html>
+</style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">F-ing Rows</a><nav class="top" role="navigation"><ol><li><a href="tour/">Tour</a></li><li><a href="semantics/">Calculus</a></li><li><a href="results/">Results</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>Results</h1><p>Each line is a claim with its status. Open it for the limits and the names of the theorems. The
+Lean development has about 59,000 lines with tests, no <code>sorry</code>, and only Lean's standard axioms. The
+checker and the elaborator are executable functions.</p><p>All claims are about a fragment of ML modules: generative functors, type components without
+parameters, and a core language without polymorphism. Functors are applied to named modules.</p><section><h2>Accepted programs are correct</h2><details class="claim"><summary><span class="status yes">proved</span> What the elaborator accepts is well-typed</summary><p>The term has the translation of the module's signature as its type, and the declarative rules
+derive that signature. <code>elabModule_typed</code>, <code>elabModule_declW</code>, <code>subtypeB_soundW</code>.</p></details><details class="claim"><summary><span class="status yes">proved</span> Modules have exactly the fields their signature says</summary><p>This holds for the values modules evaluate to, tails included. <code>elab_representation2</code>,
+<code>eval_representation2</code>, <code>type_safety</code>.</p></details><details class="claim"><summary><span class="status yes">proved</span> Every closed module evaluates to a value</summary><p>The language has no recursion. <code>elabModule_normalises</code>.</p></details><details class="claim"><summary><span class="status yes">proved</span> Hidden types and rows cannot be observed</summary><p>A client cannot tell apart two modules of the same signature that are related there, whatever types
+and rows they hide. Clients are compared by integer results. <code>module_abstraction</code>, <code>ReprRow.same</code>.</p></details></section><section><h2>Checking</h2><details class="claim"><summary><span class="status yes">proved</span> Checking terminates</summary><p>Subtyping and elaboration are total functions, because rows have levels. <code>subtypeB</code>, <code>elabModule</code>.</p></details><details class="claim"><summary><span class="status yes">proved</span> Without levels, subtyping is undecidable</summary><p>A machine halts exactly when one signature is a subtype of another. So levels, or some other
+restriction, are needed. The encoding is Lillibridge's, carried over to rows. That the machines'
+halting problem is undecidable is Pierce's theorem, cited here and not formalized.
+<code>RowMachine.halts_iff_spec</code>.</p></details><details class="claim"><summary><span class="status part">on a fragment</span> The checker accepts all that the specification allows</summary><p><em>Proved for all signatures</em> when every row is the exact remainder: <code>subtypeB_complete</code>,
+<code>elabModule_complete</code>.</p><p><em>Proved for any rows</em> for sealing and for functors with row parameters, when the signatures inside
+bind nothing themselves and rows occur as tails of records: <code>leT_fct_complete</code>, <code>leAT_ex_complete</code>.</p><p><em>Tested elsewhere:</em> all of about 159,000 solvable problems with polymorphic functors inside were
+solved. An earlier version missed some, so the list of cases was found by search, not derived.</p></details><details class="claim"><summary><span class="status part">on a fragment</span> Subtyping is transitive</summary><p>The specification's is, always: <code>SubW.trans</code>. What the checker decides is proved transitive on the
+fragment above: <code>leT_trans_fct</code>, <code>leAT_trans_ex</code>. Elsewhere, none of about 107,000 tested chains
+broke. A broken one would mean a rejected program, not a wrong one.</p></details><details class="claim"><summary><span class="status no">open</span> Is the specification's subtyping decidable?</summary><p>With levels, the checker decides a relation between exact subtyping and the specification's.</p></details></section><section><h2>Behaviour</h2><details class="claim"><summary><span class="status part">on a fragment</span> It does not matter which row the checker picks</summary><p>Several rows may do for one subtyping. The choice cannot be observed for sealing and for
+functors with row parameters and a plain result, for signatures as in the fragment above:
+<code>seal_coherent</code>, <code>fct_coherent</code>. Not covered: functors with row parameters <em>and</em> an abstract
+result (tested, no difference seen).</p></details><details class="claim"><summary><span class="status part">on a fragment</span> Programs without rows are F-ing's</summary><p>The elaborator accepts exactly the programs that F-ing's rules accept, with the same signatures:
+<code>elabModule_iff_fing</code>. The rules are our transcription of the 2014 paper, for paths, structures,
+<code>include</code>, generative functors, sealing and <code>where type</code>. Not covered: higher kinds, applicative
+functors, first-class modules, a polymorphic core.</p></details></section><section><h2>Operations on signatures</h2><details class="claim"><summary><span class="status yes">proved</span> Extension, removal and override give well-formed signatures</summary><p>With the expected subtyping. The operands must be well-formed. <code>ASig2.ext_sub</code>, <code>ASig2.remove_sub</code>, <code>ASig2.diff_sub</code>,
+<code>ASig2.override_sub</code>. For <code>with</code>, only its elaboration is covered.</p></details><details class="claim"><summary><span class="status yes">proved</span> Equivalent signatures have the same normal form</summary><p><code>Sig2.nf_canonical</code>, <code>Sig2.nf_eqv</code>, <code>Sig2.nf_nf</code>.</p></details><details class="claim"><summary><span class="status part">on a fragment</span> The join is the best common lower bound</summary><p>Without hidden rows it is the greatest lower bound: <code>ASig2.join_glb</code>. With hidden rows it is the best
+among those that share rows the same way (<code>joinFlex_J4_principal</code>), and a greatest one need not
+exist. Shared functor components must be equivalent; they are not unified.</p></details></section></article></main><footer class="inner site-footer">Built with Verso from Lean sources.</footer></body></html>

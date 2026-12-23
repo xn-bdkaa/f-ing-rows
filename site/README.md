@@ -2,7 +2,8 @@
 
 A static site built with [Verso](https://github.com/leanprover/verso) (blog genre). Sources:
 `RowSite/*.lean` (one file per page), `RowSiteMain.lean` (layout, theme, page tree),
-`static/style.css`. The generated HTML is committed in `_site/` and published by
+`static/style.css`. `RowSite/Blocks.lean` defines the collapsible blocks `:::more` and `:::claim`;
+`redirect/` holds stubs for pages that moved. The generated HTML is committed in `_site/` and published by
 `.github/workflows/pages.yml` (Pages source: GitHub Actions).
 
 Rebuild after editing a page, then commit `_site/` along with the sources:
