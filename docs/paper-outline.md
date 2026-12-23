@@ -1,0 +1,125 @@
+# Paper outline
+
+Draft of 2026-12-23. For discussion: nothing here is submitted or promised. Names in `code` are Lean
+theorems. No venue is fixed; the page budget assumes about 25 pages plus appendices.
+
+## The one-sentence version
+
+ML signatures can have row variables, universally in functors and existentially in abstract signatures,
+next to abstract types. Unrestricted, subtyping is then undecidable; giving rows levels makes checking
+terminate.
+
+**Working titles**
+1. *F-ing Rows: Row Polymorphism for ML Signatures*
+2. *Levelled Rows for ML Modules*
+3. *Rows for Modules, and Why They Need Levels*
+
+## Draft abstract
+
+> A functor that adds one component to its argument loses all the components its parameter does not name.
+> Row polymorphism solves this for records, but ML signatures also have abstract types, and subtyping of
+> signatures instantiates quantifiers. We extend F-ing modules with rows over signature components:
+> functors pass through what they do not name, and signatures can hide which components exist. Everything
+> elaborates into System Fω. We show that without a further restriction subtyping is undecidable, by an
+> encoding of Pierce's row machines, and that a stratification of rows into levels gives a checker and an elaborator that
+> always terminate. The elaborator is sound, is complete for subtyping with exact row witnesses, and
+> coincides with a fragment of F-ing on programs without rows. For the specification's full subtyping we
+> prove completeness and coherence on a first-order fragment. The metatheory is mechanized in Lean 4.
+
+## Contributions, and what backs them
+
+| # | Claim | Theorem | Limits to state next to it |
+|---|---|---|---|
+| C1 | Row-polymorphic functors and abstract rows for ML signatures with abstract types, elaborated into Fω (System F at kind Ω) | `elabModule_typed`, `elab_representation2` | generative functors, kind Ω, monomorphic core |
+| C2 | Subtyping without levels is undecidable | `RowMachine.halts_iff_spec` | witnesses are well-formed (see "One relation"); undecidability of row machines is cited |
+| C3 | With levels, subtyping and elaboration are total functions | `subtypeB`, `elabModule` (Lean functions) | what is decided lies between exact subtyping and the specification |
+| C4 | Soundness; completeness for exact subtyping | `subtypeB_sound`, `subtypeB_complete`, `elabModule_decl`, `elabModule_complete` | two different relations; say so in the abstract |
+| C5 | Completeness for the specification's subtyping, on a fragment | `leT_fct_complete`, `leAT_ex_complete`, `leT_trans_fct` | no binders inside the bodies; rows are record tails; types rooted |
+| C6 | Conservative over F-ing | `elabModule_iff_fing` | the fragment of `FingRules.lean` only |
+| C7 | Closed modules normalise; hidden types and rows cannot be observed | `elabModule_normalises`, `module_abstraction` | clients with integer results |
+| C8 | The choice of rows cannot be observed | `fct_coherent`, `seal_coherent` | fragment of C5, functors with a plain result, chosen rows without binders |
+
+C2 and C3 are the centre. C1 is the motivation, C4 to C6 make it credible, C7 and C8 say what
+programmers get.
+
+## Sections
+
+**1. Introduction (2.5 pp).** The `Cached` functor: it adds `flush` and loses `wind` and `temp` in SML and
+OCaml. The same functor with `..ρ`. The surprise: two lines of signatures on which a checker loops.
+Contributions.
+
+**2. Rows by example (3 pp).** `Cached`, `AddLogging`, and a server library that hides components
+(`ExamplesTests.lean`). Exact remainder at application; lacks constraints; abstract rows and
+`where row`; the algebra `+ − // \/` in one paragraph. When a level annotation is needed.
+
+**3. The system (4 pp).** Semantic signatures with tails (one figure). Subtyping (one figure): the rules
+for records, `⟨r⟩`, functors, `∃`. Declarative elaboration rules for application and sealing. Translation
+of tails into Fω. Why coercions rebuild records, unlike Typed Racket's classes.
+
+**4. Undecidability (4 pp).** Row machines in half a page. The encoding: `¬A` as `A → {}`, `⟨..ρ⟩` for
+opaque, `⟨x : A⟩` for transparent types; after Lillibridge. What is different here: `⟨r⟩` is compared by
+subtyping both ways, so witnesses are fixed only up to equivalence. The *cost* of a derivation; costs under
+substitution and transitivity; equivalence with the encoding is free (`free_equiv`). Theorem C2.
+
+**5. Levels (3.5 pp).** Kinds of rows; the level of a signature; the two rules that check it. The
+termination measure: row binders per level from the top, then binders, then size. Application does not
+check levels, so `Id` applies to a module containing `Id`. What levels reject: the loop, and also harmless
+programs (`encM stops`). Transitivity of the specification (`Sub2.trans`).
+
+**6. Checking (3.5 pp).** Exact remainder, then the largest row, then interpolation. Why neither end of the
+interval is enough (`MidTest`, `LevelLimit`). The canonical interpolant without binders
+(`midL_complete`). Theorem C5. An honest paragraph on polymorphic bounds: a list of cases found by
+testing, 0 misses in 159,180 problems, no proof.
+
+**7. What programs can rely on (2.5 pp).** The logical relation. Normalisation and abstraction, with the
+hidden field `b` that no client sees (`ReprRow.same`). Coherence.
+
+**8. Mechanization (1 p).** Size, what is executable, what is cited rather than proved, tests as evidence.
+
+**9. Related work (2 pp).** F-ing and 1ML (rows named as future work); Lillibridge, Harper–Lillibridge
+and Pierce; Rose and Rω; Martini; Typed Racket mixins; Ur; Tang et al. on subtyping and row
+polymorphism. From `prior-art.md`.
+
+**10. Limits and future work (1 p).** The list below.
+
+*Figures:* semantic signatures; subtyping; a machine step as two uses of the functor rule; the interval
+`A ≤ W ≤ U`; a table of what is proved where.
+
+## What not to claim
+
+* "Complete" without saying for which relation; "F-ing" without "a fragment of".
+* That levels are *the* necessary restriction. C2 shows that some restriction is needed.
+* That subtyping **with** levels is decidable: only that our checker terminates.
+* That the interpolation cases are exhaustive for polymorphic signatures.
+* "First" without "to our knowledge". The searches in `prior-art.md` found no ML-style signatures with
+  abstract types and rows; the argument by cost should be checked against work on F<: and on
+  subtyping with invariant components before it is called new.
+* That this is 1ML with rows. There are no first-class modules, applicative functors or inference.
+
+## Before writing
+
+**One relation (must).** C2 is about witnesses that are well-kinded and well-formed; `Sub2` asks only that they
+fit. As it stands the paper would define two relations. Either add well-formedness to `Sub2`, which the
+checker's witnesses satisfy, and re-prove what depends on it, or prove C2 without it. The first is more
+natural to read. To decide.
+
+**Should**
+1. Coherence for functors with a row parameter **and** an abstract result. Such functors are natural (a
+   functor that adds an abstract component), and C5 covers them while C8 does not.
+2. That the checker's rows have no binders inside on the fragment, so that C8 is about `subtypeB`'s own
+   coercions without a side condition.
+3. Read in full the papers that `prior-art.md` marks *(abstract)* or *(not read)* and that §9 cites, first of
+   all Tang et al., Gaster–Jones, and Pierce's paper for the exact statement we cite.
+
+**Could**
+4. A larger example, such as an OCaml or SML library rewritten with rows, to answer "is this useful?".
+5. Decidability with levels. A result either way would strengthen C3; not needed for the paper.
+6. Formalize Pierce's reduction from two-counter machines. A Coq development exists for F<:.
+
+## Questions to settle
+
+1. Venue and length.
+2. Lead with the language (title 1) or with levels and undecidability (title 3)?
+3. How much of the signature algebra (join as sharing, override) belongs here? The outline gives it a
+   paragraph; it could be a second paper.
+4. Names: "row machines" are Pierce's and have nothing to do with our rows. Say so once, or rename them?
