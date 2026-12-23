@@ -2177,3 +2177,8 @@ witnesses must be well-formed. It was added beside `Sub2`, not by changing it: s
 narrower relation, completeness for the wider, so both statements are the strong ones. Where the checker is
 complete the two agree (`sub2_iff_subW_fct`). `usefulness.md` looks for real functors that lose components, and
 for uses of levels.
+
+**Coherence for abstract results (2026-12-23, `CoherenceHide.lean`).** The two rows hidden behind a functor's
+result need not be compared at all: in the fragment a hidden row occurs only as a record tail, so any two
+values may be read as related there (`topR`). For the named components, forgetting the hidden rows is a
+conversion to one common signature, and what is related after forgetting was related before (`fgt_raise`).

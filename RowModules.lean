@@ -135,3 +135,4 @@ import RowModules.UndecidableSpec
 import RowModules.SubW
 import RowModules.SubWSound
 import RowModules.RealExamplesTests
+import RowModules.CoherenceHide

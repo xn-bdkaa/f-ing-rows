@@ -70,9 +70,10 @@ With levels, the checker decides a relation between exact subtyping and the spec
 
 :::claim "on a fragment" "It does not matter which row the checker picks"
 Several rows may do for one subtyping. The choice cannot be observed for sealing and for
-functors with row parameters and a plain result, for signatures as in the fragment above:
-`seal_coherent`, `fct_coherent`. Not covered: functors with row parameters _and_ an abstract
-result (tested, no difference seen).
+functors with row parameters, with a plain or an abstract result, for signatures as in the
+fragment above: `seal_coherent`, `fct_coherent_ex`. The checker's coercions are of the form compared:
+`coeT_fctInstEx`. The rows compared must bind nothing inside, and the types chosen must be the
+same.
 :::
 
 :::claim "on a fragment" "Programs without rows are F-ing's"

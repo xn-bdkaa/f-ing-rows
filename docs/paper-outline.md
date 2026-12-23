@@ -37,7 +37,7 @@ terminate.
 | C5 | Completeness for the specification's subtyping, on a fragment | `leT_fct_complete`, `leAT_ex_complete`, `leT_trans_fct` | no binders inside the bodies; rows are record tails; types rooted |
 | C6 | Conservative over F-ing | `elabModule_iff_fing` | the fragment of `FingRules.lean` only |
 | C7 | Closed modules normalise; hidden types and rows cannot be observed | `elabModule_normalises`, `module_abstraction` | clients with integer results |
-| C8 | The choice of rows cannot be observed | `fct_coherent`, `seal_coherent` | fragment of C5, functors with a plain result, chosen rows without binders |
+| C8 | The choice of rows cannot be observed | `fct_coherent_ex`, `seal_coherent` | fragment of C5, chosen rows without binders, same types |
 
 C1 is the centre: the language, with examples from real libraries. C2 and C3 answer the question any reader
 of it will ask, whether checking is decidable. C4 to C6 make it credible, C7 and C8 say what programmers get.
@@ -114,8 +114,7 @@ the relation proved undecidable. `Sub2`, which asks less, is a proof tool.
 in 27 projects.
 
 **Should**
-1. Coherence for functors with a row parameter **and** an abstract result. Such functors are natural (a
-   functor that adds an abstract component), and C5 covers them while C8 does not.
+1. *(Done 2026-12-23: `fct_coherent_ex`.)* Coherence for functors with a row parameter and an abstract result.
 2. That the checker's rows have no binders inside on the fragment, so that C8 is about `subtypeB`'s own
    coercions without a side condition.
 3. Read in full the papers that `prior-art.md` marks *(abstract)* or *(not read)* and that §9 cites, first of
