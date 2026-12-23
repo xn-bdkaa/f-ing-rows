@@ -1,6 +1,4 @@
-import RowModules.Official
-import RowModules.D8ProbeTests
-import RowModules.TermLoop
+import RowModules.SubTDComplete
 
 /-!
 # A total checker with rows by interpolation (step 2 of `docs/levels.md`, 2026-12-23)
@@ -20,12 +18,10 @@ need it.
 **Soundness.** `le_sound`, `leA_sound`: what the checker accepts holds in `Sub2`. The interpolated
 rows need no proof, since every witness is checked.
 
-**At least the official checker.** `leT_of_subtypeB`: it accepts everything `subtypeB` does, since it
-tries the same candidates first, under the same measure. So it is complete for exact subtyping
-(`leT_complete`).
-
-**Completeness** for `Sub2` is open, and so is the transitivity of `leT`. This is not the official
-checker (`Official.lean`): the elaborator's coercions follow `subtypeB`.
+**Completeness.** `leT_of_subTD`: it accepts everything the checker without interpolation (`subTD`)
+does, since it tries the same candidates first, under the same measure. So it is complete for exact
+subtyping (`leT_complete`). Completeness for `Sub2` is open, and so is the transitivity of `leT`.
+Coercions along it are in `InterpCoe.lean`; it is the official checker (`Official.lean`).
 -/
 
 open RowModules
@@ -121,13 +117,33 @@ def solveI (R : Fns) (Δ : Ctx2) (ks : List Kind2) (probs : List Prob) (ts : Opt
     | _ => some (.nest .nil)
   return (ts.getD fun _ => .int, fun i => rs.getD i (.nest .nil))
 
-/-- Candidate witnesses, computed on demand: exact, D8 or the generator, interpolated. -/
-def cands (R : Fns) (Δ : Ctx2) (ks : List Kind2) (w₀ : Option ((Nat → Ty) × (Nat → Tail2))) (probs : List Prob) :
-    List (Unit → (Nat → Ty) × (Nat → Tail2)) :=
-  let bad : (Nat → Ty) × (Nat → Tail2) := (fun _ => .int, fun _ => .nest (.cons "@none" E .nil))
-  (match w₀ with | some w => [fun _ => w] | none => []) ++
-  [fun _ => (complSolver maxLv Δ ks probs).getD bad,
-   fun _ => (solveI R Δ ks probs ((w₀.orElse fun _ => complSolver maxLv Δ ks probs).map (·.1))).getD bad]
+/-- Witnesses for a binder list: its types and its rows. -/
+abbrev Wit := (Nat → Ty) × (Nat → Tail2)
+
+/-- The two agree on the first `n` binders. -/
+def sameWit (n : Nat) (w w' : Wit) : Bool :=
+  (List.range n).all fun i => decide (w.1 i = w'.1 i) &&
+    decide (Sig2.str (.tail (w.2 i)) = Sig2.str (.tail (w'.2 i)))
+
+def Kind2.isRow : Kind2 → Bool | .row _ => true | .ty => false
+
+/-- The first candidate that `p` accepts: the exact witness `w₀`, the solver's (D8 or the generator),
+the interpolated one. A candidate that repeats one already refused is skipped, and nothing is
+interpolated when there is no row to solve for: otherwise refusing nested functors takes time
+exponential in their depth. An interpolated witness must be well-kinded and well-formed, so that a
+coercion exists. -/
+def firstOk (R : Fns) (Δ : Ctx2) (ks : List Kind2) (w₀ : Option Wit) (probs : List Prob)
+    (p : Wit → Bool) : Option Wit :=
+  match w₀.filter p with
+  | some w => some w
+  | none =>
+  let sol := complSolver maxLv Δ ks probs
+  match sol.filter fun w => !(w₀.any (sameWit ks.length w)) && p w with
+  | some w => some w
+  | none =>
+    if !ks.any Kind2.isRow then none else
+    (solveI R Δ ks probs ((w₀.orElse fun _ => sol).map (·.1))).filter fun w =>
+      witOkB Δ ks w.1 w.2 && !(w₀.any (sameWit ks.length w)) && !(sol.any (sameWit ks.length w)) && p w
 
 /-- Domain and codomain of the result, under `m` binders already in Δ. `ub`: the upper bounds there. -/
 def fctUnder (R : Fns) (n : Nat) (Δ Λ : Ctx2) (m : Nat) (as : List Sig2) (ub : List (Sig2 × ASig2))
@@ -173,7 +189,7 @@ def leS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v �
     let try_ := fun (w : (Nat → Ty) × (Nat → Tail2)) =>
       let σ := Subst2.inst ks.length ks'.length w.1 w.2
       witFitsB Δ ks w.2 && R.le Δ s' (s₀.subst σ) && R.leA Δ (x.subst σ) x'
-    (cands R Δ ks (wits ks s' s₀) (fctProbs ks ks' s₀ x s' x')).any fun w => try_ (w ())
+    (firstOk R Δ ks (wits ks s' s₀) (fctProbs ks ks' s₀ x s' x') try_).isSome
   | _, _ => false
   else false
 
@@ -185,9 +201,8 @@ def leAS {K : Nat} (m₀ : LV K) (rec : ∀ mm : LV K, LexF (K + 2) mm.v m₀.v 
   match x, y with
   | .ex ks s, .ex ks' s' =>
     let Δ := ks ++ Γ
-    (cands R Δ ks' (wits ks' s s') (exProbs ks ks' s s')).any fun w' =>
-      let w := w' ()
-      witFitsB Δ ks' w.2 && R.le Δ s (s'.subst (Subst2.inst ks'.length ks.length w.1 w.2))
+    (firstOk R Δ ks' (wits ks' s s') (exProbs ks ks' s s') fun w =>
+      witFitsB Δ ks' w.2 && R.le Δ s (s'.subst (Subst2.inst ks'.length ks.length w.1 w.2))).isSome
   else false
 
 /-- Something above all `as` and below all `bs`, of level at most `n` in Λ; `as` nonempty or `bs` nonempty. -/
@@ -340,6 +355,77 @@ theorem leR_sound {R : Fns} {Γ : Ctx2} (ih : ∀ s t, R.le Γ s t = true → Su
     · cases this)
   exact ⟨n + 1, .str g (Row2.tailLeB_sound h.1)⟩
 
+/-- What `firstOk` returns was accepted, and where it comes from. -/
+theorem firstOk_spec {R : Fns} {Δ : Ctx2} {ks : List Kind2} {w₀ : Option Wit} {probs : List Prob}
+    {p : Wit → Bool} {w : Wit} (h : firstOk R Δ ks w₀ probs p = some w) :
+    p w = true ∧ (w₀ = some w ∨ complSolver maxLv Δ ks probs = some w ∨ witOkB Δ ks w.1 w.2 = true) := by
+  unfold firstOk at h
+  split at h
+  · rename_i w' hw
+    cases h
+    obtain ⟨h₁, h₂⟩ := Option.filter_eq_some_iff.mp hw
+    exact ⟨h₂, .inl h₁⟩
+  · simp only at h
+    split at h
+    · rename_i w' hw
+      cases h
+      obtain ⟨h₁, h₂⟩ := Option.filter_eq_some_iff.mp hw
+      simp only [Bool.and_eq_true] at h₂
+      exact ⟨h₂.2, .inr (.inl h₁)⟩
+    · split at h
+      · cases h
+      · obtain ⟨-, h₂⟩ := Option.filter_eq_some_iff.mp h
+        simp only [Bool.and_eq_true] at h₂
+        exact ⟨h₂.2, .inr (.inr h₂.1.1.1)⟩
+
+/-- An accepted exact or solver's witness is enough. -/
+theorem firstOk_of {R : Fns} {Δ : Ctx2} {ks : List Kind2} {w₀ : Option Wit} {probs : List Prob}
+    {p : Wit → Bool} (hp : ∀ w w', sameWit ks.length w w' = true → p w = p w') {w : Wit}
+    (h : w₀ = some w ∨ complSolver maxLv Δ ks probs = some w) (hw : p w = true) :
+    (firstOk R Δ ks w₀ probs p).isSome := by
+  unfold firstOk
+  split
+  · rfl
+  · rename_i hn
+    have h₀ : ∀ w', w₀ = some w' → p w' = false := fun w' e => by
+      rw [e] at hn
+      cases hq : p w' with
+      | false => rfl
+      | true => simp [Option.filter, hq] at hn
+    rcases h with h | h
+    · rw [h₀ w h] at hw; cases hw
+    · have hs : w₀.any (sameWit ks.length w) = false := by
+        cases w₀ with
+        | none => rfl
+        | some w' =>
+          cases hq : sameWit ks.length w w' with
+          | false => simpa using hq
+          | true => rw [hp _ _ hq, h₀ w' rfl] at hw; cases hw
+      simp only [h, Option.filter, hs, hw, Bool.not_false, Bool.and_self, ite_true]
+      rfl
+
+theorem sameWit_eq {n : Nat} {w w' : Wit} (h : sameWit n w w' = true) {i : Nat} (hi : i < n) :
+    w.1 i = w'.1 i ∧ w.2 i = w'.2 i := by
+  have := List.all_eq_true.mp h i (List.mem_range.mpr hi)
+  simpa using this
+
+theorem sameWit_inst {n m : Nat} {w w' : Wit} (h : sameWit n w w' = true) :
+    Subst2.inst n m w.1 w.2 = Subst2.inst n m w'.1 w'.2 := by
+  simp only [Subst2.inst, Subst2.mk.injEq]
+  constructor <;> funext i <;> split
+  · rename_i hi; exact (sameWit_eq h hi).1
+  · rfl
+  · rename_i hi; exact (sameWit_eq h hi).2
+  · rfl
+
+theorem sameWit_fits {Δ : Ctx2} {ks : List Kind2} {w w' : Wit}
+    (h : sameWit ks.length w w' = true) : witFitsB Δ ks w.2 = witFitsB Δ ks w'.2 := by
+  rw [Bool.eq_iff_iff]
+  simp only [witFitsB, List.all_eq_true, List.mem_range]
+  constructor <;> intro H i hi <;> have := H i hi <;> have e := (sameWit_eq h hi).2
+  · rw [← e]; exact this
+  · rw [e]; exact this
+
 /-- **What the checker accepts holds in the specification**, whatever rows it tries. -/
 theorem fns_sound {K : Nat} : ∀ m₀ : LV K,
     (∀ Γ s t, (fns m₀).le Γ s t = true → Sub2 Γ s t) ∧
@@ -362,7 +448,8 @@ theorem fns_sound {K : Nat} : ∀ m₀ : LV K,
       exact Sub2.rcomp_of (leR_sound (ihS Γ) h.1) (leR_sound (ihS Γ) h.2)
     · simp only [Bool.and_eq_true] at h
       exact Sub2.sig_of (ihA _ _ _ h.1) (ihA _ _ _ h.2)
-    · obtain ⟨w, -, hw⟩ := List.any_eq_true.mp h
+    · obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp h
+      have hw := (firstOk_spec hw).1
       simp only [Bool.and_eq_true] at hw
       exact Sub2.fct_of _ _ (witFitsB_sound hw.1.1) (ihS _ _ _ hw.1.2) (ihA _ _ _ hw.2)
     · cases h
@@ -376,14 +463,15 @@ theorem fns_sound {K : Nat} : ∀ m₀ : LV K,
     obtain ⟨ihS, -⟩ := ih ⟨muA maxLv K x y⟩ hm
     obtain ⟨ks, s⟩ := x
     obtain ⟨ks', s'⟩ := y
-    obtain ⟨w, -, hw⟩ := List.any_eq_true.mp h
+    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp h
+    have hw := (firstOk_spec hw).1
     simp only [Bool.and_eq_true] at hw
     exact ASub2.ex_of _ _ (witFitsB_sound hw.1) (ihS _ _ _ hw.2)
 
 theorem leT_sound {Γ : Ctx2} {a b : Sig2} (h : leT Γ a b = true) : Sub2 Γ a b :=
   (fns_sound _).1 Γ a b h
 
-/-! ## It accepts everything the official checker does -/
+/-! ## It accepts everything the checker without interpolation does -/
 
 theorem lexF_trans : ∀ {N : Nat} {u v w : Nat → Nat}, LexF N u v → LexF N v w → LexF N u w
   | 0, _, _, _, h, h' => Nat.lt_trans h h'
@@ -414,14 +502,6 @@ theorem leR_of {K : Nat} {Γ : Ctx2} {r r' : Row2} {mm : LV K}
   · cases this
 
 /-- The exact candidate and the solver's are among the new checker's. -/
-theorem mem_cands {R : Fns} {Δ : Ctx2} {ks : List Kind2}
-    {w₀ : Option ((Nat → Ty) × (Nat → Tail2))} {probs : List Prob} {w : (Nat → Ty) × (Nat → Tail2)}
-    (h : w₀ = some w ∨ complSolver maxLv Δ ks probs = some w) :
-    ∃ g ∈ cands R Δ ks w₀ probs, g () = w := by
-  rcases h with rfl | h
-  · exact ⟨fun _ => w, by simp [cands], rfl⟩
-  · exact ⟨_, List.mem_append_right _ (List.mem_cons_self ..), by simp [h]⟩
-
 theorem fns_of_subTW {K : Nat} : ∀ m : LV K,
     (∀ Γ s t, m.v = muS maxLv K s t 1 → subTW maxLv (complSolver maxLv) K Γ s t = true →
       ∀ m₀ : LV K, LexF (K + 2) m.v m₀.v → (fns m₀).le Γ s t = true) ∧
@@ -463,7 +543,6 @@ theorem fns_of_subTW {K : Nat} : ∀ m : LV K,
     · rename_i ks s₀ x ks' s' x' hK
       -- an accepted candidate is accepted
       let R := fns (⟨muS maxLv K (.fct ks s₀ x) (.fct ks' s' x') 1⟩ : LV K)
-      refine List.any_eq_true.mpr ?_
       have key : ∀ w : (Nat → Ty) × (Nat → Tail2),
           (wits ks s' s₀ = some w ∨
             complSolver maxLv (ks' ++ Γ) ks (fctProbs ks ks' s₀ x s' x') = some w) →
@@ -474,18 +553,16 @@ theorem fns_of_subTW {K : Nat} : ∀ m : LV K,
               asubTW maxLv (complSolver maxLv) K (ks' ++ Γ)
                 (x.subst (Subst2.inst ks.length ks'.length w.1 w.2)) x'
             else false) = true →
-          ∃ g ∈ cands R (ks' ++ Γ) ks (wits ks s' s₀) (fctProbs ks ks' s₀ x s' x'),
-            (witFitsB (ks' ++ Γ) ks (g ()).2 &&
-              R.le (ks' ++ Γ) s' (s₀.subst (Subst2.inst ks.length ks'.length (g ()).1 (g ()).2)) &&
-              R.leA (ks' ++ Γ) (x.subst (Subst2.inst ks.length ks'.length (g ()).1 (g ()).2)) x')
-              = true := fun w hc hw => by
+          (firstOk R (ks' ++ Γ) ks (wits ks s' s₀) (fctProbs ks ks' s₀ x s' x') fun w =>
+            witFitsB (ks' ++ Γ) ks w.2 &&
+              R.le (ks' ++ Γ) s' (s₀.subst (Subst2.inst ks.length ks'.length w.1 w.2)) &&
+              R.leA (ks' ++ Γ) (x.subst (Subst2.inst ks.length ks'.length w.1 w.2)) x').isSome := fun w hc hw => by
         split at hw
         case isFalse => cases hw
         rename_i hl
         simp only [Bool.and_eq_true] at hw
-        obtain ⟨g, hg, e⟩ := mem_cands hc
-        refine ⟨g, hg, ?_⟩
-        simp only [e, Bool.and_eq_true]
+        refine firstOk_of (fun w w' e => by simp only [sameWit_inst e, sameWit_fits e]) hc ?_
+        simp only [Bool.and_eq_true]
         exact ⟨⟨hw.1.1, ihS _ _ _ (dec_fct_dom hl hK.2) hw.1.2 ⟨_⟩ (dec_fct_dom hl hK.2)⟩,
           ihA _ _ _ (dec_fct_cod hl hK.2) hw.2 ⟨_⟩ (dec_fct_cod hl hK.2)⟩
       split at h
@@ -511,7 +588,6 @@ theorem fns_of_subTW {K : Nat} : ∀ m : LV K,
     split
     · rfl
     let R := fns (⟨muA maxLv K (.ex ks s) (.ex ks' s')⟩ : LV K)
-    refine List.any_eq_true.mpr ?_
     have key : ∀ w : (Nat → Ty) × (Nat → Tail2),
         (wits ks' s s' = some w ∨
           complSolver maxLv (ks ++ Γ) ks' (exProbs ks ks' s s') = some w) →
@@ -519,17 +595,15 @@ theorem fns_of_subTW {K : Nat} : ∀ m : LV K,
           witFitsB (ks ++ Γ) ks' w.2 && subTW maxLv (complSolver maxLv) K (ks ++ Γ) s
             (s'.subst (Subst2.inst ks'.length ks.length w.1 w.2))
           else false) = true →
-        ∃ g ∈ cands R (ks ++ Γ) ks' (wits ks' s s') (exProbs ks ks' s s'),
-          (witFitsB (ks ++ Γ) ks' (g ()).2 &&
-            R.le (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length (g ()).1 (g ()).2)))
-            = true := fun w hc hw => by
+        (firstOk R (ks ++ Γ) ks' (wits ks' s s') (exProbs ks ks' s s') fun w =>
+          witFitsB (ks ++ Γ) ks' w.2 &&
+            R.le (ks ++ Γ) s (s'.subst (Subst2.inst ks'.length ks.length w.1 w.2))).isSome := fun w hc hw => by
       split at hw
       case isFalse => cases hw
       rename_i hl
       simp only [Bool.and_eq_true] at hw
-      obtain ⟨g, hg, e⟩ := mem_cands hc
-      refine ⟨g, hg, ?_⟩
-      simp only [e, Bool.and_eq_true]
+      refine firstOk_of (fun w w' e => by simp only [sameWit_inst e, sameWit_fits e]) hc ?_
+      simp only [Bool.and_eq_true]
       exact ⟨hw.1, ihS _ _ _ (dec_ex hl hK) hw.2 ⟨_⟩ (dec_ex hl hK)⟩
     split at h
     · rename_i ts rs hw
@@ -543,28 +617,18 @@ theorem fns_of_subTW {K : Nat} : ∀ m : LV K,
       · rename_i ts' rs' hs; exact key (ts', rs') (.inr hs) h
       · cases h
 
-/-- **Everything the official checker accepts is accepted.** -/
-theorem leT_of_subtypeB {Γ : Ctx2} {a b : Sig2} (h : subtypeB Γ a b = true) : leT Γ a b = true := by
+/-- **Everything the checker without interpolation (`subTD`) accepts is accepted.** -/
+theorem leT_of_subTD {Γ : Ctx2} {a b : Sig2} (h : subTD maxLv (complSolver maxLv) Γ a b = true) :
+    leT Γ a b = true := by
   let K := max (a.tl maxLv) (b.tl maxLv)
   have h' : subTW maxLv (complSolver maxLv) K Γ a b = true := h
   have hm : LexF (K + 2) (muS maxLv K a b 1) (muS maxLv K a b 2) :=
     mvec_tag (fun _ _ => Nat.le_refl _) (Nat.le_refl _) (Nat.le_refl _) (Nat.lt_succ_self 1)
   exact (fns_of_subTW (⟨muS maxLv K a b 1⟩ : LV K)).1 Γ a b rfl h' ⟨muS maxLv K a b 2⟩ hm
 
-/-- So it is complete for exact subtyping, like the official one. -/
+/-- So it is complete for exact subtyping. -/
 theorem leT_complete {Γ : Ctx2} {n : Nat} {a b : Sig2} (d : SubXH Γ n a b) (ak : a.WK Γ)
     (aw : a.WF Γ) (bk : b.WK Γ) (bw : b.WF Γ) : leT Γ a b = true :=
-  leT_of_subtypeB (subtypeB_complete d ak aw bk bw)
-
-/-! ## The known misses are accepted -/
-
--- a row whose largest candidate has too high a level
-#guard leT [] (LevelLimit.F 0) (LevelLimit.G LevelLimit.X LevelLimit.U)
-#guard !subtypeB [] (LevelLimit.F 0) (LevelLimit.G LevelLimit.X LevelLimit.U)
--- a glb that is not greatest
-#guard leT [] (.fct [.row ⟨["m"], 1⟩] (Probe.rec [] (some 0)) (.ex [] GlbLimit.C))
-  (.fct [] GlbLimit.D' (.ex [] GlbLimit.C'))
--- the loop
-#guard (List.range 3).all fun i => !leT [] (TermLoop.N i) (TermLoop.M i)
+  leT_of_subTD (subTD_complete_all _ d.strat ak aw bk bw)
 
 end Interp

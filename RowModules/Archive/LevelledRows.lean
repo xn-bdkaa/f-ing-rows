@@ -4,8 +4,8 @@ import RowModules.Join2b
 # Exhaustive transitivity test for levelled rows (2026-12-23)
 
 Every chain `A ≤ B ≤ C` in fixed pools of well-formed signatures, with levels 0, 1 and 2 in
-covariant, contravariant and invariant positions, nested and side by side, for the official
-checker `subtypeB`. Run with
+covariant, contravariant and invariant positions, nested and side by side, for the
+checker `subTD` (official until rows were interpolated). Run with
 
     lake env lean --run RowModules/Archive/LevelledRows.lean
 
@@ -18,7 +18,7 @@ open RowModules
 namespace LevProto
 
 def rk (i : Nat) (L : List Label := []) : Kind2 := .row ⟨L, i⟩
-def subL (_ : Nat) (Γ : Ctx2) (a b : Sig2) : Bool := subtypeB Γ a b
+def subL (_ : Nat) (Γ : Ctx2) (a b : Sig2) : Bool := subTD stdLvl (complSolver stdLvl) Γ a b
 
 local instance : Monad List where
   pure a := [a]

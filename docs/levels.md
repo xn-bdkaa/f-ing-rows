@@ -47,33 +47,48 @@ Levels are not monotone along subtyping, so (`LevelLimit` in `D8ProbeTests.lean`
 * the largest row may have too high a level while a smaller one works;
 * the smallest row, the argument's own fields, may be too high while a larger one works.
 
-So no single extreme is always right, and M4 has a proviso on levels. The checker therefore misses
-some pairs of `Sub2`, and the decided relation is not transitive although `Sub2` is.
+So no single extreme is always right, and M4 has a proviso on levels. With exact and D8 witnesses
+alone (`subTD`) the checker misses such pairs, and what it decides is not transitive although `Sub2`
+is. The official checker therefore also *interpolates*.
+
+## Interpolated rows (step 2, official since 2026-12-23)
+Each field of the row must lie between a lower bound `a`, from the domain, and upper bounds, from the
+codomain, and have a low enough level. Trying the two ends is **not** enough:
+`Id@0 ≤ {a} → {a} ≤ (X : {a, G : Id@0}) → {a}`, and at level 0 only the middle one fits. So the
+checker builds some `W` between the bounds, of level at most `n`. It keeps the upper bounds'
+binders, or eliminates them, or keeps the lower bound's with lowered levels, naming the fields too
+high for the row that every bound provides.
+
+| | |
+|---|---|
+| `subtypeB` is `Interp.leT`: exact witness, then the solver's, then the interpolated one | `Interp.lean` |
+| Total function, sound for `Sub2` | `leT_sound` |
+| Accepts whatever the checker without interpolation accepts, so complete for exact subtyping | `leT_of_subTD`, `leT_complete` |
+| Coercions along it are typed, and exist whenever it accepts | `coeT_typed`, `coeT_isSome` (`InterpCoe.lean`) |
+| The elaborator with it is sound, complete for exact subtyping, and F-ing's on the row-free fragment | `Official.lean`, through `Interp.alg` (`InterpAlg.lean`) |
+
+*Tested, not proved.* No broken chains among 72,857 in five pools of whole functor problems, where
+`subTD` breaks 212 of 72,522 (`Archive/InterpChecker.lean`). Single fields against brute force: all
+36,118 solvable problems solved; in 9,435 neither end works (`Archive/Interpolate.lean`).
+
+*Speed.* A candidate that repeats a refused one is skipped, and nothing is interpolated without a row
+to solve for. Refusing ten nested row-free functors takes milliseconds, where the checker without
+interpolation took 35 s; with a row at each level the time still grows exponentially (about 1.5 s at
+depth ten, against 54 s).
+
+*Open.* Completeness for `Sub2`; transitivity of `leT`; that no call is ever refused by the
+measure (totality compares measures at each call and refuses those that do not decrease); a
+characterization of the interpolant. Two of its cases were added after misses, so the list of cases
+may be incomplete.
 
 ## Next
-2. *A solver complete for `Sub2`*, at least for the first-order fragment. Each field of the row must
-   lie between a lower bound `a`, from the domain, and upper bounds, from the codomain, and have a
-   low enough level. Trying the two ends is **not** enough: `Id@0 ≤ {a} → {a} ≤ (X : {a, G : Id@0}) → {a}`,
-   and at level 0 only the middle one fits. What is needed is *interpolation*: from a derivation of
-   `a ≤ b`, build some `W` between them of level at most `n`.
-   Prototype: `RowModules/Archive/Interpolate.lean`, for several upper bounds at once and abstract
-   results. Its answer keeps the upper bounds' binders, or eliminates them, or keeps the lower bound's
-   with lowered levels, naming the fields too high for the row that every bound provides. Against
-   brute force on fixed pools it solves all 36,118 solvable problems; in 9,435 neither end works.
-   The last two cases were added after misses, so whether the list is complete is open.
-   *In a checker:* `RowModules/Interp.lean`, `leT`, tries interpolated rows as a third candidate. It is
-   a **total function**, **sound** for `Sub2` (`leT_sound`), and accepts everything `subtypeB` does
-   (`leT_of_subtypeB`), so it is complete for exact subtyping (`leT_complete`). On whole functor
-   problems it accepts the known misses, and it breaks none of 72,857 chains, where
-   `subtypeB` breaks 212 of 72,522 (`Archive/InterpChecker.lean`). It is not the official checker.
-   Totality is by comparing measures at each call and refusing calls that do not decrease. Open:
-   that no call is ever refused, a characterization of the interpolant, completeness for `Sub2`, and
-   coercions along `leT`, which the elaborator would need.
+2. *Completeness of the row solver for `Sub2`* on a fragment: one upper bound, records and monomorphic
+   functors.
 3. *Undecidability of `Sub2` without levels*, to justify them; decidability with them is open.
 4. *Determinism, normalisation, coherence, abstraction safety.*
 
 ## Evidence
 `RowModules/Archive/LevelledRows.lean`: pools of well-formed signatures with levels 0, 1 and 2 in
 covariant, contravariant and invariant positions, nested and side by side. None of 31,054 chains
-breaks transitivity of the official checker; levels by binder count broke 1,665 of 32,562. The pools
+breaks transitivity of `subTD`; levels by binder count broke 1,665 of 32,562. The pools
 do not trigger the solver's misses.

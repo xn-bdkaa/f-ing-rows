@@ -144,18 +144,22 @@ subtyping and in sealing, a row variable of level <code>i</code> cannot receive 
 a row of level <code>i</code>. Let <code>IdSig</code> be <code>(X : {..ρ}) → {..ρ}</code> with <code>ρ</code> at level 0. It is not a subtype
 of <code>(X : {F : IdSig}) → {F : IdSig}</code>; annotated with level 1, it is. <em>Applying</em> a functor does
 not check levels: the identity functor can be applied to a module that contains the identity
-functor. These cases are tests (<code>ElabDTests.lean</code>).</p></li><li><p><strong>Limit 4: the subtyping that is decided is not transitive.</strong> The specification's is, but the
-checker can accept <code>A ≤ B</code> and <code>B ≤ C</code> and miss <code>A ≤ C</code>, when the exact remainder does not fit
-and the solver's row does not work. So sealing in two steps can succeed where sealing in one
-step fails. This is a gap in completeness, not in soundness, and also a test.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
+functor. These cases are tests (<code>ElabDTests.lean</code>).</p></li><li><p><strong>Limit 4: the subtyping that is decided is not proved transitive.</strong> The specification's is. For the
+checker it is tested: none of about 73,000 chains <code>A ≤ B ≤ C</code>, in fixed families of functor
+signatures, is broken. If one were, sealing in two steps could succeed where sealing in one step
+fails: a gap in completeness, not in soundness.</p></li><li><p><strong>Rows are interpolated between their bounds.</strong> When neither the exact remainder nor the largest row
+works, the checker looks for a type between the bounds on each field, of a low enough level
+(<code>Interp.lean</code>). It is proved that this loses nothing and that everything accepted is
+correct and has a well-typed coercion (<code>leT_of_subTD</code>, <code>leT_sound</code>, <code>coeT_typed</code>,
+<code>coeT_isSome</code>). It is not proved that a row is found whenever one exists; against brute force on
+single fields, all 36,118 solvable problems were solved.</p></li><li><p><strong>Row witnesses in functor subtyping are proved best only on a fragment.</strong> The exact remainder
 is not transitive for functor subtyping, so functor subtyping and sealing solve the row
 witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
 It is proved to find a witness whenever one exists where the solved rows occur only as record
 tails reached through record fields, provided its greatest lower bounds are greatest. They are
 not always: a polymorphic functor can lie below two monomorphic bounds but not below their
-computed ⊓, and the solver then misses a witness. It also misses one when the row it proposes, the
-largest, has too high a level while a smaller one would do; there are cases where only the
-largest works too (<code>D8ProbeTests.lean</code>). Elsewhere the solver is tested by small-scope
+computed ⊓. Nor is the largest row, which the solver proposes, always of a low enough level
+(<code>D8ProbeTests.lean</code>). Interpolation, above, handles the known cases of both. Elsewhere the solver is tested by small-scope
 brute force.</p></li><li><p><strong>The join with row sharing is principal, not the greatest lower bound.</strong> For abstract rows the
 greatest lower bound fails for the same variance reason that makes application non-monotone.
 The join is proved principal among lower bounds that share rows as it does, for lower bounds

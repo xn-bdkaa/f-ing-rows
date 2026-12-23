@@ -84,7 +84,7 @@ formalized as one concrete instance (simple rows), with its generalisation point
    holds by construction. _Done:_ the syntax, substitution and translation are in Lean,
    and substitution is proved to preserve well-formedness when the rows fit their lacks
    constraints. Subtyping with rows is proved reflexive, transitive and stable under substitution.
-   The checker for subtyping and matching, with the exact remainder first and D8's solver second,
+   The checker for subtyping and matching, with the exact remainder first, D8's solver second and interpolated rows third,
    is proved sound: whatever it accepts is derivable, and complete for the usual functor domains.
    The operations on open records are proved to give well-formed results with the expected
    subtyping, and the coercions that subtyping elaborates to are proved well-typed in the target.

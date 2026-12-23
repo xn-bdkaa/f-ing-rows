@@ -1,4 +1,4 @@
-import RowModules.FingOfficial
+import RowModules.InterpAlg
 
 /-!
 # The official checker and elaborator: levelled rows (user decisions, 2026-12-23)
@@ -19,11 +19,11 @@ Subtyping and elaboration are total functions, without fuel:
 
 Soundness is for the spec relation, which is transitive (`Sub2.trans`), and completeness for the
 exact one, which is smaller: the elaborator may also accept programs that need non-exact row
-witnesses (D8).
+witnesses, from D8's solver or interpolated between their bounds (`Interp.lean`).
 
 Termination uses the highest row level of a binder list (`stdLvl`): instantiating a binder copies
 only binders of lower levels. The level check on witnesses implies this condition (`WitLv.lvW`).
-`elabM2` (`Source2.lean`) is the same system with a checker on fuel.
+`elabM2` (`Source2.lean`) is the system without interpolated rows, with a checker on fuel.
 -/
 
 namespace RowModules
@@ -32,39 +32,39 @@ namespace RowModules
 def stdLvl : List Kind2 → Nat := maxLv
 
 /-- `Γ ⊢ s ≤ t`, decided. -/
-def subtypeB (Γ : Ctx2) (s t : Sig2) : Bool := subTD stdLvl (complSolver stdLvl) Γ s t
+def subtypeB (Γ : Ctx2) (s t : Sig2) : Bool := Interp.leT Γ s t
 
 /-- Elaboration of modules, decided. -/
 def elabModule (C : Cx) (M : ModE2) : Option (ASig2 × Tm) :=
-  elabMD stdLvl (complSolver stdLvl) C M
+  elabMD Interp.alg C M
 
 theorem subtypeB_sound {Γ : Ctx2} {s t : Sig2} (h : subtypeB Γ s t = true) : Sub2 Γ s t :=
-  subTD_sound _ _ h
+  Interp.leT_sound h
 
 theorem subtypeB_complete {Γ : Ctx2} {n : Nat} {s t : Sig2} (d : SubXH Γ n s t)
     (sk : s.WK Γ) (sw : s.WF Γ) (tk : t.WK Γ) (tw : t.WF Γ) : subtypeB Γ s t = true :=
-  subTD_complete_all _ d.strat sk sw tk tw
+  Interp.leT_complete d sk sw tk tw
 
 theorem elabModule_typed {C : Cx} {M : ModE2} {x : ASig2} {e : Tm}
     (h : elabModule C M = some (x, e)) : Tm.infer C.env.tr e = some x.tr :=
-  elabMD_sound _ _ C M x e h
+  elabMD_sound _ C M x e h
 
 theorem elabModule_decl {C : Cx} {M : ModE2} {x : ASig2} {e : Tm}
     (h : elabModule C M = some (x, e)) : DeclM specRel C M x :=
-  elabMD_decl _ _ C M x e h
+  elabMD_decl _ C M x e h
 
 /-- **Completeness**: a closed module that the rules with exact subtyping give `Ξ` elaborates to
 `Ξ`. -/
 theorem elabModule_complete {f : Nat} {M : ModE2} {x : ASig2}
     (d : DeclM exactRel ⟨[], [], [], f⟩ M x) :
     ∃ e, elabModule ⟨[], [], [], f⟩ M = some (x, e) :=
-  elabMD_complete_strat stdLvl d.strat (by constructor <;> intro _ h <;> cases h)
+  elabMD_complete Interp.sealComplete Interp.appComplete d.strat (by constructor <;> intro _ h <;> cases h)
 
 /-- **Conservativity over F-ing**: a closed row-free module elaborates to `Ξ` exactly when F-ing's
 rules, for the fragment of `FingRules.lean`, give it `Ξ`. -/
 theorem elabModule_iff_fing {f : Nat} {M : ModE2} (hM : ModE2.RF M) {x : ASig2} :
     (∃ e, elabModule ⟨[], [], [], f⟩ M = some (x, e)) ↔ FingM ⟨[], [], [], f⟩ M x := by
-  refine elabMD_iff_fing stdLvl hM ⟨?_, ?_, ?_⟩
+  refine elabMD_iff_fing Interp.alg_fing Interp.sealComplete_rf Interp.appComplete_rf hM ⟨?_, ?_, ?_⟩
   · constructor <;> intro _ h <;> cases h
   · intro _ h; cases h
   · intro _ h; cases h

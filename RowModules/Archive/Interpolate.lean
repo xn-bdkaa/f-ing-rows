@@ -23,14 +23,14 @@ top, `∃` with rows kept from an upper bound, levels above 1, termination, use 
 not a proof: a problem counts as solvable only when some `W` is in the pool.
 -/
 open RowModules
-namespace Interp
+namespace InterpProto
 def E : Sig2 := .str .nil
 def R (fs : List (Label × Sig2)) : Sig2 := .str (Row2.ofFlat fs none)
 def fn (a b : Sig2) : Sig2 := .fct [] a (.ex [] b)
 def Id (i : Nat) : Sig2 := .fct [.row ⟨[], i⟩] (.str (.tail (.var 0))) (.ex [] (.str (.tail (.var 0))))
 def Dr (i : Nat) : Sig2 := .fct [.row ⟨[], i⟩] (.str (.tail (.var 0))) (.ex [] E)
 def vI : Sig2 := .val .int
-def le (Γ : Ctx2) (a b : Sig2) : Bool := subtypeB Γ a b
+def le (Γ : Ctx2) (a b : Sig2) : Bool := subTD stdLvl (complSolver stdLvl) Γ a b
 def leA (Γ : Ctx2) (a b : ASig2) : Bool := asubTW stdLvl (complSolver stdLvl) (max (a.tl stdLvl) (b.tl stdLvl)) Γ a b
 def lv (Γ : Ctx2) (n : Nat) (s : Sig2) : Bool := s.lvLeB Γ n
 def cutTail (Λ : Ctx2) (n : Nat) (t : Tail2) : Tail2 :=
@@ -267,5 +267,5 @@ def main : IO Unit := do
   run "named fields, one bound" (prep names) false 1
   run "named fields, two bounds" (prep names) true 1
   run "two bounds, abstract" (prep poolEx) true 1
-end Interp
-def main := Interp.main
+end InterpProto
+def main := InterpProto.main

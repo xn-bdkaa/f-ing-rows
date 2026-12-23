@@ -26,28 +26,28 @@ theorem complSolver_ok (lvl : List Kind2 → Nat) : SolverWOk (complSolver lvl) 
 /-! ## What the elaborator asks of a relation -/
 
 /-- Sealing: a coercion is found along `R`. -/
-def SealCompleteFor (lvl : List Kind2 → Nat) (sv : SolverW) (R : SubRel) : Prop :=
+def SealCompleteFor (A : SubAlg) (R : SubRel) : Prop :=
   ∀ (Γ : Ctx2) (x y : ASig2), x.WK Γ → x.WF Γ → y.WK Γ → y.WF Γ → R.asub Γ x y →
-    (coeAD lvl sv Γ x y).isSome
+    (A.coeA Γ x y).isSome
 
 /-- Application: matching passes its checks, with the same codomain, and the argument has a
 coercion. -/
-def AppCompleteFor (lvl : List Kind2 → Nat) (sv : SolverW) (R : SubRel) : Prop :=
+def AppCompleteFor (A : SubAlg) (R : SubRel) : Prop :=
   ∀ (Γ : Ctx2) (s₂ : Sig2) (ks : List Kind2) (s : Sig2) (x : ASig2) (ts : Nat → Ty)
     (rs : Nat → Tail2), s₂.WK Γ → s₂.WF Γ → (Sig2.fct ks s x).WK Γ → (Sig2.fct ks s x).WF Γ →
     R.app Γ (.fct ks s x) → AppWits R Γ s₂ ks s ts rs → AppDet ks s x →
-    ∃ ts' rs', matchAppTW lvl sv Γ s₂ ks s = some (ts', rs') ∧
+    ∃ ts' rs', A.matchApp Γ s₂ ks s = some (ts', rs') ∧
       witWKB Γ ks ts' rs' = true ∧ exactRowsB s₂ s ks rs' = true ∧
       x.subst (Subst2.inst ks.length 0 ts' rs') = x.subst (Subst2.inst ks.length 0 ts rs) ∧
-      (coeD lvl sv Γ s₂ (s.subst (Subst2.inst ks.length 0 ts' rs'))).isSome
+      (A.coe Γ s₂ (s.subst (Subst2.inst ks.length 0 ts' rs'))).isSome
 
 theorem sealComplete_strat (lvl : List Kind2 → Nat) :
-    SealCompleteFor lvl (complSolver lvl) (stratRel lvl) := fun Γ x y xk xw yk yw ⟨n, d⟩ =>
+    SealCompleteFor (stratAlg lvl (complSolver lvl)) (stratRel lvl) := fun Γ x y xk xw yk yw ⟨n, d⟩ =>
   coeAD_isSome (complSolver_ok lvl) xk xw yk yw
     ((subTW_exact lvl _ n).2 Γ x y d.weak xk xw yk yw (Nat.le_max_left _ _) (Nat.le_max_right _ _))
 
 theorem appComplete_strat (lvl : List Kind2 → Nat) :
-    AppCompleteFor lvl (complSolver lvl) (stratRel lvl) := by
+    AppCompleteFor (stratAlg lvl (complSolver lvl)) (stratRel lvl) := by
   intro Γ s₂ ks s x ts rs s₂k s₂w fk fw _ ⟨wo, n, hsub⟩ hd
   have hrow : ∀ i (hi : i < ks.length) L, ks[i] = .row L → rowWit s₂ s i = some (rs i) :=
     fun i hi L hk => by have := wo i hi; rw [hk] at this; exact this.1
@@ -108,7 +108,7 @@ theorem appComplete_strat (lvl : List Kind2 → Nat) :
       cases hk : ks[i] with
       | ty => exact tyWit_wk (wits_tys hw i hi hk) s₂k
       | row L => rw [hk] at this; rw [hrs i hi L hk]; exact this
-    exact ⟨ts₀, rs₀, by simp [matchAppTW, hw, hfit, hc], hwk,
+    exact ⟨ts₀, rs₀, by simp [stratAlg, matchAppTW, hw, hfit, hc], hwk,
       exactRowsB_complete (fun i hi L hk => by rw [hrs i hi L hk]; exact hrow i hi L hk),
       AppWits.unique fk.2 appW ⟨wo₀, n, by rw [e₁]; exact hsub.toH⟩ hd, hco⟩
   | none =>
@@ -165,7 +165,7 @@ theorem appComplete_strat (lvl : List Kind2 → Nat) :
       cases hk : ks[i] with
       | ty => exact Ty.kc_WK _ _
       | row L => rw [hk] at this; exact ⟨this.1, this.2.2⟩
-    exact ⟨fun i => (ts' i).kc Γ, rs', by simp [matchAppTW, hw, hsv, hfit, hc], hwk,
+    exact ⟨fun i => (ts' i).kc Γ, rs', by simp [stratAlg, matchAppTW, hw, hsv, hfit, hc], hwk,
       exactRowsB_complete (fun i hi L hk => by have := he' i hi; rw [hk] at this; exact this.1),
       AppWits.unique fk.2 appW ⟨wo', n, dR.toH s₂k (Sig2.WK_subst
         (Subst2.inst_okL (Γ := Γ) (ks' := []) hwk (witLacksB_sound hfit)
@@ -174,13 +174,13 @@ theorem appComplete_strat (lvl : List Kind2 → Nat) :
 /-! ## The theorem -/
 
 section Complete
-variable {lvl : List Kind2 → Nat} {sv : SolverW} {R : SubRel} (H1 : SealCompleteFor lvl sv R)
-  (H2 : AppCompleteFor lvl sv R)
+variable {A : SubAlg} {R : SubRel} (H1 : SealCompleteFor A R)
+  (H2 : AppCompleteFor A R)
 include H1 H2
 
 mutual
   theorem elabMD_complete : ∀ {C : Cx} {M : ModE2} {x : ASig2}, DeclM R C M x → CxOk C →
-      ∃ e, elabMD lvl sv C M = some (x, e)
+      ∃ e, elabMD A C M = some (x, e)
     | C, _, _, .path h, _ => by simp only [elabMD, h, Option.map_some]; exact ⟨_, rfl⟩
     | C, _, _, .struct d hc, hC => by
         obtain ⟨e₀, he₀⟩ := elabBsD_complete d hC trivial
@@ -198,7 +198,7 @@ mutual
           (hC₁.bind ks (anon ks.length)).push (e := { name := some X, sig := s })
             (elabS2_wk _ S _ hC₁.1 hS) (elabS2_wf joinFlexWF _ S _ hC₁ hS).2
         obtain ⟨e, he⟩ := elabMD_complete d hC₂
-        have he' : elabMD lvl sv (((C.bind (rowKinds rows) (rows.map fun r => some r.1)).bind
+        have he' : elabMD A (((C.bind (rowKinds rows) (rows.map fun r => some r.1)).bind
             ks (anon ks.length)).push { name := some X, sig := s }) M = some (x, e) := he
         simp only [elabMD, hS, he', Option.bind_some, Sig2.rootsAllB_complete hr, ite_true]
         exact ⟨_, rfl⟩
@@ -276,7 +276,7 @@ mutual
         simp only [elabMD, he₀, he₂, Option.bind_some]
         exact ⟨e', he'⟩
   theorem elabBD_complete : ∀ {C : Cx} {B : BindE2} {x : ASig2}, DeclB R C B x → CxOk C →
-      ∃ e, elabBD lvl sv C B = some (x, e)
+      ∃ e, elabBD A C B = some (x, e)
     | _, _, _, .val h, _ => by simp only [elabBD, h, Option.map_some]; exact ⟨_, rfl⟩
     | _, _, _, .typ h, _ => by simp only [elabBD, h, Option.map_some]; exact ⟨_, rfl⟩
     | _, _, _, .module d ha, hC => by
@@ -287,13 +287,13 @@ mutual
     | _, _, _, .row h, _ => by simp only [elabBD, h]; exact ⟨_, rfl⟩
   theorem elabBsD_complete : ∀ {C : Cx} {ks : List Kind2} {cur : Row2} {Bs : Binds2} {x : ASig2},
       DeclBs R C ks cur Bs x → CxOk C → (Sig2.str cur).WK (ks ++ C.kinds) →
-      (Sig2.str cur).WF (ks ++ C.kinds) → ∀ e₀, ∃ e, elabBsD lvl sv C ks cur e₀ Bs = some (x, e)
+      (Sig2.str cur).WF (ks ++ C.kinds) → ∀ e₀, ∃ e, elabBsD A C ks cur e₀ Bs = some (x, e)
     | _, _, _, _, _, .nil, _, _, _, e₀ => ⟨e₀, by simp only [elabBsD]⟩
     | C, ks, cur, _, _, .cons (B := B) (kb := kb) (rB := rB) d hR b, hC, hk, hw, e₀ => by
         have hC' := hC.seqCx hk hw
         obtain ⟨eB, heB⟩ := elabBD_complete d hC'
         obtain ⟨hk', hw', lb, lc⟩ := seqRow_ok (DeclB.ok d hC') hk hw hR
-        have heB' : elabBD lvl sv ((C.bind ks (anon ks.length)).push
+        have heB' : elabBD A ((C.bind ks (anon ks.length)).push
             { name := none, sig := .str cur }) B = some (.ex kb (.str rB), eB) := heB
         obtain ⟨t, rfl, ht⟩ := seqRow_shape hR
         obtain ⟨body, hbody⟩ := Option.isSome_iff_exists.mp
@@ -346,7 +346,7 @@ end
 /-- **Elaboration is complete for the stratified rules**, in any well-formed context. -/
 theorem elabMD_complete_strat (lvl : List Kind2 → Nat) {C : Cx} {M : ModE2} {x : ASig2}
     (d : DeclM (stratRel lvl) C M x) (hC : CxOk C) :
-    ∃ e, elabMD lvl (complSolver lvl) C M = some (x, e) :=
+    ∃ e, elabMD (stratAlg lvl (complSolver lvl)) C M = some (x, e) :=
   elabMD_complete (sealComplete_strat lvl) (appComplete_strat lvl) d hC
 
 end RowModules

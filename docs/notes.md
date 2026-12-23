@@ -2063,3 +2063,14 @@ compiles in seconds, and soundness is one induction on the measure (`fns_sound`)
 
 **`leT` accepts all that `subtypeB` accepts (2026-12-23).** `fns_of_subTW`, by induction on the common
 measure. It uses the official solver (`complSolver`) as its second candidate, not a fixed fuel.
+
+**The interpolating checker is official (2026-12-23).** `InterpCoe.lean` generates coercions in the
+same style (`CFns`, `cfns`); interpolated witnesses are now checked to be well-kinded and well-formed
+(`witOkB`), so a coercion exists whenever the checker accepts. The elaborator is generic in the
+algorithm (`SubAlg`, `elabMD A`), with instances `stratAlg` (without interpolation) and `Interp.alg`
+(official); `subtypeB_sound/_complete` and `elabModule_typed/_decl/_complete/_iff_fing` keep their
+statements. In entries before this one, "`subtypeB`" is `subTD`.
+
+*Found on the way: refusal was exponential.* Without binders all candidates coincide, and each was
+tried again, at the functor and at its result: a factor 9 per nesting level (86 s at depth 6). The
+earlier official checker had the same fault with a factor 4. `firstOk` skips repeats.

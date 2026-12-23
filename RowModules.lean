@@ -114,7 +114,9 @@ import RowModules.CoeTComplete
 import RowModules.DeclOk
 import RowModules.ElabDComplete
 import RowModules.FingOfficial
+import RowModules.Interp
+import RowModules.InterpCoe
+import RowModules.InterpAlg
 import RowModules.Official
 import RowModules.LevelLemmas
 import RowModules.Join2bLevels
-import RowModules.Interp

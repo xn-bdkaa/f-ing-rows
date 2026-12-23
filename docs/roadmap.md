@@ -138,7 +138,9 @@ Each is self-contained and can be done before or alongside M2.
    `elabModule` is a total, sound elaborator. Completeness (for exact subtyping) and conservativity
    (over the fragment of `FingRules.lean`) are proved for it (`elabModule_complete`,
    `elabModule_iff_fing`). Earlier variants are archived or at the tag `baseline-stratified`.
-   Open: a row solver complete for `Sub2` (step 2 of `levels.md`), and `Sub2`'s decidability.
+   Since the same day the checker also interpolates rows between their bounds (`Interp.lean`), which
+   fixes the known misses.
+   Open: a proof that this is complete for `Sub2` (step 2 of `levels.md`), and `Sub2`'s decidability.
 3. *Unrooted completeness*. **Done 2026-12-19** (`checkerComplete`, `matchAppComplete`,
    `elab_complete`; `SubXHErase.lean`, `Match2GenExact.lean`, `SubXWKind.lean`,
    `Match2GenFctComplete.lean`, `CheckerExact.lean`). On the way: the generator's `[= Ξ]` case is

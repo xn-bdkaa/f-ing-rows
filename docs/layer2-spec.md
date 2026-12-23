@@ -699,10 +699,12 @@ in the surface syntax only (`RowE`).
   counts of row-binding nodes from the top, then binder nodes, then size (`StratRowsMeasure.lean`,
   `StratRowsW.lean`), with the highest level of a binder list as its level (`maxLv`); the level check
   implies the measure's condition (`WitLv.lvW`). It is sound for `Sub2` (`subtypeB_sound`) and
-  complete for exact subtyping, rooted or not (`subtypeB_complete`).
+  complete for exact subtyping, rooted or not (`subtypeB_complete`). Row witnesses are the exact
+  remainder, else D8's row, else a row interpolated between the bounds on each field
+  (`Interp.lean`, `levels.md`).
 * *The solver's fuel* is the height of an exact derivation. It does not depend on types, so it
   is computed beforehand (`hgtS`, `SubXWT.hgt`, `complSolver`).
-* *Elaboration* is `elabModule`, total, with coercions by well-founded recursion (`CoeTW.lean`).
+* *Elaboration* is `elabModule`, total, with coercions by well-founded recursion (`InterpCoe.lean`).
   - Sound: terms are typed (`elabModule_typed`), signatures derivable (`elabModule_decl`).
   - Complete: what the declarative rules derive with exact subtyping (`exactRel`), it returns
     (`elabModule_complete`, `ElabDComplete.lean`).
@@ -712,11 +714,11 @@ in the surface syntax only (`RowE`).
   - `module X = M` requires M's signature not to be atomic (a value, type, signature or row
     component), as F-ing's B-MOD does.
   Soundness is for `Sub2` and completeness for the smaller exact relation, so the elaborator may
-  accept more than the exact rules (D8).
-* *Not transitive.* `subtypeB` can accept `A ≤ B` and `B ≤ C` and miss `A ≤ C` (`ElabDTests.lean`):
-  the exact remainder does not fit and D8's row does not work. `Sub2` is transitive, so this is
-  incompleteness of the solver.
-* `elabM2` is the same system with a checker on fuel. On the test suite the two agree, signatures
+  accept more than the exact rules (D8, interpolation).
+* *Transitivity is not proved* for what `subtypeB` decides. `Sub2` is transitive, and no broken chain
+  is known. Without interpolated rows there were some: the exact remainder does not fit and D8's row
+  does not work (`ElabDTests.lean`).
+* `elabM2` is the system without interpolated rows, with a checker on fuel. On the test suite the two agree, signatures
   included (`ElabDTests.lean`).
 * *Archived* (`RowModules/Archive/`, `lake build RowModulesArchive`): the small- and medium-row
   checkers, the results that answers stabilise in fuel, the level-checked elaborator with fuel, and

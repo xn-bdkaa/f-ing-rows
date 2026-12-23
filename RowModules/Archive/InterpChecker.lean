@@ -1,19 +1,23 @@
-import RowModules.Interp
+import RowModules.Official
+import RowModules.TermLoop
 
 /-!
 # Transitivity test for the checker with interpolated rows (2026-12-23)
 
-`leT` (`RowModules/Interp.lean`) against `subtypeB` on six pools of whole functor problems: every
+`leT` (`RowModules/Interp.lean`) against `subTD` on five pools of whole functor problems: every
 chain `A ≤ B ≤ C` is checked.
 
-    lake env lean --run RowModules/Archive/InterpChecker.lean      (about 5 minutes)
+    lake env lean --run RowModules/Archive/InterpChecker.lean      (about 2 minutes)
 
-`subtypeB` breaks 212 of 72,522 chains; `leT` breaks none of 72,857 and accepts everything `subtypeB`
+`subTD` breaks 212 of 72,522 chains; `leT` breaks none of 72,857 and accepts everything `subTD`
 does. In an instrumented prototype no call was refused by the measure on these pools.
 A test, not a proof.
 -/
 open RowModules
 namespace Interp
+/-- The official checker before interpolation: exact and D8 witnesses. -/
+def oldB (Γ : Ctx2) (a b : Sig2) : Bool := subTD stdLvl (complSolver stdLvl) Γ a b
+
 def R (fs : List (Label × Sig2)) : Sig2 := .str (Row2.ofFlat fs none)
 def fn (a b : Sig2) : Sig2 := .fct [] a (.ex [] b)
 def Id (i : Nat) : Sig2 := .fct [.row ⟨[], i⟩] (.str (.tail (.var 0))) (.ex [] (.str (.tail (.var 0))))
@@ -113,7 +117,7 @@ def broken (M : Array (Array Bool)) : Nat × Nat × List (Nat × Nat × Nat) := 
       if !M[i]![k]! then b := b + 1; if ex.length < 2 then ex := (i, j, k) :: ex
   return (c, b, ex)
 def runW (name : String) (P : Array Sig2) : IO Unit := do
-  let M := P.map fun a => P.map fun b => subtypeB [] a b
+  let M := P.map fun a => P.map fun b => oldB [] a b
   let N := P.map fun a => P.map fun b => leU a b
   let cnt := fun (M : Array (Array Bool)) => M.foldl (fun a r => a + (r.filter id).size) 0
   let lost := (List.range P.size).foldl (fun a i => a + ((List.range P.size).filter fun j => M[i]![j]! && !N[i]![j]!).length) 0
@@ -124,10 +128,10 @@ def runW (name : String) (P : Array Sig2) : IO Unit := do
 def main : IO Unit := do
   let F := fun i => Sig2.fct [.row ⟨["p"], i⟩] (.str tl) (.ex [] (.str tl))
   let G := fun x u => fn (.str (.cons "p" vI (Row2.ofFlat [("F", x)] none))) (one "F" u)
-  IO.println s!"level example: official {subtypeB [] (F 0) (G (fn E E) (fn (one "G" (Id 0)) E))}, new {leU (F 0) (G (fn E E) (fn (one "G" (Id 0)) E))}"
+  IO.println s!"level example: old {oldB [] (F 0) (G (fn E E) (fn (one "G" (Id 0)) E))}, new {leU (F 0) (G (fn E E) (fn (one "G" (Id 0)) E))}"
   let H := Sig2.fct [.row ⟨["p"], 1⟩] (.str tl) (.ex [] (R [("u", .str tl), ("v", .str tl)]))
   let H' := fn (.str (.cons "p" vI (Row2.ofFlat [("F", Id 0)] none))) (R [("u", one "F" (fn (one "a" vI) (one "a" vI))), ("v", one "F" (fn (one "b" vI) (one "b" vI)))])
-  IO.println s!"glb example: official {subtypeB [] H H'}, new {leU H H'}"
+  IO.println s!"glb example: old {oldB [] H H'}, new {leU H H'}"
   IO.println s!"loop: {(List.range 3).map fun i => leU (TermLoop.N i) (TermLoop.M i)}"
   runW "levels to 2" (prep tower)
   runW "one demand" (prep (polys ++ insts1))

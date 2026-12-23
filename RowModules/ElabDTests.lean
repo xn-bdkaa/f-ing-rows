@@ -7,7 +7,8 @@ import RowModules.D8ProbeTests
 # The official elaborator on the test suite
 
 Every `#guard check` / `#guard fails` of `Source2Tests.lean` and `ExamplesTests.lean`, rerun with
-`elabModule`. An accepted module must also get the same signature as from `elabM2`.
+`elabModule`. An accepted module must also get the same signature as from `elabM2`. Pairs and a
+program that only the official checker accepts are at the end.
 -/
 
 namespace RowModules.ElabDTest
@@ -232,15 +233,32 @@ def Drop1 : Sig2 := .fct [.row ⟨[], 0⟩] (.str (.tail (.var 0))) (.ex [] (.st
 
 end RowModules.ElabDTest
 
-/-! ## The decided relation is not transitive
+/-! ## Interpolated rows (`Interp.lean`)
 
-The specification's subtyping is (`Sub2.trans`). The checker is sound but misses some pairs, when
-the exact remainder does not fit and the solver's row does not work (`LevelLimit` in
-`D8ProbeTests.lean`): `F 0 ≤ G X X` and `G X X ≤ G X U` are accepted, `F 0 ≤ G X U` is not. -/
+Pairs that the checker with exact and D8 witnesses alone (`subTD`) misses. Without the first one the
+decided relation was not transitive: `F 0 ≤ G X X` and `G X X ≤ G X U`, but not `F 0 ≤ G X U`
+(`LevelLimit` in `D8ProbeTests.lean`). -/
 
-#guard RowModules.subtypeB [] (LevelLimit.F 0) (LevelLimit.G LevelLimit.X LevelLimit.X)
-#guard RowModules.subtypeB [] (LevelLimit.G LevelLimit.X LevelLimit.X) (LevelLimit.G LevelLimit.X LevelLimit.U)
-#guard !RowModules.subtypeB [] (LevelLimit.F 0) (LevelLimit.G LevelLimit.X LevelLimit.U)
+namespace RowModules.ElabDTest
+
+/-- Accepted, with a coercion of the right type. -/
+def both (s t : Sig2) : Bool := subtypeB [] s t &&
+  match Interp.coeT [] s t with
+  | some e => Tm.infer [] e == some (.arr s.tr t.tr)
+  | none => false
+def oldB (s t : Sig2) : Bool := subTD stdLvl (complSolver stdLvl) [] s t
+
+-- a row whose largest candidate has too high a level
+#guard both (LevelLimit.F 0) (LevelLimit.G LevelLimit.X LevelLimit.X)
+#guard both (LevelLimit.G LevelLimit.X LevelLimit.X) (LevelLimit.G LevelLimit.X LevelLimit.U)
+#guard both (LevelLimit.F 0) (LevelLimit.G LevelLimit.X LevelLimit.U)
+#guard !oldB (LevelLimit.F 0) (LevelLimit.G LevelLimit.X LevelLimit.U)
+-- a glb that is not greatest
+def glbS : Sig2 := .fct [.row ⟨["m"], 1⟩] (Probe.rec [] (some 0)) (.ex [] GlbLimit.C)
+def glbT : Sig2 := .fct [] GlbLimit.D' (.ex [] GlbLimit.C')
+#guard both glbS glbT && !oldB glbS glbT
+
+end RowModules.ElabDTest
 
 /-! ## Levels in source programs -/
 
@@ -260,6 +278,19 @@ def srcTakes (S : SigE2) : SigE2 :=
 -- sealing checks levels, and an annotation raises them
 #guard failsD (.seal (srcId 0) (srcTakes (srcIdS 0)))
 #guard checkD (.seal (srcId 1) (srcTakes (srcIdS 0)))
+-- the checker finds a row between two bounds: `functor (X : sig ..ρ end) → X` sealed with
+-- `(X : sig val p : int, module F : S₁ end) → sig module F : S₂ end`, where `S₁ ≤ S₂`, the row may
+-- not contain `p`, and `S₂` is too high for the row
+def sealBetween : ModE2 :=
+  let s₁ : SigE2 := .fct [] "Y" (.decls .nil none) (.decls .nil none)
+  let s₂ : SigE2 := .fct [] "Y" (.decls (decls [.module "G" (srcIdS 0)]) none) (.decls .nil none)
+  .seal (.fct [("ρ", { lacks := ["p"], lv := 0 })] "X" (.decls .nil (some "ρ")) (.path ["X"]))
+    (.fct [] "X" (.decls (decls [.val "p" .int, .module "F" s₁]) none)
+      (.decls (decls [.module "F" s₂]) none))
+#guard match elabModule C₀ sealBetween with
+  | some (x, e) => Tm.infer [] e == some x.tr
+  | none => false
+#guard (elabMD (stratAlg stdLvl (complSolver stdLvl)) C₀ sealBetween).isNone
 -- application does not: `Id` applied to a module that contains `Id`, all at level 0
 #guard checkD (.struct (binds [
   .module "Id" (srcId 0),

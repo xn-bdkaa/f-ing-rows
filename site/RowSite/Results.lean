@@ -49,19 +49,24 @@ Read these before the list.
   of `(X : {F : IdSig}) → {F : IdSig}`; annotated with level 1, it is. _Applying_ a functor does
   not check levels: the identity functor can be applied to a module that contains the identity
   functor. These cases are tests (`ElabDTests.lean`).
-- *Limit 4: the subtyping that is decided is not transitive.* The specification's is, but the
-  checker can accept `A ≤ B` and `B ≤ C` and miss `A ≤ C`, when the exact remainder does not fit
-  and the solver's row does not work. So sealing in two steps can succeed where sealing in one
-  step fails. This is a gap in completeness, not in soundness, and also a test.
+- *Limit 4: the subtyping that is decided is not proved transitive.* The specification's is. For the
+  checker it is tested: none of about 73,000 chains `A ≤ B ≤ C`, in fixed families of functor
+  signatures, is broken. If one were, sealing in two steps could succeed where sealing in one step
+  fails: a gap in completeness, not in soundness.
+- *Rows are interpolated between their bounds.* When neither the exact remainder nor the largest row
+  works, the checker looks for a type between the bounds on each field, of a low enough level
+  (`Interp.lean`). It is proved that this loses nothing and that everything accepted is
+  correct and has a well-typed coercion (`leT_of_subTD`, `leT_sound`, `coeT_typed`,
+  `coeT_isSome`). It is not proved that a row is found whenever one exists; against brute force on
+  single fields, all 36,118 solvable problems were solved.
 - *Row witnesses in functor subtyping are proved best only on a fragment.* The exact remainder
   is not transitive for functor subtyping, so functor subtyping and sealing solve the row
   witness from its bounds (decision D8). The solver is untrusted: its proposals are re-checked.
   It is proved to find a witness whenever one exists where the solved rows occur only as record
   tails reached through record fields, provided its greatest lower bounds are greatest. They are
   not always: a polymorphic functor can lie below two monomorphic bounds but not below their
-  computed ⊓, and the solver then misses a witness. It also misses one when the row it proposes, the
-  largest, has too high a level while a smaller one would do; there are cases where only the
-  largest works too (`D8ProbeTests.lean`). Elsewhere the solver is tested by small-scope
+  computed ⊓. Nor is the largest row, which the solver proposes, always of a low enough level
+  (`D8ProbeTests.lean`). Interpolation, above, handles the known cases of both. Elsewhere the solver is tested by small-scope
   brute force.
 - *The join with row sharing is principal, not the greatest lower bound.* For abstract rows the
   greatest lower bound fails for the same variance reason that makes application non-monotone.

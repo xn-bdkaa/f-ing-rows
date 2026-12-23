@@ -46,17 +46,13 @@ end
 /-! ## Every F-ing program elaborates -/
 
 theorem sealComplete_rf (lvl : List Kind2 → Nat) :
-    SealCompleteFor lvl (complSolver lvl) rfRel := fun Γ x y xk xw yk yw ⟨⟨n, d⟩, xf, yf, _, _⟩ =>
+    SealCompleteFor (stratAlg lvl (complSolver lvl)) rfRel := fun Γ x y xk xw yk yw ⟨⟨n, d⟩, xf, yf, _, _⟩ =>
   sealComplete_strat lvl Γ x y xk xw yk yw ⟨n, d.stratRF lvl xf yf⟩
 
 theorem appComplete_rf (lvl : List Kind2 → Nat) :
-    AppCompleteFor lvl (complSolver lvl) rfRel :=
+    AppCompleteFor (stratAlg lvl (complSolver lvl)) rfRel :=
   fun Γ s₂ ks s x ts rs s₂k s₂w fk fw _ ⟨wo, ⟨n, d⟩, s₂f, sf, _, _⟩ hd =>
     appComplete_strat lvl Γ s₂ ks s x ts rs s₂k s₂w fk fw trivial ⟨wo, n, d.stratRF lvl s₂f sf⟩ hd
-
-theorem elabMD_of_fing (lvl : List Kind2 → Nat) {C : Cx} {M : ModE2} (hM : ModE2.RF M) {x : ASig2}
-    (hC : MInv C) (d : FingM C M x) : ∃ e, elabMD lvl (complSolver lvl) C M = some (x, e) :=
-  elabMD_complete (sealComplete_rf lvl) (appComplete_rf lvl) ((fingM_iff hM hC).mp d) hC.1
 
 /-! ## The checker gives F-ing's subtyping -/
 
@@ -226,15 +222,29 @@ theorem matchAppTW_check {lvl : List Kind2 → Nat} {sv : SolverW} {Γ : Ctx2} {
     · exact key _ _ h
     · cases h
 
+/-- What F-ing conservativity needs of the algorithm: on row-free signatures its answers are F-ing's. -/
+structure SubAlg.Fing (A : SubAlg) : Prop where
+  app : ∀ {Γ : Ctx2} {s : Sig2} {ks : List Kind2} {t : Sig2} {ts : Nat → Ty} {rs : Nat → Tail2},
+    A.matchApp Γ s ks t = some (ts, rs) → s.WK Γ → s.WF Γ → s.RF →
+    (t.subst (Subst2.inst ks.length 0 ts rs)).WK Γ → (t.subst (Subst2.inst ks.length 0 ts rs)).WF Γ →
+    (t.subst (Subst2.inst ks.length 0 ts rs)).RF → FSub Γ s (t.subst (Subst2.inst ks.length 0 ts rs))
+  sealing : ∀ {Γ : Ctx2} {x y : ASig2} {c : Tm}, A.coeA Γ x y = some c → x.WK Γ → x.WF Γ → x.RF →
+    y.WK Γ → y.WF Γ → y.RF → FASub Γ x y
+
+theorem stratAlg_fing {lvl : List Kind2 → Nat} {sv : SolverW} (hsv : SolverWOk sv) :
+    (stratAlg lvl sv).Fing where
+  app h k w f k' w' f' := subTD_fing hsv k w f k' w' f' (matchAppTW_check h)
+  sealing h k w f k' w' f' := coeAD_fing hsv k w f k' w' f' h
+
 /-! ## The elaborator's results are F-ing's -/
 
 section
-variable {lvl : List Kind2 → Nat} {sv : SolverW} (hsv : SolverWOk sv)
-include hsv
+variable {A : SubAlg} (hA : A.Fing)
+include hA
 
 mutual
   theorem elabMD_fing : ∀ (C : Cx) (M : ModE2) (x : ASig2) (e : Tm), ModE2.RF M → EnvRF C →
-      CxOk C → elabMD lvl sv C M = some (x, e) → FingM C M x
+      CxOk C → elabMD A C M = some (x, e) → FingM C M x
     | C, .path p, x, e, _, _, _, h => by
         simp only [elabMD] at h
         obtain ⟨⟨t, s⟩, hr, h⟩ := Option.map_eq_some_iff.mp h
@@ -290,15 +300,15 @@ mutual
               have k₂ := (Env2.resolve_wk (k := 0) hC.1 hr₂).2
               have w₂ := Env2.resolve_wf hC.2 hr₂
               have f₂ := Env2.resolve_rf hE hr₂
-              have hsub := matchAppTW_check hm
               obtain ⟨e₁, e₂⟩ := RF_subst_rows (ks := ks) (m := 0) (ts := ts) (rs := rs)
                 (rs' := noRows)
-              rw [e₁ s ff.2.1] at hsub
               rw [e₂ x₀ ff.2.2]
               have hw' := allTy_wk ff.1 (fun i hi hk => witWKB_ty hw hi hk)
               have hok := inst_ok_ty (Γ := C.kinds) (ks' := []) ff.1 hw'
-              exact .app ts hr₁ hr₂ hw' (subTD_fing hsv k₂ w₂ f₂ (Sig2.WK_subst hok s fk.2.1)
-                (Sig2.WF_subst hok s fk.2.1 fw.2.1) (Sig2.RF_subst _ s ff.2.1) hsub)
+              exact .app ts hr₁ hr₂ hw' (e₁ s ff.2.1 ▸ hA.app hm k₂ w₂ f₂
+                (e₁ s ff.2.1 ▸ Sig2.WK_subst hok s fk.2.1)
+                (e₁ s ff.2.1 ▸ Sig2.WF_subst hok s fk.2.1 fw.2.1)
+                (e₁ s ff.2.1 ▸ Sig2.RF_subst _ s ff.2.1))
             · cases h
           · cases h
         · cases h
@@ -313,15 +323,15 @@ mutual
             obtain ⟨rfl, -⟩ := h
             have dM := elabMD_fing C M _ _ hMR hE hC hM
             have dS := elabS2_fing C S _ hSR hE hS
-            exact .seal dM dS (coeAD_fing hsv (DeclM.ok (elabMD_decl lvl sv _ _ _ _ hM) hC).1
-              (DeclM.ok (elabMD_decl lvl sv _ _ _ _ hM) hC).2 (FingM.rf dM hE)
-              (elabS2_wk _ _ _ hC.1 hS) (elabS2_wf joinFlexWF _ _ _ hC hS) (FingS.rf dS hE) hc)
+            exact .seal dM dS (hA.sealing hc (DeclM.ok (elabMD_decl A _ _ _ _ hM) hC).1
+              (DeclM.ok (elabMD_decl A _ _ _ _ hM) hC).2 (FingM.rf dM hE)
+              (elabS2_wk _ _ _ hC.1 hS) (elabS2_wf joinFlexWF _ _ _ hC hS) (FingS.rf dS hE))
           · cases h
         · cases h
     | _, .ext _ _, _, _, hM, _, _, _ | _, .remove _ _, _, _, hM, _, _, _
     | _, .over _ _, _, _, hM, _, _, _ | _, .with_ _ _, _, _, hM, _, _, _ => hM.elim
   theorem elabBD_fing : ∀ (C : Cx) (B : BindE2) (x : ASig2) (e : Tm), BindE2.RF B → EnvRF C →
-      CxOk C → elabBD lvl sv C B = some (x, e) → FingB C B x
+      CxOk C → elabBD A C B = some (x, e) → FingB C B x
     | C, .val l E, x, e, _, _, _, h => by
         simp only [elabBD] at h
         obtain ⟨⟨τ, t⟩, hE, h⟩ := Option.map_eq_some_iff.mp h
@@ -358,7 +368,7 @@ mutual
   theorem elabBsD_fing : ∀ (C : Cx) (ks : List Kind2) (cur : Row2) (e₀ : Tm) (Bs : Binds2)
       (x : ASig2) (e : Tm), Binds2.RF Bs → EnvRF C → CxOk C →
       (Sig2.str cur).WK (ks ++ C.kinds) → (Sig2.str cur).WF (ks ++ C.kinds) →
-      (Sig2.str cur).RF → elabBsD lvl sv C ks cur e₀ Bs = some (x, e) → FingBs C ks cur Bs x
+      (Sig2.str cur).RF → elabBsD A C ks cur e₀ Bs = some (x, e) → FingBs C ks cur Bs x
     | C, ks, cur, e₀, .nil, x, e, _, _, _, _, _, _, h => by
         simp only [elabBsD, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, -⟩ := h
@@ -372,13 +382,13 @@ mutual
           have hE' := hE.seqCx (ks := ks) hf
           have dB := elabBD_fing _ B _ _ hBR hE' hC' hB
           have rb := FingB.rf dB hE'
-          have bk := (DeclB.ok (elabBD_decl lvl sv _ B _ _ hB) hC').1
+          have bk := (DeclB.ok (elabBD_decl A _ B _ _ hB) hC').1
           simp only [Cx.push, Cx.bind] at bk
           split at h
           · rename_i R hR
             have hcS : (cur.rename (· + kb.length)).RF := Row2.RF_rename _ _ hf
             obtain ⟨hn, rfl⟩ := (seqRow_true_rf hcS rb.2).mp hR
-            have bw := (DeclB.ok (elabBD_decl lvl sv _ B _ _ hB) hC').2 kb rB rfl hn
+            have bw := (DeclB.ok (elabBD_decl A _ B _ _ hB) hC').2 kb rB rfl hn
             simp only [Cx.push, Cx.bind] at bw
             have hren := Ctx2.RenOk.shift (ks ++ C.kinds) kb
             have hRk := seqRow_wk (Γc := kb ++ ks ++ C.kinds)
@@ -401,12 +411,12 @@ end
 
 end
 
-/-- **The elaborator on row-free programs is exactly F-ing**, signature included, for any
-levels. -/
-theorem elabMD_iff_fing (lvl : List Kind2 → Nat) {C : Cx} {M : ModE2} (hM : ModE2.RF M)
-    {x : ASig2} (hC : MInv C) :
-    (∃ e, elabMD lvl (complSolver lvl) C M = some (x, e)) ↔ FingM C M x :=
-  ⟨fun ⟨e, h⟩ => elabMD_fing (complSolver_ok lvl) C M x e hM hC.2.1 hC.1 h,
-    elabMD_of_fing lvl hM hC⟩
+/-- **The elaborator on row-free programs is exactly F-ing's fragment** (`FingRules.lean`), signature
+included, for any algorithm that is F-ing's on row-free signatures and complete there. -/
+theorem elabMD_iff_fing {A : SubAlg} (hA : A.Fing) (h₁ : SealCompleteFor A rfRel)
+    (h₂ : AppCompleteFor A rfRel) {C : Cx} {M : ModE2} (hM : ModE2.RF M) {x : ASig2} (hC : MInv C) :
+    (∃ e, elabMD A C M = some (x, e)) ↔ FingM C M x :=
+  ⟨fun ⟨e, h⟩ => elabMD_fing hA C M x e hM hC.2.1 hC.1 h,
+    fun d => elabMD_complete h₁ h₂ ((fingM_iff hM hC).mp d) hC.1⟩
 
 end RowModules
