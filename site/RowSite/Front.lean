@@ -50,7 +50,8 @@ module Make_let_syntax
 
 Versions of all three functors, simplified to our small core language, are tests of the Lean
 elaborator. Many OCaml functors return only the new components on purpose, and that works well
-without rows.
+without rows; Jane Street's `include functor` makes it shorter still. Rows help when a functor
+replaces components, must return the whole, or is passed to another functor.
 :::
 
 # The answer
@@ -71,7 +72,8 @@ annotated. Without any such restriction, subtyping is undecidable.
 
 The main limits: the checker may reject programs that the specification allows, and the core
 language is small, without polymorphic values or type constructors. This is a calculus with an
-executable checker, not yet a language to write programs in.
+executable checker, not yet a language to write programs in. Also, one row stands for one choice of
+types: two modules with different abstract types need two rows.
 
 # Read on
 

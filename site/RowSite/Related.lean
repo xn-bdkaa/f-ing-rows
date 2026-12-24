@@ -20,9 +20,15 @@ closest systems have rows without abstract types, or ML modules without rows.
   undecidable once signatures can be abstracted. Our proof carries Lillibridge's encoding of
   Pierce's row machines over to rows.
 
-- *Blaudeau: [Rethinking OCaml abstract signatures](https://gallium.inria.fr/blog/rethinking-ocaml-abstract-signatures/)*
-  (2023). An abstract module type is close to a row variable without named fields, and has the same
-  loop. He proposes a restriction close to our level 0, and found no need for more.
+- *Blaudeau: [Retrofitting and strengthening the ML module system](https://clement.blaudeau.net/assets/pdf/thesis.pdf)*
+  (thesis, 2024). The nearest to ours. It describes the problem of lost fields, and gives types to
+  OCaml's abstract module types, which are like a row variable without named fields. His
+  restriction is close to our level 0. His variables can stand for modules with _different_ abstract
+  types; our rows cannot. Ours allow named fields next to the variable, and come with
+  machine-checked proofs.
+
+- *Mackay and others: [Syntactically Restricting Bounded Polymorphism](https://doi.org/10.1007/978-3-030-64437-6_7)*
+  (APLAS 2020). Our level 0, for System F with subtyping.
 
 - *Hu, Lhoták: [Undecidability of D<: and Its Decidable Fragments](https://arxiv.org/abs/1908.05294)*
   (POPL 2020). The closest in method: a mechanized proof that subtyping is undecidable, then
@@ -51,6 +57,10 @@ closest systems have rows without abstract types, or ML modules without rows.
 :::
 
 :::more "Other module systems"
+- *Crary: Modules, Abstraction, and Parametric Polymorphism* (POPL 2017). Abstraction for a larger module
+  language than ours, without rows, proved in Coq.
+- *OCaml's [include functor](https://github.com/ccasin/RFCs/blob/include-functor/rfcs/include_functor.md)*
+  (Jane Street). The caller keeps its components and adds the functor's result.
 - *Russo: Non-Dependent Types for Standard ML Modules* (PPDP 1999). The view of signatures F-ing
   builds on.
 - *Harper, Mitchell: On the Type Structure of Standard ML* (TOPLAS 1993). Modules with two universes.

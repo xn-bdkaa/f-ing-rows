@@ -4,7 +4,7 @@ Searched 2026-12-10: the 42-paper [`modules-papers`](https://github.com/xn-bdkaa
 search. Verification is marked per entry. Entries tagged *(abstract/snippet)* are known only
 from abstracts or search summaries; check them before relying on details.
 
-**Bottom line:** no published work found applies row types or row polymorphism to ML-style
+**Bottom line (see §0 for the check of 2026-12-24):** no published work found applies row types or row polymorphism to ML-style
 module signatures with abstract type components. The three closest leads were checked against
 their full texts on 2026-12-10 (§3, §4): Rose/Rω mentions modules only in passing, Martini's
 authors list ML-style type abstraction as future work, and Ur has rows *inside* signatures but
@@ -17,6 +17,64 @@ mark the edges of the design space:
   (Typed Racket).
 
 ---
+
+## 0. Novelty check of 2026-12-24
+
+Read for this check: Blaudeau's thesis (§2.4, §4.5, ch. 6 and 7), Mackay et al. APLAS 2020 (§1-3), Tang et al.
+(§1, 2, 7), Hu and Lhoták (§1-4, 7), Garrigue 2006 (§1, 2), Xie et al. 2020 (§1), Gaster and Jones, Crary 2017,
+Mackay et al. POPL 2020, DeYoung et al., Toohey et al. (the last five: introduction and a search for our terms).
+Not obtained: Shao 1999, Leijen 2005 in full, *Zippers* (POPL 2025).
+
+**Verdict.** No paper found has row variables over ML signature components. The gap is narrower than we wrote:
+one neighbour, Blaudeau's thesis, is closer than anything listed before, and in one respect goes further than we do.
+
+| Our claim | Closest work | What is left as ours |
+|---|---|---|
+| Functors keep what they do not name | Blaudeau's thesis names the problem (§6.1.1, p. 158) and has no typed solution; OCaml's `include functor` avoids it at the call site | the solution: `..ρ` next to named fields, lacks constraints, override |
+| Hidden rows | abstract signatures, formalized in the thesis, §4.5 | named fields next to the variable, rows as components, mechanized proofs |
+| Undecidable without levels | Harper and Lillibridge; Lillibridge's conditions already cover our case | a mechanized proof for rows; not a surprise |
+| Level 0 | thesis (§2.4.3: "simple" signatures); Mackay et al. APLAS 2020 (System F<:^R) | that it works for rows, with proofs |
+| Levels above 0 | thesis, p. 112: "level 1 of predicative instantiation", level 2 "not justified" | proofs only |
+| Abstraction for modules | Crary, POPL 2017: more general, and in Coq | hidden rows; coherence of the choice of row |
+| Least solution for hidden rows, with a completeness proof | nothing found | ours, on the fragment stated |
+
+**Blaudeau. *Retrofitting and strengthening the ML module system.* Thesis, Université Paris Cité, defended 11 December
+2024** ([PDF](https://clement.blaudeau.net/assets/pdf/thesis.pdf); post-defense version of May 2026).
+* *Our motivation, in print* (p. 158): with `include Y` in a functor, "F can be used only to extend it beyond the field
+  of S, other extra-fields are lost". He calls this "not satisfactory" and "a missing construct for open-flat
+  composition". The workarounds are a temporary module, or `include functor`.
+* *Abstract signatures* (§2.4, §4.5): `module type T` as a universal in functors and an existential in signatures, with
+  a UDP library whose interface is hidden, much like our `SERVER`. Typed in Mω by an extension of Fω with kind
+  polymorphism. Only "simple" signatures may instantiate one. Decidability is argued in a sentence, not proved;
+  nothing is mechanized. No fields next to the variable, no lacks constraints.
+* *What it does and we do not.* Every occurrence of an abstract signature has its own abstract types ("flexroots",
+  after Shao 1999). So `module X1 : T  module X2 : T` accepts modules with different types `t`. **Our row stands for one
+  fixed list of components, with its types already chosen**: such an argument is rejected, and a row with an undefined
+  `type t` cannot be written (`ExamplesTests.lean`, "One row, two abstract types"). Two rows, or wrapping the module in
+  a functor without arguments, get around it. We stay in plain Fω in return.
+* He lists mechanization and a semantic proof of abstraction as future work (ch. 7).
+
+**Mackay, Potanin, Aldrich, Groves. *Syntactically Restricting Bounded Polymorphism for Decidable Subtyping.* APLAS
+2020.** Splits the types of F<: in two: "restricted" ones contain no bounded quantifier, and bounds may be compared
+contravariantly only between those. This is our level 0 for F<:. Must be cited with levels. Their POPL 2020 paper does the
+same for Wyvern (path-dependent types, first-class modules), with proofs in Coq; the restriction there is
+material/shape separation (Greenman et al. 2014).
+
+**`include functor`** ([RFC](https://github.com/ccasin/RFCs/blob/include-functor/rfcs/include_functor.md), in Jane Street's
+compiler). `include functor F` applies `F` to the structure written so far and includes the result. The RFC reports more
+than 30,000 uses at Jane Street. It shows that adding to a module by functor is common, and it is the strongest
+objection to rows: the caller keeps everything without them. It does not help when the functor must return the whole
+(passing the result on, higher-order functors), when it replaces components, or when components are to be hidden.
+
+**Crary. *Modules, Abstraction, and Parametric Polymorphism.* POPL 2017.** Logical equivalence for a module calculus with
+applicative functors and sealing coincides with contextual equivalence. All in Coq. Our abstraction theorem is weaker
+(closed clients with integer results); only the rows are new.
+
+**Xie, Oliveira, Bi, Schrijvers. *Row and Bounded Polymorphism via Disjoint Polymorphism.* ECOOP 2020.** Rows encoded by
+disjoint intersection types. Records only: no modules, no existentials.
+
+**White. *Girard's paradox in OCaml modules*** ([code](https://github.com/lpw25/girards-paradox)). Unrestricted abstract
+module types also type a program of the absurd type.
 
 ## 1. The F-ing / 1ML line (the base of this design)
 
@@ -109,18 +167,21 @@ the thesis's examples in OCaml (Caml list, 12 July 1999). `TermLoop.lean` is the
 
 ## 2. Limits: what row polymorphism can and cannot replace
 
-**Tang, Hillerström, McKinna, Steuwer, Dardha, Fu, Lindley. *Structural Subtyping as Parametric Polymorphism.* OOPSLA 2023.** *(abstract)* [arXiv:2304.08267](https://arxiv.org/abs/2304.08267)
+**Tang, Hillerström, McKinna, Steuwer, Dardha, Fu, Lindley. *Structural Subtyping as Parametric Polymorphism.* OOPSLA 2023.** *(§1, 2 and 7 read; proofs not checked)* [arXiv:2304.08267](https://arxiv.org/abs/2304.08267)
 - A systematic study, for core records and variants, of when row and presence polymorphism can
   encode structural subtyping. It uses compositional translations, with type preservation and
   operational correspondence proofs.
 - **Full subtyping cannot be encoded via polymorphism.** Restricted forms can, depending on
   restrictions on source and target types.
+- More exactly (Fig. 1, §4.5, §6): row polymorphism alone has no type-only encoding of record *width* subtyping; with
+  rank-1 types and inference, even full subtyping can be encoded, on restricted types. So inference is what makes
+  Rossberg's idea work, and 1ML with rows remains plausible.
 - Relevance: directly answers Rossberg's "recast width subtyping as quantification" in the core
   setting. The answer is *partially*. Design consequence: **keep** subtyping (depth on named
   fields), and use row variables only for the passed-through rest. Do not try to replace
   subtyping wholesale.
 
-**DeYoung, Mordido, Pfenning, Das. *Parametric Subtyping for Structural Parametric Polymorphism.* 2023.** *(abstract)* [arXiv:2307.13661](https://arxiv.org/abs/2307.13661)
+**DeYoung, Mordido, Pfenning, Das. *Parametric Subtyping for Structural Parametric Polymorphism.* 2023.** *(introduction)* [arXiv:2307.13661](https://arxiv.org/abs/2307.13661)
 - A decidable fragment of structural subtyping with polymorphism and recursive type
   constructors. Background only.
 
@@ -167,7 +228,7 @@ the thesis's examples in OCaml (Caml list, 12 July 1999). `TermLoop.lean` is the
 - Merges records with disjoint fields, using mergeability constraints and no subsumption. The
   ancestor of disjointness / lacks constraints for `+`.
 
-**Gaster, Jones. *A polymorphic type system for extensible records and variants.* 1996.** *(not read)*
+**Gaster, Jones. *A polymorphic type system for extensible records and variants.* 1996.** *(skimmed; `r \ l`, "r lacks l", checked)*
 - Row polymorphism with *lacks* predicates in a qualified-types framework. Source of the
   `ρ # L` constraints used in Layer 2.
 
@@ -280,7 +341,7 @@ There are no abstract types and no functors.
 
 ## 5. Rows *inside* modules (the converse direction)
 
-**Garrigue. *Private Row Types: Abstracting the Unnamed.* APLAS 2006**; WG2.8 slides *Structural Types, Recursive Modules, and the Expression Problem.* *(abstract/slides)*
+**Garrigue. *Private Row Types: Abstracting the Unnamed.* APLAS 2006**; WG2.8 slides *Structural Types, Recursive Modules, and the Expression Problem.* *(§1-2 read)*
 - OCaml signatures could not abstract the row variable of an object or polymorphic-variant
   type. Private row types leave it abstract. This is about abstracting core-level rows *in*
   signatures, not about signatures *being* rows. Relevant if Layer 2 rows ever appear inside
@@ -290,7 +351,7 @@ There are no abstract types and no functors.
 
 - **Dreyer, Rossberg. *Mixin' Up the ML Module System* (MixML).** ICFP 2008. *(read in full)* Linking is merge without overriding. Renaming and removal operators are future work.
 - **Tan, Khan, Oliveira. *Polymorphic First-Class Environments.*** 2026. *(read in full)* Run-time merge `+` of dependency-carrying environments. No sealing; dependent subtyping is future work.
-- **Toohey, Jamalzadeh, Xie. *Record Types Everywhere.*** arXiv 2026. *(abstract)* First-class environments modelled with record types, mechanised in Lean 4.
+- **Toohey, Jamalzadeh, Xie. *Record Types Everywhere.*** [arXiv:2610.27519](https://arxiv.org/abs/2610.27519), 2026. *(skimmed: no abstract types; type components are its future work)* First-class environments modelled with record types, mechanised in Lean 4.
 - **White, Bour, Yallop. *Modular Implicits.*** 2014. *(read in full)* Structural (width) matching of implicit module arguments.
 - **Jones. *Using Parameterized Signatures to Express Modular Structure*; *From Hindley-Milner Types to First-Class Structures*.** *(abstract)* First-class structures in a Haskell-like core, with no rows.
 - **OCaml *Modular Explicits*** (Rémy et al.). *(snippet)* Core-level first-class modules require *named* signatures, the opposite of anonymous row-shaped signatures.

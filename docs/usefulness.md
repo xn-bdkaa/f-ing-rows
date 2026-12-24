@@ -47,6 +47,14 @@ Comparable.Make (T)`: the functor returns only what is new and the caller puts t
 works well. A row would let the functor return the whole, which is a matter of taste there, and OCaml's
 idiom has an advantage: it needs no lacks constraint.
 
+## `include functor` (added 2026-12-24)
+
+Jane Street's compiler has `include functor F`, which does the idiom above without the inner module. Its RFC reports
+more than 30,000 uses there. So extending a module by a functor is common, but for plain extension the caller already
+has a short way to keep everything. The case for rows is the rest: functors that replace components, that must return
+the whole, or that are passed to other functors, and signatures that hide components. Blaudeau's thesis (p. 158) calls
+the loss of fields "not satisfactory" and names the same workarounds.
+
 ## Levels
 
 A level above 0 is needed only when two signatures are compared (sealing, or passing a functor) and a row stands

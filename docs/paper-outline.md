@@ -42,6 +42,13 @@ terminate.
 C1 is the centre: the language, with examples from real libraries. C2 and C3 answer the question any reader
 of it will ask, whether checking is decidable. C4 to C6 make it credible, C7 and C8 say what programmers get.
 
+**What the novelty check of 2026-12-24 changes** (`prior-art.md`, §0).
+* Cite Blaudeau's thesis first. It states our problem and formalizes the nearest feature, abstract signatures.
+* Say what we lack against it: one row cannot stand for modules with different abstract types.
+* Answer `include functor` in the introduction. Lead with examples it cannot do: override, returning the whole, hiding.
+* C2 and level 0 are supporting results. Lillibridge's conditions and System F<:^R (APLAS 2020) are too close for more.
+* C7: only the rows are new, after Crary 2017.
+
 **How to present levels.** As a restriction with a default nobody has to write: a row cannot contain
 row-polymorphic functors when signatures are compared. That is level 0, and close to Blaudeau's "simple"
 abstract signatures. Higher levels are a remark: the proofs cover them, no known program needs them.
@@ -114,10 +121,11 @@ the relation proved undecidable. `Sub2`, which asks less, is a proof tool.
 in 27 projects.
 
 **Should**
+0. Decide about different abstract types under one row: allow it, or defend the limit.
 1. *(Done 2026-12-23: `fct_coherent_ex`.)* Coherence for functors with a row parameter and an abstract result.
 2. That the checker's rows have no binders inside on the fragment, so that C8 is about `subtypeB`'s own
    coercions without a side condition.
-3. Read in full the papers that `prior-art.md` marks *(abstract)* or *(not read)* and that §9 cites, first of
+3. *(Partly done 2026-12-24.)* Read in full the papers that `prior-art.md` marks *(abstract)* or *(not read)* and that §9 cites, first of
    all Tang et al., Gaster–Jones, and Pierce's paper for the exact statement we cite.
 
 **Could**

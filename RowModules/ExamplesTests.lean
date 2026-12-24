@@ -139,4 +139,37 @@ def app₀ : ModE2 := .struct (binds [.val "run" (.lam "u" unit (.path ["u"])),
     .val "log" (.lit 0)])),
   .module "B" (.app ["F"] ["A"])]))
 
+/-! ## One row, two abstract types: a limit
+
+A row is one list of components with its types chosen. Two modules whose types `t` differ cannot share a row, which
+OCaml's abstract module types allow (Blaudeau's thesis, §4.5). Two rows work, and so does a functor without
+arguments around each module. -/
+
+private def tmod (t : TyE) (e : ExpE) : ModE2 := .struct (binds [.typ "t" t, .val "v" e])
+private def m₁ : ModE2 := tmod .int (.lit 1)
+private def m₂ : ModE2 := tmod (.arr .int .int) (.lam "x" .int (.path ["x"]))
+private def pairFct (rows : List String) (r₁ r₂ : String) : ModE2 :=
+  .fct (rows.map (·, { lacks := [] })) "Y" (.decls (decls [
+    .module "X1" (.decls .nil (some r₁)), .module "X2" (.decls .nil (some r₂))]) none) (.path ["Y"])
+private def useFct (F a b : ModE2) : ModE2 := .struct (binds [.module "F" F,
+  .module "A" (.struct (binds [.module "X1" a, .module "X2" b])), .module "R" (.app ["F"] ["A"])])
+
+#guard check (useFct (pairFct ["r"] "r" "r") m₁ m₁)
+#guard fails (useFct (pairFct ["r"] "r" "r") m₁ m₂)
+#guard check (useFct (pairFct ["r", "s"] "r" "s") m₁ m₂)
+
+/-- `sig row u ; module U1 : sig ..u end ; module U2 : sig ..u end end` -/
+private def LIB : SigE2 := .decls (decls [.rowAbs "u" { lacks := [] },
+  .module "U1" (.decls .nil (some "u")), .module "U2" (.decls .nil (some "u"))]) none
+private def TV : SigE2 := .decls (decls [.typ "t", .val "v" (.path ["t"])]) none
+private def lib (r : SigE2) (a b : ModE2) : ModE2 :=
+  .seal (.struct (binds [.row "u" r, .module "U1" a, .module "U2" b])) LIB
+private def delayed (m : ModE2) : ModE2 :=
+  .struct (binds [.module "get" (.fct [] "_" (.decls .nil none) (.seal m TV))])
+
+#guard fails (.struct (binds [.row "u" TV]))
+#guard fails (lib TV m₁ m₂)
+#guard check (lib (.decls (decls [.module "get" (.fct [] "_" (.decls .nil none) TV)]) none)
+  (delayed m₁) (delayed m₂))
+
 end RowModules.ExamplesTests
