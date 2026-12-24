@@ -2153,7 +2153,7 @@ Open: abstract results together with row parameters, where both ends of a conver
 solver's rows have no binders inside, so that `coeT` itself is covered without that hypothesis.
 
 **Undecidability without levels (2026-12-23).** Lillibridge's thesis has a full proof (Thm 10.9.17), by
-Pierce's row machines; only contravariance, opaque and transparent types are needed. `Undecidable.lean`
+Pierce's rowing machines; only contravariance, opaque and transparent types are needed. `Undecidable.lean`
 does it for rows. `¬A` is `A → {}`, and a register is a row `x : ¬F`. One step of the machine is two uses of
 rule (fct).
 *The gap for the specification's rule.* `⟨..ρ⟩` fixes `ρ` up to mutual subtyping only. Going from a

@@ -18,7 +18,11 @@ closest systems have rows without abstract types, or ML modules without rows.
 
 - *Harper, Lillibridge* (POPL 1994); *Lillibridge: Translucent Sums* (thesis, 1997). Matching is
   undecidable once signatures can be abstracted. Our proof carries Lillibridge's encoding of
-  Pierce's row machines over to rows.
+  Pierce's rowing machines over to rows.
+
+- *Pierce: Bounded Quantification is Undecidable* (POPL 1992). The rowing machines, for System F with
+  subtyping. Its conclusion suggests types "stratified into universes", which is the idea of our
+  levels.
 
 - *Blaudeau: [Retrofitting and strengthening the ML module system](https://clement.blaudeau.net/assets/pdf/thesis.pdf)*
   (thesis, 2024). The nearest to ours. It describes the problem of lost fields, and gives types to

@@ -83,7 +83,8 @@ difficulty is elsewhere. In F-ing modules, matching never instantiates a variabl
 on that. A row variable is instantiated with components, and components can be functors, with row variables of their own.
 
 The consequence is not surprising after Harper and Lillibridge's work on translucent sums: subtyping becomes undecidable. We
-prove it for rows. The remedy also has precedents, in 1ML's small types, in Blaudeau's simple abstract signatures, and in
+prove it for rows. The remedy also has precedents, in a remark of Pierce's
+on universes for System F<:, in 1ML's small types, in Blaudeau's simple abstract signatures, and in
 restricted forms of System F<: [Mackay et al.]: say what a variable may stand for. When signatures are compared, our rows may
 not contain row-polymorphic functors, unless an annotation allows it. Applying a functor is not restricted. In 27 OCaml
 projects we found no program that would need the annotation.
@@ -104,7 +105,7 @@ neither the largest nor the smallest of them is allowed. Then a checker has to f
   checker's choice of a row (§7).
 * On programs without rows the system accepts exactly what a fragment of F-ing modules accepts (§7).
 
-All results are mechanized in Lean 4, except the undecidability of Pierce's row machines, which we cite. The checker and the
+All results are mechanized in Lean 4, except the undecidability of Pierce's rowing machines, which we cite. The checker and the
 elaborator are the functions the theorems are about, and they run all examples of this paper (§8).
 
 **What this is not.** The language is a calculus: functors are generative, and the core language has no polymorphism, so the
@@ -121,7 +122,7 @@ different abstract types cannot share it, though OCaml's abstract module types a
 * **Order of the argument.** The idiom comes first and is praised, because the reader knows it. `Cached` moves to §2.
 * **§2 must repeat** that `Compose` in our calculus names its intermediate results, since functors are applied to named
   modules. The one-line version is for the reader.
-* **To verify:** the row machine citation; Wand and Rémy for rows; "neither the largest nor the smallest" against
+* **To verify:** Wand and Rémy for rows; "neither the largest nor the smallest" against
   `MidTest` and `LevelLimit` in `D8ProbeTests.lean`; the wording "in F-ing, matching never instantiates a variable with a
   signature" against JFP 2014, §5 (Cor. 5.8, 5.9).
 * **Length:** about 1,100 words with code, near the 2.5 pages planned.

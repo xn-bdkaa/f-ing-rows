@@ -4,7 +4,7 @@ import RowModules.UndecidableU
 # Equivalence with the encoding is free (step 3 of `docs/levels.md`, 2026-12-23)
 
 `Good` signatures: records, row components, and functors into `{}` whose row parameters are each shown by a
-component `⟨..ρ⟩`. The encoding of row machines consists of them. `free_equiv`: a well-formed signature that
+component `⟨..ρ⟩`. The encoding of rowing machines consists of them. `free_equiv`: a well-formed signature that
 is equivalent to a good one is so at cost 0, that is, without putting a row with content for a parameter.
 
 The equivalent signature may bind further parameters, which do not matter. The induction (`core`) compares

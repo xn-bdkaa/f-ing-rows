@@ -1,13 +1,13 @@
 import RowModules.InterpFct
 
 /-!
-# Without levels, subtyping encodes row machines (step 3 of `docs/levels.md`, 2026-12-23)
+# Without levels, subtyping encodes rowing machines (step 3 of `docs/levels.md`, 2026-12-23)
 
 Lillibridge (*Translucent Sums*, 1997, §10.9) proves subtyping of translucent sums undecidable by encoding
-Pierce's *row machines* (B. Pierce, *Bounded quantification is undecidable*, 1992/94), whose halting
+Pierce's *rowing machines* (B. Pierce, *Bounded quantification is undecidable*, 1992/94), whose halting
 problem is undecidable. This file does the same for signatures with rows, **without levels**.
 
-**Row machines** of width `N` have `N` registers holding *rows*; a row is `HALT` or `[α₁ … α_N]⟨r₁ … r_N⟩`. The
+**Rowing machines** of width `N` have `N` registers holding *rows*; a row is `HALT` or `[α₁ … α_N]⟨r₁ … r_N⟩`. The
 first register is the program: a step replaces register `i` by `rᵢ`, with the registers for the `α`s.
 (They are Pierce's rows, not ours.)
 
@@ -24,7 +24,7 @@ open RowModules
 
 namespace RowMachine
 
-/-! ## Row machines -/
+/-! ## Rowing machines -/
 
 /-- Rows of width `n + 1`. -/
 inductive RRow (n : Nat) where
@@ -493,7 +493,7 @@ theorem halts_iff {m : Machine n} (hm : Closed m) :
     simp only [kinds_len, List.length_nil, List.nil_append] at h
     exact halts_of h
 
-/-- **A decision procedure for subtyping without levels would decide halting** of row machines, of every
+/-- **A decision procedure for subtyping without levels would decide halting** of rowing machines, of every
 width; that is undecidable (Pierce 1992, by reduction from two-counter machines). -/
 def decideHalts (dec : ∀ x y : ASig2, Decidable (SubU [] x y)) (m : Machine n) (hm : Closed m) :
     Decidable (Halts m) :=

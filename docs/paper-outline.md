@@ -21,7 +21,7 @@ terminate.
 > signatures instantiates quantifiers. We extend F-ing modules with rows over signature components:
 > functors pass through what they do not name, and signatures can hide which components exist. Everything
 > elaborates into System Fω. We show that without a further restriction subtyping is undecidable, by an
-> encoding of Pierce's row machines, and that a stratification of rows into levels gives a checker and an elaborator that
+> encoding of Pierce's rowing machines, and that a stratification of rows into levels gives a checker and an elaborator that
 > always terminate. The elaborator is sound, is complete for subtyping with exact row witnesses, and
 > coincides with a fragment of F-ing on programs without rows. For the specification's full subtyping we
 > prove completeness and coherence on a first-order fragment. The metatheory is mechanized in Lean 4.
@@ -31,7 +31,7 @@ terminate.
 | # | Claim | Theorem | Limits to state next to it |
 |---|---|---|---|
 | C1 | Row-polymorphic functors and abstract rows for ML signatures with abstract types, elaborated into Fω (System F at kind Ω) | `elabModule_typed`, `elab_representation2` | generative functors, kind Ω, monomorphic core |
-| C2 | Subtyping without levels is undecidable | `RowMachine.halts_iff_spec` | expected, after Lillibridge; undecidability of row machines is cited |
+| C2 | Subtyping without levels is undecidable | `RowMachine.halts_iff_spec` | expected, after Lillibridge; undecidability of rowing machines is cited |
 | C3 | With levels, subtyping and elaboration are total functions | `subtypeB`, `elabModule` (Lean functions) | what is decided lies between exact subtyping and the specification |
 | C4 | Soundness; completeness for exact subtyping | `subtypeB_soundW`, `subtypeB_complete`, `elabModule_declW`, `elabModule_complete` | two different relations; say so in the abstract |
 | C5 | Completeness for the specification's subtyping, on a fragment | `leT_fct_complete`, `leAT_ex_complete`, `leT_trans_fct` | no binders inside the bodies, but any library of such functors (`leT_lib_complete`); types rooted |
@@ -69,7 +69,7 @@ Contributions.
 for records, `⟨r⟩`, functors, `∃`. Declarative elaboration rules for application and sealing. Translation
 of tails into Fω. Why coercions rebuild records, unlike Typed Racket's classes.
 
-**4. Undecidability (4 pp).** Row machines in half a page. The encoding: `¬A` as `A → {}`, `⟨..ρ⟩` for
+**4. Undecidability (4 pp).** *Drafted 2026-12-24 in `paper-undecidability.md`.* Rowing machines in half a page. The encoding: `¬A` as `A → {}`, `⟨..ρ⟩` for
 opaque, `⟨x : A⟩` for transparent types; after Lillibridge. What is different here: `⟨r⟩` is compared by
 subtyping both ways, so witnesses are fixed only up to equivalence. The *cost* of a derivation; costs under
 substitution and transitivity; equivalence with the encoding is free (`free_equiv`). Theorem C2.
@@ -141,4 +141,4 @@ in 27 projects.
 2. Lead with the language (title 1)? Recommended after the literature check of 2026-12-23.
 3. How much of the signature algebra (join as sharing, override) belongs here? The outline gives it a
    paragraph; it could be a second paper.
-4. Names: "row machines" are Pierce's and have nothing to do with our rows. Say so once, or rename them?
+4. *(Settled.)* Pierce's name is "rowing machines"; §4 calls their rows "instructions".

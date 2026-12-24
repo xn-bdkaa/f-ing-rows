@@ -6,7 +6,7 @@ import RowModules.UndecidableEq
 `UH`, `UA`: the specification's subtyping (`Sub2.lean`) without the level condition, and with well-kinded,
 well-formed witnesses. Row components are compared by subtyping both ways, as in the specification.
 
-`halts_iff_spec`: a closed row machine halts if and only if its encoding is a subtype of `L`. So levels, or some
+`halts_iff_spec`: a closed rowing machine halts if and only if its encoding is a subtype of `L`. So levels, or some
 other restriction, are needed for a decidable system: `decideHaltsSpec`.
 
 From a derivation to a run, the induction is on the cost (`UndecidableU.lean`). The witnesses that a
@@ -601,7 +601,7 @@ theorem derivation_spec {m : Machine n} (h : Halts m) : Closed m →
 
 /-! ## The reduction -/
 
-/-- **The specification's subtyping without levels encodes halting.** A closed row machine halts if and only
+/-- **The specification's subtyping without levels encodes halting.** A closed rowing machine halts if and only
 if its encoding is a subtype of `L`. -/
 theorem halts_iff_spec {m : Machine n} (hm : Closed m) :
     Halts m ↔ UA [] (.ex [] (encM m)) (.ex (kinds (n + 2)) (Lbody (n + 1))) := by

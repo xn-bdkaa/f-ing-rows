@@ -121,7 +121,9 @@ with abstract types in an outer quantifier. It covers more than our fragment.</p
 future work, to make type inference complete. It stays decidable by splitting types into small
 and large, a two-level version of our idea.</p></li><li><p><strong>Harper, Lillibridge</strong> (POPL 1994); <strong>Lillibridge: Translucent Sums</strong> (thesis, 1997). Matching is
 undecidable once signatures can be abstracted. Our proof carries Lillibridge's encoding of
-Pierce's row machines over to rows.</p></li><li><p><strong>Blaudeau: <a href="https://clement.blaudeau.net/assets/pdf/thesis.pdf">Retrofitting and strengthening the ML module system</a></strong>
+Pierce's rowing machines over to rows.</p></li><li><p><strong>Pierce: Bounded Quantification is Undecidable</strong> (POPL 1992). The rowing machines, for System F with
+subtyping. Its conclusion suggests types "stratified into universes", which is the idea of our
+levels.</p></li><li><p><strong>Blaudeau: <a href="https://clement.blaudeau.net/assets/pdf/thesis.pdf">Retrofitting and strengthening the ML module system</a></strong>
 (thesis, 2024). The nearest to ours. It describes the problem of lost fields, and gives types to
 OCaml's abstract module types, which are like a row variable without named fields. His
 restriction is close to our level 0. His variables can stand for modules with <em>different</em> abstract

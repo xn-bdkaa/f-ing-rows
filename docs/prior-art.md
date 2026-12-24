@@ -33,8 +33,8 @@ one neighbour, Blaudeau's thesis, is closer than anything listed before, and in 
 | Functors keep what they do not name | Blaudeau's thesis names the problem (§6.1.1, p. 158) and has no typed solution; OCaml's `include functor` avoids it at the call site | the solution: `..ρ` next to named fields, lacks constraints, override |
 | Hidden rows | abstract signatures, formalized in the thesis, §4.5 | named fields next to the variable, rows as components, mechanized proofs |
 | Undecidable without levels | Harper and Lillibridge; Lillibridge's conditions already cover our case | a mechanized proof for rows; not a surprise |
-| Level 0 | thesis (§2.4.3: "simple" signatures); Mackay et al. APLAS 2020 (System F<:^R) | that it works for rows, with proofs |
-| Levels above 0 | thesis, p. 112: "level 1 of predicative instantiation", level 2 "not justified" | proofs only |
+| Level 0 | Pierce 1992, §12 (a remark); thesis (§2.4.3: "simple" signatures); Mackay et al. APLAS 2020 (System F<:^R) | that it works for rows, with proofs |
+| Levels above 0 | Pierce 1992, §12: "types are stratified into universes"; thesis, p. 112: "level 1 of predicative instantiation", level 2 "not justified" | proofs only |
 | Abstraction for modules | Crary, POPL 2017: more general, and in Coq | hidden rows; coherence of the choice of row |
 | Least solution for hidden rows, with a completeness proof | nothing found | ours, on the fragment stated |
 
@@ -59,6 +59,11 @@ one neighbour, Blaudeau's thesis, is closer than anything listed before, and in 
 contravariantly only between those. This is our level 0 for F<:. Must be cited with levels. Their POPL 2020 paper does the
 same for Wyvern (path-dependent types, first-class modules), with proofs in Coq; the restriction there is
 material/shape separation (Greenman et al. 2014).
+
+**Pierce. *Bounded Quantification is Undecidable.* POPL 1992** *(§7-10 and 12 read)*. The machines are called *rowing* machines (we
+wrote "row machines" until 2026-12-24). Halting is undecidable for them: Fact 9.4 and Corollary 10.6. Among "useful fragments"
+that are "easily shown to be decidable", §12 lists "a predicative fragment where types are stratified into universes and the
+bound of a quantified type lives in a lower universe than the quantified type itself". That is the idea of our levels, for F<:.
 
 **`include functor`** ([RFC](https://github.com/ccasin/RFCs/blob/include-functor/rfcs/include_functor.md), in Jane Street's
 compiler). `include functor F` applies `F` to the structure written so far and includes the result. The RFC reports more
@@ -146,7 +151,7 @@ No follow-up extending 1ML or F-ing with rows was found (2015–2026; searched a
   our functors are higher-order but generative and second-class.
 
 **Undecidability.** Lillibridge's thesis (CMU-CS-97-122, 1997, §10.6-10.9, *read*) proves subtyping of
-translucent sums undecidable, by Pierce's row machines (*Bounded quantification is undecidable*), and
+translucent sums undecidable, by Pierce's rowing machines (*Bounded quantification is undecidable*), and
 isolates what is needed: contravariance, opaque types, transparent types, and forgetting from one to the
 other. `Undecidable.lean` follows it.
 
