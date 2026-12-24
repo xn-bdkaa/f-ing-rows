@@ -21,7 +21,7 @@ Signatures            Σ ::= [τ]                        value
                           | {r}                        structure
                           | ∀κ̄. Σ → Ξ                  functor
 Rows                  r ::= ∅ | l : Σ, r | ..ρ | ..(r)
-Kinds                 κ ::= α : type | ρ : row_i L     L a finite set of labels, i a level
+Kinds                 κ ::= α : type | ρ # L           L a finite set of labels
 Contexts              Γ ::= · | Γ, κ
 ```
 *Figure 1. Semantic signatures.*
@@ -30,9 +30,8 @@ Without rows this is F-ing's representation at the base kind. An abstract type i
 functor parameter. A component `type t` is a field `t : [= α]`. Fields refer to variables and not to each other, so they can be
 added, removed and passed around freely. This is what makes a *row* of them a sensible thing to abstract over.
 
-There are three additions. A row may end in a variable, `..ρ`. A row may be a component, `[= r]`. And row variables have kinds,
-which carry the lacks constraint and a level. We write `ρ # L` when the level does not matter. Levels are explained in §5; until
-then, read `row_i L` as "rows without the labels `L`".
+There are three additions. A row may end in a variable, `..ρ`. A row may be a component, `[= r]`. And the kind of a row
+variable is its lacks constraint: `ρ # L` stands for rows without the labels `L`.
 
 **Nested tails.** Replacing `ρ` by a row `r` in `l : Σ, ..ρ` gives `l : Σ, ..(r)`. We keep the nesting, because the translation
 follows it (§3.4), but no rule can observe it. Rules look at a row through its *flat view*, the list of all its fields together
@@ -74,10 +73,10 @@ require it of types, since removing a component may leave a type without a name:
 (Abs)  ───────────────────────────────────
              Γ ⊢ (∃κ̄. Σ) ≤ (∃κ̄'. Σ')
 ```
-*Figure 2. Subtyping.* `δ : κ̄` means that `δ` maps each `α` to a type over `Γ`, and each `ρ : row_i L` to a well-formed row `r`
-over `Γ` with `Γ ⊢ r # L` and level at most `i`.
+*Figure 2. Subtyping.* `δ : κ̄` means that `δ` maps each `α` to a type over `Γ`, and each `ρ # L` to a well-formed, *plain* row `r` over
+`Γ` with `Γ ⊢ r # L`. A row is plain if nothing in it binds a row variable, neither a functor nor an `∃`.
 
-Two rules deserve a comment. In (Str), a tail can be forgotten, like a field, but it cannot be invented: if the larger signature
+The word *plain* is our restriction on rows, and the subject of §4 and §5. Two rules deserve a comment here. In (Str), a tail can be forgotten, like a field, but it cannot be invented: if the larger signature
 ends in `ρ`, so must the smaller one. Fields of `r₁` that `r₂` does not mention are dropped, whether `r₂` has a tail or not. So
 `{a, b, ..ρ} ≤ {a, ..ρ}`: the signature on the right does not say that `ρ` is *all* the rest. It says that the module has `a` and
 what `ρ` stands for.
@@ -117,7 +116,7 @@ bindings.
 **Application** uses the *exact remainder*. Let `ρ` be rooted in the parameter `Σ` at a record `{r}`, and let `{r₂}` be the record at the
 same place in the argument `Σ₂`. Then `rem_ρ(Σ₂, Σ)` consists of the fields of `r₂` that `r` does not name, and of `r₂`'s tail; if `r₂`
 lacks a label of `r`, it is undefined. So application never chooses. If `ρ` occurs a second time, the premise `Σ₂ ≤ δΣ` checks that
-occurrence. The rule does not look at the level of the remainder. That is why `Timed` can be applied to a handler that carries
+occurrence. The rule does not ask that the remainder is plain. That is why `Timed` can be applied to a handler that carries
 middleware (§2.5).
 
 The last premise is about types. A type is *determined* by `Σ` if it occurs there in a value or type component that is reached
@@ -152,7 +151,7 @@ The target is System F with existential types and records. Record types in it ar
 *Figure 4. Translation of signatures.* `•` is a label that programs cannot use.
 
 A row variable becomes an ordinary type variable, and the tail a field that holds the rest of the module as one value. Lacks
-constraints and levels disappear. The tail is why we kept rows nested: replacing `ρ` by `r` in a signature is replacing the type variable
+constraints disappear. The tail is why we kept rows nested: replacing `ρ` by `r` in a signature is replacing the type variable
 `ρ` by `⟦r⟧` in its translation. So applying a functor needs no conversion of its result.
 
 **Subtyping rebuilds modules.** Each derivation of `Σ₁ ≤ Σ₂` gives a function `⟦Σ₁⟧ → ⟦Σ₂⟧`. At structures, it builds a new record with
@@ -221,6 +220,7 @@ and the client's middleware is applied with `{• : ρ}`, the record that holds 
 | Theorem 3.5 | `representation2`; for elaborated modules `elab_representation2` |
 
 **Simplified in the text**
+* Lean has levels: kinds `row_i L`, and "level at most `i`" for "plain". The text is the case where every level is 0 (Appendix A).
 * Lean uses de Bruijn indices, and one list for the variables of a binder. In (M-Fct) the order is `κ̄, ρ̄`.
 * In Lean, (M-App) also asks that the signatures involved are well-kinded, which holds whenever the context is.
 * Signatures of modules are abstract; a module without abstract types has `∃. Σ`, printed here as `Σ`. The elaborator's terms have the

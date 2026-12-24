@@ -213,4 +213,34 @@ def tyFct : SigE2 := .fct [] "X" (.decls (decls [.typ "t", .val "v" (.path ["t"]
 -- a higher level is a stronger promise: it can be used where a lower one is asked for
 #guard ok (.seal (timedAt 1) (mwAt 0)) && !ok (.seal (timedAt 0) (mwAt 1))
 
+/-! ### How rows are found (`docs/paper-checking.md`)
+
+Each comparison needs one more step of the search: the exact remainder, the largest row, a row in between. -/
+
+def hsig (ds : List DeclE2) : SigE2 := .decls (decls (serveD :: ds)) none
+def fctS (a b : SigE2) : SigE2 := .fct [] "H" a b
+/-- Accepted with exact remainders only. -/
+def byExact (m : ModE2) (s : SigE2) : Bool :=
+  match elabM2 C₀ m, elabS2 C₀ s with
+  | some (.ex _ a, _), some (.ex _ b) => subA (fun _ _ _ _ => none) 40 [] a b
+  | _, _ => false
+/-- Accepted with exact remainders and largest rows. -/
+def byLargest (m : ModE2) (s : SigE2) : Bool := (elabM2 C₀ (.seal m s)).isSome
+def steps (m : ModE2) (s : SigE2) : Bool × Bool × Bool := (byExact m s, byLargest m s, ok (.seal m s))
+
+def mwS : SigE2 := mwSig openMw (some "ρ")
+/-- `(H : HANDLER) → HANDLER`, and the same for handlers that carry a middleware. -/
+def onAny : SigE2 := fctS (hsig []) (hsig [])
+def onM : SigE2 := fctS (hsig [.module "M" mwS]) (hsig [])
+
+#guard steps Timed₂ (fctS (hsig [.val "metrics" .int]) (hsig [.val "metrics" .int])) == (true, true, true)
+-- the remainder has a `count`, which the row must lack
+#guard steps Counted (fctS (hsig [.val "count" .int, .val "metrics" .int]) (hsig [.val "count" .int, .val "metrics" .int]))
+  == (false, true, true)
+-- the remainder binds a row, and nobody asks for it
+#guard steps Timed₂ onM == (false, true, true)
+-- `F : MIDDLEWARE` is given and `F : onM` is asked for: both bind rows, `F : onAny` is between them
+#guard steps Timed₂ (fctS (hsig [.module "F" mwS]) (hsig [.module "F" onM])) == (false, false, true)
+#guard ok (.seal Timed₂ onAny) && ok (.fct [] "X" (hsig [.module "F" onAny]) (.seal (.path ["X"]) (hsig [.module "F" onM])))
+
 end RowModules.RealExamplesTests

@@ -86,8 +86,8 @@ The consequence is not surprising after Harper and Lillibridge's work on translu
 prove it for rows. The remedy also has precedents, in a remark of Pierce's
 on universes for System F<:, in 1ML's small types, in Blaudeau's simple abstract signatures, and in
 restricted forms of System F<: [Mackay et al.]: say what a variable may stand for. When signatures are compared, our rows may
-not contain row-polymorphic functors, unless an annotation allows it. Applying a functor is not restricted. In 27 OCaml
-projects we found no program that would need the annotation.
+not contain components that bind rows themselves. Applying a functor is not restricted. In 27 OCaml projects we found no
+program that this rule would hurt.
 
 What does need work is finding the rows. Often a row is just what is left of the argument once the named components are
 taken away. When two *functor signatures* are compared, or a result is sealed, there may be many candidates, and sometimes
@@ -97,8 +97,8 @@ neither the largest nor the smallest of them is allowed. Then a checker has to f
 
 * A module language with rows of components, universal in functors and existential in signatures, together with abstract
   types. It elaborates into System F (§2, §3).
-* A proof that subtyping is undecidable if rows may stand for anything (§4), and a restriction by levels under which our
-  checker and elaborator are total functions (§5).
+* A proof that subtyping is undecidable if rows may stand for anything (§4), and a simple restriction under which our
+  checker and elaborator are total functions (§5). Appendix A generalizes it to a hierarchy of levels.
 * The checker is sound. It is complete when every row is what is left of the argument. When rows have to be found, we prove
   completeness for signatures that bind nothing inside, up to a size limit in one case, and test it beyond (§6).
 * Hidden types and rows cannot be observed by clients, and, again for signatures that bind nothing inside, neither can the

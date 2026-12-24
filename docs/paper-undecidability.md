@@ -4,10 +4,10 @@
 
 ---
 
-## 4. Without levels, subtyping is undecidable
+## 4. If rows may contain anything, subtyping is undecidable
 
 In this section a row variable may stand for any row that has the right labels. Formally, we take Figure 2 and drop the
-condition on levels from `δ : κ̄`. We show that the resulting relation is undecidable.
+condition that rows are plain from `δ : κ̄`. We show that the resulting relation is undecidable.
 
 This is what one should expect. Lillibridge proved it for translucent sums, a calculus of ML modules, and isolated what the proof
 needs: contravariant functors, components that can be opaque or transparent, and subtyping that forgets a transparent one. Rows
@@ -123,9 +123,9 @@ it, the empty row does as well, and that is free.
 With these, replacing `X` by `S(κ̄σ)` costs nothing. A step of the machine does cost something, since it puts the program, a row with a
 field, for a variable. So the cost decreases with every step, and the induction goes through.
 
-**Theorem 4.4.** A rowing machine `ῑ` halts if and only if `S(ῑ) ≤ L` holds without the condition on levels.
+**Theorem 4.4.** A rowing machine `ῑ` halts if and only if `S(ῑ) ≤ L` holds without the condition that rows are plain.
 
-**Corollary 4.5.** Without the condition on levels, subtyping of well-formed signatures is undecidable.
+**Corollary 4.5.** Without that condition, subtyping of well-formed signatures is undecidable.
 
 ### 4.5 What the proof uses, and what it does not
 
@@ -135,7 +135,7 @@ as signatures can quantify over rows and rows can contain functors that do the s
 
 This tells us what to restrict. F-ing modules avoid the problem because a type variable never stands for a signature. 1ML draws the line
 between small and large types. Pierce, at the end of his paper on F<:, names a fragment that is "stratified into universes", where bounds live
-below the types they bound. We do the same for rows.
+below the types they bound. We do the same for rows, with just two layers.
 
 ---
 
@@ -143,7 +143,7 @@ below the types they bound. We do the same for rows.
 
 | Here | Lean |
 |---|---|
-| The loop | `TermLoop.lean` (`N`, `K`, `M`); at a fixed level it has no exact derivation: `not_subXH` |
+| The loop | `TermLoop.lean` (`N`, `K`, `M`); with levels it has no exact derivation: `not_subXH` |
 | Machines, one step, halting | `RRow`, `Machine`, `Halts`, `Closed` (`Undecidable.lean`) |
 | Fig. 5 | `enc`, `encM`, `state`, `Lbody`, `Lrow` |
 | Version with equality in (Row) | `halts_iff` |

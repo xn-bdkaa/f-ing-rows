@@ -122,7 +122,7 @@ there only to name the signature of that module. This is a row variable, written
 
 None of the three needs more than the features shown so far.
 
-### 2.5 When an annotation is needed
+### 2.5 What a row may not contain
 
 A module may contain functors, and so may a row. Take a handler that carries a middleware:
 
@@ -134,16 +134,16 @@ end
 ```
 
 `Timed` can be *applied* to such a module, and `M` survives. But is `Timed` a functor from `CARRY` to `CARRY`? Its row would have to
-stand for `M : MIDDLEWARE`, a component whose signature binds a row itself. By default we reject this:
+stand for `M : MIDDLEWARE`, a component whose signature binds a row itself. This we reject:
 
 ```
 functor F (H : CARRY) : CARRY = Timed H             (* accepted *)
 Timed :> (H : CARRY) → CARRY                        (* rejected *)
 ```
 
-If rows could stand for such components wherever signatures are compared, checking would be undecidable (§4). An annotation on
-the row, a *level*, allows it: with `[ρ # {serve} @ 1]` in `Timed`, the second line is accepted. The first line shows that
-the functor can also be eta-expanded instead. We found no program in the 27 projects that needs either.
+If rows could stand for such components wherever signatures are compared, checking would be undecidable (§4). The first line
+shows the way around: instead of comparing the functor, apply it. We found no program in the 27 projects that would need
+either.
 
 ---
 
