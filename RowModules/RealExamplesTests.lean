@@ -123,4 +123,70 @@ def twiceProg (rows : List (String × RowE)) (tail : Option String) (more : List
 #guard ok (twiceProg [] none [])
 #guard !ok (twiceProg [] none [.val "c" (.path ["Store", "Two", "connect"])])
 
+/-! ## The paper's running example: middleware for a server (`docs/paper-intro.md`)
+
+`MIDDLEWARE = [ρ # {serve}] (H : sig val serve : req → resp; ..ρ end) → sig val serve : req → resp; ..ρ end`.
+`Compose` builds a middleware from two. `SERVER` hides what its handlers carry besides `serve`. -/
+
+def mwSig (rows : List (String × RowE)) (tail : Option String) : SigE2 :=
+  .fct rows "H" (.decls (decls [serveD]) tail) (.decls (decls [serveD]) tail)
+/-- Replaces `serve`, keeps the rest. -/
+def mw (rows : List (String × RowE)) (tail : Option String) : ModE2 :=
+  .fct rows "H" (.decls (decls [serveD]) tail)
+    (.over (.struct (binds [.val "serve" (.lam "r" .int (.app (.path ["H", "serve"]) (.path ["r"])))])) (.path ["H"]))
+def compose (rows : List (String × RowE)) (tail : Option String) : ModE2 :=
+  .fct [] "F" (mwSig rows tail) (.fct [] "G" (mwSig rows tail) (.fct rows "H" (.decls (decls [serveD]) tail)
+    (.struct (binds [.module "Inner" (.app ["G"] ["H"]), .module "Outer" (.app ["F"] ["Inner"])]))))
+/-- `Out.Outer` is `Timed (Logged (S.H))`, for a sealed server `S`. -/
+def mwProg (rows : List (String × RowE)) (tail : Option String) (more : List BindE2) : ModE2 :=
+  .struct (binds ([.module "S" (.seal Impl SERVER), .module "Timed" (mw rows tail), .module "Logged" (mw rows tail),
+    .module "Compose" (compose rows tail), .module "C" (.app ["Compose"] ["Timed"]), .module "Both" (.app ["C"] ["Logged"]),
+    .module "Out" (.app ["Both"] ["S", "H"])] ++ more))
+
+-- with a row, the server takes the wrapped handler back
+#guard ok (mwProg [("ρ", ["serve"])] (some "ρ") [.module "U" (.app ["S", "Register"] ["Out", "Outer"])])
+-- without, the internals are gone
+#guard ok (mwProg [] none [])
+#guard !ok (mwProg [] none [.module "U" (.app ["S", "Register"] ["Out", "Outer"])])
+-- the client sees neither the internals nor a way to make them up
+#guard !ok (mwProg [("ρ", ["serve"])] (some "ρ") [.val "m" (.path ["Out", "Outer", "metrics"])])
+#guard !ok (mwProg [("ρ", ["serve"])] (some "ρ") [.module "P" (.struct (binds [.val "serve" (.lam "r" .int (.path ["r"]))])),
+  .module "U" (.app ["S", "Register"] ["P"])])
+
+/-! ### Lacks constraints and levels, for `docs/paper-examples.md` -/
+
+def openMw : List (String × RowE) := [("ρ", ["serve"])]
+def Timed₂ : ModE2 := mw openMw (some "ρ")
+/-- Adds `count`, so its row must lack `count` too. -/
+def Counted : ModE2 := .fct [("ρ", ["serve", "count"])] "H" (.decls (decls [serveD]) (some "ρ"))
+  (.ext (.path ["H"]) (.struct (binds [.val "count" (.lit 0)])))
+def My : ModE2 := .struct (binds [.val "serve" (.lam "r" .int (.path ["r"])), .val "metrics" (.lit 7)])
+def countProg (more : List BindE2) : ModE2 := .struct (binds ([.module "Counted" Counted, .module "Timed" Timed₂,
+  .module "My" My, .module "A" (.app ["Counted"] ["My"]), .module "B" (.app ["Timed"] ["A"])] ++ more))
+
+#guard ok (countProg [.val "c" (.path ["B", "count"]), .val "m" (.path ["B", "metrics"])])
+-- counting twice would give two `count`s; removing the first one is the user's choice
+#guard !ok (countProg [.module "C" (.app ["Counted"] ["B"])])
+#guard ok (countProg [.module "B'" (.remove (.path ["B"]) ["count"]), .module "C" (.app ["Counted"] ["B'"])])
+-- so `Counted` is not a `MIDDLEWARE`, which must take any handler, and `Timed` is
+#guard ok (.seal Timed₂ (mwSig openMw (some "ρ")))
+#guard !ok (.seal Counted (mwSig openMw (some "ρ")))
+
+/-- A handler that carries a middleware. -/
+def carry (r : RowE) : SigE2 := .decls (decls [serveD, .module "M" (mwSig [("ρ", r)] (some "ρ"))]) none
+def onCarry (r : RowE) : SigE2 := .fct [] "H" (carry r) (carry r)
+-- a middleware can be *applied* to it
+#guard ok (.struct (binds [.module "Timed" Timed₂, .module "H" (.struct (binds [
+    .val "serve" (.lam "r" .int (.path ["r"])), .module "M" Timed₂])),
+  .module "A" (.app ["Timed"] ["H"]), .module "B" (.app ["A", "M"] ["A"])]))
+-- also inside a functor from `CARRY` to `CARRY`
+#guard ok (.struct (binds [.module "Timed" Timed₂, .module "F" (.seal
+    (.fct [] "H" (carry ["serve"]) (.app ["Timed"] ["H"])) (onCarry ["serve"]))]))
+-- `Compose` does not take `Counted`
+#guard !ok (.struct (binds [.module "Compose" (compose openMw (some "ρ")), .module "Counted" Counted,
+  .module "C" (.app ["Compose"] ["Counted"])]))
+-- but its signature is a subtype of the one for such handlers only with a level
+#guard !ok (.seal Timed₂ (onCarry ["serve"]))
+#guard ok (.seal (mw [("ρ", { lacks := ["serve"], lv := 1 })] (some "ρ")) (onCarry ["serve"]))
+
 end RowModules.RealExamplesTests

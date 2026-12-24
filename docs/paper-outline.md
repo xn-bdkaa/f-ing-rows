@@ -1,7 +1,7 @@
 # Paper outline
 
-Draft of 2026-12-23. For discussion: nothing here is submitted or promised. Names in `code` are Lean
-theorems. No venue is fixed; the page budget assumes about 25 pages plus appendices.
+Draft of 2026-12-23, for discussion. Names in `code` are Lean
+theorems. Lengths are rough guides.
 
 ## The one-sentence version
 
@@ -57,11 +57,11 @@ abstract signatures. Higher levels are a remark: the proofs cover them, no known
 
 ## Sections
 
-**1. Introduction (2.5 pp).** The `Cached` functor: it adds `flush` and loses `wind` and `temp` in SML and
+**1. Introduction (2.5 pp).** *Drafted 2026-12-24 in `paper-intro.md`, around middleware instead of `Cached`.* The `Cached` functor: it adds `flush` and loses `wind` and `temp` in SML and
 OCaml. Including the argument again at the call site, and where that stops working: `Twice`, `SERVER`. The same with `..ρ`. The surprise: two lines of signatures on which a checker loops.
 Contributions.
 
-**2. Rows by example (3 pp).** Functors from Core, cohttp and Base (`RealExamplesTests.lean`), `Cached`, `AddLogging`, and a server library that hides components
+**2. Rows by example (3 pp).** *Drafted 2026-12-24 in `paper-examples.md`.* Functors from Core, cohttp and Base (`RealExamplesTests.lean`), `Cached`, `AddLogging`, and a server library that hides components
 (`ExamplesTests.lean`). Exact remainder at application; lacks constraints; abstract rows and
 `where row`; the algebra `+ − // \/` in one paragraph. When a level annotation is needed.
 
@@ -123,7 +123,7 @@ the relation proved undecidable. `Sub2`, which asks less, is a proof tool.
 in 27 projects.
 
 **Should**
-0. Decide about different abstract types under one row (`row-parameters.md`; recommended: state the limit).
+0. Decide about different abstract types under one row (`row-parameters.md`). *Decided: state the limit.*
 1. *(Done 2026-12-23: `fct_coherent_ex`.)* Coherence for functors with a row parameter and an abstract result.
 2. That the checker's rows have no binders inside on the fragment, so that C8 is about `subtypeB`'s own
    coercions without a side condition.
@@ -137,7 +137,7 @@ in 27 projects.
 
 ## Questions to settle
 
-1. Venue and length.
+1. Length.
 2. Lead with the language (title 1)? Recommended after the literature check of 2026-12-23.
 3. How much of the signature algebra (join as sharing, override) belongs here? The outline gives it a
    paragraph; it could be a second paper.

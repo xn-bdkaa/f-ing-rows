@@ -1,6 +1,6 @@
 # One row, several abstract types: a design note
 
-2026-12-24. **For decision; nothing here is implemented or proved** except where a test is named.
+2026-12-24. **Decided (user): option A**, state the limit; C is future work. Nothing here is implemented or proved except where a test is named.
 
 ## The gap
 
@@ -59,7 +59,7 @@ argument. Plain `∀ρ` with the exact remainder stays as it is.
 ## How much does it matter?
 
 `usefulness.md`: abstract module types occur in 2 of 27 projects outside tests, always for one module used once. That
-needs none of this. The UDP library is the thesis's illustration, not code we found. A reviewer who knows the thesis will
+needs none of this. The UDP library is the thesis's illustration, not code we found. A reader who knows the thesis will
 still ask.
 
 ## Recommendation
