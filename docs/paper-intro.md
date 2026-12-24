@@ -95,7 +95,7 @@ neither the largest nor the smallest of them is allowed. Then a checker has to f
 **Contributions.**
 
 * A module language with rows of components, universal in functors and existential in signatures, together with abstract
-  types. It elaborates into System Fω (§2, §3).
+  types. It elaborates into System F (§2, §3).
 * A proof that subtyping is undecidable if rows may stand for anything (§4), and a restriction by levels under which our
   checker and elaborator are total functions (§5).
 * The checker is sound. It is complete when every row is what is left of the argument. When rows have to be found, we prove

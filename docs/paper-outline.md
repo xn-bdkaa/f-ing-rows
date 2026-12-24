@@ -65,7 +65,7 @@ Contributions.
 (`ExamplesTests.lean`). Exact remainder at application; lacks constraints; abstract rows and
 `where row`; the algebra `+ − // \/` in one paragraph. When a level annotation is needed.
 
-**3. The system (4 pp).** Semantic signatures with tails (one figure). Subtyping (one figure): the rules
+**3. The system (4 pp).** *Drafted 2026-12-24 in `paper-system.md`.* Semantic signatures with tails (one figure). Subtyping (one figure): the rules
 for records, `⟨r⟩`, functors, `∃`. Declarative elaboration rules for application and sealing. Translation
 of tails into Fω. Why coercions rebuild records, unlike Typed Racket's classes.
 
