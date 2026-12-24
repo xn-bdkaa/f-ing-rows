@@ -42,13 +42,13 @@ variable, so this row is not plain. The question is answered at once, with no.
 Take a checker that follows Figure 2 and always chooses the exact remainder. Why does it stop? In the rule (Fct), a row is substituted into
 a signature, possibly in many places, so the subproblems can be larger than the problem. But what is copied binds no rows.
 
-So we count. For the two signatures that are compared, let `N` be the number of functors and `∃`s that bind a row variable, `B` the number
-of all functors, `∃`s and signature components, and `|·|` the size. The measure is `(N, B, |·|)`, in lexicographic order.
+So we count. For the two signatures that are compared, let `Q` be the number of functors and `∃`s that bind a row variable, `B` the number
+of all functors, `∃`s and signature components, and `|·|` the size. The measure is `(Q, B, |·|)`, in lexicographic order.
 
 * *(Fct) and (Abs), with row variables.* The two functors or `∃`s are gone from the subproblems. The rows that are put for their variables
-  are plain, so however often they are copied, they add nothing to `N`. It decreases.
-* *(Fct) and (Abs), with type variables only.* Types contain no binders. `N` does not change, and `B` decreases.
-* *(Sig).* `N` does not grow, and `B` decreases.
+  are plain, so however often they are copied, they add nothing to `Q`. It decreases.
+* *(Fct) and (Abs), with type variables only.* Types contain no binders. `Q` does not change, and `B` decreases.
+* *(Sig).* `Q` does not grow, and `B` decreases.
 * *(Str) and (Row).* The fields are part of the record. Nothing is copied, and the size decreases.
 
 So this checker always stops. The checker of §6 does more. When the exact remainder does not fit, it constructs other rows, and
@@ -98,16 +98,16 @@ level of its functors in signatures of their own.
 
 ### A.2 Termination
 
-The number `N` of §5.3 becomes a vector. A functor or `∃` is *at* `j` if `j` is the highest level among the row variables it binds, and `N_j` is the
+The number `Q` of §5.3 becomes a vector. A functor or `∃` is *at* `j` if `j` is the highest level among the row variables it binds, and `Q_j` is the
 number of those at `j`. If all levels in the problem are below `K`, the measure is
 
 ```
-(N_{K-1}, …, N₁, N₀,  B,  |·|)       in lexicographic order.
+(Q_{K-1}, …, Q₁, Q₀,  B,  |·|)       in lexicographic order.
 ```
 
-In (Fct), let `j` be the highest level bound by the two functors. They are gone from the subproblems, so `N_j` decreases. The rows that are put
+In (Fct), let `j` be the highest level bound by the two functors. They are gone from the subproblems, so `Q_j` decreases. The rows that are put
 for their variables have level at most `j`, so what is bound inside them is bound at a level below `j`. However often they are copied, only
-`N_{j-1}, …, N₀` can grow, and these come later. The other cases are as before. The loop of §4.1 has no answer at any level: at level `i`, `N`
+`Q_{j-1}, …, Q₀` can grow, and these come later. The other cases are as before. The loop of §4.1 has no answer at any level: at level `i`, `N`
 binds a variable of level `i`, so `n : N` has level `i + 1`.
 
 ### A.3 A restriction that does not work

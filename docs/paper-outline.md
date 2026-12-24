@@ -14,17 +14,7 @@ terminate.
 2. *Levelled Rows for ML Modules*
 3. *Rows for Modules, and Why They Need Levels*
 
-## Draft abstract
-
-> A functor that adds one component to its argument loses all the components its parameter does not name.
-> Row polymorphism solves this for records, but ML signatures also have abstract types, and subtyping of
-> signatures instantiates quantifiers. We extend F-ing modules with rows over signature components:
-> functors pass through what they do not name, and signatures can hide which components exist. Everything
-> elaborates into System Fω. We show that without a further restriction subtyping is undecidable, by an
-> encoding of Pierce's rowing machines, and that a stratification of rows into levels gives a checker and an elaborator that
-> always terminate. The elaborator is sound, is complete for subtyping with exact row witnesses, and
-> coincides with a fragment of F-ing on programs without rows. For the specification's full subtyping we
-> prove completeness and coherence on a first-order fragment. The metatheory is mechanized in Lean 4.
+**The draft itself:** [paper.md](paper.md), with the current abstract. This outline is kept for its table of claims and the lists below.
 
 ## Contributions, and what backs them
 
@@ -87,7 +77,7 @@ testing, 0 misses in 159,180 problems, no proof.
 **7. What programs can rely on (2.5 pp).** *Drafted 2026-12-24 in `paper-guarantees.md`.* The logical relation. Normalisation and abstraction, with the
 hidden field `b` that no client sees (`ReprRow.same`). Coherence.
 
-**8. Mechanization (1 p).** Size, what is executable, what is cited rather than proved, tests as evidence.
+**8. Mechanization (1 p).** *8 to 10 drafted 2026-12-24 in `paper-rest.md`.* Size, what is executable, what is cited rather than proved, tests as evidence.
 
 **9. Related work (2 pp).** OCaml's abstract module types and Blaudeau's predicative restriction (closest on
 levels); Hu and Lhoták on D<: (closest in method: undecidability, then decidable fragments, mechanized); F-ing and 1ML (rows named as future work); Lillibridge, Harper–Lillibridge
