@@ -1,5 +1,6 @@
 import RowModules.InterpMonoComplete
 import RowModules.InterpRows
+import RowModules.RowsMono
 
 /-!
 # Functors with row parameters, abstract results and sealing: completeness for `Sub2` (2026-12-23)
@@ -53,18 +54,6 @@ theorem Subst2.lift_zero (σ : Subst2) : (σ.lift 0).Eqv σ := by
 theorem ex_subst (C : Sig2) (σ : Subst2) : (ASig2.ex [] C).subst σ = .ex [] (C.subst σ) := by
   simp only [ASig2.subst, List.length_nil]
   rw [Sig2.subst_ext (Subst2.lift_zero σ)]
-
-theorem Mono_rename {s : Sig2} (h : s.Mono) : ∀ g : Nat → Nat, (s.rename g).Mono := by
-  induction h with
-  | val => exact fun _ => .val
-  | typ => exact fun _ => .typ
-  | @str r hn _ ih =>
-    intro g
-    refine .str (by rw [Row2.rename_labels]; exact hn) fun p hp => ?_
-    rw [Row2.rename_fields] at hp
-    obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-    exact ih q hq g
-  | fct _ _ h₁ h₂ => intro g; exact .fct (h₁ _) (h₂ _)
 
 /-- An instance stays without binders. -/
 theorem Mono_subst {s : Sig2} (h : s.Mono) : ∀ {σ : Subst2} {Δ : Ctx2}, (s.subst σ).WF Δ →
@@ -343,18 +332,18 @@ theorem fns_leA_ex {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a b
     split at hp <;> simp [nilRows, Tail2.fields, Row2.fields] at hp) ak aw Bk Bw at' bt' d)
     ak aw bk bw hty fo at_ bt h
 
-/-- **Matching an abstract signature, wherever its rows occur**, when the bodies have no binders inside. -/
-theorem fns_leA_rows {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2}
-    (hm : LexF (K + 2) (muA maxLv K (.ex kx a) (.ex ky b)) m₀.v) (ha : a.Mono) (hb : b.Mono)
+/-- The rows for matching an abstract signature: the checker finds some, and what it finds has no binders
+inside. -/
+theorem ex_pick {K : Nat} {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {mm : LV K}
+    (hmm : (⟨muA maxLv K (.ex kx a) (.ex ky b)⟩ : LV K) = mm) (ha : a.Mono) (hb : b.Mono)
     (ak : a.WK (kx ++ Γ)) (aw : a.WF (kx ++ Γ)) (bk : b.WK (ky ++ Γ)) (bw : (ASig2.ex ky b).WF Γ)
     (hty : TyRooted ky b) (at_ : (ASig2.ex kx a).tl maxLv ≤ K)
     (bt : (ASig2.ex ky b).tl maxLv ≤ K) (h : ASub2 Γ (.ex kx a) (.ex ky b)) :
-    (fns m₀).leA Γ (.ex kx a) (.ex ky b) = true := by
-  rw [fns]
-  simp only [leAS]
-  split
-  · rfl
-  generalize hmm : (⟨muA maxLv K (.ex kx a) (.ex ky b)⟩ : LV K) = mm
+    let r := firstOk (fun w => solveI (fns mm) (kx ++ Γ) ky (exProbs kx ky a b) (w.map (·.1))) (kx ++ Γ) ky
+      (wits ky a b) (exProbs kx ky a b) fun w => witFitsB (kx ++ Γ) ky w.2 &&
+        (fns mm).le (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length w.1 w.2))
+    r.isSome = true ∧ ∀ w, r = some w → RowsMono ky w.2 := by
+  intro r
   obtain ⟨_, h⟩ := h
   cases h with
   | ex ts rs hw d =>
@@ -376,7 +365,11 @@ theorem fns_leA_rows {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a
       (ex_child_tl (ks := kx) (ts := w.1) lvB bt) d'⟩
   have hp : ∀ w w', sameWit ky.length w w' = true → p w = p w' := fun w w' e => by
     simp only [p, sameWit_inst e, sameWit_fits e]
-  show (firstOk _ (kx ++ Γ) ky (wits ky a b) (exProbs kx ky a b) p).isSome = true
+  show (firstOk _ (kx ++ Γ) ky (wits ky a b) (exProbs kx ky a b) p).isSome = true ∧
+    ∀ w, firstOk _ (kx ++ Γ) ky (wits ky a b) (exProbs kx ky a b) p = some w → RowsMono ky w.2
+  have first := fun w (h : wits ky a b = some w) => wits_rowsMono h ha
+  have second := fun w (h : complSolver maxLv (kx ++ Γ) ky (exProbs kx ky a b) = some w) =>
+    complSolver_ex_mono h hty ha
   -- instances agree when rows and types do
   have agree : ∀ {ts₁ rs₁ ts₂ rs₂}, (∀ i (hi : i < ky.length), ky[i] = .ty → ts₁ i = ts₂ i) →
       (∀ i (hi : i < ky.length) L, ky[i] = .row L → rs₁ i = rs₂ i) →
@@ -402,7 +395,7 @@ theorem fns_leA_rows {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a
       rw [e₂] at dD t₁ ⊢
       exact ⟨witFitsB_complete fun i hi L hk => (noRow i hi L hk).elim,
         fns_le_mono (by rw [← hmm]; exact dD) ha m₁ ak aw k₁ w₁ aT t₁ (by rw [e₁]; exact hd)⟩
-    exact firstOk_of hp (.inl hw₀) hB
+    exact ⟨firstOk_of hp (.inl hw₀) hB, fun w => firstOk_mono first second fun h => by rw [hr] at h; cases h⟩
   | true =>
     let b₁ := b.rename (Ren.lift (· + kx.length) ky.length)
     have hsh : Ctx2.RenOk (· + kx.length) Γ (kx ++ Γ) := renOk_shift kx Γ
@@ -438,15 +431,20 @@ theorem fns_leA_rows {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a
       have : Sub2 (kx ++ Γ) a (b₁.subst (Subst2.inst ky.length 0 ts fun i => rsL.getD i (.var 0))) :=
         all _ (List.mem_cons_self ..)
       rwa [Sig2.rename_lift_inst] at this
-    refine firstOk_of_itp (w := (ts₀, fun i => rsL.getD i (.var 0))) hp hr ?_
-      (witOkB_of tk fun i hi L hk => ⟨(ok i hi L hk).1, (ok i hi L hk).2.1⟩)
-      (acc _ fit (lvlWitsB_of_lv fit fun i hi hk => ?_) (fun i hi L hk => ⟨(ok i hi L hk).1, (ok i hi L hk).2.1⟩)
-        (fun i p hp => ?_) tk ?_)
-    · simp only [hw₀]
+    have rm : RowsMono ky fun i => rsL.getD i (.var 0) := .of (fun i hi L hk => (ok i hi L hk).2.2) other
+    have found : solveI (fns mm) (kx ++ Γ) ky (exProbs kx ky a b)
+        (((wits ky a b).orElse fun _ => complSolver maxLv (kx ++ Γ) ky (exProbs kx ky a b)).map (·.1)) =
+        some (ts₀, fun i => rsL.getD i (.var 0)) := by
+      simp only [hw₀]
       show solveI _ _ _ (cs.map Con.prob) _ = _
       unfold solveI
       rw [hf]
       exact Option.map_eq_some_iff.mpr ⟨rsL, hL, rfl⟩
+    refine ⟨?_, fun w => firstOk_mono first second fun _ w h => by rw [found] at h; cases h; exact rm⟩
+    refine firstOk_of_itp (w := (ts₀, fun i => rsL.getD i (.var 0))) hp hr found
+      (witOkB_of tk fun i hi L hk => ⟨(ok i hi L hk).1, (ok i hi L hk).2.1⟩)
+      (acc _ fit (lvlWitsB_of_lv fit fun i hi hk => ?_) (fun i hi L hk => ⟨(ok i hi L hk).1, (ok i hi L hk).2.1⟩)
+        (fun i p hp => ?_) tk ?_)
     · simp only
       rw [other i (by rw [List.getElem?_eq_getElem hi, hk]; simp)]; rfl
     · by_cases hL : ∃ L, ky[i]? = some (.row L)
@@ -458,6 +456,20 @@ theorem fns_leA_rows {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a
     · simp only
       rw [agree (ts₁ := ts₀) (rs₁ := fun i => rsL.getD i (.var 0)) hts fun _ _ _ _ => rfl]
       exact d''
+
+/-- **Matching an abstract signature, wherever its rows occur**, when the bodies have no binders inside. -/
+theorem fns_leA_rows {K : Nat} {m₀ : LV K} {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2}
+    (hm : LexF (K + 2) (muA maxLv K (.ex kx a) (.ex ky b)) m₀.v) (ha : a.Mono) (hb : b.Mono)
+    (ak : a.WK (kx ++ Γ)) (aw : a.WF (kx ++ Γ)) (bk : b.WK (ky ++ Γ)) (bw : (ASig2.ex ky b).WF Γ)
+    (hty : TyRooted ky b) (at_ : (ASig2.ex kx a).tl maxLv ≤ K)
+    (bt : (ASig2.ex ky b).tl maxLv ≤ K) (h : ASub2 Γ (.ex kx a) (.ex ky b)) :
+    (fns m₀).leA Γ (.ex kx a) (.ex ky b) = true := by
+  rw [fns]
+  simp only [leAS]
+  split
+  · rfl
+  generalize hmm : (⟨muA maxLv K (.ex kx a) (.ex ky b)⟩ : LV K) = mm
+  exact (ex_pick hmm ha hb ak aw bk bw hty at_ bt h).1
 
 /-- **Sealing is complete** when the bodies have no binders inside: the checker accepts `Ξ ≤ ∃ky. Σ` whenever the
 specification does, so a coercion is found (`coeAT_isSome`). The hidden rows may occur anywhere. -/
@@ -577,17 +589,6 @@ theorem RowGe_shift (ks : List Kind2) {Δ : Ctx2} {t t' : Tail2} (h : RowGe Δ t
 
 /-! ## The argument's own rows -/
 
-theorem Mono_lookupPath : ∀ (p : List Label) {s u : Sig2}, s.Mono → s.lookupPath p = some u → u.Mono
-  | [], _, _, h, e => by simp only [Sig2.lookupPath, Option.some.injEq] at e; exact e ▸ h
-  | l :: p, _, u, h, e => by
-      cases h with
-      | @str r _ f =>
-        simp only [Sig2.lookupPath] at e
-        split at e
-        · rename_i c hc; exact Mono_lookupPath p (f _ (List.mem_of_lookup hc)) e
-        · cases e
-      | _ => simp [Sig2.lookupPath] at e
-
 /-- The exact remainder, without what the parameter must lack, is above every row that fits: it has each
 of its fields, with a subtype. -/
 theorem own_ok {Γ Δ : Ctx2} {ks : List Kind2} {s s' : Sig2} {ts ts₀ : Nat → Ty} {rs rs₀ : Nat → Tail2}
@@ -702,10 +703,10 @@ theorem unshiftT?_of {d : Nat} {t : Tail2} (h : t.rename (fun i => i - d + d) = 
 
 /-! ## Rule (fct) -/
 
-/-- **Completeness for functors with row parameters and abstract results**, for the specification's
-subtyping, wherever the checker meets them. -/
-theorem fns_fct_complete {K : Nat} {m₀ : LV K} {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig2}
-    (hm : LexF (K + 2) (muS maxLv K (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) 1) m₀.v)
+/-- The rows for comparing two functors: the checker finds some, and what it finds has no binders inside. -/
+theorem fct_pick {K : Nat} {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig2} {mm : LV K}
+    (hmm : (⟨muS maxLv K (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) 1⟩ : LV K) = mm)
+    (hne : Sig2.fct ks s (.ex kx C) ≠ .fct ks' s' (.ex ky C'))
     (hK : (Sig2.fct ks s (.ex kx C)).tl maxLv ≤ K) (hK' : (Sig2.fct ks' s' (.ex ky C')).tl maxLv ≤ K)
     (ms : s.Mono) (mC : C.Mono) (ms' : s'.Mono) (mC' : C'.Mono)
     (fk : (Sig2.fct ks s (.ex kx C)).WK Γ) (fw : (Sig2.fct ks s (.ex kx C)).WF Γ)
@@ -713,17 +714,16 @@ theorem fns_fct_complete {K : Nat} {m₀ : LV K} {Γ : Ctx2} {ks ks' kx ky : Lis
     (hty : TyRooted ks s) (hC : (C.rename (pull kx.length ks.length ks'.length)).RowFO ks.length ∨ kx = [])
     (hty' : TyRooted ky C') (fC' : C'.RowFO ky.length)
     (h : Sub2 Γ (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C'))) :
-    (fns m₀).le Γ (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) = true := by
+    let r := firstOk (solveF (fns mm) (ks' ++ Γ) ks ks' s (.ex kx C) s' (.ex ky C')) (ks' ++ Γ) ks (wits ks s' s)
+      (fctProbs ks ks' s (.ex kx C) s' (.ex ky C')) fun w => witFitsB (ks' ++ Γ) ks w.2 &&
+        (fns mm).le (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length w.1 w.2)) &&
+        (fns mm).leA (ks' ++ Γ) ((ASig2.ex kx C).subst (Subst2.inst ks.length ks'.length w.1 w.2)) (.ex ky C')
+    r.isSome = true ∧ ∀ w, r = some w → RowsMono ks w.2 := by
+  intro r
   let F := Sig2.fct ks s (.ex kx C)
   let G := Sig2.fct ks' s' (.ex ky C')
   let Δ := ks' ++ Γ
   let Δ' := kx ++ Δ
-  rw [fns]
-  simp only [leS]
-  split
-  · rfl
-  rename_i hne
-  generalize hmm : (⟨muS maxLv K (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) 1⟩ : LV K) = mm
   obtain ⟨n, h⟩ := h
   cases h with
   | refl => exact absurd rfl hne
@@ -790,7 +790,12 @@ theorem fns_fct_complete {K : Nat} {m₀ : LV K} {Γ : Ctx2} {ks ks' kx ky : Lis
   have hp : ∀ w w', sameWit ks.length w w' = true → p w = p w' := fun w w' e => by
     simp only [p, sameWit_inst e, sameWit_fits e]
   show (firstOk (solveF (fns mm) Δ ks ks' s (.ex kx C) s' (.ex ky C')) (ks' ++ Γ) ks (wits ks s' s)
-    (fctProbs ks ks' s (.ex kx C) s' (.ex ky C')) p).isSome = true
+    (fctProbs ks ks' s (.ex kx C) s' (.ex ky C')) p).isSome = true ∧
+    ∀ w, firstOk (solveF (fns mm) Δ ks ks' s (.ex kx C) s' (.ex ky C')) (ks' ++ Γ) ks (wits ks s' s)
+      (fctProbs ks ks' s (.ex kx C) s' (.ex ky C')) p = some w → RowsMono ks w.2
+  have first := fun w (h : wits ks s' s = some w) => wits_rowsMono h ms'
+  have second := fun w (h : complSolver maxLv (ks' ++ Γ) ks (fctProbs ks ks' s (.ex kx C) s' (.ex ky C')) = some w) =>
+    complSolver_fct_mono h hty ms' mC'
   -- instances agree when rows do
   have agree : ∀ {ts₁ rs₁ ts₂ rs₂}, (∀ i (hi : i < ks.length), ks[i] = .ty → ts₁ i = ts₂ i) →
       (∀ i (hi : i < ks.length) L, ks[i] = .row L → rs₁ i = rs₂ i) →
@@ -812,6 +817,7 @@ theorem fns_fct_complete {K : Nat} {m₀ : LV K} {Γ : Ctx2} {ks ks' kx ky : Lis
       fun i hi L hk => (noRow i hi L hk).elim
     obtain ⟨e₃, e₄⟩ := agree (ts₁ := ts₀) (rs₁ := rs₀) (ts₂ := ts₀) (rs₂ := fun _ => .var 0)
       (fun _ _ _ => rfl) fun i hi L hk => (noRow i hi L hk).elim
+    refine ⟨?_, fun w => firstOk_mono first second fun h => by rw [hr] at h; cases h⟩
     refine firstOk_of hp (.inl hw₀) (acc _ (fun i hi L hk => (noRow i hi L hk).elim)
       (lvlWitsB_of (rs := rs₀) hw₀ (fun _ _ _ _ => rfl) fun i hi L hk => (noRow i hi L hk).elim) ?_ ?_ ?_)
     · simp only
@@ -1009,10 +1015,10 @@ theorem fns_fct_complete {K : Nat} {m₀ : LV K} {Γ : Ctx2} {ks ks' kx ky : Lis
         exact this
     obtain ⟨e₁, e₂⟩ := agree (ts₁ := ts₀) (rs₁ := fun i => M.getD i (.var 0)) (ts₂ := ts)
       (rs₂ := fun i => M.getD i (.var 0)) hts fun _ _ _ _ => rfl
-    refine firstOk_of_itp (w := (ts₀, fun i => M.getD i (.var 0))) hp hr ?_
-      (witOkB_of tk okM) (acc _ fitM (lvlWitsB_of_lv fitM fun i hi hk => ?_)
-        (inst _ fitM.lacks okM fmM) ?_ ?_)
-    · -- this is what the solver computes
+    -- this is what the solver computes
+    have found : solveF (fns mm) Δ ks ks' s (.ex kx C) s' (.ex ky C') ((wits ks s' s).orElse fun _ =>
+        complSolver maxLv (ks' ++ Γ) ks (fctProbs ks ks' s (.ex kx C) s' (.ex ky C'))) =
+        some (ts₀, fun i => M.getD i (.var 0)) := by
       rw [hw₀]
       have hsol : solveI (fns mm) Δ' ks (cs.map Con.prob) none = some (fun _ => .int, fun i => rsL.getD i (.var 0)) := by
         unfold solveI
@@ -1035,10 +1041,34 @@ theorem fns_fct_complete {K : Nat} {m₀ : LV K} {Γ : Ctx2} {ks ks' kx ky : Lis
       show (solveI (fns mm) Δ' ks (cs.map Con.prob) none).bind _ = _
       rw [hsol]
       exact Option.map_eq_some_iff.mpr ⟨M, hM, rfl⟩
+    refine ⟨?_, fun w => firstOk_mono first second fun _ w h => by rw [found] at h; cases h; exact ⟨fmM, otherM⟩⟩
+    refine firstOk_of_itp (w := (ts₀, fun i => M.getD i (.var 0))) hp hr found
+      (witOkB_of tk okM) (acc _ fitM (lvlWitsB_of_lv fitM fun i hi hk => ?_)
+        (inst _ fitM.lacks okM fmM) ?_ ?_)
     · simp only
       rw [otherM i (by rw [List.getElem?_eq_getElem hi, hk]; simp)]; rfl
     · simp only; rw [e₁]; exact dM
     · simp only; rw [e₂]; exact cM
+
+/-- **Completeness for functors with row parameters and abstract results**, for the specification's
+subtyping, wherever the checker meets them. -/
+theorem fns_fct_complete {K : Nat} {m₀ : LV K} {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig2}
+    (hm : LexF (K + 2) (muS maxLv K (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) 1) m₀.v)
+    (hK : (Sig2.fct ks s (.ex kx C)).tl maxLv ≤ K) (hK' : (Sig2.fct ks' s' (.ex ky C')).tl maxLv ≤ K)
+    (ms : s.Mono) (mC : C.Mono) (ms' : s'.Mono) (mC' : C'.Mono)
+    (fk : (Sig2.fct ks s (.ex kx C)).WK Γ) (fw : (Sig2.fct ks s (.ex kx C)).WF Γ)
+    (gk : (Sig2.fct ks' s' (.ex ky C')).WK Γ) (gw : (Sig2.fct ks' s' (.ex ky C')).WF Γ)
+    (hty : TyRooted ks s) (hC : (C.rename (pull kx.length ks.length ks'.length)).RowFO ks.length ∨ kx = [])
+    (hty' : TyRooted ky C') (fC' : C'.RowFO ky.length)
+    (h : Sub2 Γ (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C'))) :
+    (fns m₀).le Γ (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) = true := by
+  rw [fns]
+  simp only [leS]
+  split
+  · rfl
+  rename_i hne
+  generalize hmm : (⟨muS maxLv K (.fct ks s (.ex kx C)) (.fct ks' s' (.ex ky C')) 1⟩ : LV K) = mm
+  exact (fct_pick hmm hne hK hK' ms mC ms' mC' fk fw gk gw hty hC hty' fC' h).1
 
 /-- **Completeness for functors with row parameters and abstract results.** -/
 theorem leT_fct_complete {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig2}

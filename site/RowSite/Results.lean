@@ -50,7 +50,7 @@ _Proved for all signatures_ when every row is the exact remainder: `subtypeB_com
 `elabModule_complete`.
 
 _Proved for any rows_ for sealing and for functors with row parameters, when the signatures inside
-bind nothing themselves: `leT_fct_complete`, `leAT_ex_complete`. Rows may also occur inside functors.
+bind nothing themselves and have no signature or row components: `leT_fct_complete`, `leAT_ex_complete`. Rows may also occur inside functors.
 Where a functor's result hides something and rows occur inside functors of that result, there is a
 proviso: some solution must have rows that bind nothing inside and stay below a size limit, which the
 checker needs in order to stop (`leT_fct_least`). And for libraries that contain such functors, when
@@ -75,10 +75,11 @@ With levels, the checker decides a relation between exact subtyping and the spec
 :::claim "on a fragment" "It does not matter which row the checker picks"
 Several rows may do for one subtyping. The choice cannot be observed for sealing and for
 functors with row parameters, with a plain or an abstract result, when the signatures inside bind
-nothing themselves: `seal_coherent`, `fct_coherent`, `fct_coherent_ex`. Rows may occur inside functors,
-with one exception: when a functor's result hides something, rows in that result must be tails of
-records. The checker's coercions are of the form compared: `coeT_fctInstEx`. The rows compared must bind
-nothing inside, and the types chosen must be the same.
+nothing themselves, have no signature or row components, and hidden types have a name:
+`coeAT_coherent`, `coeT_coherent`. Rows may occur
+inside functors, with one exception: when a functor's result hides something, rows in that result must
+be tails of records. The checker's coercion is compared with those for all other rows that bind nothing
+inside.
 :::
 
 :::claim "on a fragment" "Programs without rows are F-ing's"

@@ -120,6 +120,7 @@ import RowModules.Interp
 import RowModules.InterpCoe
 import RowModules.InterpAlg
 import RowModules.InterpMonoComplete
+import RowModules.RowsMono
 import RowModules.InterpFct
 import RowModules.Official
 import RowModules.LevelLemmas

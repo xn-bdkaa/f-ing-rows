@@ -37,7 +37,7 @@ terminate.
 | C5 | Completeness for the specification's subtyping, on a fragment | `leT_fct_complete`, `leAT_ex_complete`, `leT_trans_fct` | no binders inside the bodies, but any library of such functors (`leT_lib_complete`); types rooted |
 | C6 | Conservative over F-ing | `elabModule_iff_fing` | the fragment of `FingRules.lean` only |
 | C7 | Closed modules normalise; hidden types and rows cannot be observed | `elabModule_normalises`, `module_abstraction` | clients with integer results |
-| C8 | The choice of rows cannot be observed | `fct_coherent_ex`, `seal_coherent` | bodies without binders, rows anywhere (tails only in a result that hides something), chosen rows without binders, same types |
+| C8 | The choice of rows cannot be observed | `coeT_coherent`, `coeAT_coherent` | bodies without binders and without signature or row components, types named, rows anywhere (tails only in a result that hides something); compared with any choice of rows without binders |
 
 C1 is the centre: the language, with examples from real libraries. C2 and C3 answer the question any reader
 of it will ask, whether checking is decidable. C4 to C6 make it credible, C7 and C8 say what programmers get.
@@ -84,7 +84,7 @@ interval is enough (`MidTest`, `LevelLimit`). The canonical interpolant without 
 (`midL_complete`). Theorem C5. An honest paragraph on polymorphic bounds: a list of cases found by
 testing, 0 misses in 159,180 problems, no proof.
 
-**7. What programs can rely on (2.5 pp).** The logical relation. Normalisation and abstraction, with the
+**7. What programs can rely on (2.5 pp).** *Drafted 2026-12-24 in `paper-guarantees.md`.* The logical relation. Normalisation and abstraction, with the
 hidden field `b` that no client sees (`ReprRow.same`). Coherence.
 
 **8. Mechanization (1 p).** Size, what is executable, what is cited rather than proved, tests as evidence.
@@ -125,8 +125,8 @@ in 27 projects.
 **Should**
 0. Decide about different abstract types under one row (`row-parameters.md`). *Decided: state the limit.*
 1. *(Done 2026-12-23: `fct_coherent_ex`.)* Coherence for functors with a row parameter and an abstract result.
-2. That the checker's rows have no binders inside on the fragment, so that C8 is about `subtypeB`'s own
-   coercions without a side condition.
+2. *(Done 2026-12-24: `coeT_coherent`, `coeAT_coherent`.)* That the checker's rows have no binders inside on the fragment, so that C8 is
+   about `subtypeB`'s own coercions without a side condition.
 3. *(Partly done 2026-12-24.)* Read in full the papers that `prior-art.md` marks *(abstract)* or *(not read)* and that §9 cites, first of
    all Tang et al., Gaster–Jones, and Pierce's paper for the exact statement we cite.
 

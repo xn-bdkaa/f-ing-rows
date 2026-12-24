@@ -138,8 +138,9 @@ may be incomplete.
    functors with row parameters, with a plain result (`fct_coherent`, `CoherenceRow.lean`) or an abstract one
    (`fct_coherent_ex`, `CoherenceHide.lean`). Rows may occur inside functors (2026-12-24), except in a result that hides
    something. Without binders,
-   the signature passed through on the way does not matter either (`CoherenceMono.lean`). Provisos: the
-   rows compared have no binders inside, and both choices use the same types. Not covered: polymorphic functors
+   the signature passed through on the way does not matter either (`CoherenceMono.lean`). The checker's
+   own coercions are covered: its rows have no binders inside, and all choices use the same types (`coeT_coherent`, `coeAT_coherent`,
+   2026-12-24). Proviso: the rows compared with have no binders inside. Not covered: polymorphic functors
    inside. Tested on 476
    pairs with several rows that work, 8,128 runs, no difference (`Archive/Coherence.lean`).
 

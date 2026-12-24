@@ -53,10 +53,11 @@ Figure 2, so a wrong one does no harm. A missing construction would mean that a 
 ### 6.2 Bounds in both directions
 
 So far, `ρ` was the only unknown, given by one side and asked for by the other. If the result of the functor hides a row, there are more.
-Take a functor that returns a server, and compare its signature with one whose result is `SERVER`:
+If that row has a name, like `internal` in `SERVER`, it is found there, as a type is. But a name can be removed. Take a functor that returns
+a server, and compare its signature with one whose result is `SERVER − internal`:
 
 ```
-∃β. { …, H : {serve : [T], ..β}, Register : {serve : [T], ..β} → {} }
+∃β. { H : {serve : [T], ..β}, Register : {serve : [T], ..β} → {} }
 ```
 
 `H` gives a bound on `β` from one side: `β` can have only what the actual `H` has. `Register` gives a bound from the other side, because it uses
@@ -75,8 +76,8 @@ the problem. We have not proved that every solvable problem stays below it.
 
 ### 6.3 What we can prove
 
-We say that a signature *binds nothing inside* if the functors in it have no type or row parameters and abstract nothing. So `{serve : [T], ..ρ}` binds
-nothing inside, and a handler that carries a `MIDDLEWARE` does. In all theorems the signatures are well-formed.
+We say that a signature *binds nothing inside* if the functors in it have no type or row parameters and abstract nothing, and it has no
+signature or row components. So `{serve : [T], ..ρ}` binds nothing inside, and a handler that carries a `MIDDLEWARE` does. In all theorems the signatures are well-formed.
 
 **Theorem 6.2 (sealing).** Let `Σ` and `Σ'` bind nothing inside, and let each type in `κ̄'` be named by a type component of `Σ'`. Then the checker accepts
 `∃κ̄. Σ ≤ ∃κ̄'. Σ'` if and only if Figure 2 derives it.
@@ -94,6 +95,8 @@ whole libraries.
 
 **Theorem 6.4 (libraries).** Let `Σ` and `Σ'` be built from values, types, structures, and signature and row components, with functors that
 satisfy the conditions of part 1 anywhere in them, and with the same conditions on what a signature component hides. Then the checker accepts `Σ ≤ Σ'` if and only if Figure 2 derives it.
+
+`SERVER` itself, with its component `internal`, is outside of these theorems. For rows that are found at such a component, Theorem 5.1 applies.
 
 **Corollary 6.5.** On these fragments, what the checker accepts is transitive: if it accepts `Σ₁ ≤ Σ₂` and `Σ₂ ≤ Σ₃`, for any `Σ₂`, it accepts `Σ₁ ≤ Σ₃`.
 
@@ -139,7 +142,6 @@ question that this paper leaves open.
 * **"Largest promises least":** the order is subtyping of the rows as structures. A sentence with an example may be needed.
 * **Levels.** In the general system there is a second reason for a row in between, already without binders: a free row variable has a level
   (`MidTest`). With plain rows it does not arise.
-* **Not proved, and not claimed:** that on the fragment the checker's own rows bind nothing inside. §7 needs it if coherence is to speak about the
-  checker's coercions without a side condition.
+* On the fragment the rows that the checker finds bind nothing inside: `ex_pick`, `fct_pick` (proved 2026-12-24, used in §7).
 * The tests include signatures with levels up to 2, so they cover the system of Appendix A.
 * **To check:** whether interpolation between signatures is studied elsewhere under another name.
