@@ -1,6 +1,7 @@
 import RowModules.LogRel
 import RowModules.InterpCoe
 import RowModules.InterpMono
+import RowModules.MonoR
 
 /-!
 # Coherence without binders (step 4 of `docs/levels.md`, 2026-12-23)
@@ -21,6 +22,7 @@ of a row is converted into the chosen row, and out of it again. That rule itself
 
 namespace RowModules
 open ETm
+open Interp (MonoR msz tag tag_le msz_le)
 
 /-! ## Fields of values -/
 
@@ -294,8 +296,40 @@ inductive Conv : Sig2 → Sig2 → Fn → Prop
       (∀ p ∈ r'.fields, r.lookup p.1 = some (cs p.1)) → (∀ p ∈ r'.fields, Conv (cs p.1) p.2 (gl p.1)) →
       (∀ p ∈ r'.fields, Tot (cs p.1) (gl p.1)) → r.TailLe r' → (∀ v w, g v w → RecRel r r' gl v w) →
       Conv (.str r) (.str r') g
+  /-- A row component carries no data: its value is passed on, or replaced by a dummy. The two rows can be converted
+  into each other, as they are subtypes both ways. -/
+  | rcomp {r r' g h h'} : Conv (.str r) (.str r') h → Tot (.str r) h → Conv (.str r') (.str r) h' →
+      Tot (.str r') h' → (∀ v w, g v w → w = .lam .rnil ∨ (r = r' ∧ v = w)) → Conv (.rcomp r) (.rcomp r') g
   | fct {s x s' x' gd gc g} : Conv s' s gd → Conv x x' gc → Tot s' gd → Tot x gc →
       (∀ v w, g v w → FctRel gd gc v w) → Conv (.fct [] s (.ex [] x)) (.fct [] s' (.ex [] x')) g
+
+/-- Related values of a row component accept related records. -/
+theorem V_rcomp {β : String → VRel} {ρ : REnv} {r : Row2} {v w : ETm} : (Sig2.rcomp r).tr.V β ρ v w ↔
+    ∃ e e', v = .lam e ∧ w = .lam e' ∧ ∀ a a', (Sig2.str r).tr.V β ρ a a' → Ev (e.sub1 a) .rnil ∧ Ev (e'.sub1 a') .rnil := by
+  constructor
+  · rintro ⟨e, e', h₁, h₂, h⟩
+    refine ⟨e, e', h₁, h₂, fun a a' ha => ?_⟩
+    obtain ⟨_, _, k₁, k₂, rfl, rfl⟩ := h a a' ha
+    exact ⟨k₁, k₂⟩
+  · rintro ⟨e, e', h₁, h₂, h⟩
+    exact ⟨e, e', h₁, h₂, fun a a' ha => ⟨_, _, (h a a' ha).1, (h a a' ha).2, rfl, rfl⟩⟩
+
+/-- Two converted values of a row component are related if each accepts the records of its side. -/
+theorem V_rcomp_of {β : String → VRel} {ρ : REnv} {r : Row2} {w w' : ETm}
+    (h : w = .lam .rnil ∨ ∃ e, w = .lam e ∧ ∀ a a', (Sig2.str r).tr.V β ρ a a' → Ev (e.sub1 a) .rnil)
+    (h' : w' = .lam .rnil ∨ ∃ e, w' = .lam e ∧ ∀ a a', (Sig2.str r).tr.V β ρ a a' → Ev (e.sub1 a') .rnil) :
+    (Sig2.rcomp r).tr.V β ρ w w' := by
+  have k : ∃ e, w = .lam e ∧ ∀ a a', (Sig2.str r).tr.V β ρ a a' → Ev (e.sub1 a) .rnil := by
+    rcases h with h | h
+    · exact ⟨_, h, fun _ _ _ => .rnil⟩
+    · exact h
+  have k' : ∃ e, w' = .lam e ∧ ∀ a a', (Sig2.str r).tr.V β ρ a a' → Ev (e.sub1 a') .rnil := by
+    rcases h' with h | h
+    · exact ⟨_, h, fun _ _ _ => .rnil⟩
+    · exact h
+  obtain ⟨e, h₁, k⟩ := k
+  obtain ⟨e', h₂, k'⟩ := k'
+  exact V_rcomp.mpr ⟨e, e', h₁, h₂, fun a a' ha => ⟨k a a' ha, k' a a' ha⟩⟩
 
 /-- **Coherence without binders.** Any two conversions from `s` to `t` take related values to related
 values. -/
@@ -332,6 +366,18 @@ theorem Conv.coherent {s t : Sig2} {g₁ : Fn} (h₁ : Conv s t g₁) : ∀ {g�
       · obtain ⟨q, hq⟩ := Row2.tailAccess_of_tailVar r ws.1.2 (e.symm.trans htv)
         obtain ⟨a, a', ha, ha', hV⟩ := V_path q (Row2.tailAccess_tr hq) hv
         exact ⟨a, a', tl _ _ _ _ hq hj ha, tl' _ _ _ _ hq hj ha', hV⟩
+  | rcomp _ _ _ _ hg =>
+    intro g₂ h₂ Γ ws wt β ρ hβ hρ v v' w w' hv k₁ k₂
+    cases h₂ with
+    | rcomp _ _ _ _ hg₂ =>
+    obtain ⟨e, e', rfl, rfl, h⟩ := V_rcomp.mp hv
+    refine V_rcomp_of ?_ ?_
+    · rcases hg _ _ k₁ with h' | ⟨rfl, h'⟩
+      · exact .inl h'
+      · exact .inr ⟨e, h'.symm, fun a a' ha => (h a a' ha).1⟩
+    · rcases hg₂ _ _ k₂ with h' | ⟨rfl, h'⟩
+      · exact .inl h'
+      · exact .inr ⟨e', h'.symm, fun a a' ha => (h a a' ha).2⟩
   | @fct s x s' x' gd gc _ _ _ td tc hg ihd ihc =>
     intro g₂ h₂ Γ ws wt β ρ hβ hρ v v' w w' hv k₁ k₂
     cases h₂ with
@@ -356,6 +402,7 @@ theorem Conv.weaken {s t : Sig2} {g g' : Fn} (h : Conv s t g) (hg : ∀ v w, g' 
   | val e => exact .val fun v w h => e v w (hg v w h)
   | typ e => exact .typ fun v w h => e v w (hg v w h)
   | str cs gl a b c d e => exact .str cs gl a b c d fun v w h => e v w (hg v w h)
+  | rcomp a b c d e => exact .rcomp a b c d fun v w h => e v w (hg v w h)
   | fct a b c d e => exact .fct a b c d fun v w h => e v w (hg v w h)
 
 /-- A conversion gives values of its target. -/
@@ -386,6 +433,11 @@ theorem Conv.inh {s t : Sig2} {g : Fn} (h : Conv s t g) (ht : Tot s g) {Γ : Ctx
     · obtain ⟨a, ha, -⟩ := F l q c h; exact ⟨a, ha⟩
     · obtain ⟨a', ha', ia⟩ := F l q c h; rw [ha] at ha'; cases ha'; exact ia
     · obtain ⟨a, ha, -⟩ := T q j h; exact ⟨a, ha⟩
+  | rcomp _ _ _ _ hg =>
+    refine .leaf (fun _ e => by cases e) (fun _ _ e => by cases e) ?_
+    rcases hg _ _ k with rfl | ⟨-, rfl⟩
+    · exact .lam
+    · exact hv.val
   | fct _ _ _ _ hg =>
     obtain ⟨i, -⟩ := hg _ _ k
     obtain ⟨e, f, rfl, h⟩ := id i
@@ -405,7 +457,7 @@ theorem lookup_det {r : Row2} {l : Label} {c c' : Sig2} (h : r.lookup l = some c
   have := Row2.lookup_of_mem nd h'; rw [h] at this; exact (Option.some.inj this).symm
 
 /-- **Conversions compose.** -/
-theorem Conv.comp {m : Sig2} (hm : m.Mono) : ∀ {s t : Sig2} {g h : Fn}, Conv s m g → Conv m t h →
+theorem Conv.comp {m : Sig2} (hm : MonoR m) : ∀ {s t : Sig2} {g h : Fn}, Conv s m g → Conv m t h →
     ∀ {Γ : Ctx2}, s.WF Γ → m.WF Γ → t.WF Γ → Conv s t (g.seq h) := by
   induction hm with
   | val => intro s t g h hg hh _ _ _ _; cases hg with
@@ -442,6 +494,17 @@ theorem Conv.comp {m : Sig2} (hm : m.Mono) : ∀ {s t : Sig2} {g h : Fn}, Conv s
       · rw [Row2.tailAccess_tailVar h₂] at e; cases e
       · obtain ⟨p, hp⟩ := Row2.tailAccess_of_tailVar m wm.1.2 (e.symm.trans (Row2.tailAccess_tailVar h₂))
         exact tf' _ _ _ _ hp h₂ (tf _ _ _ _ h₁ hp ha)
+  | rcomp _ ih =>
+    intro s t g h hg hh Γ ws wm wt
+    cases hg with
+    | rcomp a₁ t₁ b₁ u₁ hg =>
+    cases hh with
+    | rcomp a₂ t₂ b₂ u₂ hh =>
+    refine .rcomp (ih a₁ a₂ ws wm wt) (Tot.seq a₁ t₁ t₂ ws wm) (ih b₂ b₁ wt wm ws) (Tot.seq b₂ u₂ u₁ wt wm) ?_
+    rintro v w ⟨u, k, k'⟩
+    rcases hh _ _ k' with h | ⟨rfl, rfl⟩
+    · exact .inl h
+    · exact hg _ _ k
   | @fct m₀ m₁ _ _ ih₀ ih₁ =>
     intro s t g h hg hh Γ ws wm wt
     cases hg with
@@ -461,7 +524,7 @@ def idR (s : Sig2) : Fn := fun v w => v = w ∧ Inh s v
 theorem idR_tot (s : Sig2) : Tot s (idR s) := fun v hv => ⟨v, rfl, hv⟩
 
 /-- **The identity is a conversion.** -/
-theorem Conv.refl {s : Sig2} (hs : s.Mono) : ∀ {Γ : Ctx2}, s.WF Γ → Conv s s (idR s) := by
+theorem Conv.refl {s : Sig2} (hs : MonoR s) : ∀ {Γ : Ctx2}, s.WF Γ → Conv s s (idR s) := by
   induction hs with
   | val => exact fun _ => .val fun _ _ h => h.1
   | typ => exact fun _ => .typ fun _ _ h => h.1
@@ -488,6 +551,9 @@ theorem Conv.refl {s : Sig2} (hs : s.Mono) : ∀ {Γ : Ctx2}, s.WF Γ → Conv s
     · rw [h₁] at h₂
       simp only [Option.some.injEq, Prod.mk.injEq] at h₂
       exact h₂.1 ▸ ha
+  | rcomp _ ih =>
+    intro Γ wf
+    exact .rcomp (ih (Γ := Γ) wf) (idR_tot _) (ih (Γ := Γ) wf) (idR_tot _) fun v w h => .inr ⟨rfl, h.1⟩
   | fct _ _ ih₁ ih₂ =>
     intro Γ wf
     refine .fct (ih₁ wf.2.1) (ih₂ wf.2.2.2) (idR_tot _) (idR_tot _) ?_
@@ -726,17 +792,44 @@ theorem coeRW_fields {C : CFns} {Γ : Ctx2} {r : Row2} : ∀ (r' : Row2) {b : Tm
       exact coeRW_fields r'' ht
 termination_by r' => sizeOf r'
 
+/-- The generator does not compare row components, so where there are some, it must be known that they agree. -/
+def Fine (Γ : Ctx2) (s t : Sig2) : Prop := (s.Mono ∧ t.Mono) ∨ Sub2 Γ s t
+
+theorem Fine.fld {Γ : Ctx2} {r r' : Row2} (h : Fine Γ (.str r) (.str r')) (nr : r.labels.Nodup) {l : Label}
+    {c c' : Sig2} (hc : (l, c) ∈ r.fields) (hc' : (l, c') ∈ r'.fields) : Fine Γ c c' := by
+  rcases h with ⟨h₁, h₂⟩ | h
+  · cases h₁ with | str _ f => cases h₂ with | str _ f' => exact .inl ⟨f _ hc, f' _ hc'⟩
+  · obtain ⟨s₁, hm, d⟩ := (Sub2.str_inv' h).2 hc'
+    have := Row2.lookup_of_mem nr hc
+    rw [Row2.lookup_of_mem nr hm] at this; cases this
+    exact .inr d
+
+theorem Fine.fct {Γ : Ctx2} {s x s' x' : Sig2} (h : Fine Γ (.fct [] s (.ex [] x)) (.fct [] s' (.ex [] x'))) :
+    Fine Γ s' s ∧ Fine Γ x x' := by
+  rcases h with ⟨h₁, h₂⟩ | h
+  · cases h₁ with | fct a b => cases h₂ with | fct c d => exact ⟨.inl ⟨c, a⟩, .inl ⟨b, d⟩⟩
+  · have := fct_inv0 h; exact ⟨.inr this.1, .inr this.2⟩
+
+theorem Fine.rcomp {Γ : Ctx2} {r r' : Row2} (h : Fine Γ (.rcomp r) (.rcomp r')) :
+    Sub2 Γ (.str r) (.str r') ∧ Sub2 Γ (.str r') (.str r) := by
+  rcases h with ⟨h, -⟩ | h
+  · cases h
+  · exact Interp.rcomp_inv h
+
+/-- Conversions exist along subtyping, for signatures smaller than `N`. -/
+def ConvBelow (N : Nat) : Prop := ∀ {Γ : Ctx2} {a b : Sig2}, msz a b < N → MonoR a → MonoR b → a.WK Γ → a.WF Γ →
+  b.WK Γ → b.WF Γ → Sub2 Γ a b → ∃ h, Conv a b h ∧ Tot a h
+
 open Interp in
-/-- **The generated coercions are conversions**, defined on all values. -/
-theorem cfns_conv {K : Nat} : ∀ m₀ : LV K,
-    (∀ {Γ s t c}, s.Mono → t.Mono → s.WK Γ → s.WF Γ → t.WK Γ → t.WF Γ → (cfns m₀).c Γ s t = some c →
-      Conv s t (fnOf s c) ∧ Tot s (fnOf s c)) ∧
-    ∀ {Γ x y c}, x.Mono → y.Mono → x.WK Γ → x.WF Γ → y.WK Γ → y.WF Γ →
+theorem cfns_conv' {K N : Nat} (H : ConvBelow N) : ∀ m₀ : LV K,
+    (∀ {Γ s t c}, msz s t ≤ N → MonoR s → MonoR t → s.WK Γ → s.WF Γ → t.WK Γ → t.WF Γ → Fine Γ s t →
+      (cfns m₀).c Γ s t = some c → Conv s t (fnOf s c) ∧ Tot s (fnOf s c)) ∧
+    ∀ {Γ x y c}, msz x y ≤ N → MonoR x → MonoR y → x.WK Γ → x.WF Γ → y.WK Γ → y.WF Γ → Fine Γ x y →
       (cfns m₀).cA Γ (.ex [] x) (.ex [] y) = some c → Conv x y (fnOfA x c) ∧ Tot x (fnOfA x c) := by
   intro m₀
   induction m₀ using (InvImage.wf LV.v (lexF_wf (K + 2))).induction with
   | _ m₀ ih =>
-  refine ⟨fun {Γ s t c} ms mt sk sw tk tw h => ?_, fun {Γ x y c} ms mt sk sw tk tw h => ?_⟩
+  refine ⟨fun {Γ s t c} sz ms mt sk sw tk tw fi h => ?_, fun {Γ x y c} sz ms mt sk sw tk tw fi h => ?_⟩
   · rw [cfns] at h
     simp only [cS] at h
     split at h
@@ -767,6 +860,11 @@ theorem cfns_conv {K : Nat} : ∀ m₀ : LV K,
         ⟨((Row2.WK_iff _ _).mp sk).1 _ h, Row2.WF_of_fields sw.2.2 _ h⟩
       have okr' : ∀ {l c}, (l, c) ∈ r'.fields → c.WK Γ ∧ c.WF Γ := fun h =>
         ⟨((Row2.WK_iff _ _).mp tk).1 _ h, Row2.WF_of_fields tw.2.2 _ h⟩
+      have small : ∀ {l c c'}, (l, c) ∈ r.fields → (l, c') ∈ r'.fields → msz c c' ≤ N := fun h h' => by
+        have b₁ := (Row2.fields_bound r _ h).2
+        have b₂ := (Row2.fields_bound r' _ h').2
+        simp only [msz, tag, Sig2.ssz] at sz b₁ b₂
+        exact Nat.le_trans (msz_le _ _) (by omega)
       -- one field
       have fld : ∀ p ∈ r'.fields, ∃ k, r.lookup p.1 = some (cs p.1) ∧ r'.lookup p.1 = some p.2 ∧
           C.c Γ (cs p.1) p.2 = some k ∧ Conv (cs p.1) p.2 (fnOf (cs p.1) k) ∧
@@ -776,7 +874,8 @@ theorem cfns_conv {K : Nat} : ∀ m₀ : LV K,
         have hl := Row2.lookup_of_mem nr hmem
         have e : cs p.1 = c := by simp only [cs, hl, Option.getD_some]
         rw [e]
-        have := ihS (fr _ hmem) (fr' _ hp) (okr hmem).1 (okr hmem).2 (okr' hp).1 (okr' hp).2 hk
+        have := ihS (small hmem hp) (fr _ hmem) (fr' _ hp) (okr hmem).1 (okr hmem).2 (okr' hp).1 (okr' hp).2
+          (fi.fld nr hmem hp) hk
         exact ⟨k, hl, Row2.lookup_of_mem nr' hp, hk, this⟩
       have same : ∀ p ∈ r'.fields, ∀ k, r.lookup p.1 = some (cs p.1) → r'.lookup p.1 = some p.2 →
           C.c Γ (cs p.1) p.2 = some k → ∀ a w, gl p.1 a w → fnOf (cs p.1) k a w :=
@@ -788,7 +887,8 @@ theorem cfns_conv {K : Nat} : ∀ m₀ : LV K,
           ∀ w, Ev (b.erase.sub (ETm.cons v .var)) w → RecRel r r' gl v w := fun v hv => by
         refine coeRW_conv hv gl r' hb nr' tw.1.2 fun l c' c q k hm hac hk => ?_
         have hmem := Row2.access_mem hac
-        obtain ⟨-, tot⟩ := ihS (fr _ hmem) (fr' _ hm) (okr hmem).1 (okr hmem).2 (okr' hm).1 (okr' hm).2 hk
+        obtain ⟨-, tot⟩ := ihS (small hmem hm) (fr _ hmem) (fr' _ hm) (okr hmem).1 (okr hmem).2 (okr' hm).1 (okr' hm).2
+          (fi.fld nr hmem hm) hk
         refine ⟨fun γ => erase_closed k (ty.1 _ _ _ _ [] (okr hmem).1 (okr' hm).1 hk)
           (fun i hi => absurd hi (Nat.not_lt_zero i)), fun a ha => ⟨?_, fun w hw =>
             ⟨c, c', k, Row2.lookup_of_mem nr hmem, Row2.lookup_of_mem nr' hm, hk, ha, hw⟩⟩⟩
@@ -803,7 +903,19 @@ theorem cfns_conv {K : Nat} : ∀ m₀ : LV K,
         exact ⟨w, _, _, k, h₁, h₂, h₃, hw⟩
       · obtain ⟨w, hw⟩ := (body v hv).1
         exact ⟨w, hv, (lam_ev hv.val).mpr hw⟩
-    · cases ms
+    · -- row components
+      rename_i r r' _
+      cases ms with
+      | rcomp ms =>
+      cases mt with
+      | rcomp mt =>
+      simp only [Option.some.injEq] at h; subst h
+      obtain ⟨d₁, d₂⟩ := fi.rcomp
+      simp only [msz, tag, Sig2.ssz] at sz
+      obtain ⟨h₁, C₁, T₁⟩ := H (by simp only [msz, tag, Sig2.ssz]; omega) ms mt sk sw tk tw d₁
+      obtain ⟨h₂, C₂, T₂⟩ := H (by simp only [msz, tag, Sig2.ssz]; omega) mt ms tk tw sk sw d₂
+      exact ⟨.rcomp C₁ T₁ C₂ T₂ fun v w ⟨hv, k⟩ => .inl (((lam_ev hv.val).mp k).det .lam),
+        fun v hv => ⟨_, hv, (lam_ev hv.val).mpr .lam⟩⟩
     · cases ms
     · -- functors
       rename_i ks s₀ xA ks' s' xB _
@@ -820,8 +932,11 @@ theorem cfns_conv {K : Nat} : ∀ m₀ : LV K,
       simp only [Option.some.injEq] at h; subst h
       simp only [List.length_nil, List.nil_append, Sig2.subst_inst00] at hcd
       simp only [List.length_nil, List.nil_append, ASig2.subst_inst00] at hcc
-      obtain ⟨Cd, Td⟩ := ihS ms' ms tk.1 tw.2.1 sk.1 sw.2.1 hcd
-      obtain ⟨Cc, Tc⟩ := ihA mx mx' sk.2 sw.2.2.2 tk.2 tw.2.2.2 hcc
+      simp only [msz, tag, Sig2.ssz, ASig2.ssz] at sz
+      have b₁ := tag_le s'
+      have b₂ := tag_le x₀
+      obtain ⟨Cd, Td⟩ := ihS (by simp only [msz]; omega) ms' ms tk.1 tw.2.1 sk.1 sw.2.1 fi.fct.1 hcd
+      obtain ⟨Cc, Tc⟩ := ihA (by simp only [msz]; omega) mx mx' sk.2 sw.2.2.2 tk.2 tw.2.2.2 fi.fct.2 hcc
       have cld : ∀ γ, cd.erase.sub γ = cd.erase := fun γ =>
         erase_closed cd (ty.1 _ _ _ _ [] tk.1 sk.1 hcd) fun i hi => absurd hi (Nat.not_lt_zero i)
       have clc : ∀ γ, cc.erase.sub γ = cc.erase := fun γ =>
@@ -876,7 +991,7 @@ theorem cfns_conv {K : Nat} : ∀ m₀ : LV K,
     rename_i c₀ hc₀
     simp only [Option.some.injEq] at h; subst h
     simp only [List.length_nil, List.nil_append, Sig2.subst_inst00] at hc₀
-    obtain ⟨hC, hT⟩ := ihS ms mt sk sw tk tw hc₀
+    obtain ⟨hC, hT⟩ := ihS sz ms mt sk sw tk tw fi hc₀
     have cl : ∀ γ, c₀.erase.sub γ = c₀.erase := fun γ =>
       erase_closed c₀ (ty.1 _ _ _ _ [] sk tk hc₀) fun i hi => absurd hi (Nat.not_lt_zero i)
     have k' : ∀ {v w}, Inh x v → (Ev (.app (.lam (.unpack (.var 0) (.pack (.app c₀.erase (.var 0)))))
@@ -900,6 +1015,37 @@ theorem cfns_conv {K : Nat} : ∀ m₀ : LV K,
     exact ⟨hC.weaken fun v w ⟨hv, k⟩ => ⟨hv, (k' hv).mp k⟩, fun v hv => by
       obtain ⟨w, -, hw⟩ := hT v hv; exact ⟨w, hv, (k' hv).mpr hw⟩⟩
 
+open Interp in
+theorem convBelow : ∀ N : Nat, ConvBelow N
+  | 0 => by intro h; omega
+  | N + 1 => by
+      intro h ha hb ak aw bk bw d
+      obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (coeT_isSome ak aw bk bw (leT_of_monoR ha hb ak aw bk bw d))
+      exact ⟨_, (cfns_conv' (convBelow N) _).1 (by omega) ha hb ak aw bk bw (.inr d) hc⟩
+
+open Interp in
+/-- **The generated coercions are conversions**, defined on all values. -/
+theorem cfns_conv {K : Nat} (m₀ : LV K) :
+    (∀ {Γ s t c}, s.Mono → t.Mono → s.WK Γ → s.WF Γ → t.WK Γ → t.WF Γ → (cfns m₀).c Γ s t = some c →
+      Conv s t (fnOf s c) ∧ Tot s (fnOf s c)) ∧
+    ∀ {Γ x y c}, x.Mono → y.Mono → x.WK Γ → x.WF Γ → y.WK Γ → y.WF Γ →
+      (cfns m₀).cA Γ (.ex [] x) (.ex [] y) = some c → Conv x y (fnOfA x c) ∧ Tot x (fnOfA x c) :=
+  ⟨fun a b c d e f h => (cfns_conv' (convBelow _) m₀).1 (Nat.le_refl _) (.of a) (.of b) c d e f (.inl ⟨a, b⟩) h,
+    fun a b c d e f h => (cfns_conv' (convBelow _) m₀).2 (Nat.le_refl _) (.of a) (.of b) c d e f (.inl ⟨a, b⟩) h⟩
+
+open Interp in
+/-- The same with row components, along subtyping. -/
+theorem cfns_convR {K : Nat} (m₀ : LV K) {Γ : Ctx2} {s t : Sig2} {c : Tm} (ms : MonoR s) (mt : MonoR t) (sk : s.WK Γ)
+    (sw : s.WF Γ) (tk : t.WK Γ) (tw : t.WF Γ) (d : Sub2 Γ s t) (h : (cfns m₀).c Γ s t = some c) :
+    Conv s t (fnOf s c) ∧ Tot s (fnOf s c) :=
+  (cfns_conv' (convBelow _) m₀).1 (Nat.le_refl _) ms mt sk sw tk tw (.inr d) h
+
+open Interp in
+theorem cfns_convAR {K : Nat} (m₀ : LV K) {Γ : Ctx2} {x y : Sig2} {c : Tm} (mx : MonoR x) (my : MonoR y) (xk : x.WK Γ)
+    (xw : x.WF Γ) (yk : y.WK Γ) (yw : y.WF Γ) (d : Sub2 Γ x y) (h : (cfns m₀).cA Γ (.ex [] x) (.ex [] y) = some c) :
+    Conv x y (fnOfA x c) ∧ Tot x (fnOfA x c) :=
+  (cfns_conv' (convBelow _) m₀).2 (Nat.le_refl _) mx my xk xw yk yw (.inr d) h
+
 /-! ## Coherence -/
 
 open Interp in
@@ -920,7 +1066,7 @@ theorem coeT_two_ways {Γ : Ctx2} {s m₁ m₂ t : Sig2} {c₁ d₁ c₂ d₂ : 
   obtain ⟨D₂, U₂⟩ := one h₂ ht k₂ w₂ tk tw f₂
   obtain ⟨w, hw⟩ := Tot.seq C₁ T₁ U₁ sw w₁ v (Inh.l hβ hρ hv)
   obtain ⟨w', hw'⟩ := Tot.seq C₂ T₂ U₂ sw w₂ v' (Inh.r hβ hρ hv)
-  have := (Conv.comp h₁ C₁ D₁ sw w₁ tw).coherent (Conv.comp h₂ C₂ D₂ sw w₂ tw) sw tw hβ hρ hv hw hw'
+  have := (Conv.comp (.of h₁) C₁ D₁ sw w₁ tw).coherent (Conv.comp (.of h₂) C₂ D₂ sw w₂ tw) sw tw hβ hρ hv hw hw'
   have run : ∀ {m : Sig2} {c d : Tm} {v w : ETm}, (Fn.seq (fnOf s c) (fnOf m d)) v w →
       Ev (.app d.erase (.app c.erase v)) w := fun ⟨u, ⟨_, h⟩, ⟨hu, h'⟩⟩ => by
     cases h' with
@@ -939,7 +1085,7 @@ theorem coeT_trans_coherent {Γ : Ctx2} {s m t : Sig2} {c d e : Tm} (hs : s.Mono
   obtain ⟨E, V⟩ := (cfns_conv _).1 hs ht sk sw tk tw he
   obtain ⟨w, hw⟩ := Tot.seq C T U sw mw v (Inh.l hβ hρ hv)
   obtain ⟨w', hw'⟩ := V v' (Inh.r hβ hρ hv)
-  have := (Conv.comp hm C D sw mw tw).coherent E sw tw hβ hρ hv hw hw'
+  have := (Conv.comp (.of hm) C D sw mw tw).coherent E sw tw hβ hρ hv hw hw'
   obtain ⟨u, ⟨_, h⟩, ⟨hu, h'⟩⟩ := hw
   refine ⟨w, w', ?_, hw'.2, this⟩
   cases h' with

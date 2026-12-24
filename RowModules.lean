@@ -136,7 +136,9 @@ import RowModules.UndecidableSpec
 import RowModules.SubW
 import RowModules.SubWSound
 import RowModules.RealExamplesTests
+import RowModules.MonoR
 import RowModules.CoherenceHide
+import RowModules.ServerCoherent
 import RowModules.InterpRows
 import RowModules.InterpLib
 import RowModules.InterpHid

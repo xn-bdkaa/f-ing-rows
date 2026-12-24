@@ -37,7 +37,7 @@ terminate.
 | C5 | Completeness for the specification's subtyping, on a fragment | `leT_fct_complete`, `leAT_ex_complete`, `leT_trans_fct` | no binders inside the bodies, but any library of such functors (`leT_lib_complete`); types rooted |
 | C6 | Conservative over F-ing | `elabModule_iff_fing` | the fragment of `FingRules.lean` only |
 | C7 | Closed modules normalise; hidden types and rows cannot be observed | `elabModule_normalises`, `module_abstraction` | clients with integer results |
-| C8 | The choice of rows cannot be observed | `coeT_coherent`, `coeAT_coherent` | bodies without binders and without signature or row components, types named, rows anywhere (tails only in a result that hides something); compared with any choice of rows without binders |
+| C8 | The choice of rows cannot be observed | `coeT_coherent`, `coeAT_coherent` | bodies without binders and without signature or row components, types named, rows anywhere (tails only in a result that hides something); compared with any choice of rows without binders. With row components, for sealing with the exact remainder (`coeAT_coherent_exact`; covers `SERVER`) |
 
 C1 is the centre: the language, with examples from real libraries. C2 and C3 answer the question any reader
 of it will ask, whether checking is decidable. C4 to C6 make it credible, C7 and C8 say what programmers get.

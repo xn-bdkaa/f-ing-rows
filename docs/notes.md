@@ -2210,6 +2210,6 @@ for hidden rows that are record tails.
 induction, as a functor swaps them. A conversion was assumed to be defined on the values of an instance; the argument of a
 functor is related through two different rows and need not be such a value. It is enough that it has the structure of one
 (`Inh`, redefined), since converting a functor only wraps it. `seal_coherent` and `fct_coherent` now have no condition
-on where rows occur, so sealing with `SERVER` is covered, once the component `row internal` is removed (corrected 2026-12-24). `fct_coherent_ex` still asks that the hidden rows are record
+on where rows occur, so sealing with `SERVER` is covered, once the component `row internal` is removed (corrected 2026-12-24; later that day proved with it, `coeAT_coherent_exact`). `fct_coherent_ex` still asks that the hidden rows are record
 tails, and the parameters too when the left result hides something: there the two sides have unknown rows, and `RowR`
 relates only through a known record.

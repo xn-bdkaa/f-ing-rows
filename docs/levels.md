@@ -140,7 +140,9 @@ may be incomplete.
    something. Without binders,
    the signature passed through on the way does not matter either (`CoherenceMono.lean`). The checker's
    own coercions are covered: its rows have no binders inside, and all choices use the same types (`coeT_coherent`, `coeAT_coherent`,
-   2026-12-24). Proviso: the rows compared with have no binders inside. Not covered: polymorphic functors
+   2026-12-24). Proviso: the rows compared with have no binders inside.
+   Sealing with a signature that names its hidden row, like `SERVER`, is covered when the exact remainder will do
+   (`coeAT_coherent_exact`, `ServerCoherent.lean`). Not covered: polymorphic functors
    inside. Tested on 476
    pairs with several rows that work, 8,128 runs, no difference (`Archive/Coherence.lean`).
 

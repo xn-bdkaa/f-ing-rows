@@ -96,7 +96,7 @@ whole libraries.
 **Theorem 6.4 (libraries).** Let `Σ` and `Σ'` be built from values, types, structures, and signature and row components, with functors that
 satisfy the conditions of part 1 anywhere in them, and with the same conditions on what a signature component hides. Then the checker accepts `Σ ≤ Σ'` if and only if Figure 2 derives it.
 
-`SERVER` itself, with its component `internal`, is outside of these theorems. For rows that are found at such a component, Theorem 5.1 applies.
+`SERVER` itself, with its component `internal`, is outside of these theorems. When the exact remainder will do, as there, Theorem 5.1 applies.
 
 **Corollary 6.5.** On these fragments, what the checker accepts is transitive: if it accepts `Σ₁ ≤ Σ₂` and `Σ₂ ≤ Σ₃`, for any `Σ₂`, it accepts `Σ₁ ≤ Σ₃`.
 

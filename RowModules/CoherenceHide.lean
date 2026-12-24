@@ -125,7 +125,7 @@ section Positive
 variable {β : String → VRel} {Γ : Ctx2} {ks : List Kind2}
 
 /-- Rows occur positively in a first-order signature. -/
-theorem V_mono_FO {t : Sig2} (mt : t.Mono) : t.RowFO ks.length → t.WF (ks ++ Γ) → t.WK (ks ++ Γ) →
+theorem V_mono_FO {t : Sig2} (mt : MonoR t) : t.RowFO ks.length → t.WF (ks ++ Γ) → t.WK (ks ++ Γ) →
     ∀ {ρ₁ ρ₂ : REnv},
     (∀ j (hj : j < ks.length) L, ks[j] = .row L → ∀ u u', ρ₁ j u u' → ρ₂ j u u') →
     (∀ i, (∀ (hi : i < ks.length) L, ks[i] ≠ .row L) → ρ₁ i = ρ₂ i) →
@@ -155,6 +155,7 @@ theorem V_mono_FO {t : Sig2} (mt : t.Mono) : t.RowFO ks.length → t.WF (ks ++ �
   induction mt with
   | val => intro _ _ tk _ _ _ h _ _ hv; rwa [← flat tk (fun _ h => by simp [Sig2.rowFv] at h) h]
   | typ => intro _ _ tk _ _ _ h _ _ hv; rwa [← flat tk (fun _ h => by simp [Sig2.rowFv] at h) h]
+  | rcomp => intro fo _ tk _ _ _ h _ _ hv; rwa [← flat tk fo h]
   | fct => intro fo _ tk _ _ _ h _ _ hv; rwa [← flat tk fo h]
   | @str r nr _ ih =>
     intro fo tw tk ρ₁ ρ₂ hr h v v' hv
@@ -176,14 +177,18 @@ section Hide
 variable {Δ : Ctx2} {ky kx : List Kind2} {us : Nat → Ty} {vs : Nat → Tail2}
 
 /-- **Forgetting is a conversion.** -/
-theorem fgt_conv {t : Sig2} (mt : t.Mono) : t.RowFO ky.length → t.WF (ky ++ Δ) →
+theorem fgt_conv {t : Sig2} (mt : MonoR t) : t.RowFO ky.length → t.WF (ky ++ Δ) →
     (t.subst (Subst2.inst ky.length kx.length us vs)).WF (kx ++ Δ) →
-    (t.subst (Subst2.inst ky.length kx.length us vs)).Mono →
+    MonoR (t.subst (Subst2.inst ky.length kx.length us vs)) →
     Conv (t.subst (Subst2.inst ky.length kx.length us vs)) (t.subst (Subst2.inst ky.length kx.length us nilRows))
       (fun v w => Inh (t.subst (Subst2.inst ky.length kx.length us vs)) v ∧ w = fgtS ky.length t v) := by
   induction mt with
   | val => exact fun _ _ _ _ => .val fun v w h => h.2.symm
   | typ => exact fun _ _ _ _ => .typ fun v w h => h.2.symm
+  | rcomp =>
+    intro fo _ w m
+    rw [inst_rows_out (rs' := vs) (rs := nilRows) fo]
+    exact (Conv.refl m w).weaken fun v u h => ⟨h.2.symm, h.1⟩
   | fct =>
     intro fo _ w m
     rw [inst_rows_out (rs' := vs) (rs := nilRows) fo]
@@ -287,13 +292,13 @@ theorem topR_vals {β : String → VRel} (hβ : ∀ b, (β b).Vals) {ρ : REnv} 
 variable {β : String → VRel} {ρ R' : REnv} {vs₁ vs₂ : Nat → Tail2}
 
 /-- **What is related without the hidden rows is related with them.** -/
-theorem fgt_raise (hβ : ∀ b, (β b).Vals) {t : Sig2} (mt : t.Mono) : t.RowFO ky.length → t.WK (ky ++ Δ) →
+theorem fgt_raise (hβ : ∀ b, (β b).Vals) {t : Sig2} (mt : MonoR t) : t.RowFO ky.length → t.WK (ky ++ Δ) →
     t.WF (ky ++ Δ) → ∀ {v v' : ETm}, Inh (t.subst (Subst2.inst ky.length kx.length us vs₁)) v →
     Inh (t.subst (Subst2.inst ky.length kx.length us vs₂)) v' →
     (t.subst (Subst2.inst ky.length kx.length us nilRows)).tr.V β (REnv.ext kx.length R' ρ)
       (fgtS ky.length t v) (fgtS ky.length t v') →
     t.tr.V β (REnv.ext ky.length (topR β (REnv.ext kx.length R' ρ) ky us) ρ) v v' := by
-  have flat : ∀ {t : Sig2}, t.Mono → t.RowFO ky.length → t.WK (ky ++ Δ) → t.WF (ky ++ Δ) →
+  have flat : ∀ {t : Sig2}, MonoR t → t.RowFO ky.length → t.WK (ky ++ Δ) → t.WF (ky ++ Δ) →
       (∀ j ∈ t.rowFv, ky.length ≤ j) → ∀ {v v' : ETm},
       (t.subst (Subst2.inst ky.length kx.length us nilRows)).tr.V β (REnv.ext kx.length R' ρ) v v' →
       t.tr.V β (REnv.ext ky.length (topR β (REnv.ext kx.length R' ρ) ky us) ρ) v v' := by
@@ -313,6 +318,7 @@ theorem fgt_raise (hβ : ∀ b, (β b).Vals) {t : Sig2} (mt : t.Mono) : t.RowFO 
   induction mt with
   | val => exact fun fo tk tw _ _ _ _ h => flat .val fo tk tw (fun _ h => by simp [Sig2.rowFv] at h) h
   | typ => exact fun fo tk tw _ _ _ _ h => flat .typ fo tk tw (fun _ h => by simp [Sig2.rowFv] at h) h
+  | rcomp mt => exact fun fo tk tw _ _ _ _ h => flat (.rcomp mt) fo tk tw fo h
   | fct ms mt => exact fun fo tk tw _ _ _ _ h => flat (.fct ms mt) fo tk tw fo h
   | @str r nr _ ih =>
     intro fo tk tw v v' iv iv' h
@@ -439,6 +445,8 @@ theorem Conv.ren {s t : Sig2} {g : Fn} (h : Conv s t g) : Conv (s.rename f) (t.r
   induction h with
   | val e => exact .val e
   | typ e => exact .typ e
+  | rcomp _ ta _ tb e ih₁ ih₂ =>
+    exact .rcomp ih₁ (ta.ren f) ih₂ (tb.ren f) fun v w k => (e v w k).imp id fun ⟨h, h'⟩ => ⟨by rw [h], h'⟩
   | @fct s x s' x' _ _ _ _ _ td tc e ih₁ ih₂ =>
     simp only [Sig2.rename, ASig2.rename, List.length_nil, z]
     exact .fct ih₁ ih₂ (td.ren f) (tc.ren f) e
@@ -516,7 +524,7 @@ theorem RowR.weaken {β : String → VRel} {ρ : REnv} {Δ : Ctx2} (kx : List Ki
 
 /-- The functor's result, with the parameters `ks` next to its own binders `kx` and not above them. -/
 theorem pull_V {β : String → VRel} {Γ : Ctx2} {ks ks' kx : List Kind2} {ts : Nat → Ty} {rs₁ rs₂ : Nat → Tail2}
-    {ρ R' R₀ : REnv} {C : Sig2} (mC : C.Mono) (ck : C.WK (kx ++ (ks ++ Γ))) (cw : C.WF (kx ++ (ks ++ Γ)))
+    {ρ R' R₀ : REnv} {C : Sig2} (mC : MonoR C) (ck : C.WK (kx ++ (ks ++ Γ))) (cw : C.WF (kx ++ (ks ++ Γ)))
     (fo : (C.rename (pull kx.length ks.length ks'.length)).RowFO ks.length ∨ kx = []) {q q' : ETm}
     (h : C.tr.V β (REnv.ext kx.length R₀ (REnv.ext ks.length
       (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₂) ρ)) q q') :
@@ -554,7 +562,7 @@ theorem pull_V {β : String → VRel} {Γ : Ctx2} {ks ks' kx : List Kind2} {ts :
     rw [e₁, e₂, e₂]
     simp only [List.length_nil, ext_zero, List.nil_append] at h ⊢
     exact h
-  refine V_mono_FO (Γ := kx ++ (ks' ++ Γ)) (Mono_rename mC _) fo (Sig2.WF_rename hπ C cw) (Sig2.WK_rename hπ C ck)
+  refine V_mono_FO (Γ := kx ++ (ks' ++ Γ)) (mC.rename _) fo (Sig2.WF_rename hπ C cw) (Sig2.WK_rename hπ C ck)
     (fun j hj L hL u u' hu => ?_) (fun i hi => ?_) h
   · simp only [REnv.ext, hj, ite_true, parR_row hj hL] at hu ⊢
     exact hu.weaken kx R₀
@@ -581,7 +589,7 @@ theorem RowsOk.shift {Δ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat �
     fun i p hp => ?_⟩
   simp only [Tail2.shift, Tail2.rename_fields] at hp
   obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-  exact Mono_rename (h.mono i q hq) _
+  exact (h.mono i q hq).rename _
 
 theorem RowsOk.nil {Δ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2} (h : RowsOk Δ ks ts rs) :
     RowsOk Δ ks ts nilRows :=
@@ -597,14 +605,15 @@ def Hides (Δ : Ctx2) (kx : List Kind2) (a : Sig2) (ky : List Kind2) (b : Sig2) 
 
 /-- What such a coercion does to packages. -/
 theorem Hides.fn {Δ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {us : Nat → Ty} {vs : Nat → Tail2} {c : Tm}
-    (h : Hides Δ kx a ky b us vs c) (ma : a.Mono) (ak : a.WK (kx ++ Δ)) (aw : a.WF (kx ++ Δ))
-    (mb : (b.subst (Subst2.inst ky.length kx.length us vs)).Mono)
+    (h : Hides Δ kx a ky b us vs c) (ma : MonoR a) (ak : a.WK (kx ++ Δ)) (aw : a.WF (kx ++ Δ))
+    (d : Sub2 (kx ++ Δ) a (b.subst (Subst2.inst ky.length kx.length us vs)))
+    (mb : MonoR (b.subst (Subst2.inst ky.length kx.length us vs)))
     (bk : (b.subst (Subst2.inst ky.length kx.length us vs)).WK (kx ++ Δ))
     (bw : (b.subst (Subst2.inst ky.length kx.length us vs)).WF (kx ++ Δ)) :
     ∃ k : Fn, Conv a (b.subst (Subst2.inst ky.length kx.length us vs)) k ∧ Tot a k ∧
       (∀ γ, c.erase.sub γ = c.erase) ∧ ∀ q e, k q e → Ev (.app c.erase (.pack q)) (.pack e) := by
   rcases h with ⟨_, _, k, hk, r⟩ | ⟨rfl, rfl, e, r⟩
-  · obtain ⟨D, T⟩ := (cfns_conv _).1 ma mb ak aw bk bw hk
+  · obtain ⟨D, T⟩ := cfns_convR _ ma mb ak aw bk bw d hk
     have cl := gen_closed ak bk hk
     refine ⟨_, D, T, fun γ => by rw [r]; simp only [ETm.sub, cl, ETm.up], fun q e ⟨iq, h⟩ => ?_⟩
     rw [r, lam_ev (.pack iq.val)]
@@ -632,13 +641,19 @@ def FctInstEx (Γ : Ctx2) (ks : List Kind2) (s : Sig2) (kx : List Kind2) (C : Si
 `ks`, and hide different rows behind `ky`. The types are the same for both, as they are read off the
 argument and the result (`TyRooted`). -/
 theorem fct_coherent_ex {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig2} {ts us : Nat → Ty}
-    {rs₁ rs₂ vs₁ vs₂ : Nat → Tail2} {c₁ c₂ : Tm} (ms : s.Mono) (mC : C.Mono) (ms' : s'.Mono) (mC' : C'.Mono)
+    {rs₁ rs₂ vs₁ vs₂ : Nat → Tail2} {c₁ c₂ : Tm} (ms : MonoR s) (mC : MonoR C) (ms' : MonoR s') (mC' : MonoR C')
     (fk : (Sig2.fct ks s (.ex kx C)).WK Γ) (fw : (Sig2.fct ks s (.ex kx C)).WF Γ)
     (gk : (Sig2.fct ks' s' (.ex ky C')).WK Γ) (gw : (Sig2.fct ks' s' (.ex ky C')).WF Γ)
     (fC : (C.rename (pull kx.length ks.length ks'.length)).RowFO ks.length ∨ kx = [])
     (fC' : C'.RowFO ky.length)
     (o₁ : RowsOk (ks' ++ Γ) ks ts rs₁) (o₂ : RowsOk (ks' ++ Γ) ks ts rs₂)
     (p₁ : RowsOk (kx ++ (ks' ++ Γ)) ky us vs₁) (p₂ : RowsOk (kx ++ (ks' ++ Γ)) ky us vs₂)
+    (b₁ : Sub2 (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts rs₁)) ∧
+      Sub2 (kx ++ (ks' ++ Γ)) (C.subst ((Subst2.inst ks.length ks'.length ts rs₁).lift kx.length))
+        (C'.subst (Subst2.inst ky.length kx.length us vs₁)))
+    (b₂ : Sub2 (ks' ++ Γ) s' (s.subst (Subst2.inst ks.length ks'.length ts rs₂)) ∧
+      Sub2 (kx ++ (ks' ++ Γ)) (C.subst ((Subst2.inst ks.length ks'.length ts rs₂).lift kx.length))
+        (C'.subst (Subst2.inst ky.length kx.length us vs₂)))
     (h₁ : FctInstEx Γ ks s kx C ks' s' ky C' ts rs₁ us vs₁ c₁)
     (h₂ : FctInstEx Γ ks s kx C ks' s' ky C' ts rs₂ us vs₂ c₂)
     {β : String → VRel} {ρ : REnv} (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals) {v v' : ETm}
@@ -647,10 +662,10 @@ theorem fct_coherent_ex {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig
   obtain ⟨_, _, d₁, e₁, hd₁, he₁, r₁⟩ := h₁
   obtain ⟨_, _, d₂, e₂, hd₂, he₂, r₂⟩ := h₂
   -- the domain
-  obtain ⟨sm₁, sk₁, sw₁⟩ := good_inst o₁.tys o₁.fits.lacks o₁.wf o₁.mono ms fk.1 fw.2.1
-  obtain ⟨sm₂, sk₂, sw₂⟩ := good_inst o₂.tys o₂.fits.lacks o₂.wf o₂.mono ms fk.1 fw.2.1
-  obtain ⟨D₁, T₁⟩ := (cfns_conv _).1 ms' sm₁ gk.1 gw.2.1 sk₁ sw₁ hd₁
-  obtain ⟨D₂, T₂⟩ := (cfns_conv _).1 ms' sm₂ gk.1 gw.2.1 sk₂ sw₂ hd₂
+  obtain ⟨sm₁, sk₁, sw₁⟩ := good_instR o₁.tys o₁.fits.lacks o₁.wf o₁.mono ms fk.1 fw.2.1
+  obtain ⟨sm₂, sk₂, sw₂⟩ := good_instR o₂.tys o₂.fits.lacks o₂.wf o₂.mono ms fk.1 fw.2.1
+  obtain ⟨D₁, T₁⟩ := cfns_convR _ ms' sm₁ gk.1 gw.2.1 sk₁ sw₁ b₁.1 hd₁
+  obtain ⟨D₂, T₂⟩ := cfns_convR _ ms' sm₂ gk.1 gw.2.1 sk₂ sw₂ b₂.1 hd₂
   have kd₁ := gen_closed gk.1 sk₁ hd₁
   have kd₂ := gen_closed gk.1 sk₂ hd₂
   -- the result, with the parameters next to its own binders
@@ -658,22 +673,24 @@ theorem fct_coherent_ex {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig
     pull_renOk
   have ck : C.WK (kx ++ (ks ++ Γ)) := fk.2
   have cw : C.WF (kx ++ (ks ++ Γ)) := fw.2.2.2
-  have mD := Mono_rename mC (pull kx.length ks.length ks'.length)
+  have mD := mC.rename (pull kx.length ks.length ks'.length)
   have dk := Sig2.WK_rename hπ C ck
   have dw := Sig2.WF_rename hπ C cw
   have q₁ := o₁.shift kx
   have q₂ := o₂.shift kx
-  have g₁ := good_inst (Γ := kx ++ (ks' ++ Γ)) (ks' := []) q₁.tys q₁.fits.lacks q₁.wf q₁.mono mD dk dw
-  have g₂ := good_inst (Γ := kx ++ (ks' ++ Γ)) (ks' := []) q₂.tys q₂.fits.lacks q₂.wf q₂.mono mD dk dw
-  rw [← pull_inst] at he₁ he₂
+  have g₁ := good_instR (Γ := kx ++ (ks' ++ Γ)) (ks' := []) q₁.tys q₁.fits.lacks q₁.wf q₁.mono mD dk dw
+  have g₂ := good_instR (Γ := kx ++ (ks' ++ Γ)) (ks' := []) q₂.tys q₂.fits.lacks q₂.wf q₂.mono mD dk dw
+  have cod₁ := b₁.2
+  have cod₂ := b₂.2
+  rw [← pull_inst] at he₁ he₂ cod₁ cod₂
   -- the common target, without the hidden rows
   have ck' : C'.WK (ky ++ (ks' ++ Γ)) := gk.2
   have cw' : C'.WF (ky ++ (ks' ++ Γ)) := gw.2.2.2
-  obtain ⟨jm₁, jk₁, jw₁⟩ := good_inst p₁.tys p₁.fits.lacks p₁.wf p₁.mono mC' ck' cw'
-  obtain ⟨jm₂, jk₂, jw₂⟩ := good_inst p₂.tys p₂.fits.lacks p₂.wf p₂.mono mC' ck' cw'
-  obtain ⟨-, -, tw⟩ := good_inst p₁.nil.tys p₁.nil.fits.lacks p₁.nil.wf p₁.nil.mono mC' ck' cw'
-  obtain ⟨k₁, E₁, U₁, ke₁, run₁⟩ := he₁.fn g₁.1 g₁.2.1 g₁.2.2 jm₁ jk₁ jw₁
-  obtain ⟨k₂, E₂, U₂, ke₂, run₂⟩ := he₂.fn g₂.1 g₂.2.1 g₂.2.2 jm₂ jk₂ jw₂
+  obtain ⟨jm₁, jk₁, jw₁⟩ := good_instR p₁.tys p₁.fits.lacks p₁.wf p₁.mono mC' ck' cw'
+  obtain ⟨jm₂, jk₂, jw₂⟩ := good_instR p₂.tys p₂.fits.lacks p₂.wf p₂.mono mC' ck' cw'
+  obtain ⟨-, -, tw⟩ := good_instR p₁.nil.tys p₁.nil.fits.lacks p₁.nil.wf p₁.nil.mono mC' ck' cw'
+  obtain ⟨k₁, E₁, U₁, ke₁, run₁⟩ := he₁.fn g₁.1 g₁.2.1 g₁.2.2 cod₁ jm₁ jk₁ jw₁
+  obtain ⟨k₂, E₂, U₂, ke₂, run₂⟩ := he₂.fn g₂.1 g₂.2.1 g₂.2.2 cod₂ jm₂ jk₂ jw₂
   have F₁ := E₁.comp jm₁ (fgt_conv mC' fC' cw' jw₁ jm₁) g₁.2.2 jw₁ tw
   have F₂ := E₂.comp jm₂ (fgt_conv mC' fC' cw' jw₂ jm₂) g₂.2.2 jw₂ tw
   obtain ⟨vv, vv'⟩ := V_vals hβ _ hρ hv
@@ -789,7 +806,7 @@ its own coercions, with no condition on the rows it finds. -/
 theorem RowsOk.of_spec {Δ : Ctx2} {ks : List Kind2} {ts : Nat → Ty} {rs : Nat → Tail2}
     (w : Subst2.WitSpec Δ ks ts rs) (m : ∀ i, ∀ p ∈ (rs i).fields, p.2.Mono) : RowsOk Δ ks ts rs :=
   ⟨fun i hi hk => by have := w.1 i hi; rw [hk] at this; exact this, w.2,
-    fun i hi L hk => by have := w.1 i hi; rw [hk] at this; exact ⟨this.1, this.2.1⟩, m⟩
+    fun i hi L hk => by have := w.1 i hi; rw [hk] at this; exact ⟨this.1, this.2.1⟩, fun i p hp => .of (m i p hp)⟩
 
 theorem cfns_hides_ok {K : Nat} {m₀ : LV K} {Δ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {c : Tm}
     (ma : a.Mono) (mb : b.Mono) (ak : a.WK (kx ++ Δ)) (aw : a.WF (kx ++ Δ)) (bk : b.WK (ky ++ Δ))
@@ -1000,8 +1017,13 @@ theorem choice_coherent {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig
   rw [b₁] at b₂; cases b₂
   have e₁ : ∀ i (hi : i < ks.length), ks[i] = .ty → ts₁ i = ts₂ i := fun i hi hk => (x₁ i hi hk).symm.trans (x₂ i hi hk)
   have e₂ : ∀ i (hi : i < ky.length), ky[i] = .ty → us₁ i = us₂ i := fun i hi hk => (y₁ i hi hk).symm.trans (y₂ i hi hk)
-  exact fct_coherent_ex ms mC ms' mC' fk fw gk gw hC fC' h₁.par
+  have r₂ := inst_agree (Γ := Γ) (m := ks'.length) (rs := rs₂) (rs' := rs₂) e₁ fun _ _ _ _ => rfl
+  have r₃ := (inst_agree (Γ := ks' ++ Γ) (m := kx.length) (rs := vs₂) (rs' := vs₂) e₂ fun _ _ _ _ => rfl).1 C' gk.2
+  have r₄ := r₂.2 (.ex kx C) fk.2
+  simp only [ASig2.subst, ASig2.ex.injEq, true_and] at r₄
+  exact fct_coherent_ex (.of ms) (.of mC) (.of ms') (.of mC') fk fw gk gw hC fC' h₁.par
     ⟨h₁.par.tys, h₂.par.fits, h₂.par.wf, h₂.par.mono⟩ h₁.hid ⟨h₁.hid.tys, h₂.hid.fits, h₂.hid.wf, h₂.hid.mono⟩
+    ⟨h₁.dom, h₁.cod⟩ ⟨by rw [r₂.1 s fk.1]; exact h₂.dom, by rw [r₃, r₄]; exact h₂.cod⟩
     h₁.coe (h₂.coe.types fk gk e₁ e₂) hβ hρ hv
 
 /-- **The official coercion is one of the choices.** -/
@@ -1105,11 +1127,12 @@ theorem SealInst.types {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {ts ts' : N
   exact ⟨K, m, k, by
     rw [(inst_agree (Γ := Γ) (m := kx.length) (rs := rs) (rs' := rs) e fun _ _ _ _ => rfl).1 b bk]; exact hk, r⟩
 
-/-- **Sealing: it does not matter which rows the checker hides.** Its coercion and that of any other choice take
-related packages to related packages. -/
-theorem coeAT_coherent {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {c c' : Tm} (ma : a.Mono) (mb : b.Mono)
+/-- Two ways of hiding, one of which may be the identity. -/
+theorem hides_coherent {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {c c' : Tm} (ma : MonoR a) (mb : MonoR b)
     (ak : a.WK (kx ++ Γ)) (aw : a.WF (kx ++ Γ)) (bk : b.WK (ky ++ Γ)) (bw : (ASig2.ex ky b).WF Γ)
-    (ty : TyRooted ky b) (h : coeAT Γ (.ex kx a) (.ex ky b) = some c) {ts : Nat → Ty} {rs : Nat → Tail2}
+    (ty : TyRooted ky b) {us : Nat → Ty} {vs : Nat → Tail2} (hh : Hides Γ kx a ky b us vs c)
+    (o₁ : RowsOk (kx ++ Γ) ky us vs) (d₁ : Sub2 (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length us vs)))
+    {ts : Nat → Ty} {rs : Nat → Tail2}
     (o : RowsOk (kx ++ Γ) ky ts rs) (d : Sub2 (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length ts rs)))
     (i : SealInst Γ kx a ky b ts rs c') {β : String → VRel} {ρ : REnv} (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals)
     {v v' : ETm} (hv : (ASig2.ex kx a).tr.V β ρ v v') :
@@ -1123,8 +1146,9 @@ theorem coeAT_coherent {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {c c' : Tm}
     obtain ⟨t', r', w', e'⟩ := wits_of_sub (m := kx.length) bw.2 bw.1 ty aw d₁.choose_spec
     rw [w] at w'; cases w'
     have g : ∀ i (hi : i < ky.length), ky[i] = .ty → us i = ts i := fun i hi hk => (e' i hi hk).symm.trans (e i hi hk)
-    exact seal_coherent ma mb ak aw bk bw.2 o₁ ⟨o₁.tys, o.fits, o.wf, o.mono⟩ i₁ (i.types bk g) hβ hρ hv
-  obtain ⟨us, vs, hh, o₁, d₁⟩ := coeAT_rowsOk ma mb ak aw bk bw ty h
+    exact seal_coherent ma mb ak aw bk bw.2 o₁ ⟨o₁.tys, o.fits, o.wf, o.mono⟩ d₁ (by
+      rw [(inst_agree (Γ := Γ) (m := kx.length) (rs := rs) (rs' := rs) g fun _ _ _ _ => rfl).1 b bk]; exact d)
+      i₁ (i.types bk g) hβ hρ hv
   rcases hh with i₁ | ⟨rfl, rfl, e, r⟩
   · exact two o₁ d₁ i₁
   · -- the identity, against each variable for itself
@@ -1147,5 +1171,126 @@ theorem coeAT_coherent {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {c c' : Tm}
     cases vv with
     | pack qq =>
     rw [(id_ev qq).mp p₂]
+
+/-- **Sealing: it does not matter which rows the checker hides.** Its coercion and that of any other choice take
+related packages to related packages. -/
+theorem coeAT_coherent {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {c c' : Tm} (ma : a.Mono) (mb : b.Mono)
+    (ak : a.WK (kx ++ Γ)) (aw : a.WF (kx ++ Γ)) (bk : b.WK (ky ++ Γ)) (bw : (ASig2.ex ky b).WF Γ)
+    (ty : TyRooted ky b) (h : coeAT Γ (.ex kx a) (.ex ky b) = some c) {ts : Nat → Ty} {rs : Nat → Tail2}
+    (o : RowsOk (kx ++ Γ) ky ts rs) (d : Sub2 (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length ts rs)))
+    (i : SealInst Γ kx a ky b ts rs c') {β : String → VRel} {ρ : REnv} (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals)
+    {v v' : ETm} (hv : (ASig2.ex kx a).tr.V β ρ v v') :
+    (ASig2.ex ky b).tr.E β ρ (.app c.erase v) (.app c'.erase v') :=
+  let ⟨_, _, hh, o₁, d₁⟩ := coeAT_rowsOk ma mb ak aw bk bw ty h
+  hides_coherent (.of ma) (.of mb) ak aw bk bw ty hh o₁ d₁ o d i hβ hρ hv
+
+/-! ### Signatures that name the row they hide
+
+With a row component in the signature, as `row internal` in `SERVER`, the theorem holds between any two choices
+(`hides_coherent`). For the checker's own choice, it must be known that its rows are of the right kind. They are when
+the exact remainder will do, since then that is what it takes. -/
+
+theorem MonoR.lookupPath : ∀ (p : List Label) {s u : Sig2}, MonoR s → s.lookupPath p = some u → MonoR u
+  | [], _, _, h, e => by simp only [Sig2.lookupPath, Option.some.injEq] at e; exact e ▸ h
+  | l :: p, _, u, h, e => by
+      cases h with
+      | @str r _ f =>
+        simp only [Sig2.lookupPath] at e
+        split at e
+        · rename_i c hc; exact MonoR.lookupPath p (f _ (List.mem_of_lookup hc)) e
+        · cases e
+      | _ => simp [Sig2.lookupPath] at e
+
+theorem rem_monoR {rs rt : Row2} {w : Tail2} (h : Row2.rem rs rt = some w) (m : MonoR (.str rs)) :
+    ∀ p ∈ w.fields, MonoR p.2 := by
+  cases m with
+  | str _ f =>
+  simp only [Row2.rem] at h
+  split at h
+  · cases h
+    intro q hq
+    simp only [Tail2.fields, Row2.ofFlat_fields] at hq
+    exact f q (List.mem_filter.mp hq).1
+  · cases h
+
+theorem wits_monoR {ks : List Kind2} {src tgt : Sig2} {w : Wit} (h : wits ks src tgt = some w) (hs : MonoR src) :
+    (∀ i, ∀ p ∈ (w.2 i).fields, MonoR p.2) ∧ ∀ i, (∀ L, ks[i]? ≠ some (.row L)) → w.2 i = .var 0 := by
+  have o : ∀ i, (∀ L, ks[i]? ≠ some (.row L)) → w.2 i = .var 0 := by
+    simp only [wits, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    obtain ⟨tsL, -, rsL, hrs, rfl⟩ := h
+    exact (mapM_slots (g := fun i _ => rowWit src tgt i) hrs).2
+  refine ⟨fun i p hp => ?_, o⟩
+  by_cases hL : ∃ L, ks[i]? = some (.row L)
+  · obtain ⟨L, hL⟩ := hL
+    obtain ⟨hi, hk⟩ := List.getElem?_eq_some_iff.mp hL
+    have e := wits_rows (ts := w.1) (rs := w.2) h i hi L hk
+    simp only [rowWit, Option.bind_eq_bind, Option.bind_eq_some_iff] at e
+    obtain ⟨p', -, st, -, ss, hss, e⟩ := e
+    have m := MonoR.lookupPath p' hs hss
+    split at e
+    · exact rem_monoR e m p hp
+    · cases m with | rcomp m => exact rem_monoR e m p hp
+    · cases e
+  · rw [o i fun L h => hL ⟨L, h⟩] at hp; simp [Tail2.fields] at hp
+
+/-- **Sealing with a signature that names its hidden rows**: if the exact remainder will do, the checker takes it, and
+its coercion agrees with that of any other choice. -/
+theorem coeAT_coherent_exact {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {c c' : Tm} (ma : MonoR a) (mb : MonoR b)
+    (ak : a.WK (kx ++ Γ)) (aw : a.WF (kx ++ Γ)) (bk : b.WK (ky ++ Γ)) (bw : (ASig2.ex ky b).WF Γ)
+    (ty : TyRooted ky b) {w : Wit} (hw : wits ky a b = some w) (fw : WitFits (kx ++ Γ) ky w.2)
+    (dw : Sub2 (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length w.1 w.2)))
+    (h : coeAT Γ (.ex kx a) (.ex ky b) = some c) {ts : Nat → Ty} {rs : Nat → Tail2}
+    (o : RowsOk (kx ++ Γ) ky ts rs) (d : Sub2 (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length ts rs)))
+    (i : SealInst Γ kx a ky b ts rs c') {β : String → VRel} {ρ : REnv} (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals)
+    {v v' : ETm} (hv : (ASig2.ex kx a).tr.V β ρ v v') :
+    (ASig2.ex ky b).tr.E β ρ (.app c.erase v) (.app c'.erase v') := by
+  obtain ⟨wm, wo⟩ := wits_monoR hw ma
+  have wok := wits_ok (ts := w.1) (rs := w.2) hw ak aw
+  have o₁ : RowsOk (kx ++ Γ) ky w.1 w.2 := ⟨wok.1, fw, wok.2, wm⟩
+  have key : ∃ us vs, Hides Γ kx a ky b us vs c ∧ RowsOk (kx ++ Γ) ky us vs ∧
+      Sub2 (kx ++ Γ) a (b.subst (Subst2.inst ky.length kx.length us vs)) := by
+    simp only [coeAT] at h
+    rw [cfns] at h
+    simp only [cAS] at h
+    split at h
+    · rename_i e
+      have e := beqA_eq e
+      simp only [ASig2.ex.injEq] at e
+      obtain ⟨rfl, rfl⟩ := e
+      simp only [Option.some.injEq] at h
+      exact ⟨Ty.var, Tail2.var, .inr ⟨rfl, rfl, by rw [Sig2.subst_ext (Subst2.inst_self _), Sig2.subst_id],
+        by rw [← h]; rfl⟩, .of_spec (Subst2.WitSpec.self Γ kx) (fun i p hp => by simp [Tail2.fields] at hp),
+        by rw [Sig2.subst_ext (Subst2.inst_self _), Sig2.subst_id]; exact Sub2.refl _ _⟩
+    split at h
+    case isFalse => cases h
+    split at h
+    · cases h
+    rename_i us vs hp
+    split at h
+    case h_2 => cases h
+    rename_i k hk
+    simp only [Option.some.injEq] at h
+    have hf := (Option.filter_eq_some_iff.mp hp).1
+    -- the exact remainder passes the checks, and it comes first
+    have lvB : lvlWitsB maxLv ky w.2 = true := lvlWitsB_of_lv fw fun i hi hk => by
+      rw [wo i (by rw [List.getElem?_eq_getElem hi, hk]; simp)]; rfl
+    obtain ⟨m₁, k₁, w₁⟩ := good_instR (Γ := Γ) wok.1 fw.lacks wok.2 wm mb bk bw.2
+    obtain ⟨n, de⟩ := exact_of_monoR _ (Nat.le_refl _) ma m₁ dw
+    have aT : a.tl maxLv ≤ max (ASig2.tl maxLv (.ex kx a)) (ASig2.tl maxLv (.ex ky b)) := by
+      simp only [ASig2.tl]; omega
+    have dD := dec_ex (K := max (ASig2.tl maxLv (.ex kx a)) (ASig2.tl maxLv (.ex ky b))) (ks := kx) (s := a)
+      (ts := w.1) lvB (Nat.le_max_right _ _)
+    have le := (fns_of_subTW (⟨muS maxLv _ a (b.subst (Subst2.inst ky.length kx.length w.1 w.2)) 1⟩ : LV _)).1 _ a _ rfl
+      ((subTW_exact maxLv _ n).1 _ _ _ de.strat.weak ak aw k₁ w₁ aT (ex_child_tl (ks := kx) (ts := w.1) lvB
+        (Nat.le_max_right _ _))) ⟨muA maxLv _ (.ex kx a) (.ex ky b)⟩ dD
+    have first : (us, vs) = w := by
+      unfold firstOk at hf
+      rw [hw] at hf
+      simp only [Option.filter, witFitsB_complete fw, le, Bool.and_self, ite_true, Option.some.injEq] at hf
+      exact hf.symm
+    cases first
+    exact ⟨us, vs, .inl ⟨_, _, k, hk, by rw [← h]; rfl⟩, o₁, dw⟩
+  obtain ⟨_, _, hh, o₂, d₂⟩ := key
+  exact hides_coherent ma mb ak aw bk bw ty hh o₂ d₂ o d i hβ hρ hv
 
 end RowModules

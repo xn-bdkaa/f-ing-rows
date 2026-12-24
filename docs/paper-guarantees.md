@@ -74,16 +74,22 @@ the function for any other choice take related modules to related modules.
 
 **Theorem 7.5 (coherence for functors).** The same holds for functors, under the conditions of Theorem 6.3, part 1.
 
+`SERVER` names the row that it hides, by its component `row internal`, and such components are excluded in Theorem 6.2. For them we have:
+
+**Theorem 7.6 (named rows).** Theorem 7.4 also holds if `Σ` and `Σ'` have row components, when the exact remainder satisfies (Abs).
+
+In that case the exact remainder is what the checker takes. This covers sealing with `SERVER`. A value of a row component carries no
+data, but the proof is not trivial: with one choice the value is passed on, with another it is replaced by a dummy. The two are related because
+rows that are stored in a component can be converted into each other (rule (Row)).
+
 By Theorem 7.3, no client can tell the difference.
 
 Neither theorem has a condition on what the checker finds. This takes two further facts. The rows that the checker chooses bind nothing inside, although
 other rows might be possible: each of the three candidates of §6.1 is made of pieces of the given signatures. And the types of all choices
 are the same, because they are found at type components.
 
-The conditions leave out polymorphic functors inside the signatures, signature and row components, and a functor whose result
-hides rows and uses them inside functors. So sealing with `SERVER` is covered if its component `internal` is left out, and with it, it is not. We
-expect no difficulty there, as such a component determines the row up to equivalence, but we have not proved it. For cases inside and outside
-of the theorems we ran a test: for 476 comparisons with more than one possible row, we applied the functions for all of them to the same arguments. In 8,128 runs
+The conditions leave out polymorphic functors inside the signatures, signature components, and a functor whose result hides rows and either names
+them or uses them inside functors, such as a functor that returns a `SERVER`. For cases inside and outside of the theorems we ran a test: for 476 comparisons with more than one possible row, we applied the functions for all of them to the same arguments. In 8,128 runs
 there was no difference.
 
 ### 7.4 Programs without rows
@@ -91,7 +97,7 @@ there was no difference.
 A language extension should leave old programs alone. We wrote down the rules of F-ing modules for a fragment: paths, structures, signatures, `include`,
 generative functors, sealing and `where type`, with types of the base kind and a simply typed core.
 
-**Theorem 7.6 (conservativity).** A closed module of the fragment, without rows, is accepted by our elaborator with signature `Ξ` if and only if the
+**Theorem 7.7 (conservativity).** A closed module of the fragment, without rows, is accepted by our elaborator with signature `Ξ` if and only if the
 rules of F-ing give it `Ξ`.
 
 The rules are our transcription of the paper. The theorem says nothing about higher kinds, applicative functors or first-class modules, which we
@@ -112,10 +118,12 @@ do not have.
 | Theorem 7.5 | `coeT_coherent`; between any two choices `choice_coherent` |
 | The checker's rows bind nothing | `RowsMono.lean`; `ex_pick`, `fct_pick` (`InterpFct.lean`), `coeT_rowsOk` |
 | The types of all choices are the same | `choice_types` |
-| Theorem 7.6 | `elabModule_iff_fing` (`FingOfficial.lean`), rules in `FingRules.lean` |
+| Theorem 7.6; that `SERVER` satisfies it | `coeAT_coherent_exact`; between any two choices `hides_coherent`; `ServerCoherent.lean` |
+| Theorem 7.7 | `elabModule_iff_fing` (`FingOfficial.lean`), rules in `FingRules.lean` |
 | Test | `Archive/Coherence.lean` |
 
-* **To do:** row components in Theorems 7.4 and 7.5 (`Sig2.Mono` excludes `rcomp`). `SERVER` is our main example, so this is the gap to close next.
+* **Row components** (`MonoR.lean`): `rel_both` and `fct_coherent_ex` allow them for functors too, between two choices with the same types. That the
+  checker's own rows qualify is proved for sealing with the exact remainder only.
 * **Not covered:** *choices* whose rows bind something inside, where the signatures do not. They are possible (`{} → {}` is below a polymorphic
   functor), and the checker never makes one.
 * If both signatures of a comparison are equal, the checker returns the identity. The theorems include this case.

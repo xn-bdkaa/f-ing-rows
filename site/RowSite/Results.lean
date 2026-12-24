@@ -79,7 +79,8 @@ nothing themselves, have no signature or row components, and hidden types have a
 `coeAT_coherent`, `coeT_coherent`. Rows may occur
 inside functors, with one exception: when a functor's result hides something, rows in that result must
 be tails of records. The checker's coercion is compared with those for all other rows that bind nothing
-inside.
+inside. Sealing with a signature that names its hidden row, like `SERVER`, is covered when the exact
+remainder will do: `coeAT_coherent_exact`.
 :::
 
 :::claim "on a fragment" "Programs without rows are F-ing's"

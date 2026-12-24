@@ -139,7 +139,8 @@ nothing themselves, have no signature or row components, and hidden types have a
 <code>coeAT_coherent</code>, <code>coeT_coherent</code>. Rows may occur
 inside functors, with one exception: when a functor's result hides something, rows in that result must
 be tails of records. The checker's coercion is compared with those for all other rows that bind nothing
-inside.</p></details><details class="claim"><summary><span class="status part">on a fragment</span> Programs without rows are F-ing's</summary><p>The elaborator accepts exactly the programs that F-ing's rules accept, with the same signatures:
+inside. Sealing with a signature that names its hidden row, like <code>SERVER</code>, is covered when the exact
+remainder will do: <code>coeAT_coherent_exact</code>.</p></details><details class="claim"><summary><span class="status part">on a fragment</span> Programs without rows are F-ing's</summary><p>The elaborator accepts exactly the programs that F-ing's rules accept, with the same signatures:
 <code>elabModule_iff_fing</code>. The rules are our transcription of the 2014 paper, for paths, structures,
 <code>include</code>, generative functors, sealing and <code>where type</code>. Not covered: higher kinds, applicative
 functors, first-class modules, a polymorphic core.</p></details></section><section><h2>Operations on signatures</h2><details class="claim"><summary><span class="status yes">proved</span> Extension, removal and override give well-formed signatures</summary><p>With the expected subtyping. The operands must be well-formed. <code>ASig2.ext_sub</code>, <code>ASig2.remove_sub</code>, <code>ASig2.diff_sub</code>,
