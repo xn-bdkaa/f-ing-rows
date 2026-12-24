@@ -103,7 +103,16 @@ to solve for. Refusing ten nested row-free functors takes milliseconds, where th
 interpolation took 35 s; with a row at each level the time still grows exponentially (about 1.5 s at
 depth ten, against 54 s).
 
-*Open.* In general, completeness for `Sub2` and transitivity of `leT`; that no answer is lost
+*Hidden rows used inside functors* (2026-12-24; `Least.lean`, `LeastSound.lean`, `InterpHid.lean`). When a functor's
+result hides rows and uses rows inside functors, the parameters and the hidden rows bound each other. They are solved for
+together, by the least solution: start with empty rows, collect the bounds with the current rows in place of the unknown
+ones, give each row what its upper bounds demand (`lst`), repeat. Each round is part of every solution (`Stepped.thin`),
+and when nothing is added the problem is solved (`Stepped.solves`). `leT_fct_least`: the checker accepts the pair if some
+solution has rows without binders inside, of total size at most `rowCap`. The cap is there because a problem without
+solution can demand ever larger rows. The least solution needs no interpolation and no level check: its rows are part of
+the given ones, so they fit where those do.
+
+*Open.* A bound on the size of the least solution that would make `rowCap` unnecessary. In general, completeness for `Sub2` and transitivity of `leT`; that no answer is lost
 because the measure refuses a call (totality compares measures at each call and refuses those that do
 not decrease, which does happen); a
 characterization of the interpolant. Two of its cases were added after misses, so the list of cases
@@ -125,9 +134,10 @@ may be incomplete.
    **Normalisation** and **abstraction** are proved (`LogRel.lean`, `Abstraction.lean`): closed modules
    evaluate to a value, and a client cannot tell apart two modules of one signature that are related
    there, whatever types and rows they hide. **Coherence**, whether the choice of row witnesses can be
-   observed: it cannot, for bodies without binders and rows that occur only as record tails, for sealing (`seal_coherent`) and for
+   observed: it cannot, for bodies without binders, for sealing (`seal_coherent`) and for
    functors with row parameters, with a plain result (`fct_coherent`, `CoherenceRow.lean`) or an abstract one
-   (`fct_coherent_ex`, `CoherenceHide.lean`). Without binders,
+   (`fct_coherent_ex`, `CoherenceHide.lean`). Rows may occur inside functors (2026-12-24), except in a result that hides
+   something. Without binders,
    the signature passed through on the way does not matter either (`CoherenceMono.lean`). Provisos: the
    rows compared have no binders inside, and both choices use the same types. Not covered: polymorphic functors
    inside. Tested on 476

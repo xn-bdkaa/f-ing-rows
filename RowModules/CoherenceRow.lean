@@ -5,14 +5,15 @@ import RowModules.InterpFct
 # Coherence for row parameters (step 4 of `docs/levels.md`, 2026-12-23)
 
 When a functor with row parameters is used at another functor signature, or a module is sealed with a
-signature that hides rows, several rows may do. Here: **the choice cannot be observed**, on the fragment of
-`leT_fct_complete` (bodies without binders, rows only as record tails reached through record fields).
+signature that hides rows, several rows may do. Here: **the choice cannot be observed**, for bodies without
+binders. The rows may occur anywhere, also inside functors.
 * `seal_coherent`: two ways of hiding rows give related packages.
 * `fct_coherent`: two instances of a functor, each with its coercions, give related functors. The result
   is a plain signature here; abstract results are not covered.
 
-A row parameter is read as the relation "converted from related records" (`RowR`): `intro_rel` shows the
-converted arguments related, and `elim_rel` the converted results. There a field goes from the argument's
+A row parameter is read as the relation "converted from related records" (`RowR`): `rel_both` shows the
+converted arguments related, and the converted results. The two are proved together, since inside a functor the
+direction changes; `side` says that values related through two rows are values of the two instances. A field goes from the argument's
 record into one row or the other, and on into the result, and `Conv.comp` with `Conv.coherent` say that the
 way does not matter.
 
@@ -328,362 +329,426 @@ theorem fromRec_of {Δ : Ctx2} {rA r : Row2} {σ : Subst2} {gl : Label → Fn} {
       rw [getP_append, hu, Option.bind_some] at this
       exact ⟨pA, x, hA, hx, this⟩
 
-/-- **Into the parameters.** Two conversions of related values, into two instances of `t`, give values that
-are related at `t` itself. -/
-theorem intro_rel (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals) (hR' : R'.Vals) {t : Sig2} (mt : t.Mono) :
-    t.RowFO ks.length → t.WK (ks ++ Γ) → t.WF (ks ++ Γ) →
-    (t.subst (Subst2.inst ks.length ks'.length ts rs₁)).WF (ks' ++ Γ) →
-    (t.subst (Subst2.inst ks.length ks'.length ts rs₂)).WF (ks' ++ Γ) →
-    ∀ {A : Sig2} {h₁ h₂ : Fn}, A.WF (ks' ++ Γ) →
-    Conv A (t.subst (Subst2.inst ks.length ks'.length ts rs₁)) h₁ → Tot A h₁ →
-    Conv A (t.subst (Subst2.inst ks.length ks'.length ts rs₂)) h₂ → Tot A h₂ →
-    ∀ {a a' b b' : ETm}, A.tr.V β (REnv.ext ks'.length R' ρ) a a' → h₁ a b → h₂ a' b' →
-    t.tr.V β (REnv.ext ks.length
-      (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₂) ρ) b b' := by
+/-- What `RowR` says of one side: `u` is a value of the row `w`. -/
+def RowInh (w : Tail2) (u : ETm) : Prop := w.Shape u ∧ (∀ l p W, w.acc l = some (p, W) → ∃ b, u.getP p = some b ∧ Inh W b) ∧
+  ∀ p π, w.tacc = some (p, π) → ∃ x, u.getP p = some x
+
+theorem FromRec.inh (hβ : ∀ b, (β b).Vals) {ρ' : REnv} (hρ' : ρ'.Vals) {Δ : Ctx2} {rA : Row2} (wA : (Sig2.str rA).WF Δ) {w : Tail2} (wf : w.WF Δ) {a u : ETm}
+    (ia : Inh (.str rA) a) (sh : w.Shape u) (h : FromRec rA w a u) : RowInh w u := by
+  refine ⟨sh, fun l p W hW => ?_, fun p π hπ => ?_⟩
+  · obtain ⟨pA, A, x, b, g, hA, hC, hT, hx, hb, k⟩ := h.1 l p W hW
+    obtain ⟨x', hx', ix⟩ := inh_path ia hA
+    rw [hx] at hx'; cases hx'
+    have wW : W.WF Δ := by
+      cases w with
+      | var _ => simp [Tail2.acc] at hW
+      | nest s => exact Row2.WF_of_fields (r := s) wf _ (Row2.access_mem hW)
+    exact ⟨b, hb, hC.inh hT (Row2.WF_of_fields wA.2.2 _ (Row2.access_mem hA)) wW ix k⟩
+  · obtain ⟨pA, x, _, _, hx⟩ := h.2 p π hπ; exact ⟨x, hx⟩
+
+theorem shape_subst {σ : Subst2} : ∀ {r : Row2} {w : ETm}, r.Shape w → tailLabel ∉ r.labels →
+    (∀ p j, r.tailAccess = some (p, j) → ∀ u, w.getP p = some u → (σ.row j).Shape u) → (r.subst σ).Shape w
+  | .nil, _, h, _, _ => h
+  | .cons l _ r, _, ⟨a, w, e, h⟩, nt, ht => by
+      subst e
+      simp only [Row2.labels, Row2.fields, List.map_cons, List.mem_cons, not_or] at nt
+      refine ⟨a, w, rfl, shape_subst (r := r) h nt.2 fun p j hj u hu => ?_⟩
+      obtain ⟨p', rfl⟩ := Row2.tailAccess_shape hj
+      exact ht _ j (by simp only [Row2.tailAccess, Ne.symm nt.1, ite_false]; exact hj) u
+        (by simpa [ETm.getP, ETm.get, nt.1] using hu)
+  | .tail (.var j), _, ⟨a, e⟩, _, ht => by
+      subst e
+      have := ht [tailLabel] j rfl a (by simp [ETm.getP, ETm.get])
+      simp only [Row2.subst, Tail2.subst]
+      cases hσ : σ.row j with
+      | var _ => exact ⟨a, rfl⟩
+      | nest s => rw [hσ] at this; exact ⟨a, rfl, this⟩
+  | .tail (.nest r), _, ⟨a, e, h⟩, nt, ht => by
+      subst e
+      refine ⟨a, rfl, shape_subst (r := r) h nt fun p j hj u hu => ?_⟩
+      exact ht (tailLabel :: p) j (by simp [Row2.tailAccess, hj]) u (by simpa [ETm.getP, ETm.get] using hu)
+
+/-- **One side at a time.** Values related at `t` through two choices of rows are values of the two instances. -/
+theorem side (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals) (hR' : R'.Vals)
+    (wr₁ : ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs₁ i).WF (ks' ++ Γ))
+    (wr₂ : ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs₂ i).WF (ks' ++ Γ)) {t : Sig2} (mt : t.Mono) :
+    t.WF (ks ++ Γ) → ∀ {q q' : ETm}, t.tr.V β (REnv.ext ks.length
+      (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₂) ρ) q q' →
+    Inh (t.subst (Subst2.inst ks.length ks'.length ts rs₁)) q ∧
+      Inh (t.subst (Subst2.inst ks.length ks'.length ts rs₂)) q' := by
   have hρ' : (REnv.ext ks'.length R' ρ).Vals := hR'.ext hρ
-  -- without row parameters inside
-  have flat : ∀ {t : Sig2}, t.WK (ks ++ Γ) → (∀ j ∈ t.rowFv, ks.length ≤ j) →
-      (t.subst (Subst2.inst ks.length ks'.length ts rs₁)).WF (ks' ++ Γ) →
-      ∀ {A : Sig2} {h₁ h₂ : Fn}, A.WF (ks' ++ Γ) →
-      Conv A (t.subst (Subst2.inst ks.length ks'.length ts rs₁)) h₁ →
-      Conv A (t.subst (Subst2.inst ks.length ks'.length ts rs₂)) h₂ →
-      ∀ {a a' b b' : ETm}, A.tr.V β (REnv.ext ks'.length R' ρ) a a' → h₁ a b → h₂ a' b' →
-      t.tr.V β (REnv.ext ks.length (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₂) ρ) b b' := by
-    intro t tk hf w₁ A h₁ h₂ wA c₁ c₂ a a' b b' ha k₁ k₂
-    rw [V_closed tk hf rs₁]
-    rw [inst_rows_out (rs' := rs₁) hf] at c₂
-    exact c₁.coherent c₂ wA w₁ hβ hρ' ha k₁ k₂
+  have hv : (REnv.ext ks.length (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₂) ρ).Vals :=
+    (parR_vals hβ hρ').ext hρ
   induction mt with
-  | val => intro _ tk _ w₁ _ A h₁ h₂ wA c₁ _ c₂ _ a a' b b' ha k₁ k₂
-           exact flat tk (fun _ h => by simp [Sig2.rowFv] at h) w₁ wA c₁ c₂ ha k₁ k₂
-  | typ => intro _ tk _ w₁ _ A h₁ h₂ wA c₁ _ c₂ _ a a' b b' ha k₁ k₂
-           exact flat tk (fun _ h => by simp [Sig2.rowFv] at h) w₁ wA c₁ c₂ ha k₁ k₂
-  | fct => intro fo tk _ w₁ _ A h₁ h₂ wA c₁ _ c₂ _ a a' b b' ha k₁ k₂
-           exact flat tk fo w₁ wA c₁ c₂ ha k₁ k₂
+  | val => intro _ q q' h; have := V_vals hβ _ hv h
+           exact ⟨.leaf (fun _ e => by cases e) (fun _ _ e => by cases e) this.1,
+             .leaf (fun _ e => by cases e) (fun _ _ e => by cases e) this.2⟩
+  | typ => intro _ q q' h; have := V_vals hβ _ hv h
+           exact ⟨.leaf (fun _ e => by cases e) (fun _ _ e => by cases e) this.1,
+             .leaf (fun _ e => by cases e) (fun _ _ e => by cases e) this.2⟩
+  | fct => intro _ q q' h; have := V_vals hβ _ hv h
+           have i := V_fct.mp h
+           exact ⟨.leaf (fun _ e => by cases e) (fun _ _ _ => i.1) this.1,
+             .leaf (fun _ e => by cases e) (fun _ _ _ => i.2.1) this.2⟩
   | @str r nr _ ih =>
-    intro fo tk tw w₁ w₂ A h₁ h₂ wA c₁ t₁ c₂ t₂ a a' b b' ha k₁ k₂
-    have ib : Ev b b := (c₁.inh t₁ wA w₁ ⟨β, _, a', hβ, hρ', .inl ha⟩ k₁).val
-    have ib' : Ev b' b' := (c₂.inh t₂ wA w₂ ⟨β, _, a, hβ, hρ', .inr ha⟩ k₂).val
-    have ia : Inh A a := ⟨β, _, a', hβ, hρ', .inl ha⟩
-    have ia' : Inh A a' := ⟨β, _, a, hβ, hρ', .inr ha⟩
-    have c₁ : Conv A (.str (r.subst _)) h₁ := c₁
-    have c₂ : Conv A (.str (r.subst _)) h₂ := c₂
-    cases c₁ with
-    | @str rA _ _ cs₁ gl₁ hl₁ hc₁ ht₁ tl₁ g₁ =>
-    cases c₂ with
-    | str cs₂ gl₂ hl₂ hc₂ ht₂ tl₂ g₂ =>
-    have g₁ := g₁ _ _ k₁
-    have g₂ := g₂ _ _ k₂
-    have sh := Shape_sub _ g₁.1
-    have sh' := Shape_sub _ g₂.1
-    refine V_of_fields r sh sh' nr tw.1.2 (fun l p c hac hm => ?_) fun p j hj => ?_
-    · -- a named field
-      have h₁ := access_named (Subst2.inst ks.length ks'.length ts rs₁) hac
-      have h₂ := access_named (Subst2.inst ks.length ks'.length ts rs₂) hac
-      have m₁ := Row2.access_mem h₁
-      have m₂ := Row2.access_mem h₂
-      have e₁ := hl₁ _ m₁
-      have e₂ := hl₂ _ m₂
-      simp only at e₁ e₂
-      have e : cs₂ l = cs₁ l := by rw [e₁] at e₂; exact (Option.some.inj e₂).symm
-      obtain ⟨q, hq⟩ := Row2.access_of_lookup rA wA.1.2 e₁
-      obtain ⟨x, x', hx, hx', hV⟩ := V_path q (Row2.access_tr hq) ha
-      obtain ⟨y, hy, ky⟩ := g₁.2.1 _ _ _ _ _ _ hq h₁ hx
-      obtain ⟨y', hy', ky'⟩ := g₂.2.1 _ _ _ _ _ _ hq h₂ hx'
-      have C₂ := hc₂ _ m₂
-      have T₂ := ht₂ _ m₂
-      simp only [e] at C₂ T₂
-      exact ⟨y, y', hy, hy', ih _ hm (Row2.RowFO_of_mem (r := r) fo hm)
-        (((Row2.WK_iff _ _).mp tk).1 _ hm) (Row2.WF_of_fields tw.2.2 _ hm)
-        (Row2.WF_of_fields w₁.2.2 _ m₁) (Row2.WF_of_fields w₂.2.2 _ m₂)
-        (Row2.WF_of_fields wA.2.2 _ (List.mem_of_lookup e₁)) (hc₁ _ m₁) (ht₁ _ m₁) C₂ T₂ hV ky ky'⟩
-    · -- the tail
-      obtain ⟨u, hu⟩ := shape_tail sh tw.1.2 hj
-      obtain ⟨u', hu'⟩ := shape_tail sh' tw.1.2 hj
+    intro tw q q' h
+    obtain ⟨sh, sh'⟩ := V_shape r h
+    have vals := V_vals hβ _ hv h
+    -- the values of the row
+    have row : ∀ {p j}, r.tailAccess = some (p, j) → ∃ u u', q.getP p = some u ∧ q'.getP p = some u' ∧
+        RowInh ((Subst2.inst ks.length ks'.length ts rs₁).row j) u ∧
+        RowInh ((Subst2.inst ks.length ks'.length ts rs₂).row j) u' := fun {p j} hj => by
+      obtain ⟨u, u', hu, hu', hV⟩ := V_path p (Row2.tailAccess_tr hj) h
       refine ⟨u, u', hu, hu', ?_⟩
-      have f₁ := fromRec_of wA w₁ tw.1.2 hl₁ hc₁ ht₁ tl₁ hj ia g₁ hu
-      have f₂ := fromRec_of wA w₂ tw.1.2 hl₂ hc₂ ht₂ tl₂ hj ia' g₂ hu'
       by_cases hjk : j < ks.length
       · obtain ⟨L, hL⟩ := tail_isRow tw (Row2.tailAccess_tailVar hj) hjk
-        simp only [Subst2.inst, hjk, ite_true] at f₁ f₂
-        simp only [REnv.ext, hjk, ite_true, parR_row hjk hL]
-        have s₁ := shape_at_tail _ g₁.1 tw.1.2 hj hu
-        have s₂ := shape_at_tail _ g₂.1 tw.1.2 hj hu'
-        simp only [Subst2.inst, hjk, ite_true] at s₁ s₂
-        exact ⟨⟨getP_val _ ib hu, s₁⟩, ⟨getP_val _ ib' hu', s₂⟩, rA, a, a', wA, ha, f₁, f₂⟩
-      · rw [rigid_env (ks' := ks') (R' := R') hjk]
-        simp only [Subst2.inst, hjk, ite_false] at f₁ f₂
-        obtain ⟨pA, x, hA, hx, e⟩ := f₁.2 _ _ rfl
-        obtain ⟨pA', x', hA', hx', e'⟩ := f₂.2 _ _ rfl
-        rw [hA] at hA'; cases hA'
-        simp only [ETm.getP, Option.some.injEq] at e e'
-        obtain ⟨z, z', hz, hz', hV⟩ := V_path pA (Row2.tailAccess_tr hA) ha
-        rw [hx] at hz; cases hz
-        rw [hx'] at hz'; cases hz'
-        rw [e, e']; exact hV
+        simp only [FTy.V, REnv.ext, hjk, ite_true, parR_row hjk hL] at hV
+        obtain ⟨⟨-, s₁⟩, ⟨-, s₂⟩, rA, a, a', wA, hA, f₁, f₂⟩ := hV
+        simp only [Subst2.inst, hjk, ite_true]
+        exact ⟨f₁.inh hβ hρ' wA (wr₁ j hjk L hL) (Inh.l hβ hρ' hA) s₁,
+          f₂.inh hβ hρ' wA (wr₂ j hjk L hL) (Inh.r hβ hρ' hA) s₂⟩
+      · simp only [Subst2.inst, hjk, ite_false]
+        refine ⟨⟨trivial, fun l p W h => by simp [Tail2.acc] at h, fun p π h => ?_⟩,
+          ⟨trivial, fun l p W h => by simp [Tail2.acc] at h, fun p π h => ?_⟩⟩ <;>
+        · simp only [Tail2.tacc, Option.some.injEq, Prod.mk.injEq] at h
+          rw [← h.1]; exact ⟨_, rfl⟩
+    -- one side
+    have one : ∀ (rs : Nat → Tail2) (v : ETm), Ev v v → r.Shape v →
+        (∀ {p j}, r.tailAccess = some (p, j) → ∃ u, v.getP p = some u ∧
+          RowInh ((Subst2.inst ks.length ks'.length ts rs).row j) u) →
+        (∀ {l p c}, r.access l = some (p, c) → ∃ x, v.getP p = some x ∧
+          Inh (c.subst (Subst2.inst ks.length ks'.length ts rs)) x) →
+        Inh ((Sig2.str r).subst (Subst2.inst ks.length ks'.length ts rs)) v := by
+      intro rs v ev shv hrow hfld
+      have acc : ∀ l p c, (r.subst (Subst2.inst ks.length ks'.length ts rs)).access l = some (p, c) →
+          ∃ x, v.getP p = some x ∧ Inh c x := fun l p c hac => by
+        by_cases hin : l ∈ r.labels
+        · obtain ⟨⟨l', c₀⟩, hlc, el⟩ := List.mem_map.mp hin
+          simp only at el; subst el
+          obtain ⟨p₀, hp₀⟩ := Row2.access_of_lookup r tw.1.2 (Row2.lookup_of_mem nr hlc)
+          rw [access_named _ hp₀] at hac; cases hac
+          exact hfld hp₀
+        · rw [access_tail _ hin tw.1.2, Option.bind_eq_some_iff] at hac
+          obtain ⟨⟨p₀, j⟩, hj, hac⟩ := hac
+          obtain ⟨⟨i, X⟩, d, e⟩ := Option.map_eq_some_iff.mp hac
+          simp only [Prod.mk.injEq] at e
+          obtain ⟨rfl, rfl⟩ := e
+          obtain ⟨u, hu, hR⟩ := hrow hj
+          obtain ⟨b, hb, ib⟩ := hR.2.1 _ _ _ d
+          exact ⟨b, by rw [getP_append, hu]; exact hb, ib⟩
+      refine .str (r := r.subst _) ev (shape_subst shv tw.1.2 fun p j hj u hu => ?_) (fun l p c hac => ?_)
+        (fun l p c a hac ha => ?_) fun p π hπ => ?_
+      · obtain ⟨u', hu', hR⟩ := hrow hj
+        rw [hu] at hu'; cases hu'; exact hR.1
+      · obtain ⟨x, hx, -⟩ := acc l p c hac; exact ⟨x, hx⟩
+      · obtain ⟨x, hx, ix⟩ := acc l p c hac; rw [ha] at hx; cases hx; exact ix
+      · rw [tailAccess_sub _ tw.1.2, Option.bind_eq_some_iff] at hπ
+        obtain ⟨⟨p₀, j⟩, hj, hπ⟩ := hπ
+        obtain ⟨⟨i, π'⟩, d, e⟩ := Option.map_eq_some_iff.mp hπ
+        simp only [Prod.mk.injEq] at e
+        obtain ⟨rfl, rfl⟩ := e
+        obtain ⟨u, hu, hR⟩ := hrow hj
+        obtain ⟨x, hx⟩ := hR.2.2 _ _ d
+        exact ⟨x, by rw [getP_append, hu]; exact hx⟩
+    refine ⟨one rs₁ q vals.1 sh (fun hj => ?_) (fun hac => ?_), one rs₂ q' vals.2 sh' (fun hj => ?_) fun hac => ?_⟩
+    · obtain ⟨u, _, hu, -, h, -⟩ := row hj; exact ⟨u, hu, h⟩
+    · obtain ⟨x, x', hx, -, hV⟩ := V_path _ (Row2.access_tr hac) h
+      have hm := Row2.access_mem hac
+      exact ⟨x, hx, (ih _ hm (Row2.WF_of_fields tw.2.2 _ hm) hV).1⟩
+    · obtain ⟨_, u, -, hu, -, h⟩ := row hj; exact ⟨u, hu, h⟩
+    · obtain ⟨x, x', -, hx, hV⟩ := V_path _ (Row2.access_tr hac) h
+      have hm := Row2.access_mem hac
+      exact ⟨x', hx, (ih _ hm (Row2.WF_of_fields tw.2.2 _ hm) hV).2⟩
 
-/-- **Out of the parameters.** Values related at `C` itself, each converted from its instance to `C'`, give
-related values. -/
-theorem elim_rel (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals) (hR' : R'.Vals)
+theorem fct_inst (n m : Nat) (rs : Nat → Tail2) (s x : Sig2) :
+    (Sig2.fct [] s (.ex [] x)).subst (Subst2.inst n m ts rs) =
+      .fct [] (s.subst (Subst2.inst n m ts rs)) (.ex [] (x.subst (Subst2.inst n m ts rs))) := fct_subst0 _ _ _
+
+/-- **Into the parameters, and out of them.** Two conversions of related values, into two instances of `t`, give
+values that are related at `t` itself; and values related at `t`, each converted from its instance to one signature,
+give related values. The two go together: inside a functor the direction changes. -/
+theorem rel_both (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals) (hR' : R'.Vals)
     (m₁ : ∀ i, ∀ p ∈ (rs₁ i).fields, p.2.Mono) (m₂ : ∀ i, ∀ p ∈ (rs₂ i).fields, p.2.Mono)
-    {C : Sig2} (mC : C.Mono) : C.RowFO ks.length → C.WK (ks ++ Γ) → C.WF (ks ++ Γ) →
-    (C.subst (Subst2.inst ks.length ks'.length ts rs₁)).WF (ks' ++ Γ) →
-    (C.subst (Subst2.inst ks.length ks'.length ts rs₂)).WF (ks' ++ Γ) →
-    ∀ {C' : Sig2} {k₁ k₂ : Fn}, C'.WF (ks' ++ Γ) →
-    Conv (C.subst (Subst2.inst ks.length ks'.length ts rs₁)) C' k₁ →
-    Conv (C.subst (Subst2.inst ks.length ks'.length ts rs₂)) C' k₂ →
-    ∀ {q q' e e' : ETm}, C.tr.V β (REnv.ext ks.length
-        (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₂) ρ) q q' → k₁ q e → k₂ q' e' →
-    C'.tr.V β (REnv.ext ks'.length R' ρ) e e' := by
-  have hρ' : (REnv.ext ks'.length R' ρ).Vals := hR'.ext hρ
-  have flat : ∀ {t : Sig2}, t.WK (ks ++ Γ) → (∀ j ∈ t.rowFv, ks.length ≤ j) →
-      (t.subst (Subst2.inst ks.length ks'.length ts rs₁)).WF (ks' ++ Γ) →
-      ∀ {C' : Sig2} {k₁ k₂ : Fn}, C'.WF (ks' ++ Γ) →
+    (wr₁ : ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs₁ i).WF (ks' ++ Γ))
+    (wr₂ : ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs₂ i).WF (ks' ++ Γ)) {t : Sig2} (mt : t.Mono) :
+    t.WK (ks ++ Γ) → t.WF (ks ++ Γ) →
+    (t.subst (Subst2.inst ks.length ks'.length ts rs₁)).WF (ks' ++ Γ) →
+    (t.subst (Subst2.inst ks.length ks'.length ts rs₂)).WF (ks' ++ Γ) →
+    (∀ {A : Sig2} {h₁ h₂ : Fn}, A.WF (ks' ++ Γ) →
+      Conv A (t.subst (Subst2.inst ks.length ks'.length ts rs₁)) h₁ → Tot A h₁ →
+      Conv A (t.subst (Subst2.inst ks.length ks'.length ts rs₂)) h₂ → Tot A h₂ →
+      ∀ {a a' b b' : ETm}, A.tr.V β (REnv.ext ks'.length R' ρ) a a' → h₁ a b → h₂ a' b' →
+      t.tr.V β (REnv.ext ks.length
+        (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₂) ρ) b b') ∧
+    (∀ {C' : Sig2} {k₁ k₂ : Fn}, C'.WF (ks' ++ Γ) →
       Conv (t.subst (Subst2.inst ks.length ks'.length ts rs₁)) C' k₁ →
       Conv (t.subst (Subst2.inst ks.length ks'.length ts rs₂)) C' k₂ →
       ∀ {q q' e e' : ETm}, t.tr.V β (REnv.ext ks.length
           (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₂) ρ) q q' → k₁ q e → k₂ q' e' →
-      C'.tr.V β (REnv.ext ks'.length R' ρ) e e' := by
-    intro t tk hf w₁ C' k₁ k₂ wC' c₁ c₂ q q' e e' hq l₁ l₂
-    rw [V_closed tk hf rs₁] at hq
-    rw [inst_rows_out (rs' := rs₁) hf] at c₂
-    exact c₁.coherent c₂ w₁ wC' hβ hρ' hq l₁ l₂
-  induction mC with
-  | val => intro _ tk _ w₁ _ C' k₁ k₂ wC' c₁ c₂ q q' e e' hq l₁ l₂
-           exact flat tk (fun _ h => by simp [Sig2.rowFv] at h) w₁ wC' c₁ c₂ hq l₁ l₂
-  | typ => intro _ tk _ w₁ _ C' k₁ k₂ wC' c₁ c₂ q q' e e' hq l₁ l₂
-           exact flat tk (fun _ h => by simp [Sig2.rowFv] at h) w₁ wC' c₁ c₂ hq l₁ l₂
-  | fct => intro fo tk _ w₁ _ C' k₁ k₂ wC' c₁ c₂ q q' e e' hq l₁ l₂
-           exact flat tk fo w₁ wC' c₁ c₂ hq l₁ l₂
+      C'.tr.V β (REnv.ext ks'.length R' ρ) e e') := by
+  have hρ' : (REnv.ext ks'.length R' ρ).Vals := hR'.ext hρ
+  -- without row parameters inside
+  have flat : ∀ {t : Sig2}, t.WK (ks ++ Γ) → (∀ j ∈ t.rowFv, ks.length ≤ j) →
+      (t.subst (Subst2.inst ks.length ks'.length ts rs₁)).WF (ks' ++ Γ) →
+      (∀ {A : Sig2} {h₁ h₂ : Fn}, A.WF (ks' ++ Γ) →
+        Conv A (t.subst (Subst2.inst ks.length ks'.length ts rs₁)) h₁ → Tot A h₁ →
+        Conv A (t.subst (Subst2.inst ks.length ks'.length ts rs₂)) h₂ → Tot A h₂ →
+        ∀ {a a' b b' : ETm}, A.tr.V β (REnv.ext ks'.length R' ρ) a a' → h₁ a b → h₂ a' b' →
+        t.tr.V β (REnv.ext ks.length (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₂) ρ) b b') ∧
+      (∀ {C' : Sig2} {k₁ k₂ : Fn}, C'.WF (ks' ++ Γ) →
+        Conv (t.subst (Subst2.inst ks.length ks'.length ts rs₁)) C' k₁ →
+        Conv (t.subst (Subst2.inst ks.length ks'.length ts rs₂)) C' k₂ →
+        ∀ {q q' e e' : ETm}, t.tr.V β (REnv.ext ks.length
+            (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₂) ρ) q q' → k₁ q e → k₂ q' e' →
+        C'.tr.V β (REnv.ext ks'.length R' ρ) e e') := by
+    intro t tk hf w₁
+    constructor
+    · intro A h₁ h₂ wA c₁ _ c₂ _ a a' b b' ha k₁ k₂
+      rw [V_closed tk hf rs₁]
+      rw [inst_rows_out (rs' := rs₁) hf] at c₂
+      exact c₁.coherent c₂ wA w₁ hβ hρ' ha k₁ k₂
+    · intro C' k₁ k₂ wC' c₁ c₂ q q' e e' hq l₁ l₂
+      rw [V_closed tk hf rs₁] at hq
+      rw [inst_rows_out (rs' := rs₁) hf] at c₂
+      exact c₁.coherent c₂ w₁ wC' hβ hρ' hq l₁ l₂
+  induction mt with
+  | val => intro tk _ w₁ _; exact flat tk (fun _ h => by simp [Sig2.rowFv] at h) w₁
+  | typ => intro tk _ w₁ _; exact flat tk (fun _ h => by simp [Sig2.rowFv] at h) w₁
+  | @fct s x ms mx ih₁ ih₂ =>
+    intro tk tw w₁ w₂
+    rw [fct_inst] at w₁ w₂
+    obtain ⟨Is, Es⟩ := ih₁ tk.1 tw.2.1 w₁.2.1 w₂.2.1
+    obtain ⟨Ix, Ex⟩ := ih₂ tk.2 tw.2.2.2 w₁.2.2.2 w₂.2.2.2
+    constructor
+    · intro A h₁ h₂ wA c₁ _ c₂ _ a a' b b' ha k₁ k₂
+      rw [fct_inst] at c₁ c₂
+      cases c₁ with
+      | fct gd₁ gc₁ td₁ tc₁ g₁ =>
+      cases c₂ with
+      | fct gd₂ gc₂ td₂ tc₂ g₂ =>
+      obtain ⟨-, -, ha⟩ := V_fct.mp ha
+      obtain ⟨i₁, a₁⟩ := g₁ _ _ k₁
+      obtain ⟨i₂, a₂⟩ := g₂ _ _ k₂
+      refine V_fct.mpr ⟨i₁, i₂, fun y y' hy => ?_⟩
+      have iy := side hβ hρ hR' wr₁ wr₂ ms tw.2.1 hy
+      obtain ⟨z, hz⟩ := td₁ y iy.1
+      obtain ⟨z', hz'⟩ := td₂ y' iy.2
+      obtain ⟨q, q', hq, hq', hQ⟩ := ha z z' (Es wA.2.1 gd₁ gd₂ hy hz hz')
+      obtain ⟨r, hr⟩ := tc₁ q (Inh.l hβ hρ' hQ)
+      obtain ⟨r', hr'⟩ := tc₂ q' (Inh.r hβ hρ' hQ)
+      exact ⟨r, r', a₁ _ _ _ _ hz hq hr, a₂ _ _ _ _ hz' hq' hr', Ix wA.2.2.2 gc₁ tc₁ gc₂ tc₂ hQ hr hr'⟩
+    · intro C' k₁ k₂ wC' c₁ c₂ q q' e e' hq l₁ l₂
+      rw [fct_inst] at c₁ c₂
+      cases c₁ with
+      | fct gd₁ gc₁ td₁ tc₁ g₁ =>
+      cases c₂ with
+      | fct gd₂ gc₂ td₂ tc₂ g₂ =>
+      obtain ⟨-, -, hq⟩ := V_fct.mp hq
+      obtain ⟨i₁, a₁⟩ := g₁ _ _ l₁
+      obtain ⟨i₂, a₂⟩ := g₂ _ _ l₂
+      refine V_fct.mpr ⟨i₁, i₂, fun y y' hy => ?_⟩
+      obtain ⟨z, hz⟩ := td₁ y (Inh.l hβ hρ' hy)
+      obtain ⟨z', hz'⟩ := td₂ y' (Inh.r hβ hρ' hy)
+      obtain ⟨p, p', hp, hp', hP⟩ := hq z z' (Is wC'.2.1 gd₁ td₁ gd₂ td₂ hy hz hz')
+      have ip := side hβ hρ hR' wr₁ wr₂ mx tw.2.2.2 hP
+      obtain ⟨r, hr⟩ := tc₁ p ip.1
+      obtain ⟨r', hr'⟩ := tc₂ p' ip.2
+      exact ⟨r, r', a₁ _ _ _ _ hz hp hr, a₂ _ _ _ _ hz' hp' hr', Ex wC'.2.2.2 gc₁ gc₂ hP hr hr'⟩
   | @str r nr _ ih =>
-    intro fo tk tw w₁ w₂ C' k₁ k₂ wC' c₁ c₂ q q' e e' hq l₁ l₂
-    have c₁ : Conv (.str (r.subst _)) C' k₁ := c₁
-    have c₂ : Conv (.str (r.subst _)) C' k₂ := c₂
-    cases c₁ with
-    | @str _ r' _ cs₁ gl₁ hl₁ hc₁ ht₁ tl₁ g₁ =>
-    cases c₂ with
-    | str cs₂ gl₂ hl₂ hc₂ ht₂ tl₂ g₂ =>
-    have g₁ := g₁ _ _ l₁
-    have g₂ := g₂ _ _ l₂
-    refine V_of_fields r' g₁.1 g₂.1 wC'.1.1 wC'.1.2 (fun l p' c' hac hm => ?_) fun p' π hπ => ?_
-    · have e₁ := hl₁ _ hm
-      have e₂ := hl₂ _ hm
-      simp only at e₁ e₂
-      obtain ⟨p₁, a₁⟩ := Row2.access_of_lookup _ w₁.1.2 e₁
-      obtain ⟨p₂, a₂⟩ := Row2.access_of_lookup _ w₂.1.2 e₂
-      by_cases hin : l ∈ r.labels
-      · -- named in `C`
-        obtain ⟨⟨l', c⟩, hlc, el⟩ := List.mem_map.mp hin
-        simp only at el; subst el
-        obtain ⟨p, hp⟩ := Row2.access_of_lookup r tw.1.2 (Row2.lookup_of_mem nr hlc)
-        have b₁ := access_named (Subst2.inst ks.length ks'.length ts rs₁) hp
-        have b₂ := access_named (Subst2.inst ks.length ks'.length ts rs₂) hp
-        rw [a₁, Option.some.injEq, Prod.mk.injEq] at b₁
-        rw [a₂, Option.some.injEq, Prod.mk.injEq] at b₂
-        obtain ⟨x, x', hx, hx', hV⟩ := V_path p (Row2.access_tr hp) hq
-        obtain ⟨y, hy, ky⟩ := g₁.2.1 _ _ _ _ _ _ a₁ hac (b₁.1 ▸ hx)
-        obtain ⟨y', hy', ky'⟩ := g₂.2.1 _ _ _ _ _ _ a₂ hac (b₂.1 ▸ hx')
-        have C₁ := hc₁ _ hm
-        have C₂ := hc₂ _ hm
-        simp only [b₁.2] at C₁
-        simp only [b₂.2] at C₂
-        have W₁ := Row2.WF_of_fields w₁.2.2 _ (List.mem_of_lookup e₁)
-        have W₂ := Row2.WF_of_fields w₂.2.2 _ (List.mem_of_lookup e₂)
-        simp only [b₁.2] at W₁
-        simp only [b₂.2] at W₂
-        exact ⟨y, y', hy, hy', ih _ hlc (Row2.RowFO_of_mem (r := r) fo hlc)
-          (((Row2.WK_iff _ _).mp tk).1 _ hlc) (Row2.WF_of_fields tw.2.2 _ hlc) W₁ W₂
-          (Row2.WF_of_fields wC'.2.2 _ hm) C₁ C₂ hV ky ky'⟩
-      · -- from the rows
+    intro tk tw w₁ w₂
+    constructor
+    · skip
+      intro A h₁ h₂ wA c₁ t₁ c₂ t₂ a a' b b' ha k₁ k₂
+      have ib : Ev b b := (c₁.inh t₁ wA w₁ (Inh.l hβ hρ' ha) k₁).val
+      have ib' : Ev b' b' := (c₂.inh t₂ wA w₂ (Inh.r hβ hρ' ha) k₂).val
+      have ia : Inh A a := (Inh.l hβ hρ' ha)
+      have ia' : Inh A a' := (Inh.r hβ hρ' ha)
+      have c₁ : Conv A (.str (r.subst _)) h₁ := c₁
+      have c₂ : Conv A (.str (r.subst _)) h₂ := c₂
+      cases c₁ with
+      | @str rA _ _ cs₁ gl₁ hl₁ hc₁ ht₁ tl₁ g₁ =>
+      cases c₂ with
+      | str cs₂ gl₂ hl₂ hc₂ ht₂ tl₂ g₂ =>
+      have g₁ := g₁ _ _ k₁
+      have g₂ := g₂ _ _ k₂
+      have sh := Shape_sub _ g₁.1
+      have sh' := Shape_sub _ g₂.1
+      refine V_of_fields r sh sh' nr tw.1.2 (fun l p c hac hm => ?_) fun p j hj => ?_
+      · -- a named field
+        have h₁ := access_named (Subst2.inst ks.length ks'.length ts rs₁) hac
+        have h₂ := access_named (Subst2.inst ks.length ks'.length ts rs₂) hac
+        have m₁ := Row2.access_mem h₁
+        have m₂ := Row2.access_mem h₂
+        have e₁ := hl₁ _ m₁
+        have e₂ := hl₂ _ m₂
+        simp only at e₁ e₂
+        have e : cs₂ l = cs₁ l := by rw [e₁] at e₂; exact (Option.some.inj e₂).symm
+        obtain ⟨q, hq⟩ := Row2.access_of_lookup rA wA.1.2 e₁
+        obtain ⟨x, x', hx, hx', hV⟩ := V_path q (Row2.access_tr hq) ha
+        obtain ⟨y, hy, ky⟩ := g₁.2.1 _ _ _ _ _ _ hq h₁ hx
+        obtain ⟨y', hy', ky'⟩ := g₂.2.1 _ _ _ _ _ _ hq h₂ hx'
+        have C₂ := hc₂ _ m₂
+        have T₂ := ht₂ _ m₂
+        simp only [e] at C₂ T₂
+        exact ⟨y, y', hy, hy', (ih _ hm
+          (((Row2.WK_iff _ _).mp tk).1 _ hm) (Row2.WF_of_fields tw.2.2 _ hm)
+          (Row2.WF_of_fields w₁.2.2 _ m₁) (Row2.WF_of_fields w₂.2.2 _ m₂)).1
+          (Row2.WF_of_fields wA.2.2 _ (List.mem_of_lookup e₁)) (hc₁ _ m₁) (ht₁ _ m₁) C₂ T₂ hV ky ky'⟩
+      · -- the tail
+        obtain ⟨u, hu⟩ := shape_tail sh tw.1.2 hj
+        obtain ⟨u', hu'⟩ := shape_tail sh' tw.1.2 hj
+        refine ⟨u, u', hu, hu', ?_⟩
+        have f₁ := fromRec_of wA w₁ tw.1.2 hl₁ hc₁ ht₁ tl₁ hj ia g₁ hu
+        have f₂ := fromRec_of wA w₂ tw.1.2 hl₂ hc₂ ht₂ tl₂ hj ia' g₂ hu'
+        by_cases hjk : j < ks.length
+        · obtain ⟨L, hL⟩ := tail_isRow tw (Row2.tailAccess_tailVar hj) hjk
+          simp only [Subst2.inst, hjk, ite_true] at f₁ f₂
+          simp only [REnv.ext, hjk, ite_true, parR_row hjk hL]
+          have s₁ := shape_at_tail _ g₁.1 tw.1.2 hj hu
+          have s₂ := shape_at_tail _ g₂.1 tw.1.2 hj hu'
+          simp only [Subst2.inst, hjk, ite_true] at s₁ s₂
+          exact ⟨⟨getP_val _ ib hu, s₁⟩, ⟨getP_val _ ib' hu', s₂⟩, rA, a, a', wA, ha, f₁, f₂⟩
+        · rw [rigid_env (ks' := ks') (R' := R') hjk]
+          simp only [Subst2.inst, hjk, ite_false] at f₁ f₂
+          obtain ⟨pA, x, hA, hx, e⟩ := f₁.2 _ _ rfl
+          obtain ⟨pA', x', hA', hx', e'⟩ := f₂.2 _ _ rfl
+          rw [hA] at hA'; cases hA'
+          simp only [ETm.getP, Option.some.injEq] at e e'
+          obtain ⟨z, z', hz, hz', hV⟩ := V_path pA (Row2.tailAccess_tr hA) ha
+          rw [hx] at hz; cases hz
+          rw [hx'] at hz'; cases hz'
+          rw [e, e']; exact hV
+    · skip
+      intro C' k₁ k₂ wC' c₁ c₂ q q' e e' hq l₁ l₂
+      have c₁ : Conv (.str (r.subst _)) C' k₁ := c₁
+      have c₂ : Conv (.str (r.subst _)) C' k₂ := c₂
+      cases c₁ with
+      | @str _ r' _ cs₁ gl₁ hl₁ hc₁ ht₁ tl₁ g₁ =>
+      cases c₂ with
+      | str cs₂ gl₂ hl₂ hc₂ ht₂ tl₂ g₂ =>
+      have g₁ := g₁ _ _ l₁
+      have g₂ := g₂ _ _ l₂
+      refine V_of_fields r' g₁.1 g₂.1 wC'.1.1 wC'.1.2 (fun l p' c' hac hm => ?_) fun p' π hπ => ?_
+      · have e₁ := hl₁ _ hm
+        have e₂ := hl₂ _ hm
+        simp only at e₁ e₂
+        obtain ⟨p₁, a₁⟩ := Row2.access_of_lookup _ w₁.1.2 e₁
+        obtain ⟨p₂, a₂⟩ := Row2.access_of_lookup _ w₂.1.2 e₂
+        by_cases hin : l ∈ r.labels
+        · -- named in `C`
+          obtain ⟨⟨l', c⟩, hlc, el⟩ := List.mem_map.mp hin
+          simp only at el; subst el
+          obtain ⟨p, hp⟩ := Row2.access_of_lookup r tw.1.2 (Row2.lookup_of_mem nr hlc)
+          have b₁ := access_named (Subst2.inst ks.length ks'.length ts rs₁) hp
+          have b₂ := access_named (Subst2.inst ks.length ks'.length ts rs₂) hp
+          rw [a₁, Option.some.injEq, Prod.mk.injEq] at b₁
+          rw [a₂, Option.some.injEq, Prod.mk.injEq] at b₂
+          obtain ⟨x, x', hx, hx', hV⟩ := V_path p (Row2.access_tr hp) hq
+          obtain ⟨y, hy, ky⟩ := g₁.2.1 _ _ _ _ _ _ a₁ hac (b₁.1 ▸ hx)
+          obtain ⟨y', hy', ky'⟩ := g₂.2.1 _ _ _ _ _ _ a₂ hac (b₂.1 ▸ hx')
+          have C₁ := hc₁ _ hm
+          have C₂ := hc₂ _ hm
+          simp only [b₁.2] at C₁
+          simp only [b₂.2] at C₂
+          have W₁ := Row2.WF_of_fields w₁.2.2 _ (List.mem_of_lookup e₁)
+          have W₂ := Row2.WF_of_fields w₂.2.2 _ (List.mem_of_lookup e₂)
+          simp only [b₁.2] at W₁
+          simp only [b₂.2] at W₂
+          exact ⟨y, y', hy, hy', (ih _ hlc
+            (((Row2.WK_iff _ _).mp tk).1 _ hlc) (Row2.WF_of_fields tw.2.2 _ hlc) W₁ W₂).2
+            (Row2.WF_of_fields wC'.2.2 _ hm) C₁ C₂ hV ky ky'⟩
+        · -- from the rows
+          have b₁ := a₁
+          have b₂ := a₂
+          rw [access_tail _ hin tw.1.2, Option.bind_eq_some_iff] at b₁ b₂
+          obtain ⟨⟨p, j⟩, hj, b₁⟩ := b₁
+          obtain ⟨⟨_, _⟩, hj', b₂⟩ := b₂
+          rw [hj] at hj'; cases hj'
+          obtain ⟨⟨i₁, X₁⟩, d₁, b₁⟩ := Option.map_eq_some_iff.mp b₁
+          obtain ⟨⟨i₂, X₂⟩, d₂, b₂⟩ := Option.map_eq_some_iff.mp b₂
+          simp only [Prod.mk.injEq] at b₁ b₂
+          by_cases hjk : j < ks.length
+          case neg => simp [Subst2.inst, hjk, Tail2.acc] at d₁
+          simp only [Subst2.inst, hjk, ite_true] at d₁ d₂
+          obtain ⟨L, hL⟩ := tail_isRow tw (Row2.tailAccess_tailVar hj) hjk
+          obtain ⟨u, u', hu, hu', hV⟩ := V_path p (Row2.tailAccess_tr hj) hq
+          simp only [FTy.V, REnv.ext, hjk, ite_true, parR_row hjk hL] at hV
+          obtain ⟨-, -, rA, a, a', wA, hA, f₁, f₂⟩ := hV
+          obtain ⟨pA, A, x, y, h, r₁, H₁, T₁, hx, hy, kx⟩ := f₁.1 _ _ _ d₁
+          obtain ⟨pA', A', x', y', h', r₂, H₂, T₂, hx', hy', kx'⟩ := f₂.1 _ _ _ d₂
+          rw [r₁] at r₂; cases r₂
+          obtain ⟨z, z', hz, hz', hV⟩ := V_path pA (Row2.access_tr r₁) hA
+          rw [hx] at hz; cases hz
+          rw [hx'] at hz'; cases hz'
+          have mono : ∀ {t : Tail2} {i X}, (∀ p ∈ t.fields, p.2.Mono) → t.acc l = some (i, X) → X.Mono :=
+            fun {t i X} h hX => by
+              cases t with
+              | var _ => simp [Tail2.acc] at hX
+              | nest s => exact h _ (Row2.access_mem (r := s) hX)
+          obtain ⟨v, hv, kv⟩ := g₁.2.1 _ _ _ _ _ y a₁ hac (by
+            rw [← b₁.1, getP_append, hu]; exact hy)
+          obtain ⟨v', hv', kv'⟩ := g₂.2.1 _ _ _ _ _ y' a₂ hac (by
+            rw [← b₂.1, getP_append, hu']; exact hy')
+          have C₁ := hc₁ _ hm
+          have C₂ := hc₂ _ hm
+          simp only [← b₁.2] at C₁
+          simp only [← b₂.2] at C₂
+          have W₁ := Row2.WF_of_fields w₁.2.2 _ (List.mem_of_lookup e₁)
+          have W₂ := Row2.WF_of_fields w₂.2.2 _ (List.mem_of_lookup e₂)
+          simp only [← b₁.2] at W₁
+          simp only [← b₂.2] at W₂
+          have wA' := Row2.WF_of_fields wA.2.2 _ (Row2.access_mem r₁)
+          have wc := Row2.WF_of_fields wC'.2.2 _ hm
+          exact ⟨v, v', hv, hv', (Conv.comp (mono (m₁ j) d₁) H₁ C₁ wA' W₁ wc).coherent
+            (Conv.comp (mono (m₂ j) d₂) H₂ C₂ wA' W₂ wc) wA' wc hβ hρ' hV ⟨y, kx, kv⟩ ⟨y', kx', kv'⟩⟩
+      · -- the tail
+        have tv := Row2.tailAccess_tailVar hπ
+        have t₁ : (r.subst (Subst2.inst ks.length ks'.length ts rs₁)).tailVar = some π := by
+          rcases tl₁ with h | h
+          · rw [tv] at h; cases h
+          · rw [← h, tv]
+        have t₂ : (r.subst (Subst2.inst ks.length ks'.length ts rs₂)).tailVar = some π := by
+          rcases tl₂ with h | h
+          · rw [tv] at h; cases h
+          · rw [← h, tv]
+        obtain ⟨p₁, a₁⟩ := Row2.tailAccess_of_tailVar _ w₁.1.2 t₁
+        obtain ⟨p₂, a₂⟩ := Row2.tailAccess_of_tailVar _ w₂.1.2 t₂
         have b₁ := a₁
         have b₂ := a₂
-        rw [access_tail _ hin tw.1.2, Option.bind_eq_some_iff] at b₁ b₂
+        rw [tailAccess_sub _ tw.1.2, Option.bind_eq_some_iff] at b₁ b₂
         obtain ⟨⟨p, j⟩, hj, b₁⟩ := b₁
         obtain ⟨⟨_, _⟩, hj', b₂⟩ := b₂
         rw [hj] at hj'; cases hj'
-        obtain ⟨⟨i₁, X₁⟩, d₁, b₁⟩ := Option.map_eq_some_iff.mp b₁
-        obtain ⟨⟨i₂, X₂⟩, d₂, b₂⟩ := Option.map_eq_some_iff.mp b₂
+        obtain ⟨⟨i₁, π₁⟩, d₁, b₁⟩ := Option.map_eq_some_iff.mp b₁
+        obtain ⟨⟨i₂, π₂⟩, d₂, b₂⟩ := Option.map_eq_some_iff.mp b₂
         simp only [Prod.mk.injEq] at b₁ b₂
-        by_cases hjk : j < ks.length
-        case neg => simp [Subst2.inst, hjk, Tail2.acc] at d₁
-        simp only [Subst2.inst, hjk, ite_true] at d₁ d₂
-        obtain ⟨L, hL⟩ := tail_isRow tw (Row2.tailAccess_tailVar hj) hjk
+        obtain ⟨s₁, rfl⟩ := b₁
+        obtain ⟨s₂, rfl⟩ := b₂
         obtain ⟨u, u', hu, hu', hV⟩ := V_path p (Row2.tailAccess_tr hj) hq
-        simp only [FTy.V, REnv.ext, hjk, ite_true, parR_row hjk hL] at hV
-        obtain ⟨-, -, rA, a, a', wA, hA, f₁, f₂⟩ := hV
-        obtain ⟨pA, A, x, y, h, r₁, H₁, T₁, hx, hy, kx⟩ := f₁.1 _ _ _ d₁
-        obtain ⟨pA', A', x', y', h', r₂, H₂, T₂, hx', hy', kx'⟩ := f₂.1 _ _ _ d₂
-        rw [r₁] at r₂; cases r₂
-        obtain ⟨z, z', hz, hz', hV⟩ := V_path pA (Row2.access_tr r₁) hA
-        rw [hx] at hz; cases hz
-        rw [hx'] at hz'; cases hz'
-        have mono : ∀ {t : Tail2} {i X}, (∀ p ∈ t.fields, p.2.Mono) → t.acc l = some (i, X) → X.Mono :=
-          fun {t i X} h hX => by
-            cases t with
-            | var _ => simp [Tail2.acc] at hX
-            | nest s => exact h _ (Row2.access_mem (r := s) hX)
-        obtain ⟨v, hv, kv⟩ := g₁.2.1 _ _ _ _ _ y a₁ hac (by
-          rw [← b₁.1, getP_append, hu]; exact hy)
-        obtain ⟨v', hv', kv'⟩ := g₂.2.1 _ _ _ _ _ y' a₂ hac (by
-          rw [← b₂.1, getP_append, hu']; exact hy')
-        have C₁ := hc₁ _ hm
-        have C₂ := hc₂ _ hm
-        simp only [← b₁.2] at C₁
-        simp only [← b₂.2] at C₂
-        have W₁ := Row2.WF_of_fields w₁.2.2 _ (List.mem_of_lookup e₁)
-        have W₂ := Row2.WF_of_fields w₂.2.2 _ (List.mem_of_lookup e₂)
-        simp only [← b₁.2] at W₁
-        simp only [← b₂.2] at W₂
-        have wA' := Row2.WF_of_fields wA.2.2 _ (Row2.access_mem r₁)
-        have wc := Row2.WF_of_fields wC'.2.2 _ hm
-        exact ⟨v, v', hv, hv', (Conv.comp (mono (m₁ j) d₁) H₁ C₁ wA' W₁ wc).coherent
-          (Conv.comp (mono (m₂ j) d₂) H₂ C₂ wA' W₂ wc) wA' wc hβ hρ' hV ⟨y, kx, kv⟩ ⟨y', kx', kv'⟩⟩
-    · -- the tail
-      have tv := Row2.tailAccess_tailVar hπ
-      have t₁ : (r.subst (Subst2.inst ks.length ks'.length ts rs₁)).tailVar = some π := by
-        rcases tl₁ with h | h
-        · rw [tv] at h; cases h
-        · rw [← h, tv]
-      have t₂ : (r.subst (Subst2.inst ks.length ks'.length ts rs₂)).tailVar = some π := by
-        rcases tl₂ with h | h
-        · rw [tv] at h; cases h
-        · rw [← h, tv]
-      obtain ⟨p₁, a₁⟩ := Row2.tailAccess_of_tailVar _ w₁.1.2 t₁
-      obtain ⟨p₂, a₂⟩ := Row2.tailAccess_of_tailVar _ w₂.1.2 t₂
-      have b₁ := a₁
-      have b₂ := a₂
-      rw [tailAccess_sub _ tw.1.2, Option.bind_eq_some_iff] at b₁ b₂
-      obtain ⟨⟨p, j⟩, hj, b₁⟩ := b₁
-      obtain ⟨⟨_, _⟩, hj', b₂⟩ := b₂
-      rw [hj] at hj'; cases hj'
-      obtain ⟨⟨i₁, π₁⟩, d₁, b₁⟩ := Option.map_eq_some_iff.mp b₁
-      obtain ⟨⟨i₂, π₂⟩, d₂, b₂⟩ := Option.map_eq_some_iff.mp b₂
-      simp only [Prod.mk.injEq] at b₁ b₂
-      obtain ⟨s₁, rfl⟩ := b₁
-      obtain ⟨s₂, rfl⟩ := b₂
-      obtain ⟨u, u', hu, hu', hV⟩ := V_path p (Row2.tailAccess_tr hj) hq
-      have out : ∀ {x x' : ETm}, u.getP i₁ = some x → u'.getP i₂ = some x' →
-          REnv.ext ks'.length R' ρ π₂ x x' → ∃ a a', e.getP p' = some a ∧ e'.getP p' = some a' ∧
-            REnv.ext ks'.length R' ρ π₂ a a' := fun {x x'} h h' hr =>
-        ⟨x, x', g₁.2.2 _ _ _ _ a₁ hπ (by rw [← s₁, getP_append, hu]; exact h),
-          g₂.2.2 _ _ _ _ a₂ hπ (by rw [← s₂, getP_append, hu']; exact h'), hr⟩
-      by_cases hjk : j < ks.length
-      · obtain ⟨L, hL⟩ := tail_isRow tw (Row2.tailAccess_tailVar hj) hjk
-        simp only [FTy.V, REnv.ext, hjk, ite_true, parR_row hjk hL] at hV
-        obtain ⟨-, -, rA, a, a', wA, hA, f₁, f₂⟩ := hV
-        simp only [Subst2.inst, hjk, ite_true] at d₁ d₂
-        obtain ⟨pA, x, r₁, hx, hy⟩ := f₁.2 _ _ d₁
-        obtain ⟨pA', x', r₂, hx', hy'⟩ := f₂.2 _ _ d₂
-        rw [r₁] at r₂; cases r₂
-        obtain ⟨z, z', hz, hz', hV⟩ := V_path pA (Row2.tailAccess_tr r₁) hA
-        rw [hx] at hz; cases hz
-        rw [hx'] at hz'; cases hz'
-        exact out hy hy' hV
-      · simp only [Subst2.inst, hjk, ite_false, Tail2.tacc, Option.some.injEq, Prod.mk.injEq] at d₁ d₂
-        obtain ⟨rfl, e₁⟩ := d₁
-        obtain ⟨rfl, -⟩ := d₂
-        refine out rfl rfl ?_
-        have := rigid_env (ks := ks) (ks' := ks') (ρ := ρ) (R' := R') hjk
-          (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₂)
-        rw [← e₁, ← this]; exact hV
-
-/-- Values related through **one** row are related values of it. -/
-theorem rowR_same (hβ : ∀ b, (β b).Vals) {ρ' : REnv} (hρ' : ρ'.Vals) {Δ : Ctx2} {w : Tail2} {L : List Label}
-    (ft : w.Fits Δ L) (wf : w.WF Δ) {u u' : ETm} (h : RowR β ρ' Δ w w u u') : w.tr.V β ρ' u u' := by
-  obtain ⟨⟨-, s⟩, ⟨-, s'⟩, rA, a, a', wA, hA, f, f'⟩ := h
-  have tl : ∀ {p π}, w.tacc = some (p, π) → ∃ x x', u.getP p = some x ∧ u'.getP p = some x' ∧ ρ' π x x' :=
-    fun {p π} hπ => by
-      obtain ⟨pA, x, r₁, hx, hy⟩ := f.2 _ _ hπ
-      obtain ⟨pA', x', r₂, hx', hy'⟩ := f'.2 _ _ hπ
-      rw [r₁] at r₂; cases r₂
-      obtain ⟨z, z', hz, hz', hV⟩ := V_path pA (Row2.tailAccess_tr r₁) hA
-      rw [hx] at hz; cases hz
-      rw [hx'] at hz'; cases hz'
-      exact ⟨x, x', hy, hy', hV⟩
-  cases w with
-  | var i =>
-    obtain ⟨x, x', e, e', hV⟩ := tl (p := []) rfl
-    simp only [ETm.getP, Option.some.injEq] at e e'
-    rw [e, e']; exact hV
-  | nest r =>
-    refine V_of_fields r s s' ft.1 ft.2.1 (fun l p c hac hm => ?_) fun p j hj => tl hj
-    obtain ⟨pA, A, x, y, h, r₁, H₁, T₁, hx, hy, kx⟩ := f.1 l p c hac
-    obtain ⟨pA', A', x', y', h', r₂, H₂, T₂, hx', hy', kx'⟩ := f'.1 l p c hac
-    rw [r₁] at r₂; cases r₂
-    obtain ⟨z, z', hz, hz', hV⟩ := V_path pA (Row2.access_tr r₁) hA
-    rw [hx] at hz; cases hz
-    rw [hx'] at hz'; cases hz'
-    exact ⟨y, y', hy, hy', H₁.coherent H₂ (Row2.WF_of_fields wA.2.2 _ (Row2.access_mem r₁))
-      (Row2.WF_of_fields (r := r) wf _ hm) hβ hρ' hV kx kx'⟩
-
-/-- Rows occur positively in a first-order signature. -/
-theorem V_mono_FO {t : Sig2} (mt : t.Mono) : t.RowFO ks.length → t.WF (ks ++ Γ) → t.WK (ks ++ Γ) →
-    ∀ {ρ₁ ρ₂ : REnv},
-    (∀ j (hj : j < ks.length) L, ks[j] = .row L → ∀ u u', ρ₁ j u u' → ρ₂ j u u') →
-    (∀ i, (∀ (hi : i < ks.length) L, ks[i] ≠ .row L) → ρ₁ i = ρ₂ i) →
-    ∀ {v v' : ETm}, t.tr.V β ρ₁ v v' → t.tr.V β ρ₂ v v' := by
-  -- a signature without row parameters is read alike
-  have flat : ∀ {t : Sig2}, t.WK (ks ++ Γ) → (∀ j ∈ t.rowFv, ks.length ≤ j) → ∀ {ρ₁ ρ₂ : REnv},
-      (∀ i, (∀ (hi : i < ks.length) L, ks[i] ≠ .row L) → ρ₁ i = ρ₂ i) → t.tr.V β ρ₁ = t.tr.V β ρ₂ := by
-    intro t tk hf ρ₁ ρ₂ h
-    let κ : Subst2 := ⟨Ty.var, fun i => if i < ks.length then .nest .nil else .var i⟩
-    have hκ : t.subst κ = t := by
-      conv => rhs; rw [← Sig2.subst_id t]
-      exact Sig2.subst_ext_fv t (fun _ _ => rfl) fun j hj => by
-        simp only [κ, Subst2.id, show ¬ j < ks.length from Nat.not_lt.mpr (hf j hj), ite_false]
-    have e := Sig2.tr_subst κ t tk
-    rw [hκ] at e
-    rw [e, V_subst, V_subst]
-    congr 1
-    funext i
-    simp only [Subst2.toF, κ]
-    split
-    · rename_i L hL
-      by_cases hi : i < ks.length
-      · simp only [hi, ite_true]; rfl
-      · simp only [hi, ite_false]; exact h i fun h' => absurd h' hi
-    · rename_i hn
-      exact h i fun hi L hL => hn L (by rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, hL])
-  induction mt with
-  | val => intro _ _ tk _ _ _ h _ _ hv; rwa [← flat tk (fun _ h => by simp [Sig2.rowFv] at h) h]
-  | typ => intro _ _ tk _ _ _ h _ _ hv; rwa [← flat tk (fun _ h => by simp [Sig2.rowFv] at h) h]
-  | fct => intro fo _ tk _ _ _ h _ _ hv; rwa [← flat tk fo h]
-  | @str r nr _ ih =>
-    intro fo tw tk ρ₁ ρ₂ hr h v v' hv
-    obtain ⟨s, s'⟩ := V_shape r hv
-    refine V_of_fields r s s' nr tw.1.2 (fun l p c hac hm => ?_) fun p j hj => ?_
-    · obtain ⟨x, x', hx, hx', hV⟩ := V_path p (Row2.access_tr hac) hv
-      exact ⟨x, x', hx, hx', ih _ hm (Row2.RowFO_of_mem (r := r) fo hm) (Row2.WF_of_fields tw.2.2 _ hm)
-        (((Row2.WK_iff _ _).mp tk).1 _ hm) hr h hV⟩
-    · obtain ⟨x, x', hx, hx', hV⟩ := V_path p (Row2.tailAccess_tr hj) hv
-      refine ⟨x, x', hx, hx', ?_⟩
-      by_cases hjk : j < ks.length
-      · obtain ⟨L, hL⟩ := tail_isRow tw (Row2.tailAccess_tailVar hj) hjk
-        exact hr j hjk L hL _ _ hV
-      · rw [← h j fun h' => absurd h' hjk]; exact hV
-
-/-- Values related at `C` through **one** choice of rows are related values of the instance. -/
-theorem same_inst (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals) (hR' : R'.Vals) {C : Sig2} (mC : C.Mono)
-    (fo : C.RowFO ks.length) (ck : C.WK (ks ++ Γ)) (cw : C.WF (ks ++ Γ)) (fit : WitFits (ks' ++ Γ) ks rs₁)
-    (wf : ∀ i (hi : i < ks.length) L, ks[i] = .row L → (rs₁ i).WF (ks' ++ Γ)) {q q' : ETm}
-    (h : C.tr.V β (REnv.ext ks.length
-      (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₁) ρ) q q') :
-    (C.subst (Subst2.inst ks.length ks'.length ts rs₁)).tr.V β (REnv.ext ks'.length R' ρ) q q' := by
-  rw [Sig2.tr_subst _ C ck, V_subst]
-  refine V_mono_FO mC fo cw ck (fun j hj L hL u u' hu => ?_) (fun i hi => ?_) h
-  · simp only [REnv.ext, hj, ite_true, parR_row hj hL] at hu
-    simp only [Subst2.toF, List.getElem?_append_left hj, List.getElem?_eq_getElem hj, hL, Subst2.inst, hj,
-      ite_true]
-    exact rowR_same hβ (hR'.ext hρ) (fit j hj L hL).1 (wf j hj L hL) hu
-  · by_cases h : i < ks.length
-    · simp only [REnv.ext, h, ite_true, parR, Subst2.toF, List.getElem?_append_left h,
-        List.getElem?_eq_getElem h, Subst2.inst]
-      cases hk : ks[i] with
-      | ty => rfl
-      | row L => exact absurd hk (hi h L)
-    · rw [rigid_env (ks' := ks') (R' := R') h]
-      simp only [Subst2.toF, Subst2.inst, h, ite_false]
-      split <;> rfl
+        have out : ∀ {x x' : ETm}, u.getP i₁ = some x → u'.getP i₂ = some x' →
+            REnv.ext ks'.length R' ρ π₂ x x' → ∃ a a', e.getP p' = some a ∧ e'.getP p' = some a' ∧
+              REnv.ext ks'.length R' ρ π₂ a a' := fun {x x'} h h' hr =>
+          ⟨x, x', g₁.2.2 _ _ _ _ a₁ hπ (by rw [← s₁, getP_append, hu]; exact h),
+            g₂.2.2 _ _ _ _ a₂ hπ (by rw [← s₂, getP_append, hu']; exact h'), hr⟩
+        by_cases hjk : j < ks.length
+        · obtain ⟨L, hL⟩ := tail_isRow tw (Row2.tailAccess_tailVar hj) hjk
+          simp only [FTy.V, REnv.ext, hjk, ite_true, parR_row hjk hL] at hV
+          obtain ⟨-, -, rA, a, a', wA, hA, f₁, f₂⟩ := hV
+          simp only [Subst2.inst, hjk, ite_true] at d₁ d₂
+          obtain ⟨pA, x, r₁, hx, hy⟩ := f₁.2 _ _ d₁
+          obtain ⟨pA', x', r₂, hx', hy'⟩ := f₂.2 _ _ d₂
+          rw [r₁] at r₂; cases r₂
+          obtain ⟨z, z', hz, hz', hV⟩ := V_path pA (Row2.tailAccess_tr r₁) hA
+          rw [hx] at hz; cases hz
+          rw [hx'] at hz'; cases hz'
+          exact out hy hy' hV
+        · simp only [Subst2.inst, hjk, ite_false, Tail2.tacc, Option.some.injEq, Prod.mk.injEq] at d₁ d₂
+          obtain ⟨rfl, e₁⟩ := d₁
+          obtain ⟨rfl, -⟩ := d₂
+          refine out rfl rfl ?_
+          have := rigid_env (ks := ks) (ks' := ks') (ρ := ρ) (R' := R') hjk
+            (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₂)
+          rw [← e₁, ← this]; exact hV
 
 end Main
 
@@ -743,7 +808,6 @@ theorem fct_coherent {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2} {ts : 
     {rs₁ rs₂ : Nat → Tail2} {c₁ c₂ : Tm} (ms : s.Mono) (mC : C.Mono) (ms' : s'.Mono) (mC' : C'.Mono)
     (fk : (Sig2.fct ks s (.ex [] C)).WK Γ) (fw : (Sig2.fct ks s (.ex [] C)).WF Γ)
     (gk : (Sig2.fct ks' s' (.ex [] C')).WK Γ) (gw : (Sig2.fct ks' s' (.ex [] C')).WF Γ)
-    (fs : s.RowFO ks.length) (fC : C.RowFO ks.length)
     (o₁ : RowsOk (ks' ++ Γ) ks ts rs₁) (o₂ : RowsOk (ks' ++ Γ) ks ts rs₂)
     (h₁ : FctInst Γ ks s C ks' s' C' ts rs₁ c₁) (h₂ : FctInst Γ ks s C ks' s' C' ts rs₂ c₂)
     {β : String → VRel} {ρ : REnv} (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals) {v v' : ETm}
@@ -769,9 +833,11 @@ theorem fct_coherent {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2} {ts : 
   refine ⟨_, _, .lam, .lam, _, _, rfl, rfl, fun y y' hy => ?_⟩
   have hρ' : (REnv.ext ks'.length R' ρ).Vals := hR'.ext hρ
   -- the arguments
-  obtain ⟨z, iz, hz⟩ := T₁ y ⟨β, _, y', hβ, hρ', .inl hy⟩
-  obtain ⟨z', iz', hz'⟩ := T₂ y' ⟨β, _, y, hβ, hρ', .inr hy⟩
-  have hZ := intro_rel hβ hρ hR' ms fs fk.1 fw.2.1 sw₁ sw₂ gw.2.1 D₁ T₁ D₂ T₂ hy ⟨iz, hz⟩ ⟨iz', hz'⟩
+  obtain ⟨z, iz, hz⟩ := T₁ y (Inh.l hβ hρ' hy)
+  obtain ⟨z', iz', hz'⟩ := T₂ y' (Inh.r hβ hρ' hy)
+  have wr₁ := fun i hi L hk => (o₁.wf i hi L hk).2
+  have wr₂ := fun i hi L hk => (o₂.wf i hi L hk).2
+  have hZ := (rel_both hβ hρ hR' o₁.mono o₂.mono wr₁ wr₂ ms fk.1 fw.2.1 sw₁ sw₂).1 gw.2.1 D₁ T₁ D₂ T₂ hy ⟨iz, hz⟩ ⟨iz', hz'⟩
   -- the functor's results, for a choice of two rows
   obtain ⟨b, b', rfl, rfl, hb⟩ := hv
   have res : ∀ {r₁ r₂ : Nat → Tail2} {z z' : ETm},
@@ -787,21 +853,7 @@ theorem fct_coherent {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2} {ts : 
   obtain ⟨g, g', q, q', f₁, f₂, a₁, a₂, hq⟩ := res hZ
   have qv := V_vals hβ _ ((parR_vals (Δ := ks' ++ Γ) (ks := ks) (ts := ts) (rs₁ := rs₁) (rs₂ := rs₂)
     hβ hρ').ext (n := ks.length) hρ) hq
-  -- each is a value of its instance: take the same row on both sides
-  have in₁ : Inh (C.subst (Subst2.inst ks.length ks'.length ts rs₁)) q := by
-    obtain ⟨w, iw, hw⟩ := T₁ y' ⟨β, _, y, hβ, hρ', .inr hy⟩
-    obtain ⟨_, _, p, p', k₁, k₂, l₁, l₂, hp⟩ := res (intro_rel hβ hρ hR' ms fs fk.1 fw.2.1 sw₁ sw₁ gw.2.1
-      D₁ T₁ D₁ T₁ hy ⟨iz, hz⟩ ⟨iw, hw⟩)
-    cases f₁.det k₁; cases a₁.det l₁
-    exact ⟨β, _, p', hβ, hρ', .inl (same_inst hβ hρ hR' mC fC fk.2 fw.2.2.2 o₁.fits
-      (fun i hi L hk => (o₁.wf i hi L hk).2) hp)⟩
-  have in₂ : Inh (C.subst (Subst2.inst ks.length ks'.length ts rs₂)) q' := by
-    obtain ⟨w, iw, hw⟩ := T₂ y ⟨β, _, y', hβ, hρ', .inl hy⟩
-    obtain ⟨_, _, p, p', k₁, k₂, l₁, l₂, hp⟩ := res (intro_rel hβ hρ hR' ms fs fk.1 fw.2.1 sw₂ sw₂ gw.2.1
-      D₂ T₂ D₂ T₂ hy ⟨iw, hw⟩ ⟨iz', hz'⟩)
-    cases f₂.det k₂; cases a₂.det l₂
-    exact ⟨β, _, p, hβ, hρ', .inr (same_inst hβ hρ hR' mC fC fk.2 fw.2.2.2 o₂.fits
-      (fun i hi L hk => (o₂.wf i hi L hk).2) hp)⟩
+  obtain ⟨in₁, in₂⟩ := side hβ hρ hR' wr₁ wr₂ mC fw.2.2.2 hq
   -- the results converted
   have step : ∀ {cc cd w y z g q e : ETm}, (∀ γ, cd.sub γ = cd) → (∀ γ, cc.sub γ = cc) →
       Ev (.app cd y) z → Ev w (.lam g) → Ev (g.sub1 z) (.pack q) → Ev q q → Ev (.app cc (.pack q)) (.pack e) →
@@ -817,13 +869,13 @@ theorem fct_coherent {Γ : Ctx2} {ks ks' : List Kind2} {s C s' C' : Sig2} {ts : 
   refine ⟨_, _, step kd₁ ke₁ hz f₁ a₁ qv.1 he, step kd₂ ke₂ hz' f₂ a₂ qv.2 he', _, _, rfl, rfl, REnv.none,
     REnv.none_vals, ?_⟩
   rw [List.length_nil, ext_zero]
-  exact elim_rel hβ hρ hR' o₁.mono o₂.mono mC fC fk.2 fw.2.2.2 cw₁ cw₂ gw.2.2.2 E₁ E₂ hq ⟨ie, he⟩ ⟨ie', he'⟩
+  exact (rel_both hβ hρ hR' o₁.mono o₂.mono wr₁ wr₂ mC fk.2 fw.2.2.2 cw₁ cw₂).2 gw.2.2.2 E₁ E₂ hq ⟨ie, he⟩ ⟨ie', he'⟩
 
 /-- **What a seal hides cannot be observed.** Two coercions for `∃kx. a ≤ ∃ky. b` that hide different rows
 take related packages to related packages. -/
 theorem seal_coherent {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {ts : Nat → Ty} {rs₁ rs₂ : Nat → Tail2}
     {c₁ c₂ : Tm} (ma : a.Mono) (mb : b.Mono) (ak : a.WK (kx ++ Γ)) (aw : a.WF (kx ++ Γ))
-    (bk : b.WK (ky ++ Γ)) (bw : b.WF (ky ++ Γ)) (fb : b.RowFO ky.length)
+    (bk : b.WK (ky ++ Γ)) (bw : b.WF (ky ++ Γ))
     (o₁ : RowsOk (kx ++ Γ) ky ts rs₁) (o₂ : RowsOk (kx ++ Γ) ky ts rs₂)
     (h₁ : SealInst Γ kx a ky b ts rs₁ c₁) (h₂ : SealInst Γ kx a ky b ts rs₂ c₂)
     {β : String → VRel} {ρ : REnv} (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals) {v v' : ETm}
@@ -841,8 +893,8 @@ theorem seal_coherent {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {ts : Nat �
   obtain ⟨x, x', rfl, rfl, R', hR', hx⟩ := hv
   have hρ' : (REnv.ext kx.length R' ρ).Vals := hR'.ext hρ
   obtain ⟨xv, xv'⟩ := V_vals hβ _ hρ' hx
-  obtain ⟨z, iz, hz⟩ := T₁ x ⟨β, _, x', hβ, hρ', .inl hx⟩
-  obtain ⟨z', iz', hz'⟩ := T₂ x' ⟨β, _, x, hβ, hρ', .inr hx⟩
+  obtain ⟨z, iz, hz⟩ := T₁ x (Inh.l hβ hρ' hx)
+  obtain ⟨z', iz', hz'⟩ := T₂ x' (Inh.r hβ hρ' hx)
   have run : ∀ {k x z : ETm}, (∀ γ, k.sub γ = k) → Ev x x → Ev (.app k x) z →
       Ev (.app (.lam (.unpack (.var 0) (.pack (.app k (.var 0))))) (.pack x)) (.pack z) := by
     intro k x z hk hx h
@@ -854,7 +906,8 @@ theorem seal_coherent {Γ : Ctx2} {kx ky : List Kind2} {a b : Sig2} {ts : Nat �
   rw [r₁, r₂]
   exact ⟨_, _, run c₁' xv hz, run c₂' xv' hz', z, z', rfl, rfl, _,
     parR_vals (Δ := kx ++ Γ) (ks := ky) (ts := ts) (rs₁ := rs₁) (rs₂ := rs₂) hβ hρ',
-    intro_rel hβ hρ hR' mb fb bk bw w₁ w₂ aw D₁ T₁ D₂ T₂ hx ⟨iz, hz⟩ ⟨iz', hz'⟩⟩
+    (rel_both hβ hρ hR' o₁.mono o₂.mono (fun i hi L hk => (o₁.wf i hi L hk).2) (fun i hi L hk => (o₂.wf i hi L hk).2)
+      mb bk bw w₁ w₂).1 aw D₁ T₁ D₂ T₂ hx ⟨iz, hz⟩ ⟨iz', hz'⟩⟩
 
 /-! ## The checker's own coercions -/
 

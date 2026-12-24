@@ -1,5 +1,5 @@
 import RowModules.SubTDComplete
-import RowModules.InterpRow
+import RowModules.Least
 
 /-!
 # A total checker with rows by interpolation (step 2 of `docs/levels.md`, 2026-12-23)
@@ -137,58 +137,56 @@ def hidRows (ky : List Kind2) (C' : Sig2) (rs : Nat → Tail2) (i : Nat) : Tail2
     | _ => .nest .nil
   | _ => .var 0
 
-/-- Rows from given bounds: `up` above, `lo` below. -/
-def solveB (R : Fns) (Δ : Ctx2) (ks : List Kind2) (up lo : Bounds) :
-    Option ((Nat → Ty) × (Nat → Tail2)) :=
-  ((List.range ks.length).mapM fun i => match (ks[i]? : Option Kind2) with
-    | some (.row K) => rowOf (fun l => R.interp K.lv Δ Δ (boundsOf lo i l) (boundsOf up i l)) i up
-    | _ => some (.var 0)).map fun (rs : List Tail2) => (fun _ => .int, fun i => rs.getD i (.var 0))
-
-/-- The bounds on hidden rows, in terms of what is known. Those that mention the parameters `0 … n-1` (whose types
-are `ts`) are left out, except that a bound by a parameter itself is replaced by the bounds `par` of that
-parameter. -/
-def ground (n : Nat) (ts : Nat → Ty) (par b : Bounds) : Bounds :=
-  ((b.1.filterMap fun (i, l, U) => if U.rowFv.all (n ≤ ·) then
-      some (i, l, U.subst (Subst2.inst n 0 ts fun _ => .nest .nil)) else none) ++
-    b.2.flatMap fun (i, k) => (par.1.filter (·.1 == k)).map fun e => (i, e.2),
-   (b.2.filterMap fun (i, k) => if n ≤ k then some (i, k - n) else none) ++
-    b.2.flatMap fun (i, k) => (par.2.filter (·.1 == k)).map fun e => (i, e.2))
-
-/-- Rows that stand for the hidden ones in a demand: the `k`-th bound of each field. -/
-def standIn (ky : List Kind2) (C' : Sig2) (rs : Nat → Tail2) (b : Bounds) (k : Nat) (i : Nat) : Tail2 :=
-  match hidRows ky C' rs i with
-  | .nest .nil =>
-    let ls := ((b.1.filter (·.1 == i)).map (·.2.1)).eraseDups
-    .nest (Row2.ofFlat (ls.filterMap fun l =>
-      let us := boundsOf b i l
-      (us[k]?.orElse fun _ => us.head?).map (l, ·)) ((b.2.find? (·.1 == i)).map (·.2)))
-  | t => t
-
-/-- How many stand-ins cover all the bounds. -/
-def standIns (b : Bounds) : Nat := (b.1.map fun (i, l, _) => (boundsOf b i l).length).foldl max 1
+/-- A bound on the size of the rows `solveHid` looks for. -/
+def rowCap (ss : List Sig2) : Nat := 1000 + 20 * (ss.map Sig2.ssz).sum
 
 /-- A hidden row that the result also uses inside a functor stands between the argument's rows and what that
-functor accepts. So a demand on a parameter may come from there: above, the hidden row is replaced by its
-upper bounds, and below, by its lower ones. A hidden row may also link two parameters, `ρ₀ ≤ ρ' ≤ ρ₁`. So the
-bounds of the parameters are found in rounds, one more than there are parameters. -/
-def solveHid (R : Fns) (Δ : Ctx2) (ks ky : List Kind2) (ts tv : Nat → Ty) (rv : Nat → Tail2) (C C' : Sig2)
-    (dom : Prob) : Option ((Nat → Ty) × (Nat → Tail2)) :=
-  let hp : List Prob := [(.ex [] C', .ex [] C, false)]
-  let bounds := fun (flip : Bool) =>
-    let hid := collectAll ky.length (probFuel hp) flip hp
-    (List.range (ks.length + 1)).foldl (init := (([], []) : Bounds)) fun par _ =>
-      let b := ground ks.length ts par hid
-      let b := (b.1.eraseDups, b.2.eraseDups)
-      let ps := dom :: (List.range (standIns b)).map fun k =>
-        ((.ex [] C, .ex [] (C'.subst (Subst2.inst ky.length 0 tv (standIn ky C' rv b k))), true) : Prob)
-      collectAll ks.length (probFuel ps) flip ps
-  solveB R Δ ks (bounds false) (bounds true)
+functor accepts. Bounds then go both ways and may mention other unknown rows, so the parameters `ks` and the hidden
+rows `ky` are solved for together: the least rows with `C ≤ C'` and `s' ≤ s` (`Least.lean`). `C` and `s` are under
+`ks`, `C'` is under `ky`. -/
+def solveHid (ks ky : List Kind2) (ts tv : Nat → Ty) (C C' s s' : Sig2) : Option ((Nat → Ty) × (Nat → Tail2)) :=
+  let n := ks.length; let b := ky.length
+  let C := C.rename (· + b); let s := s.rename (· + b)
+  let C' := C'.rename (Ren.lift (· + n) b); let s' := s'.rename (· + (b + n))
+  (solveLeast (b + n) (fun i => if i < b then tv i else ts (i - b)) [(C, C'), (s', s)] (rowCap [C, C', s, s'])).map
+    fun rs => (fun _ => .int, fun i => rs.getD (b + i) (.var 0))
 
-/-- Whether the result demands something of its hidden rows. -/
-def demands (ky : List Kind2) (C C' : Sig2) : Bool :=
-  let hp : List Prob := [(.ex [] C', .ex [] C, false)]
-  let b := collectAll ky.length (probFuel hp) false hp
-  !(b.1.isEmpty && b.2.isEmpty)
+mutual
+  /-- Whether the rows below `k` occur only as tails of records reached through record fields (`RowFO`). -/
+  def tailsOnly (k : Nat) : Sig2 → Bool
+    | .val _ | .typ _ => true
+    | .str r => tailsOnlyR k r
+    | s => s.rowFv.all (k ≤ ·)
+  def tailsOnlyR (k : Nat) : Row2 → Bool
+    | .nil | .tail (.var _) => true
+    | .cons _ s r => tailsOnly k s && tailsOnlyR k r
+    | .tail (.nest r) => tailsOnlyR k r
+end
+
+mutual
+  theorem tailsOnly_of {k : Nat} : ∀ {s : Sig2}, s.RowFO k → tailsOnly k s = true
+    | .val _, _ | .typ _, _ => rfl
+    | .str r, h => tailsOnlyR_of (r := r) h
+    | .sig _, h | .rcomp _, h | .fct .., h => List.all_eq_true.mpr fun j hj => decide_eq_true (h j hj)
+  theorem tailsOnlyR_of {k : Nat} : ∀ {r : Row2}, r.RowFO k → tailsOnlyR k r = true
+    | .nil, _ | .tail (.var _), _ => rfl
+    | .cons _ s r, h => by simp only [tailsOnlyR, tailsOnly_of h.1, tailsOnlyR_of h.2, Bool.and_self]
+    | .tail (.nest r), h => tailsOnlyR_of (r := r) h
+end
+
+mutual
+  theorem tailsOnly_to {k : Nat} : ∀ {s : Sig2}, tailsOnly k s = true → s.RowFO k
+    | .val _, _ | .typ _, _ => trivial
+    | .str r, h => tailsOnlyR_to (r := r) h
+    | .sig _, h | .rcomp _, h | .fct .., h => fun j hj => of_decide_eq_true (List.all_eq_true.mp h j hj)
+  theorem tailsOnlyR_to {k : Nat} : ∀ {r : Row2}, tailsOnlyR k r = true → r.RowFO k
+    | .nil, _ | .tail (.var _), _ => trivial
+    | .cons _ s r, h => by
+      simp only [tailsOnlyR, Bool.and_eq_true] at h; exact ⟨tailsOnly_to h.1, tailsOnlyR_to h.2⟩
+    | .tail (.nest r), h => tailsOnlyR_to (r := r) h
+end
+
+theorem tailsOnly_iff {k : Nat} {s : Sig2} : tailsOnly k s = true ↔ s.RowFO k := ⟨tailsOnly_to, tailsOnly_of⟩
 
 /-- The interpolated candidate for (fct). With an abstract result `∃ky. C'`, a demand on a row may
 mention `ky`. Type components are equal along subtyping, so the types behind `ky` are those of the
@@ -209,9 +207,9 @@ def solveF (R : Fns) (Δ : Ctx2) (ks ks' : List Kind2) (s : Sig2) (x : ASig2) (s
     | some v =>
       let C₂ := C'₁.subst (Subst2.inst b 0 v.1 (hidRows ky C'₁ v.2))
       let dom : Prob := (.ex [] (s.rename (Ren.lift (· + (a + m)) n)), .ex [] (s'.rename (· + a)), false)
-      (if demands ky C₁ C'₁ then
-          solveHid R (kx ++ Δ) ks ky (fun i => ((w₀.map fun (w : Wit) => w.1).getD (fun _ => .int) i).shift a)
-            v.1 v.2 C₁ C'₁ dom
+      (if !(tailsOnly b C'₁ && (kx.isEmpty || tailsOnly n C₁)) then
+          solveHid ks ky (fun i => ((w₀.map fun (w : Wit) => w.1).getD (fun _ => .int) i).shift a)
+            v.1 C₁ C'₁ (s.rename (Ren.lift (· + (a + m)) n)) (s'.rename (· + a))
         else solveI R (kx ++ Δ) ks [(.ex [] C₁, .ex [] C₂, true), dom] none).bind
         fun r => ((List.range n).mapM fun i => match (ks[i]? : Option Kind2) with
             | some (.row _) => unshiftT? a (r.2 i)

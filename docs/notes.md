@@ -2194,3 +2194,22 @@ row were ignored. Fixed by `solveHid`, not proved complete.
 code it checks. It found 18 more misses: two parameters linked through one hidden row (`ρ₀ ≤ ρ' ≤ ρ₁`). Bounds are now
 passed along such links, in rounds. Then 0 of 3,979 solvable problems are missed; without `solveHid`, 414. The
 earlier suites were rerun and give the same numbers as before.
+
+**The checker was still incomplete for hidden rows; now proved, with a size limit (2026-12-24).** While looking for a
+proof that `solveHid` is complete, three misses were found by hand (`HidMiss` in `InterpHid.lean`), although 0 of 3,979
+tested problems failed: bounds that mention a parameter were left out, and a hidden row met only inside a parameter's
+own field was not seen. The test pool had neither. `solveHid` now computes the least solution for all unknown rows at once
+(`Least.lean`; `levels.md`). `leT_fct_least` proves it complete if some solution has rows without binders and of size at
+most `rowCap`. The pool now contains these shapes
+(`nested`: 282 solvable problems, 0 missed; the previous solver misses only 2 of them, so the test is weak and the proof
+carries the claim). The other suites were rerun with the new solver: no miss in 159,180 problems, no broken chain, no
+difference in the coherence runs. Not joined with `leT_lib_complete`: that theorem still asks
+for hidden rows that are record tails.
+
+**Coherence with rows inside functors (2026-12-24).** `rel_both` proves "into the parameters" and "out of them" by one
+induction, as a functor swaps them. A conversion was assumed to be defined on the values of an instance; the argument of a
+functor is related through two different rows and need not be such a value. It is enough that it has the structure of one
+(`Inh`, redefined), since converting a functor only wraps it. `seal_coherent` and `fct_coherent` now have no condition
+on where rows occur, so sealing with `SERVER` is covered. `fct_coherent_ex` still asks that the hidden rows are record
+tails, and the parameters too when the left result hides something: there the two sides have unknown rows, and `RowR`
+relates only through a known record.

@@ -700,12 +700,6 @@ theorem unshiftT?_of {d : Nat} {t : Tail2} (h : t.rename (fun i => i - d + d) = 
   have e : (t.rename (· - d)).rename (· + d) = t := by rw [Tail2.rename_rename]; exact h
   exact ⟨t.rename (· - d), by unfold unshiftT?; rw [if_pos (by rw [e])], e⟩
 
-/-- Rows that occur only as record tails demand nothing. -/
-theorem demands_FO {ky : List Kind2} {C C' : Sig2} (h : C'.RowFO ky.length) : demands ky C C' = false := by
-  simp only [demands, probFuel, collectAll, List.foldl_cons, List.foldl_nil, collectA, bne_self_eq_false,
-    List.length_nil, Nat.add_zero]
-  rw [collectS_neg _ _ _ _ _ h]; rfl
-
 /-! ## Rule (fct) -/
 
 /-- **Completeness for functors with row parameters and abstract results**, for the specification's
@@ -1030,10 +1024,14 @@ theorem fns_fct_complete {K : Nat} {m₀ : LV K} {Γ : Ctx2} {ks ks' kx ky : Lis
       show (match wits ky (C₁.subst (Subst2.inst ks.length 0 (fun i => (ts₀ i).shift kx.length)
           fun i => (ownRows Δ ks rs₀ i).shift kx.length)) C'₁ with | none => _ | some v => _) = _
       rw [hv']
-      have hdem : demands ky (C.rename fun i => if i < kx.length then i + ks.length
-          else if i < kx.length + ks.length then i - kx.length else i + ks'.length)
-          (C'.rename (Ren.lift (· + kx.length) ky.length)) = false := demands_FO (Sig2.RowFO_rename fC')
-      simp only [hdem, Bool.false_eq_true, ite_false]
+      have ht₁ : tailsOnly ky.length (C'.rename (Ren.lift (· + kx.length) ky.length)) = true :=
+        tailsOnly_of (Sig2.RowFO_rename fC')
+      have ht₂ : (kx.isEmpty || tailsOnly ks.length (C.rename fun i => if i < kx.length then i + ks.length
+          else if i < kx.length + ks.length then i - kx.length else i + ks'.length)) = true := by
+        rcases hC with fo | e
+        · rw [Bool.or_eq_true]; exact .inr (tailsOnly_of fo)
+        · rw [e]; rfl
+      simp only [ht₁, ht₂, Bool.and_self, Bool.not_true, Bool.false_eq_true, ite_false]
       show (solveI (fns mm) Δ' ks (cs.map Con.prob) none).bind _ = _
       rw [hsol]
       exact Option.map_eq_some_iff.mpr ⟨M, hM, rfl⟩

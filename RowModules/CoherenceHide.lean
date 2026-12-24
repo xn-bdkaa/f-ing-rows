@@ -121,10 +121,56 @@ theorem fgt_tail : ∀ {r : Row2} {v : ETm} {p : List Label} {j : Nat}, r.Shape 
       simpa [fgtR, fgtT, ETm.getP, ETm.get] using ih
 end Fgt
 
-theorem Inh.shape {r : Row2} {v : ETm} (h : Inh (.str r) v) : r.Shape v := by
-  obtain ⟨_, _, _, _, _, h | h⟩ := h
-  · exact (V_shape r h).1
-  · exact (V_shape r h).2
+section Positive
+variable {β : String → VRel} {Γ : Ctx2} {ks : List Kind2}
+
+/-- Rows occur positively in a first-order signature. -/
+theorem V_mono_FO {t : Sig2} (mt : t.Mono) : t.RowFO ks.length → t.WF (ks ++ Γ) → t.WK (ks ++ Γ) →
+    ∀ {ρ₁ ρ₂ : REnv},
+    (∀ j (hj : j < ks.length) L, ks[j] = .row L → ∀ u u', ρ₁ j u u' → ρ₂ j u u') →
+    (∀ i, (∀ (hi : i < ks.length) L, ks[i] ≠ .row L) → ρ₁ i = ρ₂ i) →
+    ∀ {v v' : ETm}, t.tr.V β ρ₁ v v' → t.tr.V β ρ₂ v v' := by
+  -- a signature without row parameters is read alike
+  have flat : ∀ {t : Sig2}, t.WK (ks ++ Γ) → (∀ j ∈ t.rowFv, ks.length ≤ j) → ∀ {ρ₁ ρ₂ : REnv},
+      (∀ i, (∀ (hi : i < ks.length) L, ks[i] ≠ .row L) → ρ₁ i = ρ₂ i) → t.tr.V β ρ₁ = t.tr.V β ρ₂ := by
+    intro t tk hf ρ₁ ρ₂ h
+    let κ : Subst2 := ⟨Ty.var, fun i => if i < ks.length then .nest .nil else .var i⟩
+    have hκ : t.subst κ = t := by
+      conv => rhs; rw [← Sig2.subst_id t]
+      exact Sig2.subst_ext_fv t (fun _ _ => rfl) fun j hj => by
+        simp only [κ, Subst2.id, show ¬ j < ks.length from Nat.not_lt.mpr (hf j hj), ite_false]
+    have e := Sig2.tr_subst κ t tk
+    rw [hκ] at e
+    rw [e, V_subst, V_subst]
+    congr 1
+    funext i
+    simp only [Subst2.toF, κ]
+    split
+    · rename_i L hL
+      by_cases hi : i < ks.length
+      · simp only [hi, ite_true]; rfl
+      · simp only [hi, ite_false]; exact h i fun h' => absurd h' hi
+    · rename_i hn
+      exact h i fun hi L hL => hn L (by rw [List.getElem?_append_left hi, List.getElem?_eq_getElem hi, hL])
+  induction mt with
+  | val => intro _ _ tk _ _ _ h _ _ hv; rwa [← flat tk (fun _ h => by simp [Sig2.rowFv] at h) h]
+  | typ => intro _ _ tk _ _ _ h _ _ hv; rwa [← flat tk (fun _ h => by simp [Sig2.rowFv] at h) h]
+  | fct => intro fo _ tk _ _ _ h _ _ hv; rwa [← flat tk fo h]
+  | @str r nr _ ih =>
+    intro fo tw tk ρ₁ ρ₂ hr h v v' hv
+    obtain ⟨s, s'⟩ := V_shape r hv
+    refine V_of_fields r s s' nr tw.1.2 (fun l p c hac hm => ?_) fun p j hj => ?_
+    · obtain ⟨x, x', hx, hx', hV⟩ := V_path p (Row2.access_tr hac) hv
+      exact ⟨x, x', hx, hx', ih _ hm (Row2.RowFO_of_mem (r := r) fo hm) (Row2.WF_of_fields tw.2.2 _ hm)
+        (((Row2.WK_iff _ _).mp tk).1 _ hm) hr h hV⟩
+    · obtain ⟨x, x', hx, hx', hV⟩ := V_path p (Row2.tailAccess_tr hj) hv
+      refine ⟨x, x', hx, hx', ?_⟩
+      by_cases hjk : j < ks.length
+      · obtain ⟨L, hL⟩ := tail_isRow tw (Row2.tailAccess_tailVar hj) hjk
+        exact hr j hjk L hL _ _ hV
+      · rw [← h j fun h' => absurd h' hjk]; exact hV
+
+end Positive
 
 section Hide
 variable {Δ : Ctx2} {ky kx : List Kind2} {us : Nat → Ty} {vs : Nat → Tail2}
@@ -354,10 +400,36 @@ theorem V_renS (β : String → VRel) (ρ : REnv) (s : Sig2) :
     (s.rename f).tr.V β ρ = s.tr.V β fun i => ρ (f i) := by
   rw [Sig2.tr_rename, V_subst]; rfl
 
+theorem shape_unren : ∀ {r : Row2} {w : ETm}, (r.rename f).Shape w → r.Shape w
+  | .nil, _, h => h
+  | .cons _ _ r, _, ⟨a, w, e, h⟩ => ⟨a, w, e, shape_unren (r := r) h⟩
+  | .tail (.var _), _, h => h
+  | .tail (.nest r), _, ⟨a, e, h⟩ => ⟨a, e, shape_unren (r := r) h⟩
+
 theorem Inh.ren {s : Sig2} {v : ETm} (h : Inh (s.rename f) v) : Inh s v := by
-  obtain ⟨β, ρ, w, hβ, hρ, h⟩ := h
-  rw [V_renS] at h
-  exact ⟨β, _, w, hβ, fun i => hρ (f i), h⟩
+  have go : ∀ (N : Nat) {s : Sig2} {v : ETm}, s.ssz < N → Inh (s.rename f) v → Inh s v := by
+    intro N
+    induction N with
+    | zero => intro s v h; omega
+    | succ N ih =>
+      intro s v hN h
+      by_cases hs : ∃ r, s = .str r
+      · obtain ⟨r, rfl⟩ := hs
+        have h : Inh (.str (r.rename f)) v := h
+        have F : ∀ l q c, r.access l = some (q, c) → ∃ a, v.getP q = some a ∧ Inh c a := fun l q c hac => by
+          obtain ⟨a, ha, ia⟩ := inh_path h (l := l) (q := q) (c := c.rename f) (by rw [access_ren, hac]; rfl)
+          have := (Row2.fields_bound r _ (Row2.access_mem hac)).2
+          simp only [Sig2.ssz] at hN this
+          exact ⟨a, ha, ih (by omega) ia⟩
+        refine .str h.val (shape_unren f h.shape) (fun l q c hac => ?_) (fun l q c a hac ha => ?_) fun q j hj =>
+          inh_tail h (q := q) (j := f j) (by rw [tailAccess_ren, hj]; rfl)
+        · obtain ⟨a, ha, -⟩ := F l q c hac; exact ⟨a, ha⟩
+        · obtain ⟨b, hb, ib⟩ := F l q c hac; rw [ha] at hb; cases hb; exact ib
+      · refine .leaf (fun r e => hs ⟨r, e⟩) (fun s' x' e => ?_) h.val
+        subst e
+        cases h with
+        | leaf _ h _ => exact h _ _ rfl
+  exact go _ (Nat.lt_succ_self _) h
 
 theorem Tot.ren {s : Sig2} {g : Fn} (h : Tot s g) : Tot (s.rename f) g := fun v hv => h v (hv.ren f)
 
@@ -445,7 +517,7 @@ theorem RowR.weaken {β : String → VRel} {ρ : REnv} {Δ : Ctx2} (kx : List Ki
 /-- The functor's result, with the parameters `ks` next to its own binders `kx` and not above them. -/
 theorem pull_V {β : String → VRel} {Γ : Ctx2} {ks ks' kx : List Kind2} {ts : Nat → Ty} {rs₁ rs₂ : Nat → Tail2}
     {ρ R' R₀ : REnv} {C : Sig2} (mC : C.Mono) (ck : C.WK (kx ++ (ks ++ Γ))) (cw : C.WF (kx ++ (ks ++ Γ)))
-    (fo : (C.rename (pull kx.length ks.length ks'.length)).RowFO ks.length) {q q' : ETm}
+    (fo : (C.rename (pull kx.length ks.length ks'.length)).RowFO ks.length ∨ kx = []) {q q' : ETm}
     (h : C.tr.V β (REnv.ext kx.length R₀ (REnv.ext ks.length
       (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts rs₁ rs₂) ρ)) q q') :
     (C.rename (pull kx.length ks.length ks'.length)).tr.V β (REnv.ext ks.length
@@ -472,6 +544,16 @@ theorem pull_V {β : String → VRel} {Γ : Ctx2} {ks ks' kx : List Kind2} {ts :
           show ¬ i + ks'.length - ks.length - kx.length < ks'.length by omega]
         congr 1; omega
   rw [key] at h
+  rcases fo with fo | rfl
+  case inr =>
+    have e₁ : (fun i => (ts i).shift ([] : List Kind2).length) = ts := by
+      funext i; simp only [List.length_nil, Ty.shift, Nat.add_zero]; rw [Ty.rename_eq_subst]; exact Ty.subst_var _
+    have e₂ : ∀ rs : Nat → Tail2, (fun i => (rs i).shift ([] : List Kind2).length) = rs := fun rs => by
+      funext i
+      simp only [List.length_nil, Tail2.shift, Nat.add_zero]; rw [Tail2.rename_eq_subst]; exact Tail2.subst_id _
+    rw [e₁, e₂, e₂]
+    simp only [List.length_nil, ext_zero, List.nil_append] at h ⊢
+    exact h
   refine V_mono_FO (Γ := kx ++ (ks' ++ Γ)) (Mono_rename mC _) fo (Sig2.WF_rename hπ C cw) (Sig2.WK_rename hπ C ck)
     (fun j hj L hL u u' hu => ?_) (fun i hi => ?_) h
   · simp only [REnv.ext, hj, ite_true, parR_row hj hL] at hu ⊢
@@ -554,7 +636,7 @@ theorem fct_coherent_ex {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig
     {rs₁ rs₂ vs₁ vs₂ : Nat → Tail2} {c₁ c₂ : Tm} (ms : s.Mono) (mC : C.Mono) (ms' : s'.Mono) (mC' : C'.Mono)
     (fk : (Sig2.fct ks s (.ex kx C)).WK Γ) (fw : (Sig2.fct ks s (.ex kx C)).WF Γ)
     (gk : (Sig2.fct ks' s' (.ex ky C')).WK Γ) (gw : (Sig2.fct ks' s' (.ex ky C')).WF Γ)
-    (fs : s.RowFO ks.length) (fC : (C.rename (pull kx.length ks.length ks'.length)).RowFO ks.length)
+    (fC : (C.rename (pull kx.length ks.length ks'.length)).RowFO ks.length ∨ kx = [])
     (fC' : C'.RowFO ky.length)
     (o₁ : RowsOk (ks' ++ Γ) ks ts rs₁) (o₂ : RowsOk (ks' ++ Γ) ks ts rs₂)
     (p₁ : RowsOk (kx ++ (ks' ++ Γ)) ky us vs₁) (p₂ : RowsOk (kx ++ (ks' ++ Γ)) ky us vs₂)
@@ -600,9 +682,10 @@ theorem fct_coherent_ex {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig
   refine ⟨_, _, fct_ev kd₁ ke₁ vv, fct_ev kd₂ ke₂ vv', _, _, rfl, rfl, fun R' hR' => ?_⟩
   refine ⟨_, _, .lam, .lam, _, _, rfl, rfl, fun y y' hy => ?_⟩
   have hρ' : (REnv.ext ks'.length R' ρ).Vals := hR'.ext hρ
-  obtain ⟨z, iz, hz⟩ := T₁ y ⟨β, _, y', hβ, hρ', .inl hy⟩
-  obtain ⟨z', iz', hz'⟩ := T₂ y' ⟨β, _, y, hβ, hρ', .inr hy⟩
-  have hZ := intro_rel hβ hρ hR' ms fs fk.1 fw.2.1 sw₁ sw₂ gw.2.1 D₁ T₁ D₂ T₂ hy ⟨iz, hz⟩ ⟨iz', hz'⟩
+  obtain ⟨z, iz, hz⟩ := T₁ y (Inh.l hβ hρ' hy)
+  obtain ⟨z', iz', hz'⟩ := T₂ y' (Inh.r hβ hρ' hy)
+  have hZ := (rel_both hβ hρ hR' o₁.mono o₂.mono (fun i hi L hk => (o₁.wf i hi L hk).2)
+    (fun i hi L hk => (o₂.wf i hi L hk).2) ms fk.1 fw.2.1 sw₁ sw₂).1 gw.2.1 D₁ T₁ D₂ T₂ hy ⟨iz, hz⟩ ⟨iz', hz'⟩
   obtain ⟨b, b', rfl, rfl, hb⟩ := hv
   have res : ∀ {r₁ r₂ : Nat → Tail2} {z z' : ETm},
       s.tr.V β (REnv.ext ks.length (parR β (REnv.ext ks'.length R' ρ) (ks' ++ Γ) ks ts r₁ r₂) ρ) z z' →
@@ -618,26 +701,11 @@ theorem fct_coherent_ex {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig
     exact ⟨g, g', q, q', f₁, f₂, a₁, a₂, R₀, h₀, pull_V mC ck cw fC hq⟩
   obtain ⟨g, g', q, q', f₁, f₂, a₁, a₂, R₀, h₀, hq⟩ := res hZ
   have hρx : (REnv.ext kx.length R₀ (REnv.ext ks'.length R' ρ)).Vals := h₀.ext hρ'
-  have in₁ : Inh ((C.rename (pull kx.length ks.length ks'.length)).subst (Subst2.inst ks.length 0
-      (fun i => (ts i).shift kx.length) fun i => (rs₁ i).shift kx.length)) q := by
-    obtain ⟨w, iw, hw⟩ := T₁ y' ⟨β, _, y, hβ, hρ', .inr hy⟩
-    obtain ⟨_, _, p, p', l₁, l₂, l₃, l₄, R₁, h₁, hp⟩ := res (intro_rel hβ hρ hR' ms fs fk.1 fw.2.1 sw₁ sw₁ gw.2.1
-      D₁ T₁ D₁ T₁ hy ⟨iz, hz⟩ ⟨iw, hw⟩)
-    cases f₁.det l₁; cases a₁.det l₃
-    have hx : (REnv.ext kx.length R₁ (REnv.ext ks'.length R' ρ)).Vals := h₁.ext hρ'
-    have e := ext_zero REnv.none (REnv.ext kx.length R₁ (REnv.ext ks'.length R' ρ))
-    exact ⟨β, _, p', hβ, REnv.none_vals.ext (n := 0) hx, .inl (same_inst (ks' := []) (Γ := kx ++ (ks' ++ Γ)) hβ hx REnv.none_vals mD fC dk dw
-      q₁.fits (fun i hi L hk => (q₁.wf i hi L hk).2) (by rw [List.length_nil, e]; exact hp))⟩
-  have in₂ : Inh ((C.rename (pull kx.length ks.length ks'.length)).subst (Subst2.inst ks.length 0
-      (fun i => (ts i).shift kx.length) fun i => (rs₂ i).shift kx.length)) q' := by
-    obtain ⟨w, iw, hw⟩ := T₂ y ⟨β, _, y', hβ, hρ', .inl hy⟩
-    obtain ⟨_, _, p, p', l₁, l₂, l₃, l₄, R₁, h₁, hp⟩ := res (intro_rel hβ hρ hR' ms fs fk.1 fw.2.1 sw₂ sw₂ gw.2.1
-      D₂ T₂ D₂ T₂ hy ⟨iw, hw⟩ ⟨iz', hz'⟩)
-    cases f₂.det l₂; cases a₂.det l₄
-    have hx : (REnv.ext kx.length R₁ (REnv.ext ks'.length R' ρ)).Vals := h₁.ext hρ'
-    have e := ext_zero REnv.none (REnv.ext kx.length R₁ (REnv.ext ks'.length R' ρ))
-    exact ⟨β, _, p, hβ, REnv.none_vals.ext (n := 0) hx, .inr (same_inst (ks' := []) (Γ := kx ++ (ks' ++ Γ)) hβ hx REnv.none_vals mD fC dk dw
-      q₂.fits (fun i hi L hk => (q₂.wf i hi L hk).2) (by rw [List.length_nil, e]; exact hp))⟩
+  have ez := ext_zero REnv.none (REnv.ext kx.length R₀ (REnv.ext ks'.length R' ρ))
+  have wr₁ := fun i hi L hk => (q₁.wf i hi L hk).2
+  have wr₂ := fun i hi L hk => (q₂.wf i hi L hk).2
+  obtain ⟨in₁, in₂⟩ := side (ks' := []) (Γ := kx ++ (ks' ++ Γ)) hβ hρx REnv.none_vals wr₁ wr₂ mD dw (q := q) (q' := q')
+    (by rw [List.length_nil, ez]; exact hq)
   have step : ∀ {cc cd w y z g q e : ETm}, (∀ γ, cd.sub γ = cd) → (∀ γ, cc.sub γ = cc) →
       Ev (.app cd y) z → Ev w (.lam g) → Ev (g.sub1 z) (.pack q) → Ev q q → Ev (.app cc (.pack q)) (.pack e) →
       Ev ((ETm.app cc (.app (.tapp ((ETm.tlam w).ren (· + 1))) (.app cd (.var 0)))).sub1 y) (.pack e) := by
@@ -654,9 +722,8 @@ theorem fct_coherent_ex {Γ : Ctx2} {ks ks' kx ky : List Kind2} {s C s' C' : Sig
   refine ⟨_, _, step kd₁ ke₁ hz f₁ a₁ in₁.val (run₁ _ _ he), step kd₂ ke₂ hz' f₂ a₂ in₂.val (run₂ _ _ he'), _, _,
     rfl, rfl, topR β (REnv.ext kx.length R₀ (REnv.ext ks'.length R' ρ)) ky us, topR_vals hβ hρx, ?_⟩
   refine fgt_raise hβ mC' fC' ck' cw' ie ie' ?_
-  have ez := ext_zero REnv.none (REnv.ext kx.length R₀ (REnv.ext ks'.length R' ρ))
-  have := elim_rel (ks' := []) (Γ := kx ++ (ks' ++ Γ)) hβ hρx REnv.none_vals q₁.mono q₂.mono mD fC dk dw g₁.2.2 g₂.2.2
-    tw F₁ F₂ (q := q) (q' := q') (by rw [List.length_nil, ez]; exact hq) ⟨e, he, ie, rfl⟩ ⟨e', he', ie', rfl⟩
+  have := (rel_both (ks' := []) (Γ := kx ++ (ks' ++ Γ)) hβ hρx REnv.none_vals q₁.mono q₂.mono wr₁ wr₂ mD dk dw g₁.2.2
+    g₂.2.2).2 tw F₁ F₂ (q := q) (q' := q') (by rw [List.length_nil, ez]; exact hq) ⟨e, he, ie, rfl⟩ ⟨e', he', ie', rfl⟩
   rw [List.length_nil, ez] at this
   exact this
 

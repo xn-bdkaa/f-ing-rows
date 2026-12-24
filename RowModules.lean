@@ -138,3 +138,4 @@ import RowModules.RealExamplesTests
 import RowModules.CoherenceHide
 import RowModules.InterpRows
 import RowModules.InterpLib
+import RowModules.InterpHid

@@ -126,17 +126,19 @@ restriction, are needed. The encoding is Lillibridge's, carried over to rows. Th
 halting problem is undecidable is Pierce's theorem, cited here and not formalized.
 <code>RowMachine.halts_iff_spec</code>.</p></details><details class="claim"><summary><span class="status part">on a fragment</span> The checker accepts all that the specification allows</summary><p><em>Proved for all signatures</em> when every row is the exact remainder: <code>subtypeB_complete</code>,
 <code>elabModule_complete</code>.</p><p><em>Proved for any rows</em> for sealing and for functors with row parameters, when the signatures inside
-bind nothing themselves: <code>leT_fct_complete</code>, <code>leAT_ex_complete</code>. Rows may also occur inside functors,
-except where a functor's result hides something. And for libraries that contain such functors, when
+bind nothing themselves: <code>leT_fct_complete</code>, <code>leAT_ex_complete</code>. Rows may also occur inside functors.
+Where a functor's result hides something and rows occur inside functors of that result, there is a
+proviso: some solution must have rows that bind nothing inside and stay below a size limit, which the
+checker needs in order to stop (<code>leT_fct_least</code>). And for libraries that contain such functors, when
 hidden rows are tails of records: <code>leT_lib_complete</code>, <code>leAT_lib_complete</code>.</p><p><em>Tested elsewhere:</em> all of about 159,000 solvable problems with polymorphic functors inside were
-solved, and all of about 4,000 where a result hides a row and uses it inside a functor. Earlier
-versions missed some of both, so the list of cases was found by search, not derived.</p></details><details class="claim"><summary><span class="status part">on a fragment</span> Subtyping is transitive</summary><p>The specification's is, always: <code>SubW.trans</code>. What the checker decides is proved transitive on the
+solved. Earlier versions missed some, so the list of cases was found by search, not derived.</p></details><details class="claim"><summary><span class="status part">on a fragment</span> Subtyping is transitive</summary><p>The specification's is, always: <code>SubW.trans</code>. What the checker decides is proved transitive on the
 fragment above: <code>leT_trans_fct</code>, <code>leAT_trans_ex</code>. Elsewhere, none of about 107,000 tested chains
 broke. A broken one would mean a rejected program, not a wrong one.</p></details><details class="claim"><summary><span class="status no">open</span> Is the specification's subtyping decidable?</summary><p>With levels, the checker decides a relation between exact subtyping and the specification's.</p></details></section><section><h2>Behaviour</h2><details class="claim"><summary><span class="status part">on a fragment</span> It does not matter which row the checker picks</summary><p>Several rows may do for one subtyping. The choice cannot be observed for sealing and for
 functors with row parameters, with a plain or an abstract result, when the signatures inside bind
-nothing themselves and rows occur only as tails of records: <code>seal_coherent</code>, <code>fct_coherent_ex</code>. The checker's coercions are of the form compared:
-<code>coeT_fctInstEx</code>. The rows compared must bind nothing inside, and the types chosen must be the
-same.</p></details><details class="claim"><summary><span class="status part">on a fragment</span> Programs without rows are F-ing's</summary><p>The elaborator accepts exactly the programs that F-ing's rules accept, with the same signatures:
+nothing themselves: <code>seal_coherent</code>, <code>fct_coherent</code>, <code>fct_coherent_ex</code>. Rows may occur inside functors,
+with one exception: when a functor's result hides something, rows in that result must be tails of
+records. The checker's coercions are of the form compared: <code>coeT_fctInstEx</code>. The rows compared must bind
+nothing inside, and the types chosen must be the same.</p></details><details class="claim"><summary><span class="status part">on a fragment</span> Programs without rows are F-ing's</summary><p>The elaborator accepts exactly the programs that F-ing's rules accept, with the same signatures:
 <code>elabModule_iff_fing</code>. The rules are our transcription of the 2014 paper, for paths, structures,
 <code>include</code>, generative functors, sealing and <code>where type</code>. Not covered: higher kinds, applicative
 functors, first-class modules, a polymorphic core.</p></details></section><section><h2>Operations on signatures</h2><details class="claim"><summary><span class="status yes">proved</span> Extension, removal and override give well-formed signatures</summary><p>With the expected subtyping. The operands must be well-formed. <code>ASig2.ext_sub</code>, <code>ASig2.remove_sub</code>, <code>ASig2.diff_sub</code>,

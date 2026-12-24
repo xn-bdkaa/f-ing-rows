@@ -157,9 +157,119 @@ theorem App.det {v a r r' : ETm} (h : App v a r) (h' : App v a r') : r = r' := b
 /-- What a coercion does to values. -/
 abbrev Fn := ETm → ETm → Prop
 
-/-- `v` is one of two values related at `s`, for some reading of the variables. -/
-def Inh (s : Sig2) (v : ETm) : Prop :=
-  ∃ (β : String → VRel) (ρ : REnv) (w : ETm), (∀ b, (β b).Vals) ∧ ρ.Vals ∧ (s.tr.V β ρ v w ∨ s.tr.V β ρ w v)
+/-- `v` is a value with the structure of `s`: records have its fields, functors are functions. What the functors do is
+not said: a converted functor is a wrapper around the given one, so conversions need no more than this. -/
+inductive Inh : Sig2 → ETm → Prop
+  | leaf {s v} : (∀ r, s ≠ .str r) → (∀ s' x', s = .fct [] s' (.ex [] x') → IsFct v) → Ev v v → Inh s v
+  | str {r : Row2} {v} : Ev v v → r.Shape v → (∀ l q c, r.access l = some (q, c) → ∃ a, v.getP q = some a) →
+      (∀ l q c a, r.access l = some (q, c) → v.getP q = some a → Inh c a) →
+      (∀ q j, r.tailAccess = some (q, j) → ∃ a, v.getP q = some a) → Inh (.str r) v
+
+theorem Inh.val {s : Sig2} {v : ETm} (h : Inh s v) : Ev v v := by cases h <;> assumption
+
+theorem inh_path {r : Row2} {v : ETm} (h : Inh (.str r) v) {l : Label} {q : List Label} {c : Sig2}
+    (ha : r.access l = some (q, c)) : ∃ a, v.getP q = some a ∧ Inh c a := by
+  cases h with
+  | leaf h => exact absurd rfl (h r)
+  | str _ _ e f _ => obtain ⟨a, h⟩ := e l q c ha; exact ⟨a, h, f l q c a ha h⟩
+
+theorem inh_tail {r : Row2} {v : ETm} (h : Inh (.str r) v) {q : List Label} {j : Nat}
+    (ha : r.tailAccess = some (q, j)) : ∃ a, v.getP q = some a := by
+  cases h with
+  | leaf h => exact absurd rfl (h r)
+  | str _ _ _ _ t => exact t q j ha
+
+theorem Inh.shape {r : Row2} {v : ETm} (h : Inh (.str r) v) : r.Shape v := by
+  cases h with
+  | leaf h => exact absurd rfl (h r)
+  | str _ h _ _ _ => exact h
+
+/-- Related values have the structure. -/
+theorem Inh.of_V {β : String → VRel} {ρ : REnv} (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals) : ∀ (N : Nat) {s : Sig2} {v w : ETm},
+    s.ssz < N → s.tr.V β ρ v w → Inh s v ∧ Inh s w
+  | 0, _, _, _, h, _ => by omega
+  | N + 1, s, v, w, hN, h => by
+    obtain ⟨ev, ew⟩ := V_vals hβ _ hρ h
+    by_cases hs : ∃ r, s = .str r
+    · obtain ⟨r, rfl⟩ := hs
+      have sh := V_shape r h
+      have sm : ∀ {l q c}, r.access l = some (q, c) → c.ssz < N := fun hac => by
+        have := (Row2.fields_bound r _ (Row2.access_mem hac)).2
+        simp only [Sig2.ssz] at hN this; omega
+      refine ⟨.str ev sh.1 (fun l q c hac => ?_) (fun l q c a hac ha => ?_) (fun q j hj => ?_),
+        .str ew sh.2 (fun l q c hac => ?_) (fun l q c a hac ha => ?_) (fun q j hj => ?_)⟩
+      · obtain ⟨a, a', e, e', -⟩ := V_path q (Row2.access_tr hac) h; exact ⟨a, e⟩
+      · obtain ⟨b, b', e, e', hV⟩ := V_path q (Row2.access_tr hac) h
+        rw [ha] at e; cases e; exact (Inh.of_V hβ hρ N (sm hac) hV).1
+      · obtain ⟨a, a', e, e', -⟩ := V_path q (Row2.tailAccess_tr hj) h; exact ⟨a, e⟩
+      · obtain ⟨a, a', e, e', -⟩ := V_path q (Row2.access_tr hac) h; exact ⟨a', e'⟩
+      · obtain ⟨b, b', e, e', hV⟩ := V_path q (Row2.access_tr hac) h
+        rw [ha] at e'; cases e'; exact (Inh.of_V hβ hρ N (sm hac) hV).2
+      · obtain ⟨a, a', e, e', -⟩ := V_path q (Row2.tailAccess_tr hj) h; exact ⟨a', e'⟩
+    · exact ⟨.leaf (fun r e => hs ⟨r, e⟩) (fun s' x' e => by subst e; exact (V_fct.mp h).1) ev,
+        .leaf (fun r e => hs ⟨r, e⟩) (fun s' x' e => by subst e; exact (V_fct.mp h).2.1) ew⟩
+
+theorem Inh.l {β : String → VRel} {ρ : REnv} (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals) {s : Sig2} {v w : ETm}
+    (h : s.tr.V β ρ v w) : Inh s v := (Inh.of_V hβ hρ _ (Nat.lt_succ_self _) h).1
+theorem Inh.r {β : String → VRel} {ρ : REnv} (hβ : ∀ b, (β b).Vals) (hρ : ρ.Vals) {s : Sig2} {v w : ETm}
+    (h : s.tr.V β ρ v w) : Inh s w := (Inh.of_V hβ hρ _ (Nat.lt_succ_self _) h).2
+
+/-- A record of values is a value. -/
+theorem shape_ev : ∀ (r : Row2) {w : ETm}, r.Shape w → r.labels.Nodup → tailLabel ∉ r.labels →
+    (∀ l p c, r.access l = some (p, c) → ∃ a, w.getP p = some a ∧ Ev a a) →
+    (∀ p j, r.tailAccess = some (p, j) → ∃ a, w.getP p = some a ∧ Ev a a) → Ev w w
+  | .nil, _, h, _, _, _, _ => by cases h; exact .rnil
+  | .cons l c r, _, ⟨a, w, e, h⟩, nd, nt, hf, ht => by
+      subst e
+      simp only [Row2.labels, Row2.fields, List.map_cons, List.nodup_cons, List.mem_cons, not_or] at nd nt
+      refine .rcons ?_ (shape_ev r h nd.2 nt.2 (fun k p c' hk => ?_) fun p j hj => ?_)
+      · obtain ⟨b, f, hb⟩ := hf l [l] c (by simp [Row2.access])
+        simp only [ETm.getP, ETm.get, ite_true, Option.bind_some, Option.some.injEq] at f
+        subst f; exact hb
+      · have hkl : k ≠ l := fun e => nd.1 (e ▸ List.mem_map.mpr ⟨_, Row2.access_mem hk, rfl⟩)
+        have hac : (Row2.cons l c r).access k = some (p, c') := by
+          simp only [Row2.access, Ne.symm hkl, ite_false, Ne.symm nt.1]; exact hk
+        obtain ⟨b, f, hb⟩ := hf k p c' hac
+        obtain ⟨q, p', rfl, hq⟩ := Row2.access_shape hk
+        have hq : q ≠ l := by rcases hq with rfl | rfl; exact hkl; exact nt.1
+        simp only [ETm.getP, ETm.get, hq, ite_false] at f
+        exact ⟨b, by simpa [ETm.getP] using f, hb⟩
+      · have hac : (Row2.cons l c r).tailAccess = some (p, j) := by
+          simp only [Row2.tailAccess, Ne.symm nt.1, ite_false]; exact hj
+        obtain ⟨b, f, hb⟩ := ht p j hac
+        obtain ⟨p', rfl⟩ := Row2.tailAccess_shape hj
+        simp only [ETm.getP, ETm.get, nt.1, ite_false] at f
+        exact ⟨b, by simpa [ETm.getP] using f, hb⟩
+  | .tail (.var j), _, ⟨a, e⟩, _, _, _, ht => by
+      subst e
+      obtain ⟨b, f, hb⟩ := ht [tailLabel] j rfl
+      simp only [ETm.getP, ETm.get, ite_true, Option.bind_some, Option.some.injEq] at f
+      subst f; exact .rcons hb .rnil
+  | .tail (.nest r), _, ⟨a, e, h⟩, nd, nt, hf, ht => by
+      subst e
+      refine .rcons (shape_ev r h nd nt (fun k p c' hk => ?_) fun p j hj => ?_) .rnil
+      · obtain ⟨b, f, hb⟩ := hf k (tailLabel :: p) c' (by simp [Row2.access, hk])
+        simp only [ETm.getP, ETm.get, ite_true, Option.bind_some] at f
+        exact ⟨b, f, hb⟩
+      · obtain ⟨b, f, hb⟩ := ht (tailLabel :: p) j (by simp [Row2.tailAccess, hj])
+        simp only [ETm.getP, ETm.get, ite_true, Option.bind_some] at f
+        exact ⟨b, f, hb⟩
+
+theorem getP_ev : ∀ (p : List Label) {v a : ETm}, Ev v v → v.getP p = some a → Ev a a
+  | [], _, _, h, e => by simp only [ETm.getP, Option.some.injEq] at e; exact e ▸ h
+  | _ :: p, v, _, h, e => by
+      simp only [ETm.getP, Option.bind_eq_some_iff] at e
+      obtain ⟨b, hb, e⟩ := e
+      have get_ev : ∀ {v : ETm} {l : Label} {a : ETm}, Ev v v → v.get l = some a → Ev a a := by
+        intro v l a h
+        induction v with
+        | rcons k x y _ ih =>
+          cases h with | rcons h₁ h₂ =>
+          intro e; simp only [ETm.get] at e; split at e
+          · cases e; exact h₁
+          · exact ih h₂ e
+        | _ => intro e; simp [ETm.get] at e
+      exact getP_ev p (get_ev h hb) e
 
 /-- Defined on every value of `s`. -/
 def Tot (s : Sig2) (g : Fn) : Prop := ∀ v, Inh s v → ∃ w, g v w
@@ -230,11 +340,11 @@ theorem Conv.coherent {s t : Sig2} {g₁ : Fn} (h₁ : Conv s t g₁) : ∀ {g�
     obtain ⟨i₁, a₁⟩ := hg _ _ k₁
     obtain ⟨i₂, a₂⟩ := hg₂ _ _ k₂
     refine V_fct.mpr ⟨i₁, i₂, fun b b' hb => ?_⟩
-    obtain ⟨a, ha⟩ := td b ⟨β, ρ, b', hβ, hρ, .inl hb⟩
-    obtain ⟨a', ha'⟩ := td₂ b' ⟨β, ρ, b, hβ, hρ, .inr hb⟩
+    obtain ⟨a, ha⟩ := td b (Inh.l hβ hρ hb)
+    obtain ⟨a', ha'⟩ := td₂ b' (Inh.r hβ hρ hb)
     obtain ⟨q, q', hq, hq', hQ⟩ := hv a a' (ihd hd₂ wt.2.1 ws.2.1 hβ hρ hb ha ha')
-    obtain ⟨r, hr⟩ := tc q ⟨β, ρ, q', hβ, hρ, .inl hQ⟩
-    obtain ⟨r', hr'⟩ := tc₂ q' ⟨β, ρ, q, hβ, hρ, .inr hQ⟩
+    obtain ⟨r, hr⟩ := tc q (Inh.l hβ hρ hQ)
+    obtain ⟨r', hr'⟩ := tc₂ q' (Inh.r hβ hρ hQ)
     exact ⟨r, r', a₁ _ _ _ _ ha hq hr, a₂ _ _ _ _ ha' hq' hr',
       ihc hc₂ ws.2.2.2 wt.2.2.2 hβ hρ hQ hr hr'⟩
 
@@ -251,12 +361,35 @@ theorem Conv.weaken {s t : Sig2} {g g' : Fn} (h : Conv s t g) (hg : ∀ v w, g' 
 /-- A conversion gives values of its target. -/
 theorem Conv.inh {s t : Sig2} {g : Fn} (h : Conv s t g) (ht : Tot s g) {Γ : Ctx2} (ws : s.WF Γ)
     (wt : t.WF Γ) {v w : ETm} (hv : Inh s v) (k : g v w) : Inh t w := by
-  obtain ⟨β, ρ, v', hβ, hρ, hv⟩ := hv
-  rcases hv with hv | hv
-  · obtain ⟨w', k'⟩ := ht v' ⟨β, ρ, v, hβ, hρ, .inr hv⟩
-    exact ⟨β, ρ, w', hβ, hρ, .inl (h.coherent h ws wt hβ hρ hv k k')⟩
-  · obtain ⟨w', k'⟩ := ht v' ⟨β, ρ, v, hβ, hρ, .inl hv⟩
-    exact ⟨β, ρ, w', hβ, hρ, .inr (h.coherent h ws wt hβ hρ hv k' k)⟩
+  clear ht
+  induction h generalizing Γ v w with
+  | val e => rw [← e _ _ k]; exact hv
+  | typ e => rw [← e _ _ k]; exact hv
+  | @str r r' _ cs gl hl hc _ tl hg ih =>
+    obtain ⟨sh, fl, tf⟩ := hg _ _ k
+    have F : ∀ l q c, r'.access l = some (q, c) → ∃ a, w.getP q = some a ∧ Inh c a := fun l q c hac => by
+      have hm := Row2.access_mem hac
+      obtain ⟨p, hp⟩ := Row2.access_of_lookup r ws.1.2 (hl _ hm)
+      obtain ⟨a, ha, ia⟩ := inh_path hv hp
+      obtain ⟨b, hb, kb⟩ := fl _ _ _ _ _ _ hp hac ha
+      exact ⟨b, hb, ih _ hm (Row2.WF_of_fields ws.2.2 _ (Row2.access_mem hp)) (Row2.WF_of_fields wt.2.2 _ hm) ia kb⟩
+    have T : ∀ q j, r'.tailAccess = some (q, j) → ∃ a, w.getP q = some a ∧ Ev a a := fun q j hj => by
+      have tv := Row2.tailAccess_tailVar hj
+      rcases tl with e | e
+      · rw [tv] at e; cases e
+      · obtain ⟨p, hp⟩ := Row2.tailAccess_of_tailVar r ws.1.2 (e.symm.trans tv)
+        obtain ⟨a, ha⟩ := inh_tail hv hp
+        exact ⟨a, tf _ _ _ _ hp hj ha, getP_ev p hv.val ha⟩
+    refine .str (shape_ev r' sh wt.1.1 wt.1.2 (fun l p c h => ?_) T) sh (fun l q c h => ?_) (fun l q c a h ha => ?_)
+      fun q j h => ?_
+    · obtain ⟨a, ha, ia⟩ := F l p c h; exact ⟨a, ha, ia.val⟩
+    · obtain ⟨a, ha, -⟩ := F l q c h; exact ⟨a, ha⟩
+    · obtain ⟨a', ha', ia⟩ := F l q c h; rw [ha] at ha'; cases ha'; exact ia
+    · obtain ⟨a, ha, -⟩ := T q j h; exact ⟨a, ha⟩
+  | fct _ _ _ _ hg =>
+    obtain ⟨i, -⟩ := hg _ _ k
+    obtain ⟨e, f, rfl, h⟩ := id i
+    exact .leaf (fun _ e => by cases e) (fun _ _ _ => i) .tlam
 
 /-- First `g`, then `h`. -/
 def Fn.seq (g h : Fn) : Fn := fun v w => ∃ u, g v u ∧ h u w
@@ -341,8 +474,8 @@ theorem Conv.refl {s : Sig2} (hs : s.Mono) : ∀ {Γ : Ctx2}, s.WF Γ → Conv s
     refine .str cs (fun l => idR (cs l)) hcs
       (fun p hp => by rw [e p hp]; exact ih p hp (Row2.WF_of_fields wf.2.2 _ hp))
       (fun p _ => idR_tot _) (.inr rfl) ?_
-    rintro v _ ⟨rfl, β, ρ, w, hβ, hρ, h⟩
-    refine ⟨h.elim (fun h => (V_shape r h).1) fun h => (V_shape r h).2,
+    rintro v _ ⟨rfl, h⟩
+    refine ⟨h.shape,
       fun l q c q' c' a h₁ h₂ ha => ?_, fun j q q' a h₁ h₂ ha => ?_⟩
     · rw [h₁] at h₂
       simp only [Option.some.injEq, Prod.mk.injEq] at h₂
@@ -350,19 +483,16 @@ theorem Conv.refl {s : Sig2} (hs : s.Mono) : ∀ {Γ : Ctx2}, s.WF Γ → Conv s
       refine ⟨a, ha, rfl, ?_⟩
       show Inh (cs l) a
       rw [e (l, c) (Row2.access_mem h₁)]
-      rcases h with h | h
-      · obtain ⟨b, b', hb, _, hV⟩ := V_path q (Row2.access_tr h₁) h
-        rw [ha] at hb; cases hb; exact ⟨β, ρ, b', hβ, hρ, .inl hV⟩
-      · obtain ⟨b, b', _, hb, hV⟩ := V_path q (Row2.access_tr h₁) h
-        rw [ha] at hb; cases hb; exact ⟨β, ρ, b, hβ, hρ, .inr hV⟩
+      obtain ⟨b, hb, ib⟩ := inh_path h h₁
+      rw [ha] at hb; cases hb; exact ib
     · rw [h₁] at h₂
       simp only [Option.some.injEq, Prod.mk.injEq] at h₂
       exact h₂.1 ▸ ha
   | fct _ _ ih₁ ih₂ =>
     intro Γ wf
     refine .fct (ih₁ wf.2.1) (ih₂ wf.2.2.2) (idR_tot _) (idR_tot _) ?_
-    rintro v _ ⟨rfl, β, ρ, w, _, _, h⟩
-    refine ⟨h.elim (fun h => (V_fct.mp h).1) fun h => (V_fct.mp h).2.1, ?_⟩
+    rintro v _ ⟨rfl, h⟩
+    refine ⟨by cases h with | leaf _ h _ => exact h _ _ rfl, ?_⟩
     rintro b _ q _ ⟨rfl, -⟩ hq ⟨rfl, -⟩
     exact hq
 
@@ -416,11 +546,6 @@ theorem erase_closed : ∀ (e : Tm) {Γ : List FTy} {T : FTy}, Tm.infer Γ e = s
     obtain ⟨_, he, -⟩ := Tm.inv_proj h
     simp only [Tm.erase, ETm.sub, ih he hγ]
 
-theorem Inh.val {s : Sig2} {v : ETm} (h : Inh s v) : Ev v v := by
-  obtain ⟨β, ρ, w, hβ, hρ, h | h⟩ := h
-  · exact (V_vals hβ _ hρ h).1
-  · exact (V_vals hβ _ hρ h).2
-
 /-- What the coercion `c` does to the values of `s`. -/
 def fnOf (s : Sig2) (c : Tm) : Fn := fun v w => Inh s v ∧ Ev (.app c.erase v) w
 
@@ -435,20 +560,6 @@ theorem projs_erase (γ : Nat → ETm) : ∀ (p : List Label) (e : Tm),
     (Tm.projs e p).erase.sub γ = p.foldl .proj (e.erase.sub γ)
   | [], _ => rfl
   | l :: p, e => by simp only [Tm.projs, List.foldl_cons]; exact projs_erase γ p (.proj e l)
-
-theorem inh_path {r : Row2} {v : ETm} (h : Inh (.str r) v) {l : Label} {q : List Label} {c : Sig2}
-    (ha : r.access l = some (q, c)) : ∃ a, v.getP q = some a ∧ Inh c a := by
-  obtain ⟨β, ρ, w, hβ, hρ, h | h⟩ := h
-  · obtain ⟨a, a', e, -, hV⟩ := V_path q (Row2.access_tr ha) h
-    exact ⟨a, e, β, ρ, a', hβ, hρ, .inl hV⟩
-  · obtain ⟨a, a', -, e, hV⟩ := V_path q (Row2.access_tr ha) h
-    exact ⟨a', e, β, ρ, a, hβ, hρ, .inr hV⟩
-
-theorem inh_tail {r : Row2} {v : ETm} (h : Inh (.str r) v) {q : List Label} {j : Nat}
-    (ha : r.tailAccess = some (q, j)) : ∃ a, v.getP q = some a := by
-  obtain ⟨β, ρ, w, hβ, hρ, h | h⟩ := h
-  · obtain ⟨a, _, e, -, -⟩ := V_path q (Row2.tailAccess_tr ha) h; exact ⟨a, e⟩
-  · obtain ⟨_, a, -, e, -⟩ := V_path q (Row2.tailAccess_tr ha) h; exact ⟨a, e⟩
 
 open Interp in
 /-- The body of a record coercion builds the converted record. -/
@@ -807,8 +918,8 @@ theorem coeT_two_ways {Γ : Ctx2} {s m₁ m₂ t : Sig2} {c₁ d₁ c₂ d₂ : 
   obtain ⟨D₁, U₁⟩ := one h₁ ht k₁ w₁ tk tw f₁
   obtain ⟨C₂, T₂⟩ := one hs h₂ sk sw k₂ w₂ e₂
   obtain ⟨D₂, U₂⟩ := one h₂ ht k₂ w₂ tk tw f₂
-  obtain ⟨w, hw⟩ := Tot.seq C₁ T₁ U₁ sw w₁ v ⟨β, ρ, v', hβ, hρ, .inl hv⟩
-  obtain ⟨w', hw'⟩ := Tot.seq C₂ T₂ U₂ sw w₂ v' ⟨β, ρ, v, hβ, hρ, .inr hv⟩
+  obtain ⟨w, hw⟩ := Tot.seq C₁ T₁ U₁ sw w₁ v (Inh.l hβ hρ hv)
+  obtain ⟨w', hw'⟩ := Tot.seq C₂ T₂ U₂ sw w₂ v' (Inh.r hβ hρ hv)
   have := (Conv.comp h₁ C₁ D₁ sw w₁ tw).coherent (Conv.comp h₂ C₂ D₂ sw w₂ tw) sw tw hβ hρ hv hw hw'
   have run : ∀ {m : Sig2} {c d : Tm} {v w : ETm}, (Fn.seq (fnOf s c) (fnOf m d)) v w →
       Ev (.app d.erase (.app c.erase v)) w := fun ⟨u, ⟨_, h⟩, ⟨hu, h'⟩⟩ => by
@@ -826,8 +937,8 @@ theorem coeT_trans_coherent {Γ : Ctx2} {s m t : Sig2} {c d e : Tm} (hs : s.Mono
   obtain ⟨C, T⟩ := (cfns_conv _).1 hs hm sk sw mk mw hc
   obtain ⟨D, U⟩ := (cfns_conv _).1 hm ht mk mw tk tw hd
   obtain ⟨E, V⟩ := (cfns_conv _).1 hs ht sk sw tk tw he
-  obtain ⟨w, hw⟩ := Tot.seq C T U sw mw v ⟨β, ρ, v', hβ, hρ, .inl hv⟩
-  obtain ⟨w', hw'⟩ := V v' ⟨β, ρ, v, hβ, hρ, .inr hv⟩
+  obtain ⟨w, hw⟩ := Tot.seq C T U sw mw v (Inh.l hβ hρ hv)
+  obtain ⟨w', hw'⟩ := V v' (Inh.r hβ hρ hv)
   have := (Conv.comp hm C D sw mw tw).coherent E sw tw hβ hρ hv hw hw'
   obtain ⟨u, ⟨_, h⟩, ⟨hu, h'⟩⟩ := hw
   refine ⟨w, w', ?_, hw'.2, this⟩
