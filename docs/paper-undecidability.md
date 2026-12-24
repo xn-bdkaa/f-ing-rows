@@ -46,7 +46,7 @@ instruction of width `n` is
 ```
 
 where the `αᵢ` are bound in `ι₁, …, ιₙ`. A machine is a tuple `⟨ι₁, …, ιₙ⟩` of closed instructions, the contents of its registers. The first
-register is the program counter. If it is `halt`, the machine halts. If it is `[ᾱ]⟨κ₁, …, κₙ⟩`, the next state is `⟨κ₁σ, …, κₙσ⟩`, where `σ`
+register is the program counter. If it is `halt`, the machine halts. If it is `[ᾱ]⟨ν₁, …, νₙ⟩`, the next state is `⟨ν₁σ, …, νₙσ⟩`, where `σ`
 replaces each `αᵢ` by the present content `ιᵢ` of register `i`. So an instruction is a template for the next state.
 
 **Theorem 4.1** (Pierce). It is undecidable whether a rowing machine halts.
@@ -61,7 +61,7 @@ An instruction becomes a row with one component, `x`, or a row variable. We writ
 ```
 ⟦αᵢ⟧          = ..ρᵢ
 ⟦halt⟧        = x : ∀ρ̄. ¬{r : regs(ρ̄)}
-⟦[ᾱ]⟨κ̄⟩⟧     = x : ∀ρ̄. ¬{r : regs(ρ̄), k : {x : ¬S(κ̄)}}
+⟦[ᾱ]⟨ν̄⟩⟧     = x : ∀ρ̄. ¬{r : regs(ρ̄), k : {x : ¬S(ν̄)}}
 
 S(ῑ)  = {s : [= x : L̄],  r : regs(⟦ῑ⟧),  k : {⟦ι₁⟧}}
 L     = ∃ρ̄, β. {s : [= ..β],  r : regs(ρ̄),  k : {x : ¬{r : regs(ρ̄), k : {..β}}}}
@@ -79,14 +79,14 @@ stored rows: `ρ̄` becomes the registers, and `β` becomes `x : L̄`. What is l
 * If `ι₁ = halt`, then by contravariance (1) asks for rows `ρ̄` with `{r : regs(⟦ῑ⟧), k : …} ≤ {r : regs(ρ̄)}`. The registers will do. The
   derivation is finished.
 
-* If `ι₁ = [ᾱ]⟨κ̄⟩`, then (1) asks for rows `ρ̄` with
+* If `ι₁ = [ᾱ]⟨ν̄⟩`, then (1) asks for rows `ρ̄` with
 
   ```
-  {r : regs(⟦ῑ⟧), k : {x : L̄}}  ≤  {r : regs(ρ̄), k : {x : ¬S(κ̄)}}
+  {r : regs(⟦ῑ⟧), k : {x : L̄}}  ≤  {r : regs(ρ̄), k : {x : ¬S(ν̄)}}
   ```
 
-  Again `ρ̄` becomes the registers, which are thereby substituted into `S(κ̄)`. This gives the encoding of the next state, `S(κ̄σ)`. What is
-  left is `L̄ ≤ ¬S(κ̄σ)`, and by contravariance `S(κ̄σ) ≤ L`: the question we started with, for the next state.
+  Again `ρ̄` becomes the registers, which are thereby substituted into `S(ν̄)`. This gives the encoding of the next state, `S(ν̄σ)`. What is
+  left is `L̄ ≤ ¬S(ν̄σ)`, and by contravariance `S(ν̄σ) ≤ L`: the question we started with, for the next state.
 
 The component `s` is there so that `L` can speak of its own negation. Without recursive signatures, a state has to carry it along.
 
@@ -102,7 +102,7 @@ mechanized that version first.
 
 Our rule (Row) asks for less: that each row is a subtype of the other. A row can then be stored as `⟦ῑ⟧` and taken out as something that is
 merely *equivalent*. An equivalent row may bind other variables, in another number, and has its own derivations. So the subproblem
-that we reach is not `S(κ̄σ) ≤ L` but `X ≤ L`, for some `X` equivalent to `S(κ̄σ)`. We can get back to `S(κ̄σ)` by transitivity. But
+that we reach is not `S(ν̄σ) ≤ L` but `X ≤ L`, for some `X` equivalent to `S(ν̄σ)`. We can get back to `S(ν̄σ)` by transitivity. But
 composing two derivations may give one that is larger than both, and the induction breaks down.
 
 The way out is to count only what matters. The *cost* of a derivation is the number of nested uses of (Fct) in it that choose, for a
@@ -120,7 +120,7 @@ variable that a functor binds is stored in a component of its parameter. When tw
 stored variables must be matched with each other, one to one. A variable that `Σ'` binds in addition is matched with nothing. Whatever a derivation chose for
 it, the empty row does as well, and that is free.
 
-With these, replacing `X` by `S(κ̄σ)` costs nothing. A step of the machine does cost something, since it puts the program, a row with a
+With these, replacing `X` by `S(ν̄σ)` costs nothing. A step of the machine does cost something, since it puts the program, a row with a
 field, for a variable. So the cost decreases with every step, and the induction goes through.
 
 **Theorem 4.4.** A rowing machine `ῑ` halts if and only if `S(ῑ) ≤ L` holds without the condition that rows are plain.

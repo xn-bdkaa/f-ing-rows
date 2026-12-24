@@ -27,5 +27,6 @@ checker that we verify is the one that runs our examples.
 | 6. Finding rows | [paper-checking.md](paper-checking.md) |
 | 7. What programs can rely on | [paper-guarantees.md](paper-guarantees.md) |
 | 8. Mechanization; 9. Related work; 10. Limits | [paper-rest.md](paper-rest.md) |
+| Appendix B: The full language | [paper-appendix.md](paper-appendix.md) |
 
 Each file ends with notes that say where its claims are in the Lean development, and what is still to be checked.

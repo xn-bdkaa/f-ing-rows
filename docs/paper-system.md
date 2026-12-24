@@ -90,7 +90,7 @@ finding one, and §7 shows that it does not matter which one is found.
 ### 3.3 Modules
 
 Figure 3 has the rules in which rows play a part. The others are F-ing's, for structures, paths, `include` and signature
-bindings.
+bindings. Appendix B has the full language.
 
 ```
         Γ, ρ̄ ⊢ S ⇝ ∃κ̄. Σ      Γ, ρ̄, κ̄, X : Σ ⊢ M : Ξ      κ̄, ρ̄ rooted in Σ (rows only)
@@ -225,7 +225,7 @@ and the client's middleware is applied with `{• : ρ}`, the record that holds 
 * In Lean, (M-App) also asks that the signatures involved are well-kinded, which holds whenever the context is.
 * Signatures of modules are abstract; a module without abstract types has `∃. Σ`, printed here as `Σ`. The elaborator's terms have the
   corresponding empty packages, left out in §3.5.
-* `with`, `−`, `\\`, `where`, `\/` and the elaboration `S ⇝ Ξ` are not shown. They need an appendix.
+* `with`, `−`, `\\`, `where`, `\/` and the elaboration `S ⇝ Ξ` are in Appendix B (`paper-appendix.md`).
 
 **To decide**
 * The paper says System F. F-ing and our title-page sentence say Fω. F suffices because all variables have the base kind; type

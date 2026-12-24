@@ -9,7 +9,8 @@
 Figure 2 says which rows may be chosen, not how to find them. At application there is nothing to find: the row is the exact remainder. In
 this section we compare functor signatures and seal modules, where there may be many candidates.
 
-Types are not the difficulty. As in F-ing, a type variable is found at a component `[= α]`, where there is no choice.
+Types are not the difficulty. As in F-ing, a type variable is found at a component `[= α]`, where there is no choice. (If it has lost its name, it is
+found by unification.)
 
 ### 6.1 Four comparisons
 
@@ -100,7 +101,8 @@ satisfy the conditions of part 1 anywhere in them, and with the same conditions 
 
 **Corollary 6.5.** On these fragments, what the checker accepts is transitive: if it accepts `Σ₁ ≤ Σ₂` and `Σ₂ ≤ Σ₃`, for any `Σ₂`, it accepts `Σ₁ ≤ Σ₃`.
 
-This matters in practice. If it failed, a module could be sealed in two steps but not in one. It is stated for part 1 and for sealing.
+This matters in practice. If it failed, a module could be sealed in two steps but not in one. It is proved for sealing, for functors under part 1, and for
+libraries.
 
 **Idea of the proof.** If the bounds bind nothing inside, there is a canonical type between them. For structures it has the components that the
 upper bounds name; for functors one interpolates the domains, with the roles of the bounds exchanged, and then the codomains. This works for any number
