@@ -189,4 +189,28 @@ def onCarry (r : RowE) : SigE2 := .fct [] "H" (carry r) (carry r)
 #guard !ok (.seal Timed₂ (onCarry ["serve"]))
 #guard ok (.seal (mw [("ρ", { lacks := ["serve"], lv := 1 })] (some "ρ")) (onCarry ["serve"]))
 
+/-! ### What a row of level 0 may contain (`docs/paper-levels.md`)
+
+`Timed` is sealed with `(H : E) → E`, where `E` is `serve` and one more component, which `ρ` has to stand for. -/
+
+def timedAt (i : Nat) : ModE2 := mw [("ρ", { lacks := ["serve"], lv := i })] (some "ρ")
+def carries (i : Nat) (d : DeclE2) : Bool :=
+  let E : SigE2 := .decls (decls [serveD, d]) none
+  ok (.seal (timedAt i) (.fct [] "H" E E))
+def mwAt (i : Nat) : SigE2 := mwSig [("ρ", { lacks := ["serve"], lv := i })] (some "ρ")
+/-- `(X : sig type t; val v : t end) → sig val w : int end`: polymorphic in a type only. -/
+def tyFct : SigE2 := .fct [] "X" (.decls (decls [.typ "t", .val "v" (.path ["t"])]) none)
+  (.decls (decls [.val "w" .int]) none)
+
+-- values, types, functors over types, a sealed server (its row is bound outside)
+#guard carries 0 (.val "metrics" .int) && carries 0 (.typ "t") && carries 0 (.module "F" tyFct) &&
+  carries 0 (.module "S" SERVER)
+-- not a functor that binds a row, nor a signature that hides one
+#guard !carries 0 (.module "M" (mwAt 0)) && !carries 0 (.sig "SERVER" SERVER)
+#guard carries 1 (.module "M" (mwAt 0)) && carries 1 (.sig "SERVER" SERVER)
+-- and so on
+#guard !carries 1 (.module "M" (mwAt 1)) && carries 2 (.module "M" (mwAt 1))
+-- a higher level is a stronger promise: it can be used where a lower one is asked for
+#guard ok (.seal (timedAt 1) (mwAt 0)) && !ok (.seal (timedAt 0) (mwAt 1))
+
 end RowModules.RealExamplesTests

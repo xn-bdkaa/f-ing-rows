@@ -74,7 +74,7 @@ opaque, `⟨x : A⟩` for transparent types; after Lillibridge. What is differen
 subtyping both ways, so witnesses are fixed only up to equivalence. The *cost* of a derivation; costs under
 substitution and transitivity; equivalence with the encoding is free (`free_equiv`). Theorem C2.
 
-**5. Levels (3.5 pp).** Kinds of rows; the level of a signature; the two rules that check it. The
+**5. Levels (3.5 pp).** *Drafted 2026-12-24 in `paper-levels.md`.* Kinds of rows; the level of a signature; the two rules that check it. The
 termination measure: row binders per level from the top, then binders, then size. Application does not
 check levels, so `Id` applies to a module containing `Id`. What levels reject: the loop, and also harmless
 programs (`encM stops`). Transitivity of the specification (`Sub2.trans`).
