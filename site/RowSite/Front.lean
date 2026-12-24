@@ -50,8 +50,41 @@ module Make_let_syntax
 
 Versions of all three functors, simplified to our small core language, are tests of the Lean
 elaborator. Many OCaml functors return only the new components on purpose, and that works well
-without rows; Jane Street's `include functor` makes it shorter still. Rows help when a functor
-replaces components, must return the whole, or is passed to another functor.
+without rows.
+:::
+
+# Why not include the rest by hand?
+
+Often that is enough. `include Dir  include Generated_index (Dir)` adds or replaces components and
+keeps the others, and Jane Street's `include functor` makes it shorter. It stops working in two
+places.
+
+*A functor that returns the whole module.* By hand, the caller puts the module together, at every
+use. A functor that builds on other functors cannot do it, because it does not know what is missing:
+
+```
+functor Twice (L : LAYER) (K : RO) = L (L K)
+
+Twice Generated_index Dir      (* connect is lost, whatever L does *)
+```
+
+With `..ρ` in `LAYER` and in `K`, `connect` survives both layers.
+
+*Hiding components beside named ones.* A library may want to say "a handler has `serve`, and more
+that you may not see". In OCaml, an abstract module type cannot be included next to `serve`:
+
+```
+module H : sig val serve : req → resp  include INTERNAL end
+(* OCaml: This module type is not a signature *)
+```
+
+With rows it is `sig val serve : req → resp; ..internal end`: clients can wrap a handler and hand it
+back, without seeing the rest.
+
+:::more "What we ran"
+The OCaml programs on OCaml 5.5.2, with `include X  include F (X)` for `include functor F`. In
+OCaml, the hidden part can go in a submodule of its own, if every wrapper takes its signature as an
+extra argument. The row versions are tests of the Lean elaborator.
 :::
 
 # The answer

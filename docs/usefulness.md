@@ -47,13 +47,21 @@ Comparable.Make (T)`: the functor returns only what is new and the caller puts t
 works well. A row would let the functor return the whole, which is a matter of taste there, and OCaml's
 idiom has an advantage: it needs no lacks constraint.
 
-## `include functor` (added 2026-12-24)
+## What `include functor` already does (2026-12-24)
 
-Jane Street's compiler has `include functor F`, which does the idiom above without the inner module. Its RFC reports
-more than 30,000 uses there. So extending a module by a functor is common, but for plain extension the caller already
-has a short way to keep everything. The case for rows is the rest: functors that replace components, that must return
-the whole, or that are passed to other functors, and signatures that hide components. Blaudeau's thesis (p. 158) calls
-the loss of fields "not satisfactory" and names the same workarounds.
+Jane Street's compiler has `include functor F`: apply `F` to the structure so far and include the result. Its RFC reports
+more than 30,000 uses there. In plain OCaml it is `include X  include F (X)`. We ran small programs on OCaml 5.5.2:
+
+| | At the call site, without rows |
+|---|---|
+| Add components, keep the rest | works |
+| Replace a value, a type or a submodule, keep the rest | **works**: the later `include` wins. In the other order the old component stays, without a warning |
+| A functor over functors, `Twice (L) (K) = L (L (K))`, applied to a module with more components | they are lost: `Unbound value Store.connect`. The caller can include the argument again, at every use |
+| Hide which components sit next to a named one: `sig val serve : …  include INTERNAL end`, `INTERNAL` abstract | rejected: "This module type is not a signature". A submodule `I : INTERNAL` works, with the signature passed by hand to every wrapper |
+
+So rows are not needed to add or replace once. They are for functors whose *own result* is the whole module, so that it can
+be built on, and for hiding components beside named ones. `Twice` with a row is in `RealExamplesTests.lean`.
+Blaudeau's thesis (p. 158) names the same workarounds for lost fields and calls them not satisfactory.
 
 ## Levels
 

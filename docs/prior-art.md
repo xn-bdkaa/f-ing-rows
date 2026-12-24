@@ -51,7 +51,7 @@ one neighbour, Blaudeau's thesis, is closer than anything listed before, and in 
   after Shao 1999). So `module X1 : T  module X2 : T` accepts modules with different types `t`. **Our row stands for one
   fixed list of components, with its types already chosen**: such an argument is rejected, and a row with an undefined
   `type t` cannot be written (`ExamplesTests.lean`, "One row, two abstract types"). Two rows, or wrapping the module in
-  a functor without arguments, get around it. We stay in plain Fω in return.
+  a functor without arguments, get around it. We stay in plain Fω in return. Options: `row-parameters.md`.
 * He lists mechanization and a semantic proof of abstraction as future work (ch. 7).
 
 **Mackay, Potanin, Aldrich, Groves. *Syntactically Restricting Bounded Polymorphism for Decidable Subtyping.* APLAS
@@ -63,8 +63,9 @@ material/shape separation (Greenman et al. 2014).
 **`include functor`** ([RFC](https://github.com/ccasin/RFCs/blob/include-functor/rfcs/include_functor.md), in Jane Street's
 compiler). `include functor F` applies `F` to the structure written so far and includes the result. The RFC reports more
 than 30,000 uses at Jane Street. It shows that adding to a module by functor is common, and it is the strongest
-objection to rows: the caller keeps everything without them. It does not help when the functor must return the whole
-(passing the result on, higher-order functors), when it replaces components, or when components are to be hidden.
+objection to rows: the caller keeps everything without them, also when components are replaced. It does not help a
+functor whose own result must be the whole module (functors over functors), nor hiding components beside named ones.
+Tested on OCaml: `usefulness.md`.
 
 **Crary. *Modules, Abstraction, and Parametric Polymorphism.* POPL 2017.** Logical equivalence for a module calculus with
 applicative functors and sealing coincides with contextual equivalence. All in Coq. Our abstraction theorem is weaker

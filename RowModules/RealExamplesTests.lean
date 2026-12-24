@@ -99,4 +99,28 @@ def letSyntax : ModE2 :=
   .module "M" (.app ["Make"] ["Opt"]), .module "L" (.app ["M"] ["Impl"]),
   .val "w" (.path ["L", "Open_on_rhs", "watch"])]))
 
+/-! ## A functor over functors: what `include` at the call site cannot give
+
+`Twice (L) (K) = L (L (K))` for any layer `L`. In OCaml its result has the components of `RO` only, whatever `L` and
+`K` are; the program was run on OCaml 5.5.2 (`docs/usefulness.md`). -/
+
+def layerLacks : RowE := ["t", "get", "exists", "list"]
+def roSig (t : DeclE2) (tail : Option String) : SigE2 := .decls (decls [t, .val "get" (pr (.path ["t"]) str),
+  .val "exists" (pr (.path ["t"]) .int), .val "list" (pr (.path ["t"]) str)]) tail
+def layerSig (rows : List (String × RowE)) (tail : Option String) : SigE2 :=
+  .fct rows "K" (roSig (.typ "t") tail) (roSig (.typEq "t" (.path ["K", "t"])) tail)
+/-- `One = L K`, `Two = L One`. -/
+def twice (rows : List (String × RowE)) (tail : Option String) : ModE2 :=
+  .fct [] "L" (layerSig rows tail) (.fct rows "K" (roSig (.typ "t") tail)
+    (.struct (binds [.module "One" (.app ["L"] ["K"]), .module "Two" (.app ["L"] ["One"])])))
+def twiceProg (rows : List (String × RowE)) (tail : Option String) (more : List BindE2) : ModE2 :=
+  .struct (binds ([.module "Idx" (genIndex rows tail), .module "Twice" (twice rows tail), .module "Dir" Dir,
+    .module "T" (.app ["Twice"] ["Idx"]), .module "Store" (.app ["T"] ["Dir"])] ++ more))
+
+-- with a row, `Store.Two.connect` is there and fits `Store.Two.get`
+#guard ok (twiceProg [("ρ", layerLacks)] (some "ρ") [.val "g" (.lam "s" str
+  (.app (.path ["Store", "Two", "get"]) (.app (.path ["Store", "Two", "connect"]) (.path ["s"]))))])
+#guard ok (twiceProg [] none [])
+#guard !ok (twiceProg [] none [.val "c" (.path ["Store", "Two", "connect"])])
+
 end RowModules.RealExamplesTests

@@ -45,7 +45,9 @@ of it will ask, whether checking is decidable. C4 to C6 make it credible, C7 and
 **What the novelty check of 2026-12-24 changes** (`prior-art.md`, §0).
 * Cite Blaudeau's thesis first. It states our problem and formalizes the nearest feature, abstract signatures.
 * Say what we lack against it: one row cannot stand for modules with different abstract types.
-* Answer `include functor` in the introduction. Lead with examples it cannot do: override, returning the whole, hiding.
+* Answer `include functor` in the introduction. It adds *and replaces* components at the call site (tested,
+  `usefulness.md`), so `Cached` alone does not convince. Lead with what it cannot do: a functor whose own result is the
+  whole module, so that functors can be built on it (`Twice`), and hiding components beside named ones (`SERVER`).
 * C2 and level 0 are supporting results. Lillibridge's conditions and System F<:^R (APLAS 2020) are too close for more.
 * C7: only the rows are new, after Crary 2017.
 
@@ -56,7 +58,7 @@ abstract signatures. Higher levels are a remark: the proofs cover them, no known
 ## Sections
 
 **1. Introduction (2.5 pp).** The `Cached` functor: it adds `flush` and loses `wind` and `temp` in SML and
-OCaml. The same functor with `..ρ`. The surprise: two lines of signatures on which a checker loops.
+OCaml. Including the argument again at the call site, and where that stops working: `Twice`, `SERVER`. The same with `..ρ`. The surprise: two lines of signatures on which a checker loops.
 Contributions.
 
 **2. Rows by example (3 pp).** Functors from Core, cohttp and Base (`RealExamplesTests.lean`), `Cached`, `AddLogging`, and a server library that hides components
@@ -121,7 +123,7 @@ the relation proved undecidable. `Sub2`, which asks less, is a proof tool.
 in 27 projects.
 
 **Should**
-0. Decide about different abstract types under one row: allow it, or defend the limit.
+0. Decide about different abstract types under one row (`row-parameters.md`; recommended: state the limit).
 1. *(Done 2026-12-23: `fct_coherent_ex`.)* Coherence for functors with a row parameter and an abstract result.
 2. That the checker's rows have no binders inside on the fragment, so that C8 is about `subtypeB`'s own
    coercions without a side condition.
