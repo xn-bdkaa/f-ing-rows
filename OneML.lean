@@ -1,9 +1,11 @@
 import OneML.Syntax
+import OneML.Weight
 import OneML.Checker
 import OneML.Kinding
 import OneML.CoerceTyped
 import OneML.Source
 import OneML.ElabTyped
 import OneML.Rules
+import OneML.CheckerSound
 import OneML.Notation
 import OneML.Examples

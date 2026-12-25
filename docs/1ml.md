@@ -1,7 +1,7 @@
 # 1ML with rows: design note
 
 Status: design settled 2026-12-25; the kernel is written in Lean (`OneML/`, build with `lake build OneML`) and accepts or rejects the
-examples of this note as intended. **Theorem 1 below is proved; 2 to 5 are not.** An experiment in the 1ML prototype came first
+examples of this note as intended. **Theorems 1 to 3 below are proved; 4 and 5 are not.** An experiment in the 1ML prototype came first
 (`1ml/rows/NOTES.md`).
 
 ## Why 1ML
@@ -65,16 +65,19 @@ that was small becomes large, but types built from a rest are not small.
 
 This is the third option of `design.md` §9 (keep the named part in scope).
 
-## Decidability: the expected argument
-1ML orders types by a pair: the number of quantifiers, then the size. Replacing a type variable by a small type adds no quantifiers.
-With rests, use a triple ordered lexicographically:
+## Decidability
+Checking always stops; the checker in Lean has no step limit (`OneML/Weight.lean`). 1ML orders types by a pair: the number of
+quantifiers, then the size. Replacing a type variable by a small type adds no quantifiers. With rests, a triple is enough, ordered
+lexicographically and summed over the two types compared:
 
-    ⟨row quantifiers, type quantifiers, size⟩
+    ⟨row quantifiers, all quantifiers, size⟩
 
-* Choosing a row removes a row quantifier. The chosen fields may add type quantifiers and size, but no row quantifiers (rule 2).
-* Choosing a type removes a type quantifier. The chosen type is small, so it adds only size.
+* Choosing a row removes a row quantifier. The chosen fields may add other quantifiers and size, but no row quantifiers (rule 2).
+* Choosing a type removes a quantifier. The chosen type is small, so it adds only size.
+* Every other step looks inside a type.
 
-As in 1ML, components `[= Ξ]` count double, because they are compared in both directions. This is a sketch to be proved.
+Without rule 2 the first point fails, and so does checking: `OneML/Examples.lean` has a pair, after Lillibridge, whose check asks the
+same question again.
 
 ## Inference
 Not part of the first kernel. What the prototype shows:
@@ -108,8 +111,9 @@ Theorems wanted, in order:
 
 1. Elaborated programs are well-typed in System F. *Proved:* `elab_typed`, and with System F's safety `Exp.safe`: an accepted program
    never gets stuck.
-2. Subtyping terminates.
-3. The checker is sound for the declarative rules, and complete when each rest is exactly what is left over.
+2. Subtyping terminates. *Proved:* `sub` is defined by recursion on the triple above.
+3. The checker is sound for the declarative rules. *Proved:* `sub_sound`, `elabE_sound`. Still open: that it is complete when each rest is exactly what
+   is left over.
 4. Checks survive filling in types and rows. Rule 3 exists for this.
 5. On programs without rests, the system agrees with 1ML without its pure functions.
 
@@ -133,21 +137,22 @@ for core types compared by equality.
 | File | What |
 |---|---|
 | `OneML/Syntax.lean` | semantic types, substitution, small and plain types, translation to System F |
+| `OneML/Weight.lean` | the three counters, and why each step of the checker lowers them (theorem 2) |
 | `OneML/Checker.lean` | subtyping, returning the coercion |
 | `OneML/Source.lean` | programs, and elaboration to types and System F terms |
 | `OneML/Kinding.lean` | every variable is used at its kind; then filling in variables commutes with the translation (`STy.tr_subst`) |
 | `OneML/CoerceTyped.lean` | the checker's coercions are well-typed (`sub_typed`) |
 | `OneML/ElabTyped.lean` | theorem 1 |
 | `OneML/Rules.lean` | the declarative rules; `misses_AC` |
+| `OneML/CheckerSound.lean` | theorem 3 |
 | `OneML/Notation.lean`, `OneML/Examples.lean` | concrete syntax, and the examples as build-time checks |
 
 The examples also run System F's type checker on every generated term, which theorem 1 now makes redundant.
 
-Three choices made while writing it:
+Two choices made while writing it:
 
 * System F's terms, types and safety proof are imported from `RowModules`. The types of the source language are new, because values and modules share them.
 * Booleans are Church-encoded, so choosing between modules needs nothing new in System F.
-* The checker recurses on fuel. Theorem 2 should remove it.
 
 ## Decisions (2026-12-25)
 

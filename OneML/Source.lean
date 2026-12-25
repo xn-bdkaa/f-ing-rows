@@ -145,9 +145,6 @@ def buildRow (srcs : List (Tm × Row)) : Row → Option Tm
     | none => none
   | .tail (.nest _) => none
 
-/-- Fuel for the subtyping checker. -/
-def subFuel : Nat := 200
-
 /-! ## Elaboration -/
 
 mutual
@@ -217,7 +214,7 @@ mutual
     | .ite x e₁ e₂ T =>
         match findVar x C.env 0, elabT C T, elabE (C.push none (.str .nil)) e₁, elabE (C.push none (.str .nil)) e₂ with
         | some (.bool, c), some y, some (y₁, t₁), some (y₂, t₂) =>
-            match subA subFuel C.kinds y₁ y, subA subFuel C.kinds y₂ y with
+            match subA C.kinds y₁ y, subA C.kinds y₂ y with
             | some c₁, some c₂ => some (y, .app (.app (.app (.tapp c [.arr .rnil y.tr])
                 (.lam .rnil (.app c₁ t₁))) (.lam .rnil (.app c₂ t₂))) .rnil)
             | _, _ => none
@@ -242,13 +239,13 @@ mutual
             match wits C.kinds ks s' s with
             | some w =>
               let σ := w.inst ks.length 0
-              (sub subFuel C.kinds s' (s.subst σ)).map fun c =>
+              (sub C.kinds s' (s.subst σ)).map fun c =>
                 (y.subst σ, .app (.tapp tf (w.trs ks)) (.app c tx))
             | none => none
         | _, _ => none
     | .seal x T =>
         match findVar x C.env 0, elabT C T with
-        | some (s, t), some y => (subA subFuel C.kinds (.ex [] s) y).map fun c =>
+        | some (s, t), some y => (subA C.kinds (.ex [] s) y).map fun c =>
             (y, .app c (packVars 0 t s))
         | _, _ => none
   def elabBs (C : Ctx) : Binds → Option (ATy × Tm)

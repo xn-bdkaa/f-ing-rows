@@ -1,4 +1,4 @@
-import OneML.Syntax
+import OneML.Weight
 
 /-!
 # OneML: the subtyping checker
@@ -9,7 +9,7 @@ component, a row variable as **exactly the fields left over**. Then everything i
 choices filled in. The rules (`OneML/Rules.lean`) allow any valid choice, so this checker can miss
 some valid pairs; see `Examples.lean`.
 
-Recursion is on fuel for now; termination without it is a theorem to prove.
+The checker always stops. `OneML/Weight.lean` says why; `termination_by` below is the proof.
 -/
 
 namespace OneML
@@ -85,66 +85,120 @@ def wits (Γ : KCtx) (ks : List Kind) (s s' : STy) : Option Wits :=
     | some (.row L) => (STy.findRow i L s s').isSome
     | none => false
   let w : Wits :=
-    { ty := fun i => (STy.findTy i s s').getD .int
+    { ty := fun i => match ks[i]? with
+        | some .ty => (STy.findTy i s s').getD .int
+        | _ => .int
       row := fun i => match ks[i]? with
         | some (.row L) => (STy.findRow i L s s').getD (.nest .nil)
         | _ => .nest .nil }
   if found && w.ok Γ ks then some w else none
 
+theorem wits_ok {Γ : KCtx} {ks : List Kind} {s s' : STy} {w : Wits} (h : wits Γ ks s s' = some w) :
+    w.ok Γ ks = true := by
+  simp only [wits] at h
+  split at h
+  · rename_i hc; cases h; exact (Bool.and_eq_true _ _ ▸ hc).2
+  · cases h
+
+theorem Wits.ok_at {Γ : KCtx} {ks : List Kind} {w : Wits} (h : w.ok Γ ks = true) {i : Nat} {k : Kind}
+    (hi : ks[i]? = some k) : w.okAt Γ i k = true := by
+  have hlt : i < ks.length := (List.getElem?_eq_some_iff.mp hi).1
+  have := List.all_eq_true.mp h i (List.mem_range.mpr hlt)
+  simpa [hi] using this
+
+theorem wits_tame {Γ : KCtx} {ks : List Kind} {s s' : STy} {w : Wits} (h : wits Γ ks s s' = some w) :
+    w.Tame ks := by
+  have hok := wits_ok h
+  simp only [wits] at h
+  split at h
+  · cases h
+    refine ⟨fun i => ?_, fun i => ?_, fun h0 i => ?_⟩
+    · cases hi : ks[i]? with
+      | none => simp [hi, STy.small]
+      | some k => cases k with
+        | ty => simpa [Wits.okAt, hi] using Wits.ok_at hok hi
+        | row L => simp [hi, STy.small]
+    · cases hi : ks[i]? with
+      | none => simp [hi, Tail.plain, Row.plain]
+      | some k => cases k with
+        | ty => simp [hi, Tail.plain, Row.plain]
+        | row L =>
+          have := Wits.ok_at hok hi
+          simp only [Wits.okAt, Bool.and_eq_true] at this
+          exact this.1
+    · cases hi : ks[i]? with
+      | none => simp [hi]
+      | some k => cases k with
+        | ty => simp [hi]
+        | row L =>
+          have := List.all_eq_true.mp h0 _ (List.mem_of_getElem? hi)
+          simp [Kind.isRow] at this
+  · cases h
+
 /-! ## The checker -/
 
 mutual
-  def sub : Nat → KCtx → STy → STy → Option Tm
-    | 0, _, _, _ => none
-    | f + 1, Γ, s, t =>
-      match s, t with
-      | .var i, .var j => if i = j then some (.lam (.var i) (.var 0)) else none
-      | .int, .int => some (.lam .int (.var 0))
-      | .bool, .bool => some (.lam boolF (.var 0))
-      | .typ x, .typ y =>
-          match subA f Γ x y, subA f Γ y x with
-          | some _, some _ => some (.lam (STy.typ x).tr (.lam y.tr .rnil))
+  def sub (Γ : KCtx) (s t : STy) : Option Tm :=
+    match s, t with
+    | .var i, .var j => if i = j then some (.lam (.var i) (.var 0)) else none
+    | .int, .int => some (.lam .int (.var 0))
+    | .bool, .bool => some (.lam boolF (.var 0))
+    | .typ x, .typ y =>
+        match subA Γ x y, subA Γ y x with
+        | some _, some _ => some (.lam (STy.typ x).tr (.lam y.tr .rnil))
+        | _, _ => none
+    | .str r, .str r' => (subR Γ r r').map (.lam r.tr)
+    | .fn ks s₀ x, .fn ks' s' x' =>
+        match _h : wits (ks' ++ Γ) ks s' s₀ with
+        | none => none
+        | some w =>
+          match sub (ks' ++ Γ) s' (s₀.subst (w.inst ks.length ks'.length)),
+              subA (ks' ++ Γ) (x.subst (w.inst ks.length ks'.length)) x' with
+          | some cd, some cc => some (.lam (STy.fn ks s₀ x).tr (.tlam ks'.length (.lam s'.tr
+              (.app cc (.app (.tapp (.var 1) (w.trs ks)) (.app cd (.var 0)))))))
           | _, _ => none
-      | .str r, .str r' => (subR f Γ r r').map (.lam r.tr)
-      | .fn ks s₀ x, .fn ks' s' x' =>
-          match wits (ks' ++ Γ) ks s' s₀ with
-          | none => none
-          | some w =>
-            let σ := w.inst ks.length ks'.length
-            match sub f (ks' ++ Γ) s' (s₀.subst σ), subA f (ks' ++ Γ) (x.subst σ) x' with
-            | some cd, some cc => some (.lam (STy.fn ks s₀ x).tr (.tlam ks'.length (.lam s'.tr
-                (.app cc (.app (.tapp (.var 1) (w.trs ks)) (.app cd (.var 0)))))))
-            | _, _ => none
-      | _, _ => none
-  termination_by f => (f, 0, 0)
+    | _, _ => none
+  termination_by add3 s.w3 t.w3
+  decreasing_by
+    · exact dec_typ x y
+    · exact dec_typ' x y
+    · exact dec_str r r'
+    · exact dec_dom ((wits_tame _h).fills _) s₀ x ks' s' x'
+    · exact dec_cod ((wits_tame _h).fills _) s₀ x ks' s' x'
   /-- The record of type `r'` built from the one of type `r` in term variable 0. -/
-  def subR : Nat → KCtx → Row → Row → Option Tm
-    | _, _, _, .nil => some .rnil
-    | f, Γ, r, .cons l t rest =>
-        match r.access l with
+  def subR (Γ : KCtx) (r r' : Row) : Option Tm :=
+    match r' with
+    | .nil => some .rnil
+    | .cons l t rest =>
+        match _h : r.access l with
         | none => none
         | some (p, s) =>
-          match sub f Γ s t, subR f Γ r rest with
+          match sub Γ s t, subR Γ r rest with
           | some c, some e => some (.rcons l (.app c (projs (.var 0) p)) e)
           | _, _ => none
-    | _, _, r, .tail (.var j) =>
+    | .tail (.var j) =>
         match r.restAccess with
         | some (p, j') => if j' = j then some (.rcons restLabel (projs (.var 0) p) .rnil) else none
         | none => none
-    | f, Γ, r, .tail (.nest r') => (subR f Γ r r').map fun e => .rcons restLabel e .rnil
-  termination_by f _ _ r' => (f, 1, sizeOf r')
-  def subA : Nat → KCtx → ATy → ATy → Option Tm
-    | 0, _, _, _ => none
-    | f + 1, Γ, .ex ks s, .ex ks' s' =>
-      match wits (ks ++ Γ) ks' s s' with
+    | .tail (.nest r'') => (subR Γ r r'').map fun e => .rcons restLabel e .rnil
+  termination_by add3 r.w3 r'.w3
+  decreasing_by
+    · exact dec_field _h t rest
+    · exact dec_rest r l t rest
+    · exact dec_nest r r''
+  def subA (Γ : KCtx) (x y : ATy) : Option Tm :=
+    match x, y with
+    | .ex ks s, .ex ks' s' =>
+      match _h : wits (ks ++ Γ) ks' s s' with
       | none => none
       | some w =>
-        match sub f (ks ++ Γ) s (s'.subst (w.inst ks'.length ks.length)) with
+        match sub (ks ++ Γ) s (s'.subst (w.inst ks'.length ks.length)) with
         | some c => some (.lam (ATy.ex ks s).tr (.unpack ks.length (.var 0)
             (.pack (w.trs ks') (.app c (.var 0))
               (s'.tr.subst ((RowModules.Subst.shiftBy ks.length).lift ks'.length)))))
         | none => none
-  termination_by f => (f, 0, 0)
+  termination_by add3 x.w3 y.w3
+  decreasing_by exact dec_ex ((wits_tame _h).fills _) ks s s'
 end
 
 end OneML

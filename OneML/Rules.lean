@@ -117,7 +117,7 @@ private def tyA : STy :=
   .fn [.row []] (.str (.tail (.var 0))) (.ex [] (.fn [] (.str (.tail (.var 0))) (.ex [] .int)))
 private def tyC : STy := .fn [] (.str recAB) (.ex [] (.fn [] (.str recA) (.ex [] .int)))
 
-#guard (sub subFuel [] tyA tyC).isNone
+#guard (sub [] tyA tyC).isNone
 
 theorem misses_AC : Sub [] tyA tyC := by
   let w : Wits := ⟨fun _ => .int, fun _ => .nest recA⟩

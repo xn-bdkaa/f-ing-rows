@@ -150,4 +150,34 @@ def misses := onemlB!{
 #guard Exp.ok (.rcd (misses.append onemlB!{ f = fun (g : A) => ((g : B) : C) }))
 #guard Exp.bad (.rcd (misses.append onemlB!{ f = fun (g : A) => (g : C) }))
 
+/-! ## Why rests are plain
+
+Lillibridge's loop, with a rest (as in `RowModules/TermLoop.lean`): `N ≤ M` leaves `{n : N}` for `ρ`, and
+then asks `N ≤ M` again. Rule 2 stops it at the first step, because `N` binds a rest itself. -/
+
+def _root_.OneML.STy.asRow : STy → Row
+  | .str r => r
+  | _ => .nil
+
+def loopK : STy := .fn [] (.str (.cons "p" (.str (.tail (.var 0)))
+  (.cons "q" (.str (.tail (.var 0))) .nil))) (.ex [] (.str .nil))
+def loopN : STy := .fn [.row []] (.str (.cons "p" (.str (.tail (.var 0)))
+  (.cons "q" (.str (.cons "n" loopK .nil)) .nil))) (.ex [] (.str .nil))
+def loopW : Wits := ⟨fun _ => .int, fun _ => .nest (.cons "n" loopN .nil)⟩
+def loopM : STy := loopK.subst (loopW.inst 1 0)
+
+#guard (sub [] loopN loopM).isNone
+-- the row that `N ≤ M` needs is found, and is not plain
+#guard match loopM, loopN with
+  | .fn _ d _, .fn _ d' _ => STy.findRow 0 [] d d' == some (loopW.row 0) && !(loopW.row 0).plain
+  | _, _ => Bool.false
+-- with that row filled in, the same question comes back
+#guard match loopM, loopN with
+  | .fn _ d _, .fn _ d' _ =>
+      match d.asRow.access "q", (d'.subst (loopW.inst 1 0)).asRow.access "q" with
+      | some (_, a), some (_, b) =>
+          (a.asRow.access "n").map Prod.snd == some loopN && (b.asRow.access "n").map Prod.snd == some loopM
+      | _, _ => Bool.false
+  | _, _ => Bool.false
+
 end OneML.Examples

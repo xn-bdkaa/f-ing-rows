@@ -351,10 +351,10 @@ mutual
             have hC' : (C.push none (.str .nil)).WK := hC.push none (s := .str .nil) trivial
             obtain ⟨w₁, i₁⟩ := elabE_typed _ e₁ _ _ hC' h₁
             obtain ⟨w₂, i₂⟩ := elabE_typed _ e₂ _ _ hC' h₂
-            have hb : ∀ {c' t' y'}, y'.WK C.kinds → subA subFuel C.kinds y' x = some c' →
+            have hb : ∀ {c' t' y'}, y'.WK C.kinds → subA C.kinds y' x = some c' →
                 Tm.infer (C.push none (.str .nil)).tr t' = some y'.tr →
                 Tm.infer C.tr (.lam .rnil (.app c' t')) = some (.arr .rnil x.tr) :=
-              fun hw hc ht => Tm.infer_lam (Tm.infer_app (subA_typed _ _ _ _ _ _ hw hy hc) ht)
+              fun hw hc ht => Tm.infer_lam (Tm.infer_app (subA_typed _ _ _ _ _ hw hy hc) ht)
             have hv := Tm.infer_tapp (ts := [FTy.arr .rnil x.tr]) (find_typed hC hz).2 rfl
             exact ⟨hy, Tm.infer_app (Tm.infer_app (Tm.infer_app hv (hb w₁ hc₁ i₁)) (hb w₂ hc₂ i₂)) rfl⟩
           · cases h
@@ -402,7 +402,7 @@ mutual
             obtain ⟨wf, tyf⟩ := find_typed hC hf
             obtain ⟨wx, tyx⟩ := find_typed hC hx
             have hσ : (w.inst ks.length 0).WK (ks ++ C.kinds) C.kinds := (wits_wk wx hw).inst ks []
-            have h1 := sub_typed _ _ _ _ _ C.tr wx (STy.wk_subst s hσ wf.1) hc
+            have h1 := sub_typed _ _ _ _ C.tr wx (STy.wk_subst s hσ wf.1) hc
             rw [STy.tr_subst _ s wf.1] at h1
             have hv := Tm.infer_tapp (ts := w.trs ks) tyf (w.trs_length ks)
             have e0 : ∀ A : FTy, A = A.subst ((RowModules.Subst.shiftBy 0).lift ks.length) := by
@@ -428,7 +428,7 @@ mutual
           cases h
           obtain ⟨wy, tyy⟩ := find_typed hC hy
           have hz := elabT_wk C T _ hC hT
-          exact ⟨hz, Tm.infer_app (subA_typed _ _ (.ex [] s) _ _ _ wy hz hc) (pack0_typed tyy)⟩
+          exact ⟨hz, Tm.infer_app (subA_typed _ (.ex [] s) _ _ _ wy hz hc) (pack0_typed tyy)⟩
         · cases h
   theorem elabBs_typed : ∀ (C : Ctx) (Bs : Binds) (x : ATy) (e : Tm), C.WK →
       elabBs C Bs = some (x, e) → Good C x e
