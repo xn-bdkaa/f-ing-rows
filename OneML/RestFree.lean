@@ -26,7 +26,7 @@ theorem AllTy.not_row {ks : List Kind} (h : AllTy ks) {i : Nat} {L : List Label}
 mutual
   /-- No rests, and every hidden type is declared before use. -/
   def STy.Expl : STy → Prop
-    | .var _ _ | .int | .bool => True
+    | .var _ _ | .int | .bool | .mu _ _ _ => True
     | .typ x => x.Expl
     | .str r => r.Expl
     | .fn ks s x => AllTy ks ∧ Declared ks s ∧ s.Expl ∧ x.Expl
@@ -45,7 +45,7 @@ end
 mutual
   /-- The same, but hidden types of results may have lost their names. -/
   def STy.Given : STy → Prop
-    | .var _ _ | .int | .bool => True
+    | .var _ _ | .int | .bool | .mu _ _ _ => True
     | .typ x => x.Expl
     | .str r => r.Given
     | .fn ks s x => AllTy ks ∧ Declared ks s ∧ s.Expl ∧ x.Given
@@ -69,6 +69,7 @@ mutual
     | .typ _, h => h
     | .str r, h => Row.Expl.given (r := r) h
     | .fn _ _ x, h => ⟨h.1, h.2.1, h.2.2.1, ATy.Expl.given (x := x) h.2.2.2⟩
+    | .mu _ _ _, _ => trivial
     | .pfn _ _ t, h => ⟨h.1, h.2.1, h.2.2.1, STy.Expl.given (s := t) h.2.2.2⟩
   theorem ATy.Expl.given : ∀ {x : ATy}, x.Expl → x.Given
     | .ex _ s, h => ⟨h.1, STy.Expl.given (s := s) h.2.2⟩
@@ -89,6 +90,7 @@ mutual
     | .typ x, h => ATy.Expl.sig (x := x) h
     | .str r, h => Row.Expl.decl (r := r) h
     | .fn _ s x, h => ⟨h.2.1, STy.Expl.decl (s := s) h.2.2.1, (ATy.Expl.sig (x := x) h.2.2.2).decl⟩
+    | .mu _ _ _, _ => trivial
     | .pfn _ s t, h => ⟨h.2.1, STy.Expl.decl (s := s) h.2.2.1, STy.Expl.decl (s := t) h.2.2.2⟩
   theorem ATy.Expl.sig : ∀ {x : ATy}, x.Expl → x.Sig
     | .ex _ s, h => ⟨h.2.1, STy.Expl.decl (s := s) h.2.2⟩
@@ -109,6 +111,7 @@ mutual
     | .typ x, h => ATy.Expl.sig (x := x) h
     | .str r, h => Row.Given.decl (r := r) h
     | .fn _ s x, h => ⟨h.2.1, STy.Expl.decl (s := s) h.2.2.1, ATy.Given.decl (x := x) h.2.2.2⟩
+    | .mu _ _ _, _ => trivial
     | .pfn _ s t, h => ⟨h.2.1, STy.Expl.decl (s := s) h.2.2.1, STy.Given.decl (s := t) h.2.2.2⟩
   theorem ATy.Given.decl : ∀ {x : ATy}, x.Given → x.Decl
     | .ex _ s, h => STy.Given.decl (s := s) h.2
@@ -156,6 +159,7 @@ mutual
         simp only [STy.small, Bool.and_eq_true, List.isEmpty_iff] at h
         obtain ⟨⟨rfl, hs⟩, hx⟩ := h
         exact ⟨.nil, .nil _, STy.expl_of_small s hs, ATy.expl_of_small x hx⟩
+    | .mu _ _ _, _ => trivial
     | .pfn _ _ _, h => by cases h
   theorem ATy.expl_of_small : ∀ x : ATy, x.small = true → x.Expl
     | .ex ks s, h => by
@@ -183,6 +187,7 @@ mutual
     | .typ x, f, h => ATy.Expl.rename (x := x) f h
     | .str r, f, h => Row.Expl.rename (r := r) f h
     | .fn _ s x, f, h => ⟨h.1, h.2.1.rename f, STy.Expl.rename (s := s) _ h.2.2.1, ATy.Expl.rename (x := x) _ h.2.2.2⟩
+    | .mu _ _ _, _, _ => trivial
     | .pfn _ s x, f, h => ⟨h.1, h.2.1.rename f, STy.Expl.rename (s := s) _ h.2.2.1, STy.Expl.rename (s := x) _ h.2.2.2⟩
   theorem ATy.Expl.rename : ∀ {x : ATy} (f : Nat → Nat), x.Expl → (x.rename f).Expl
     | .ex _ s, f, h => ⟨h.1, h.2.1.rename f, STy.Expl.rename (s := s) _ h.2.2⟩
@@ -203,6 +208,7 @@ mutual
     | .typ x, f, h => ATy.Expl.rename (x := x) f h
     | .str r, f, h => Row.Given.rename (r := r) f h
     | .fn _ s x, f, h => ⟨h.1, h.2.1.rename f, STy.Expl.rename (s := s) _ h.2.2.1, ATy.Given.rename (x := x) _ h.2.2.2⟩
+    | .mu _ _ _, _, _ => trivial
     | .pfn _ s x, f, h => ⟨h.1, h.2.1.rename f, STy.Expl.rename (s := s) _ h.2.2.1, STy.Given.rename (s := x) _ h.2.2.2⟩
   theorem ATy.Given.rename : ∀ {x : ATy} (f : Nat → Nat), x.Given → (x.rename f).Given
     | .ex _ s, f, h => ⟨h.1, STy.Given.rename (s := s) _ h.2⟩
@@ -224,6 +230,7 @@ mutual
     | .str r, _, _, _, h, w, k => Row.Expl.subst (r := r) h w k
     | .fn ks s x, σ, _, _, h, w, k => ⟨h.1, h.2.1.subst σ, STy.Expl.subst (s := s) h.2.2.1 (w.lift ks) k.1,
         ATy.Expl.subst (x := x) h.2.2.2 (w.lift ks) k.2⟩
+    | .mu _ _ _, _, _, _, _, _, _ => trivial
     | .pfn ks s x, σ, _, _, h, w, k => ⟨h.1, h.2.1.subst σ, STy.Expl.subst (s := s) h.2.2.1 (w.lift ks) k.1,
         STy.Expl.subst (s := x) h.2.2.2 (w.lift ks) k.2⟩
   theorem ATy.Expl.subst : ∀ {x : ATy} {σ : Subst} {Γ Δ : KCtx}, x.Expl → σ.WK Γ Δ → x.WK Γ → (x.subst σ).Expl
@@ -246,6 +253,7 @@ mutual
     | .str r, _, _, _, h, w, k => Row.Given.subst (r := r) h w k
     | .fn ks s x, σ, _, _, h, w, k => ⟨h.1, h.2.1.subst σ, STy.Expl.subst (s := s) h.2.2.1 (w.lift ks) k.1,
         ATy.Given.subst (x := x) h.2.2.2 (w.lift ks) k.2⟩
+    | .mu _ _ _, _, _, _, _, _, _ => trivial
     | .pfn ks s x, σ, _, _, h, w, k => ⟨h.1, h.2.1.subst σ, STy.Expl.subst (s := s) h.2.2.1 (w.lift ks) k.1,
         STy.Given.subst (s := x) h.2.2.2 (w.lift ks) k.2⟩
   theorem ATy.Given.subst : ∀ {x : ATy} {σ : Subst} {Γ Δ : KCtx}, x.Given → σ.WK Γ Δ → x.WK Γ → (x.subst σ).Given
@@ -380,6 +388,7 @@ mutual
             simp only [STy.small, Bool.and_eq_true, List.isEmpty_iff]
             exact ⟨⟨trivial, small_mutual s s' k₁ h₁ hs hb.2.2.1 ⟨fb.1.1, fb.2.1⟩⟩,
               small_mutualA x x' h₂ k₂ hx hb.2.2.2 ⟨fb.1.2, fb.2.2⟩⟩
+    | _, .mu _ _ _, _, h, _, ha, _, _ => by cases h; exact ha
     | _, .pfn _ _ _, _, _, _, ha, _, _ => by cases ha
   termination_by _ a => a.wt (fun _ => 0) 1
   decreasing_by all_goals simp only [STy.wt]; omega
@@ -433,6 +442,7 @@ mutual
             (STy.Fine.subst (hv.inst _) ⟨fs.1.1, fs.2.1⟩))
           (SubA.exact h₂ (ATy.Given.subst hs.2.2.2 (hv.inst _).wk fs.1.2) ht.2.2.2
             (ATy.Fine.subst (hv.inst _) ⟨fs.1.2, fs.2.2⟩) ⟨ft.1.2, ft.2.2⟩)
+    | _, _, _, .mu, _, _, _, _ => .mu
     | _, _, _, .pfn w hw h₁ h₂, hs, ht, fs, ft => by
         have hv := Wits.ok_iff.mp hw
         exact .pfn w hv (exact_restFree hs.1 hs.2.1)

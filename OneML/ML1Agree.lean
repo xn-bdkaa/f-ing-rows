@@ -237,6 +237,7 @@ theorem fill_same (w : Wits) {ks : List Kind} (hk : AllTy ks) (Γ : KCtx) (m : N
 mutual
   theorem ML.S.sub : ∀ {Γ : KCtx} {s t : STy}, ML.S Γ s t → s.Fine Γ → t.Fine Γ → Sub Γ s t
     | _, _, _, .path, _, _ => .var
+    | _, _, _, .rec_, _, _ => .mu
     | _, _, _, .bool, _, _ => .bool
     | _, _, _, .int, _, _ => .int
     | _, _, _, .type h h', hs, ht => .typ (h.sub hs ht) (h'.sub ht hs)
@@ -265,6 +266,7 @@ mutual
   /-- Between types without rests, our subtyping is 1ML's. -/
   theorem Sub.ml : ∀ {Γ : KCtx} {s t : STy}, Sub Γ s t → s.Given → t.Expl → s.Fine Γ → t.Fine Γ → ML.S Γ s t
     | _, _, _, .var, _, _, _, _ => .path
+    | _, _, _, .mu, _, _, _, _ => .rec_
     | _, _, _, .int, _, _, _, _ => .int
     | _, _, _, .bool, _, _, _, _ => .bool
     | _, _, _, .typ h h', hs, ht, fs, ft =>

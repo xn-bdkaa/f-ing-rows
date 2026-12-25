@@ -41,6 +41,11 @@ mutual
       split at h
       · rename_i e; obtain ⟨rfl, rfl⟩ := e; exact .var
       · cases h
+    | .mu n b as, .mu m c bs =>
+      rw [sub] at h
+      split at h
+      · rename_i e; obtain ⟨rfl, rfl, rfl⟩ := e; exact .mu
+      · cases h
     | .int, .int => exact .int
     | .bool, .bool => exact .bool
     | .typ x, .typ y =>
@@ -97,7 +102,14 @@ mutual
     | .typ _, .var _ _ | .typ _, .int | .typ _, .bool | .typ _, .str _ | .typ _, .fn _ _ _ | .typ _, .pfn _ _ _
     | .str _, .var _ _ | .str _, .int | .str _, .bool | .str _, .typ _ | .str _, .fn _ _ _ | .str _, .pfn _ _ _
     | .fn _ _ _, .var _ _ | .fn _ _ _, .int | .fn _ _ _, .bool | .fn _ _ _, .typ _ | .fn _ _ _, .str _ | .fn _ _ _, .pfn _ _ _
-    | .pfn _ _ _, .var _ _ | .pfn _ _ _, .int | .pfn _ _ _, .bool | .pfn _ _ _, .typ _ | .pfn _ _ _, .str _ => simp [sub] at h
+    | .pfn _ _ _, .var _ _ | .pfn _ _ _, .int | .pfn _ _ _, .bool | .pfn _ _ _, .typ _ | .pfn _ _ _, .str _
+    | .var _ _, .mu _ _ _ | .mu _ _ _, .var _ _
+    | .int, .mu _ _ _ | .mu _ _ _, .int
+    | .bool, .mu _ _ _ | .mu _ _ _, .bool
+    | .typ _, .mu _ _ _ | .mu _ _ _, .typ _
+    | .str _, .mu _ _ _ | .mu _ _ _, .str _
+    | .fn _ _ _, .mu _ _ _ | .mu _ _ _, .fn _ _ _
+    | .pfn _ _ _, .mu _ _ _ | .mu _ _ _, .pfn _ _ _ => simp [sub] at h
   termination_by add3 s.w3 t.w3
   decreasing_by
     · exact Lt3.lex (by simp only [Lt3, add3, STy.w3, ATy.w3, STy.wt]; omega)

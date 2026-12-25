@@ -61,6 +61,8 @@ mutual
     | _, _, _, .str r, h, hs => by simp only [STy.subst, Row.subst_same r h hs]
     | _, _, _, .fn ks s x, h, hs => by
         simp only [STy.subst, STy.subst_same s (h.lift ks) hs.1, ATy.subst_same x (h.lift ks) hs.2]
+    | _, _, _, .mu n b as, h, hs => by
+        simp only [STy.subst, STy.subst_same b (h.lift (muK n)) hs.1.2, STys.subst_same as h hs.2.2.2]
     | _, _, _, .pfn ks s x, h, hs => by
         simp only [STy.subst, STy.subst_same s (h.lift ks) hs.1, STy.subst_same x (h.lift ks) hs.2]
   theorem STys.subst_same : ∀ {Γ : KCtx} {σ τ : Subst} (s : STys), σ.Same Γ τ → s.WK Γ → s.subst σ = s.subst τ
@@ -190,6 +192,7 @@ mutual
         have h₂ := SubA.refl x k.2 h.2
         exact .fn (.self ks) (Wits.ok_iff.mpr (Wits.self_valid Γ ks)) (by rw [STy.self_inst k.1]; exact h₁)
           (by rw [ATy.self_inst k.2]; exact h₂)
+    | _, .mu _ _ _, _, _ => .mu
     | Γ, .pfn ks s x, k, h => by
         have h₁ := Sub.refl s k.1 h.1
         have h₂ := Sub.refl x k.2 h.2
@@ -270,6 +273,7 @@ mutual
         rw [STy.inst_subst] at k₁
         rw [ATy.inst_subst] at k₂
         exact .fn _ (Wits.ok_iff.mpr (hw.subst hσ')) k₁ k₂
+    | _, _, _, _, _, .mu, hσ, hs, _ => .refl _ (STy.Fine.subst hσ hs).1 (STy.Fine.subst hσ hs).2
     | _, Δ, σ, _, _, .pfn (ks := ks) (s := s) (t := x) (ks' := ks') w hw h₁ h₂, hσ, hs, ht => by
         have hσ' := hσ.lift ks'
         have hw := Wits.ok_iff.mp hw

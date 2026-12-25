@@ -16,7 +16,7 @@ open Fw (Tm)
 mutual
   /-- In every function type in `s`, and every `[= Ξ]`, the hidden types are declared before use. -/
   def STy.Decl : STy → Prop
-    | .var _ _ | .int | .bool => True
+    | .var _ _ | .int | .bool | .mu _ _ _ => True
     | .typ x => x.Sig
     | .str r => r.Decl
     | .fn ks s x => Declared ks s ∧ s.Decl ∧ x.Decl
@@ -64,6 +64,7 @@ mutual
         simp only [STy.small, Bool.and_eq_true, List.isEmpty_iff] at h
         obtain ⟨⟨rfl, hs⟩, hx⟩ := h
         exact ⟨.nil _, STy.decl_of_small s hs, (ATy.sig_of_small x hx).decl⟩
+    | .mu _ _ _, _ => trivial
     | .pfn _ _ _, h => by cases h
   theorem ATy.sig_of_small : ∀ x : ATy, x.small = true → x.Sig
     | .ex ks s, h => by
@@ -118,6 +119,7 @@ mutual
     | .typ x, f, h => ATy.Sig.rename (x := x) f h
     | .str r, f, h => Row.Decl.rename (r := r) f h
     | .fn ks s x, f, h => ⟨h.1.rename f, STy.Decl.rename (s := s) _ h.2.1, ATy.Decl.rename (x := x) _ h.2.2⟩
+    | .mu _ _ _, _, _ => trivial
     | .pfn ks s x, f, h => ⟨h.1.rename f, STy.Decl.rename (s := s) _ h.2.1, STy.Decl.rename (s := x) _ h.2.2⟩
   theorem ATy.Sig.rename : ∀ {x : ATy} (f : Nat → Nat), x.Sig → (x.rename f).Sig
     | .ex ks s, f, h => ⟨h.1.rename f, STy.Decl.rename (s := s) _ h.2⟩
@@ -149,6 +151,7 @@ mutual
     | .str r, _, _, _, h, d, w, k => Row.Decl.subst (r := r) h d w k
     | .fn ks s x, σ, _, _, h, d, w, k => ⟨h.1.subst σ, STy.Decl.subst (s := s) h.2.1 (d.lift _) (w.lift ks) k.1,
         ATy.Decl.subst (x := x) h.2.2 (d.lift _) (w.lift ks) k.2⟩
+    | .mu _ _ _, _, _, _, _, _, _, _ => trivial
     | .pfn ks s x, σ, _, _, h, d, w, k => ⟨h.1.subst σ, STy.Decl.subst (s := s) h.2.1 (d.lift _) (w.lift ks) k.1,
         STy.Decl.subst (s := x) h.2.2 (d.lift _) (w.lift ks) k.2⟩
   theorem ATy.Sig.subst : ∀ {x : ATy} {σ : Subst} {Γ Δ : KCtx}, x.Sig → σ.Decl → σ.WK Γ Δ → x.WK Γ →
@@ -216,6 +219,7 @@ mutual
     | _, .typ x, h, w => ATy.Sig.canon (x := x) h w
     | _, .str r, h, w => Row.ofFlat_decl (Row.Decl.canon (r := r) h w.2)
     | _, .fn ks s x, h, w => ⟨h.1.canon w.1, STy.Decl.canon (s := s) h.2.1 w.1, ATy.Decl.canon (x := x) h.2.2 w.2⟩
+    | _, .mu _ _ _, _, _ => trivial
     | _, .pfn ks s x, h, w => ⟨h.1.canon w.1, STy.Decl.canon (s := s) h.2.1 w.1, STy.Decl.canon (s := x) h.2.2 w.2⟩
   theorem ATy.Sig.canon : ∀ {Γ : KCtx} {x : ATy}, x.Sig → x.WF Γ → x.canon.Sig
     | _, .ex ks s, h, w => ⟨h.1.canon w, STy.Decl.canon (s := s) h.2 w⟩
@@ -284,6 +288,7 @@ theorem findRow_decl {Γ : KCtx} {i : Nat} {L : List Label} : ∀ (s s' : STy) {
   | s, .bool, _, _, _, h => by cases s <;> simp [STy.findRow] at h
   | s, .fn _ _ _, _, _, _, h => by cases s <;> simp [STy.findRow] at h
   | s, .pfn _ _ _, _, _, _, h => by cases s <;> simp [STy.findRow] at h
+  | s, .mu _ _ _, _, _, _, h => by cases s <;> simp [STy.findRow] at h
 termination_by _ s' => sizeOf s'
 decreasing_by simp only [STy.str.sizeOf_spec]; omega
 

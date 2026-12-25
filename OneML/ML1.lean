@@ -54,6 +54,8 @@ def fill (δ : Nat → Con) (n m : Nat) : Subst := Wits.inst ⟨δ, fun _ => .ne
 mutual
   inductive S : KCtx → STy → STy → Prop
     | path {Γ i as} : S Γ (.var i as) (.var i as)
+    /-- Recursive types are not in the paper's figures; this is the rule of its prototype. -/
+    | rec_ {Γ n b as} : S Γ (.mu n b as) (.mu n b as)
     | bool {Γ} : S Γ .bool .bool
     | int {Γ} : S Γ .int .int
     | type {Γ x y} : SA Γ x y → SA Γ y x → S Γ (.typ x) (.typ y)

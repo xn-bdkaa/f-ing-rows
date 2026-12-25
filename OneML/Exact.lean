@@ -54,6 +54,7 @@ mutual
   /-- `Γ ⊢ Σ ≤ Σ'` with exact rests. -/
   inductive SubX : KCtx → STy → STy → Prop
     | var {Γ i as} : SubX Γ (.var i as) (.var i as)
+    | mu {Γ n b as} : SubX Γ (.mu n b as) (.mu n b as)
     | int {Γ} : SubX Γ .int .int
     | bool {Γ} : SubX Γ .bool .bool
     | typ {Γ x y} : x.small = y.small → SubXA Γ x y → SubXA Γ y x → SubX Γ (.typ x) (.typ y)
@@ -97,6 +98,7 @@ theorem SubR.of_look {Γ : KCtx} {r : Row} : ∀ (r' : Row),
 mutual
   theorem SubX.sub : ∀ {Γ : KCtx} {s t : STy}, SubX Γ s t → t.Fine Γ → s.Fine Γ → Sub Γ s t
     | _, _, _, .var, _, _ => .var
+    | _, _, _, .mu, _, _ => .mu
     | _, _, _, .int, _, _ => .int
     | _, _, _, .bool, _, _ => .bool
     | _, _, _, .typ _ h h', ht, hs => .typ (SubXA.sub h ht hs) (SubXA.sub h' hs ht)
@@ -152,6 +154,7 @@ mutual
   theorem SubX.canon_eq : ∀ {Γ : KCtx} {a b : STy}, SubX Γ a b → SubX Γ b a → a.small = true → b.small = true →
       a.Fine Γ → b.Fine Γ → a.canon = b.canon
     | _, _, _, .var, _, _, _, _, _ => rfl
+    | _, _, _, .mu, _, _, _, _, _ => rfl
     | _, _, _, .int, _, _, _, _, _ => rfl
     | _, _, _, .bool, _, _, _, _, _ => rfl
     | _, _, _, .typ _ h₁ _, .typ _ k₁ _, ma, mb, fa, fb => by
@@ -273,6 +276,8 @@ mutual
     | _, _, _, .str r, h, hk => by simp only [STy.gs, STy.rename, Row.gs_isRen r h hk]
     | _, _, _, .fn ks s x, h, hk => by
         simp only [STy.gs, STy.rename, STy.gs_isRen s (h.lift ks) hk.1, ATy.gs_isRen x (h.lift ks) hk.2]
+    | _, _, _, .mu n b as, h, hk => by
+        simp only [STy.gs, STy.rename, STy.gs_isRen b (h.lift (muK n)) hk.1.2, STys.gs_isRen as h hk.2.2.2]
     | _, _, _, .pfn ks s x, h, hk => by
         simp only [STy.gs, STy.rename, STy.gs_isRen s (h.lift ks) hk.1, STy.gs_isRen x (h.lift ks) hk.2]
   theorem STys.gs_isRen : ∀ {g : GSub} {Γ : KCtx} {f : Nat → Nat} (s : STys), g.IsRen Γ f → s.WK Γ →
@@ -436,9 +441,9 @@ def FindOK (Γ : KCtx) (s t : STy) : Prop :=
 
 /-- Opposite these, there is nothing to find. -/
 theorem find_none {b : W3} {Γ : KCtx} {i u d : Nat} {ps : List Nat} {s p : STy}
-    (hp : (∃ j as, p = .var j as) ∨ p = .int ∨ p = .bool ∨ ∃ ks a x, p = .fn ks a x) :
+    (hp : (∃ j as, p = .var j as) ∨ p = .int ∨ p = .bool ∨ (∃ ks a x, p = .fn ks a x) ∨ ∃ n b as, p = .mu n b as) :
     find b Γ i u d ps s p = none ∧ ¬ Root i u d ps p := by
-  rcases hp with ⟨j, as, rfl⟩ | rfl | rfl | ⟨ks, a, x, rfl⟩ <;>
+  rcases hp with ⟨j, as, rfl⟩ | rfl | rfl | ⟨ks, a, x, rfl⟩ | ⟨n, b, as, rfl⟩ <;>
     exact ⟨by simp only [find], fun h => by cases h⟩
 
 theorem FindOK.of_none {b : W3} {Γ : KCtx} {i u d : Nat} {ps : List Nat} {s p : STy} {c₀ : Con}
@@ -453,7 +458,8 @@ theorem find_typ {Γ : KCtx} {x y : ATy} (hm : x.small = y.small) (h : SubXA Γ 
   | var => exact FindOK.of_none (find_none (.inl ⟨_, _, rfl⟩))
   | int => exact FindOK.of_none (find_none (.inr (.inl rfl)))
   | bool => exact FindOK.of_none (find_none (.inr (.inr (.inl rfl))))
-  | fn => exact FindOK.of_none (find_none (.inr (.inr (.inr ⟨_, _, _, rfl⟩))))
+  | fn => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inl ⟨_, _, _, rfl⟩)))))
+  | mu => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inr ⟨_, _, _, rfl⟩)))))
   | str => simp [STy.subst] at ht
   | pfn => simp [STy.subst] at ht
   | typ q =>
@@ -599,6 +605,7 @@ theorem findRow_opp {i : Nat} {L : List Label} {Γ : KCtx} : ∀ (s s' : STy) {a
   | s, .bool, _, _, h => by cases s <;> simp [STy.findRow] at h
   | s, .fn _ _ _, _, _, h => by cases s <;> simp [STy.findRow] at h
   | s, .pfn _ _ _, _, _, h => by cases s <;> simp [STy.findRow] at h
+  | s, .mu _ _ _, _, _, h => by cases s <;> simp [STy.findRow] at h
 termination_by _ s' => s'.wt (fun _ => 0) 1
 decreasing_by simp only [STy.wt]; omega
 
@@ -1010,7 +1017,8 @@ theorem find_pfn_ok {Γ : KCtx} {ks ks' : List Kind} {s₁ t₁ s' t' : STy} {w�
   | var => exact FindOK.of_none (find_none (.inl ⟨_, _, rfl⟩))
   | int => exact FindOK.of_none (find_none (.inr (.inl rfl)))
   | bool => exact FindOK.of_none (find_none (.inr (.inr (.inl rfl))))
-  | fn => exact FindOK.of_none (find_none (.inr (.inr (.inr ⟨_, _, _, rfl⟩))))
+  | fn => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inl ⟨_, _, _, rfl⟩)))))
+  | mu => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inr ⟨_, _, _, rfl⟩)))))
   | str => simp [STy.subst] at ht
   | typ => simp [STy.subst] at ht
   | pfn kp s₂' t₂ =>
@@ -1052,7 +1060,8 @@ theorem find_str_ok {Γ : KCtx} {r r' : Row} (h₁ : ∀ l c', r'.look l = some 
   | var => exact FindOK.of_none (find_none (.inl ⟨_, _, rfl⟩))
   | int => exact FindOK.of_none (find_none (.inr (.inl rfl)))
   | bool => exact FindOK.of_none (find_none (.inr (.inr (.inl rfl))))
-  | fn => exact FindOK.of_none (find_none (.inr (.inr (.inr ⟨_, _, _, rfl⟩))))
+  | fn => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inl ⟨_, _, _, rfl⟩)))))
+  | mu => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inr ⟨_, _, _, rfl⟩)))))
   | pfn => simp [STy.subst] at ht
   | typ => simp [STy.subst] at ht
   | str rp =>
@@ -1085,11 +1094,13 @@ theorem find_str_ok {Γ : KCtx} {r r' : Row} (h₁ : ∀ l c', r'.look l = some 
         exact findR_some rp (Row.look_mem hl) hc ((part l c cp hc hl).2 hr)
 
 theorem find_other {Γ : KCtx} {s t : STy} (h : ∀ (w : Wits) (u d : Nat) (p : STy), t = p.subst (fillS w u d) →
-    (∃ j as, p = .var j as) ∨ p = .int ∨ p = .bool ∨ ∃ ks a x, p = .fn ks a x) : FindOK Γ s t :=
+    (∃ j as, p = .var j as) ∨ p = .int ∨ p = .bool ∨ (∃ ks a x, p = .fn ks a x) ∨ ∃ n b as, p = .mu n b as) : FindOK Γ s t :=
   fun _ _ _ _ _ _ _ _ _ _ _ _ _ ht _ _ => FindOK.of_none (find_none (h _ _ _ _ ht))
 
 theorem SubX.find : ∀ {Γ : KCtx} {s t : STy}, SubX Γ s t → s.Fine Γ → t.Fine Γ → FindOK Γ s t
   | _, _, _, .var, _, _ => find_other fun w u d p h => by
+      cases p <;> first | (simp; done) | exact absurd h (by simp [STy.subst])
+  | _, _, _, .mu, _, _ => find_other fun w u d p h => by
       cases p <;> first | (simp; done) | exact absurd h (by simp [STy.subst])
   | _, _, _, .int, _, _ => find_other fun w u d p h => by
       cases p <;> first | (simp; done) | exact absurd h (by simp [STy.subst])
@@ -1164,6 +1175,7 @@ theorem SubX.choose {Γ : KCtx} {ks ks' : List Kind} {s' s : STy} {w : Wits} (hw
 mutual
   theorem SubX.complete : ∀ {Γ : KCtx} {s t : STy}, SubX Γ s t → s.Fine Γ → t.Fine Γ → ∃ e, sub Γ s t = some e
     | _, _, _, .var, _, _ => ⟨_, by rw [OneML.sub]; exact ite_eq_left ⟨rfl, rfl⟩⟩
+    | _, _, _, .mu, _, _ => ⟨_, by rw [OneML.sub]; exact ite_eq_left ⟨rfl, rfl, rfl⟩⟩
     | _, _, _, .int, _, _ => ⟨_, by rw [OneML.sub]⟩
     | _, _, _, .bool, _, _ => ⟨_, by rw [OneML.sub]⟩
     | _, _, _, .typ _ h h', hs, ht => by

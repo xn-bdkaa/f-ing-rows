@@ -33,6 +33,9 @@ inductive Tm where
   /-- `{l = e, r}` -/
   | rcons : Label → Tm → Tm → Tm
   | proj : Tm → Label → Tm
+  /-- `roll e : (μβ. λᾱ. b) τ̄`, from its unfolding. -/
+  | roll : Nat → FTy → FTys → Tm → Tm
+  | unroll : Tm → Tm
   deriving Repr, Inhabited
 
 /-- Shift the free type variables of every context entry under `n` type binders. -/
@@ -70,6 +73,14 @@ def Tm.infer (Γ : List FTy) : Tm → Option FTy
       | some a, some ar => some (.rcons l a ar)
       | _, _ => none
   | .proj e l => (Tm.infer Γ e).bind (·.lookup l)
+  | .roll n b as e =>
+      match Tm.infer Γ e with
+      | some a => if a = .unfold n b as then some (.mu n b as) else none
+      | none => none
+  | .unroll e =>
+      match Tm.infer Γ e with
+      | some (.mu n b as) => some (.unfold n b as)
+      | _ => none
 
 /-! ## The typing rules, as lemmas -/
 
@@ -111,6 +122,30 @@ theorem infer_proj {Γ : List FTy} {A R : FTy} {l : Label} {e : Tm}
     (he : infer Γ e = some R) (hl : R.lookup l = some A) : infer Γ (.proj e l) = some A := by
   simp [infer, he, hl]
 
+theorem infer_roll {Γ : List FTy} {n : Nat} {b : FTy} {as : FTys} {e : Tm}
+    (h : infer Γ e = some (.unfold n b as)) : infer Γ (.roll n b as e) = some (.mu n b as) := by simp [infer, h]
+
+theorem infer_unroll {Γ : List FTy} {n : Nat} {b : FTy} {as : FTys} {e : Tm}
+    (h : infer Γ e = some (.mu n b as)) : infer Γ (.unroll e) = some (.unfold n b as) := by simp [infer, h]
+
+theorem inv_roll {Γ : List FTy} {n : Nat} {b : FTy} {as : FTys} {e : Tm} {T : FTy}
+    (h : infer Γ (.roll n b as e) = some T) : infer Γ e = some (.unfold n b as) ∧ T = .mu n b as := by
+  simp only [infer] at h
+  cases he : infer Γ e with
+  | none => simp [he] at h
+  | some A =>
+    simp only [he] at h
+    split at h
+    · rename_i hA; cases h; exact ⟨by rw [hA], rfl⟩
+    · cases h
+
+theorem inv_unroll {Γ : List FTy} {e : Tm} {T : FTy} (h : infer Γ (.unroll e) = some T) :
+    ∃ n b as, infer Γ e = some (.mu n b as) ∧ T = .unfold n b as := by
+  simp only [infer] at h
+  cases he : infer Γ e with
+  | none => simp [he] at h
+  | some A => cases A <;> simp only [he, reduceCtorEq, Option.some.injEq] at h; exact ⟨_, _, _, rfl, h.symm⟩
+
 end Tm
 
 /-! ## Type substitution on terms -/
@@ -127,6 +162,8 @@ def Tm.tsubst (σ : FSub) : Tm → Tm
   | .rnil => .rnil
   | .rcons l e r => .rcons l (e.tsubst σ) (r.tsubst σ)
   | .proj e l => .proj (e.tsubst σ) l
+  | .roll n b as e => .roll n (b.subst (σ.lift (n + 1))) (as.subst σ) (e.tsubst σ)
+  | .unroll e => .unroll (e.tsubst σ)
 
 theorem FCtx.shift_fsubst (σ : FSub) (n : Nat) (Γ : List FTy) :
     (FCtx.shift n Γ).map (·.subst (σ.lift n)) = FCtx.shift n (Γ.map (·.subst σ)) := by
@@ -252,6 +289,13 @@ theorem Tm.infer_tsubst :
           simp only [Option.bind_some] at h
           have h1 := Tm.infer_tsubst e σ _ _ he
           simp [Tm.infer, Tm.tsubst, h1, FTy.lookup_subst σ l h]
+  | .roll n b as e, σ, Γ, T, h => by
+      obtain ⟨he, rfl⟩ := Tm.inv_roll h
+      exact Tm.infer_roll (by rw [Tm.infer_tsubst e σ _ _ he, FTy.unfold_subst])
+  | .unroll e, σ, Γ, T, h => by
+      obtain ⟨n, b, as, he, rfl⟩ := Tm.inv_unroll h
+      rw [FTy.unfold_subst]
+      exact Tm.infer_unroll (Tm.infer_tsubst e σ _ _ he)
 
 /-! ## Weakening by a term variable -/
 
@@ -268,6 +312,8 @@ def Tm.wk (c : Nat) : Tm → Tm
   | .rnil => .rnil
   | .rcons l e r => .rcons l (e.wk c) (r.wk c)
   | .proj e l => .proj (e.wk c) l
+  | .roll n b as e => .roll n b as (e.wk c)
+  | .unroll e => .unroll (e.wk c)
 
 theorem List.getElem?_insertIdx_wk {α} (Γ : List α) (c : Nat) (A : α) (hc : c ≤ Γ.length) (i : Nat) :
     (Γ.take c ++ A :: Γ.drop c)[if i < c then i else i + 1]? = Γ[i]? := by
@@ -382,6 +428,12 @@ theorem Tm.infer_wk :
           rw [he] at h
           have h1 := Tm.infer_wk e Γ c A _ hc he
           simp only [Tm.infer, Tm.wk, h1]; exact h
+  | .roll n b as e, Γ, c, A, T, hc, h => by
+      obtain ⟨he, rfl⟩ := Tm.inv_roll h
+      exact Tm.infer_roll (Tm.infer_wk e Γ c A _ hc he)
+  | .unroll e, Γ, c, A, T, hc, h => by
+      obtain ⟨n, b, as, he, rfl⟩ := Tm.inv_unroll h
+      exact Tm.infer_unroll (Tm.infer_wk e Γ c A _ hc he)
 
 /-- Weakening at the front. -/
 theorem Tm.infer_wk0 {e : Tm} {Γ : List FTy} {T : FTy} (A : FTy) (h : Tm.infer Γ e = some T) :
@@ -399,6 +451,7 @@ inductive Value : Tm → Prop
   | pack (ts : List Con) {v : Tm} (B : FTy) : Value v → Value (.pack ts v B)
   | rnil : Value .rnil
   | rcons (l : Label) {v r : Tm} : Value v → Value r → Value (.rcons l v r)
+  | roll (n : Nat) (b : FTy) (as : FTys) {v : Tm} : Value v → Value (.roll n b as v)
 
 /-! ## Canonical forms -/
 
@@ -415,6 +468,7 @@ theorem Value.rnil_of_typed {Γ : List FTy} {v : Tm} (hv : Value v)
       · cases h
   | rnil => rfl
   | rcons => simp only [Tm.infer] at h; split at h <;> cases h
+  | roll => obtain ⟨_, hT⟩ := Tm.inv_roll h; cases hT
 
 theorem Value.rcons_of_typed {Γ : List FTy} {v : Tm} {l : Label} {A R : FTy} (hv : Value v)
     (h : Tm.infer Γ v = some (.rcons l A R)) :
@@ -437,6 +491,7 @@ theorem Value.rcons_of_typed {Γ : List FTy} {v : Tm} {l : Label} {A R : FTy} (h
         cases h
         exact ⟨_, _, rfl, h₁, h₂, ha, har⟩
       · cases h
+  | roll => obtain ⟨_, hT⟩ := Tm.inv_roll h; cases hT
 
 theorem Value.pack_of_typed {Γ : List FTy} {v : Tm} {n : Nat} {B : FTy} (hv : Value v)
     (h : Tm.infer Γ v = some (.ex n B)) :
@@ -456,6 +511,7 @@ theorem Value.pack_of_typed {Γ : List FTy} {v : Tm} {n : Nat} {B : FTy} (hv : V
       · cases h
   | rnil => simp [Tm.infer] at h
   | rcons => simp only [Tm.infer] at h; split at h <;> cases h
+  | roll => obtain ⟨_, hT⟩ := Tm.inv_roll h; cases hT
 
 /-! ## Substitution -/
 
@@ -475,6 +531,8 @@ def Tm.subst : Tm → Nat → Tm → Tm
   | .rnil, _, _ => .rnil
   | .rcons l e r, j, v => .rcons l (e.subst j v) (r.subst j v)
   | .proj e l, j, v => .proj (e.subst j v) l
+  | .roll n b as e, j, v => .roll n b as (e.subst j v)
+  | .unroll e, j, v => .unroll (e.subst j v)
 
 /-! ## Inversion of the typing rules -/
 
@@ -653,6 +711,12 @@ theorem Tm.infer_subst : ∀ (e : Tm) (Γ₁ Γ₂ : List FTy) (A : FTy) (v : Tm
   | .proj e l, Γ₁, Γ₂, A, v, T, hv, h => by
       obtain ⟨R, he, hl⟩ := Tm.inv_proj h
       exact Tm.infer_proj (Tm.infer_subst e Γ₁ Γ₂ A v _ hv he) hl
+  | .roll n b as e, Γ₁, Γ₂, A, v, T, hv, h => by
+      obtain ⟨he, rfl⟩ := Tm.inv_roll h
+      exact Tm.infer_roll (Tm.infer_subst e Γ₁ Γ₂ A v _ hv he)
+  | .unroll e, Γ₁, Γ₂, A, v, T, hv, h => by
+      obtain ⟨n, b, as, he, rfl⟩ := Tm.inv_unroll h
+      exact Tm.infer_unroll (Tm.infer_subst e Γ₁ Γ₂ A v _ hv he)
 
 /-! ## Small-step semantics (call by value, left to right) -/
 
@@ -673,6 +737,9 @@ inductive Step : Tm → Tm → Prop
   | rconsL {l : Label} {e e' r : Tm} : Step e e' → Step (.rcons l e r) (.rcons l e' r)
   | rconsR {l : Label} {v r r' : Tm} : Value v → Step r r' → Step (.rcons l v r) (.rcons l v r')
   | proj {e e' : Tm} {l : Label} : Step e e' → Step (.proj e l) (.proj e' l)
+  | unrollRoll {n : Nat} {b : FTy} {as : FTys} {v : Tm} : Value v → Step (.unroll (.roll n b as v)) v
+  | roll {n : Nat} {b : FTy} {as : FTys} {e e' : Tm} : Step e e' → Step (.roll n b as e) (.roll n b as e')
+  | unroll {e e' : Tm} : Step e e' → Step (.unroll e) (.unroll e')
 
 /-- Many steps. -/
 inductive Steps : Tm → Tm → Prop
@@ -763,6 +830,19 @@ theorem Step.preserve {Γ : List FTy} {e e' : Tm} (hs : Step e e') :
     intro T h
     obtain ⟨R, he, hl⟩ := Tm.inv_proj h
     exact Tm.infer_proj (ih he) hl
+  | unrollRoll _ =>
+    intro T h
+    obtain ⟨n, b, as, he, rfl⟩ := Tm.inv_unroll h
+    obtain ⟨hv, hT⟩ := Tm.inv_roll he
+    cases hT; exact hv
+  | roll _ ih =>
+    intro T h
+    obtain ⟨he, rfl⟩ := Tm.inv_roll h
+    exact Tm.infer_roll (ih he)
+  | unroll _ ih =>
+    intro T h
+    obtain ⟨n, b, as, he, rfl⟩ := Tm.inv_unroll h
+    exact Tm.infer_unroll (ih he)
 
 theorem Steps.preserve {Γ : List FTy} {e e' : Tm} (hs : Steps e e') :
     ∀ {T : FTy}, Tm.infer Γ e = some T → Tm.infer Γ e' = some T := by
@@ -781,6 +861,7 @@ theorem Value.lam_of_typed {Γ : List FTy} {v : Tm} {A B : FTy} (hv : Value v)
   | pack => obtain ⟨_, hT⟩ := Tm.inv_pack h; cases hT
   | rnil => simp [Tm.infer] at h
   | rcons => obtain ⟨_, _, _, _, hT⟩ := Tm.inv_rcons h; cases hT
+  | roll => obtain ⟨_, hT⟩ := Tm.inv_roll h; cases hT
 
 theorem Value.tlam_of_typed {Γ : List FTy} {v : Tm} {n : Nat} {B : FTy} (hv : Value v)
     (h : Tm.infer Γ v = some (.all n B)) : ∃ e, v = .tlam n e := by
@@ -788,6 +869,18 @@ theorem Value.tlam_of_typed {Γ : List FTy} {v : Tm} {n : Nat} {B : FTy} (hv : V
   | tlam m e => obtain ⟨_, _, hT⟩ := Tm.inv_tlam h; cases hT; exact ⟨e, rfl⟩
   | lit => simp [Tm.infer] at h
   | lam => obtain ⟨_, _, hT⟩ := Tm.inv_lam h; cases hT
+  | pack => obtain ⟨_, hT⟩ := Tm.inv_pack h; cases hT
+  | rnil => simp [Tm.infer] at h
+  | rcons => obtain ⟨_, _, _, _, hT⟩ := Tm.inv_rcons h; cases hT
+  | roll => obtain ⟨_, hT⟩ := Tm.inv_roll h; cases hT
+
+theorem Value.roll_of_typed {Γ : List FTy} {v : Tm} {n : Nat} {b : FTy} {as : FTys} (hv : Value v)
+    (h : Tm.infer Γ v = some (.mu n b as)) : ∃ w, v = .roll n b as w ∧ Value w := by
+  cases hv with
+  | roll n b as hw => obtain ⟨_, hT⟩ := Tm.inv_roll h; cases hT; exact ⟨_, rfl, hw⟩
+  | lit => simp [Tm.infer] at h
+  | lam => obtain ⟨_, _, hT⟩ := Tm.inv_lam h; cases hT
+  | tlam => obtain ⟨_, _, hT⟩ := Tm.inv_tlam h; cases hT
   | pack => obtain ⟨_, hT⟩ := Tm.inv_pack h; cases hT
   | rnil => simp [Tm.infer] at h
   | rcons => obtain ⟨_, _, _, _, hT⟩ := Tm.inv_rcons h; cases hT
@@ -849,6 +942,17 @@ theorem Tm.progress : ∀ (e : Tm) {T : FTy}, Tm.infer [] e = some T → Value e
     rcases Tm.progress e he with ve | ⟨e', se⟩
     · exact .inr (Value.proj_steps ve he hl)
     · exact .inr ⟨_, .proj se⟩
+  | .roll n b as e, _, h => by
+    obtain ⟨he, -⟩ := Tm.inv_roll h
+    rcases Tm.progress e he with ve | ⟨e', se⟩
+    · exact .inl (.roll n b as ve)
+    · exact .inr ⟨_, .roll se⟩
+  | .unroll e, _, h => by
+    obtain ⟨n, b, as, he, -⟩ := Tm.inv_unroll h
+    rcases Tm.progress e he with ve | ⟨e', se⟩
+    · obtain ⟨w, rfl, vw⟩ := Value.roll_of_typed ve he
+      exact .inr ⟨_, .unrollRoll vw⟩
+    · exact .inr ⟨_, .unroll se⟩
 
 /-- **Type safety**: every term a closed well-typed term reduces to has the same type, and is a
 value or steps further. -/

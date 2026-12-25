@@ -22,6 +22,7 @@ mutual
     | .typ x => x.WK Γ
     | .str r => r.WK Γ
     | .fn ks s x => s.WK (ks ++ Γ) ∧ x.WK (ks ++ Γ)
+    | .mu n b as => (b.small = true ∧ b.WK (muK n ++ Γ)) ∧ as.length = n ∧ as.small = true ∧ as.WK Γ
     | .pfn ks s t => s.WK (ks ++ Γ) ∧ t.WK (ks ++ Γ)
   def STys.WK (Γ : KCtx) : STys → Prop
     | .nil => True
@@ -66,6 +67,10 @@ mutual
     | _, .fn ks s x, h => by
         simp only [STy.fine, Bool.and_eq_true] at h
         exact ⟨STy.wk_of_fine s h.1, ATy.wk_of_fine x h.2⟩
+    | _, .mu n b as, h => by
+        simp only [STy.fine, Bool.and_eq_true, beq_iff_eq] at h
+        obtain ⟨⟨⟨⟨hb, hm⟩, -⟩, hl⟩, ha⟩ := h
+        exact ⟨⟨hm, STy.wk_of_fine b hb⟩, hl, STys.small_of_fine as ha, STys.wk_of_fine as ha⟩
     | _, .pfn ks s t, h => by
         simp only [STy.fine, Bool.and_eq_true] at h
         exact ⟨STy.wk_of_fine s h.1, STy.wk_of_fine t h.2⟩
@@ -215,6 +220,7 @@ mutual
     | .typ x => by simp only [STy.rename, STy.small, ATy.small_rename f x]
     | .str r => by simp only [STy.rename, STy.small, Row.small_rename f r]
     | .fn ks s x => by simp only [STy.rename, STy.small, STy.small_rename _ s, ATy.small_rename _ x]
+    | .mu n b as => by simp only [STy.rename, STy.small, STy.small_rename _ b, STys.small_rename f as]
     | .pfn _ _ _ => rfl
   theorem STys.small_rename (f : Nat → Nat) : ∀ as : STys, (as.rename f).small = as.small
     | .nil => rfl
@@ -241,6 +247,8 @@ mutual
     | _, _, .str r, h, hs => Row.wk_rename r h hs
     | _, _, .fn ks s x, h, hs =>
         ⟨STy.wk_rename s (liftR_kinds ks h) hs.1, ATy.wk_rename x (liftR_kinds ks h) hs.2⟩
+    | _, _, .mu n b as, h, hs => ⟨⟨by rw [STy.small_rename]; exact hs.1.1, STy.wk_rename b (liftR_kinds (muK n) h) hs.1.2⟩,
+        by rw [STys.length_rename]; exact hs.2.1, by rw [STys.small_rename]; exact hs.2.2.1, STys.wk_rename as h hs.2.2.2⟩
     | _, _, .pfn ks s x, h, hs =>
         ⟨STy.wk_rename s (liftR_kinds ks h) hs.1, STy.wk_rename x (liftR_kinds ks h) hs.2⟩
   theorem STys.wk_rename {f : Nat → Nat} : ∀ {Γ Δ : KCtx} (as : STys),
@@ -327,6 +335,9 @@ mutual
         simp only [STy.small, Bool.and_eq_true] at hm
         simp only [STy.gs, STy.small, Bool.and_eq_true]
         exact ⟨⟨hm.1.1, STy.small_gs s (h.lift ks) hs.1 hm.1.2⟩, ATy.small_gs x (h.lift ks) hs.2 hm.2⟩
+    | _, _, _, .mu n b as, h, hs, _ => by
+        simp only [STy.gs, STy.small, Bool.and_eq_true]
+        exact ⟨STy.small_gs b (h.lift (muK n)) hs.1.2 hs.1.1, STys.small_gs as h hs.2.2.2 hs.2.2.1⟩
     | _, _, _, .pfn _ _ _, _, _, hm => by cases hm
   theorem STys.small_gs : ∀ {g : GSub} {Γ Δ : KCtx} (as : STys), g.WK Γ Δ → as.WK Γ → as.small = true →
       (as.gs g).small = true
@@ -370,6 +381,8 @@ mutual
     | _, _, _, .typ x, h, hs => ATy.wk_gs x h hs
     | _, _, _, .str r, h, hs => Row.wk_gs r h hs
     | _, _, _, .fn ks s x, h, hs => ⟨STy.wk_gs s (h.lift ks) hs.1, ATy.wk_gs x (h.lift ks) hs.2⟩
+    | _, _, _, .mu n b as, h, hs => ⟨⟨STy.small_gs b (h.lift (muK n)) hs.1.2 hs.1.1, STy.wk_gs b (h.lift (muK n)) hs.1.2⟩,
+        by rw [STys.length_gs]; exact hs.2.1, STys.small_gs as h hs.2.2.2 hs.2.2.1, STys.wk_gs as h hs.2.2.2⟩
     | _, _, _, .pfn ks s x, h, hs => ⟨STy.wk_gs s (h.lift ks) hs.1, STy.wk_gs x (h.lift ks) hs.2⟩
   theorem STys.wk_gs : ∀ {g : GSub} {Γ Δ : KCtx} (as : STys), g.WK Γ Δ → as.WK Γ → (as.gs g).WK Δ
     | _, _, _, .nil, _, _ => trivial
@@ -457,6 +470,9 @@ mutual
         simp only [STy.small, Bool.and_eq_true] at hm
         simp only [STy.subst, STy.small, Bool.and_eq_true]
         exact ⟨⟨hm.1.1, STy.small_subst s (h.lift ks) hs.1 hm.1.2⟩, ATy.small_subst x (h.lift ks) hs.2 hm.2⟩
+    | _, _, _, .mu n b as, h, hs, _ => by
+        simp only [STy.subst, STy.small, Bool.and_eq_true]
+        exact ⟨STy.small_subst b (h.lift (muK n)) hs.1.2 hs.1.1, STys.small_subst as h hs.2.2.2 hs.2.2.1⟩
     | _, _, _, .pfn _ _ _, _, _, hm => by cases hm
   theorem STys.small_subst : ∀ {σ : Subst} {Γ Δ : KCtx} (as : STys), σ.WK Γ Δ → as.WK Γ → as.small = true →
       (as.subst σ).small = true
@@ -499,6 +515,8 @@ mutual
     | _, _, _, .typ x, h, hs => ATy.wk_subst x h hs
     | _, _, _, .str r, h, hs => Row.wk_subst r h hs
     | _, _, _, .fn ks s x, h, hs => ⟨STy.wk_subst s (h.lift ks) hs.1, ATy.wk_subst x (h.lift ks) hs.2⟩
+    | _, _, _, .mu n b as, h, hs => ⟨⟨STy.small_subst b (h.lift (muK n)) hs.1.2 hs.1.1, STy.wk_subst b (h.lift (muK n)) hs.1.2⟩,
+        by rw [STys.length_subst]; exact hs.2.1, STys.small_subst as h hs.2.2.2 hs.2.2.1, STys.wk_subst as h hs.2.2.2⟩
     | _, _, _, .pfn ks s x, h, hs => ⟨STy.wk_subst s (h.lift ks) hs.1, STy.wk_subst x (h.lift ks) hs.2⟩
   theorem STys.wk_subst : ∀ {σ : Subst} {Γ Δ : KCtx} (as : STys), σ.WK Γ Δ → as.WK Γ → (as.subst σ).WK Δ
     | _, _, _, .nil, _, _ => trivial
@@ -568,6 +586,8 @@ mutual
     | .str r => by simp only [STy.rename, STy.tr, Row.tr_rename f r]
     | .fn ks s x => by
         simp only [STy.rename, STy.tr, FTy.rename, liftR_eq, STy.tr_rename _ s, ATy.tr_rename _ x]
+    | .mu n b as => by
+        simp only [STy.rename, STy.tr, FTy.rename, liftR_eq, STy.tr_rename _ b, STys.tr_rename f as, muK_length]
     | .pfn ks s x => by
         simp only [STy.rename, STy.tr, FTy.rename, liftR_eq, STy.tr_rename _ s, STy.tr_rename _ x]
   theorem STys.tr_rename (f : Nat → Nat) : ∀ as : STys, (as.rename f).tr = as.tr.rename f
@@ -638,6 +658,10 @@ mutual
     | _, _, _, .str x, r, hs => by simp only [STy.gs, STy.tr, Row.tr_gs x r hs]
     | _, _, _, .fn ks s x, r, hs => by
         simp only [STy.gs, STy.tr, FTy.gs, STy.tr_gs s (r.lift ks) hs.1, ATy.tr_gs x (r.lift ks) hs.2]
+    | _, _, _, .mu n b as, r, hs => by
+        have e := STy.tr_gs b (r.lift (muK n)) hs.1.2
+        simp only [muK_length] at e
+        simp only [STy.gs, STy.tr, FTy.gs, STys.tr_gs as r hs.2.2.2, muK_length, e]
     | _, _, _, .pfn ks s x, r, hs => by
         simp only [STy.gs, STy.tr, FTy.gs, STy.tr_gs s (r.lift ks) hs.1, STy.tr_gs x (r.lift ks) hs.2]
   theorem STys.tr_gs : ∀ {Γ : KCtx} {g : GSub} {h : Fw.GSub} (as : STys), GRel Γ g h → as.WK Γ →
@@ -757,6 +781,10 @@ mutual
     | _, _, _, _, .fn ks s x, r, w, hs => by
         simp only [STy.subst, STy.tr, FTy.subst, STy.tr_subst s (r.lift ks) (w.lift ks) hs.1,
           ATy.tr_subst x (r.lift ks) (w.lift ks) hs.2]
+    | _, _, _, _, .mu n b as, r, w, hs => by
+        have e := STy.tr_subst b (r.lift (muK n)) (w.lift (muK n)) hs.1.2
+        simp only [muK_length] at e
+        simp only [STy.subst, STy.tr, FTy.subst, STys.tr_subst as r w hs.2.2.2, muK_length, e]
     | _, _, _, _, .pfn ks s x, r, w, hs => by
         simp only [STy.subst, STy.tr, FTy.subst, STy.tr_subst s (r.lift ks) (w.lift ks) hs.1,
           STy.tr_subst x (r.lift ks) (w.lift ks) hs.2]

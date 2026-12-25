@@ -40,6 +40,7 @@ mutual
     | .typ x => u + x.wt b u
     | .str r => u + r.wt b u
     | .fn ks s x => u + ksum b ks + s.wt b u + x.wt b u
+    | .mu _ c as => u + c.wt b u + as.wt b u
     | .pfn ks s t => u + ksum b ks + s.wt b u + t.wt b u
   def STys.wt (b : Kind → Nat) (u : Nat) : STys → Nat
     | .nil => 0
@@ -300,6 +301,7 @@ mutual
   def sub (Γ : KCtx) (s t : STy) : Option Tm :=
     match s, t with
     | .var i as, .var j bs => if i = j ∧ as = bs then some (.lam (STy.var i as).tr (.var 0)) else none
+    | .mu n b as, .mu m c bs => if n = m ∧ b = c ∧ as = bs then some (.lam (STy.mu n b as).tr (.var 0)) else none
     | .int, .int => some (.lam .int (.var 0))
     | .bool, .bool => some (.lam boolF (.var 0))
     | .typ x, .typ y =>

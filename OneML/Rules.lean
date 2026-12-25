@@ -20,6 +20,8 @@ mutual
   /-- `Γ ⊢ Σ ≤ Σ'` -/
   inductive Sub : KCtx → STy → STy → Prop
     | var {Γ i as} : Sub Γ (.var i as) (.var i as)
+    /-- A recursive type fits only itself; to and from its unfolding one goes with `roll` and `unroll`. -/
+    | mu {Γ n b as} : Sub Γ (.mu n b as) (.mu n b as)
     | int {Γ} : Sub Γ .int .int
     | bool {Γ} : Sub Γ .bool .bool
     /-- Type components are compared both ways. -/
