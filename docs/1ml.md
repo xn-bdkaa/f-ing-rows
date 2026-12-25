@@ -1,7 +1,7 @@
 # 1ML with rows: design note
 
 Status: design settled 2026-12-25; the kernel is written in Lean (`OneML/`, build with `lake build OneML`) and accepts or rejects the
-examples of this note as intended. **Theorems 1 to 4 below are proved, except one half of 3; 5 is not.** An experiment in the 1ML prototype came first
+examples of this note as intended. **Theorems 1 to 4 below are proved; 5 is not.** An experiment in the 1ML prototype came first
 (`1ml/rows/NOTES.md`).
 
 ## Why 1ML
@@ -112,8 +112,10 @@ Theorems wanted, in order:
 1. Elaborated programs are well-typed in System F. *Proved:* `elab_typed`, and with System F's safety `Exp.safe`: an accepted program
    never gets stuck.
 2. Subtyping terminates. *Proved:* `sub` is defined by recursion on the triple above.
-3. The checker is sound for the declarative rules. *Proved:* `sub_sound`, `elab_sound`. Still open: that it is complete when each rest is exactly what
-   is left over.
+3. The checker is sound for the declarative rules, and complete when each rest is exactly what is left over. *Proved:* `sub_sound`, `elab_sound`,
+   `sub_complete`. *Exact* is defined without mentioning the checker (`Exact`): wherever a variable occurs, its choice is what the other type has there.
+   Without rests every choice is exact, so there the checker and the rules agree (`sub_complete_restFree`), if the type on the right is explicit: each
+   abstract type it binds is one of its `type` components. That holds for signatures as written, but `(= F)` can break it.
 4. Checks survive filling in types and rows. *Proved* for subtyping in the rules: `Sub.subst`. Rule 3 exists for this: the proof needs that a small type
    mentions no declared rest. It is not a statement about the checker, which always takes exactly the fields left over and may choose differently once
    more is known.
@@ -148,6 +150,8 @@ for core types compared by equality.
 | `OneML/Rules.lean` | the declarative rules; `misses_AC` |
 | `OneML/WellFormed.lean`, `OneML/ElabWF.lean` | well-formed types and valid choices; elaboration produces only well-formed types |
 | `OneML/CheckerSound.lean` | theorem 3 |
+| `OneML/Look.lean`, `OneML/Exact.lean` | types equal up to field order; exact choices, and completeness for them |
+| `OneML/RestFree.lean` | without rests, the checker misses nothing |
 | `OneML/Stable.lean` | reflexivity (`Sub.refl`) and theorem 4 |
 | `OneML/Notation.lean`, `OneML/Examples.lean` | concrete syntax, and the examples as build-time checks |
 
@@ -168,6 +172,7 @@ Two choices made while writing it:
        type C = (X : {a : int; b : int}) -> (Y : {a : int}) -> int
 
    `A` can be used as `B` and `B` as `C`, but not `A` as `C`: the checker takes `{a, b}` for the rest, and `{a}` was needed.
-   Going through `B` works. The checker of `RowModules` accepts all three.
+   Going through `B` works. The checker of `RowModules` accepts all three. `sub_complete` says when nothing is missed: if taking everything left over
+   works at every place where the rest occurs.
 2. **A caller's field that the rest must not contain is dropped**, as width subtyping does.
 3. **A separate library, `OneML`.** It may import `RowModules`, never the reverse, so the existing theorems do not depend on it.

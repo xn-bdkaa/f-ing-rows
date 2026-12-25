@@ -153,6 +153,14 @@ def misses := onemlB!{
 #guard Exp.ok (.rcd (misses.append onemlB!{ f = fun (g : A) => ((g : B) : C) }))
 #guard Exp.bad (.rcd (misses.append onemlB!{ f = fun (g : A) => (g : C) }))
 
+/-- `(= F)` is the type of `F` itself. If calling `F` hides a type that its result does not show, nothing says
+what that type is when `F` is compared with it, and the checker does not guess. Such a type is not
+explicit (`Expl` in `RestFree.lean`). -/
+def hidden := onemlB!{ F = fun (x : {}) => let M = {type t = int; v = 1} :> {type t; v : int} in M.v }
+#guard Exp.ok (.rcd (hidden.append onemlB!{ G : {} -> int = fun (x : {}) => 1 }))
+#guard Exp.bad (.rcd (hidden.append onemlB!{ G : (= F) = F }))
+#guard Exp.ok oneml!{ F = fun (x : {}) => {type t = int; v = 1} :> {type t; v : int}; G : (= F) = F }
+
 /-! ## Why rests are plain
 
 Lillibridge's loop, with a rest (as in `RowModules/TermLoop.lean`): `N ≤ M` leaves `{n : N}` for `ρ`, and

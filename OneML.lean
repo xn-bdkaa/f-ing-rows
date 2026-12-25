@@ -11,5 +11,8 @@ import OneML.ElabWF
 import OneML.Rules
 import OneML.CheckerSound
 import OneML.Stable
+import OneML.Look
+import OneML.Exact
+import OneML.RestFree
 import OneML.Notation
 import OneML.Examples
