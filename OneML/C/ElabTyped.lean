@@ -131,7 +131,8 @@ theorem liftPure_wk {Γ : KCtx} {ks ks₂ : List Kind} {t : STy} (hr : ks₂.any
     by_cases hm : i < ks₂.length
     · rw [List.getElem?_append_left hm] at hi
       simp only [hm, ite_true, hi]
-      refine ⟨rfl, show STy.WK (tyKinds n ++ _) (.var _ (varArgs _)) from ⟨?_, varArgs_wk ?_⟩⟩
+      refine ⟨rfl, varArgs_small _, show STy.WK (tyKinds n ++ _) (.var _ (varArgs _)) from
+        ⟨?_, varArgs_small _, varArgs_wk ?_⟩⟩
       · rw [varArgs_length, List.length_append, List.length_map, List.length_range,
           tyKinds_ge _ (by omega), List.getElem?_append_right (by omega),
           List.getElem?_append_left (by rw [hlen]; omega)]
@@ -252,7 +253,7 @@ mutual
         · cases h
     | C, .int, x, _, h => by simp only [elabT] at h; cases h; trivial
     | C, .bool, x, _, h => by simp only [elabT] at h; cases h; trivial
-    | C, .type, x, _, h => by simp only [elabT] at h; cases h; exact ⟨rfl, trivial⟩
+    | C, .type, x, _, h => by simp only [elabT] at h; cases h; exact ⟨rfl, rfl, trivial⟩
     | C, .rcd Ds, x, hC, h => by
         simp only [elabT, Option.map_eq_some_iff] at h
         obtain ⟨⟨ks, r⟩, hD, h⟩ := h

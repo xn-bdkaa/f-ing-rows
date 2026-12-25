@@ -4,7 +4,7 @@ import OneML.C.Source
 /-!
 # OneML with type constructors: well-kinded types, and the translation under substitution
 
-`WK Γ`: every variable is in scope and used at its kind, a constructor with the right number of arguments. For
+`WK Γ`: every variable is in scope and used at its kind, a constructor with the right number of small arguments. For
 such types, filling in variables commutes with the translation to the target (`tr_subst`).
 
 The two sides are related by `Rel`, not by a function: the target only has to do the same to a variable *with its
@@ -17,7 +17,7 @@ open Fw (FTy FTys FSub)
 
 mutual
   def STy.WK (Γ : KCtx) : STy → Prop
-    | .var i as => Γ[i]? = some (.ty as.length) ∧ as.WK Γ
+    | .var i as => Γ[i]? = some (.ty as.length) ∧ as.small = true ∧ as.WK Γ
     | .int | .bool => True
     | .typ x => x.WK Γ
     | .str r => r.WK Γ
@@ -37,15 +37,22 @@ mutual
     | .nest r => r.WK Γ
 end
 
-def Con.WK (Γ : KCtx) (c : Con) : Prop := c.body.WK (tyKinds c.arity ++ Γ)
+def Con.WK (Γ : KCtx) (c : Con) : Prop := c.body.small = true ∧ c.body.WK (tyKinds c.arity ++ Γ)
 
 /-! ## What the checker verifies is well-kinded -/
+
+theorem STys.small_of_fine {Γ : KCtx} : ∀ (as : STys), as.fine Γ = true → as.small = true
+  | .nil, _ => rfl
+  | .cons a as, h => by
+      simp only [STys.fine, Bool.and_eq_true] at h
+      simp only [STys.small, Bool.and_eq_true]
+      exact ⟨h.1.1.2, STys.small_of_fine as h.2⟩
 
 mutual
   theorem STy.wk_of_fine : ∀ {Γ : KCtx} (s : STy), s.fine Γ = true → s.WK Γ
     | Γ, .var i as, h => by
         simp only [STy.fine, Bool.and_eq_true] at h
-        refine ⟨?_, STys.wk_of_fine as h.2⟩
+        refine ⟨?_, STys.small_of_fine as h.2, STys.wk_of_fine as h.2⟩
         have h := h.1
         split at h
         · rename_i n e; rw [e, beq_iff_eq.mp h]
@@ -153,6 +160,18 @@ theorem STys.get_wk {Γ : KCtx} : ∀ {as : STys} (i : Nat), as.WK Γ → (as.ge
   | .cons _ _, 0, h => h.1
   | .cons _ as, i + 1, h => STys.get_wk (as := as) i h.2
 
+theorem STys.get_small : ∀ {as : STys} (i : Nat), as.small = true → (as.get i).small = true
+  | .nil, _, _ => rfl
+  | .cons _ _, 0, h => by simp only [STys.small, Bool.and_eq_true] at h; exact h.1
+  | .cons _ as, i + 1, h => by
+      simp only [STys.small, Bool.and_eq_true] at h; exact STys.get_small (as := as) i h.2
+
+theorem varArgs_small : ∀ is : List Nat, (varArgs is).small = true
+  | [] => rfl
+  | _ :: is => by
+      show (STys.cons _ (varArgs is)).small = true
+      simp only [STys.small, STy.small, varArgs_small is, Bool.and_self]
+
 theorem varArgs_length (is : List Nat) : (varArgs is).length = is.length := by
   induction is with
   | nil => rfl
@@ -162,7 +181,7 @@ theorem varArgs_length (is : List Nat) : (varArgs is).length = is.length := by
 
 theorem varArgs_wk {Γ : KCtx} : ∀ {is : List Nat}, (∀ i ∈ is, Γ[i]? = some (.ty 0)) → (varArgs is).WK Γ
   | [], _ => trivial
-  | i :: is, h => ⟨⟨h i (List.mem_cons_self ..), trivial⟩,
+  | i :: is, h => ⟨⟨h i (List.mem_cons_self ..), rfl, trivial⟩,
       varArgs_wk (is := is) fun j hj => h j (List.mem_cons_of_mem _ hj)⟩
 
 theorem getElem?_append_add (ks : List Kind) (Γ : KCtx) (i : Nat) : (ks ++ Γ)[i + ks.length]? = Γ[i]? := by
@@ -189,9 +208,33 @@ theorem liftR_kinds {f : Nat → Nat} {Γ Δ : KCtx} (ks : List Kind)
     rw [List.getElem?_append_right (by omega)] at hi; exact h _ _ hi
 
 mutual
+  theorem STy.small_rename (f : Nat → Nat) : ∀ s : STy, (s.rename f).small = s.small
+    | .var _ as => by simp only [STy.rename, STy.small, STys.small_rename f as]
+    | .int => rfl
+    | .bool => rfl
+    | .typ x => by simp only [STy.rename, STy.small, ATy.small_rename f x]
+    | .str r => by simp only [STy.rename, STy.small, Row.small_rename f r]
+    | .fn ks s x => by simp only [STy.rename, STy.small, STy.small_rename _ s, ATy.small_rename _ x]
+    | .pfn _ _ _ => rfl
+  theorem STys.small_rename (f : Nat → Nat) : ∀ as : STys, (as.rename f).small = as.small
+    | .nil => rfl
+    | .cons a as => by simp only [STys.rename, STys.small, STy.small_rename f a, STys.small_rename f as]
+  theorem ATy.small_rename (f : Nat → Nat) : ∀ x : ATy, (x.rename f).small = x.small
+    | .ex ks s => by simp only [ATy.rename, ATy.small, STy.small_rename _ s]
+  theorem Row.small_rename (f : Nat → Nat) : ∀ r : Row, (r.rename f).small = r.small
+    | .nil => rfl
+    | .cons _ s r => by simp only [Row.rename, Row.small, STy.small_rename f s, Row.small_rename f r]
+    | .tail t => by simp only [Row.rename, Row.small, Tail.small_rename f t]
+  theorem Tail.small_rename (f : Nat → Nat) : ∀ t : Tail, (t.rename f).small = t.small
+    | .var _ => rfl
+    | .nest r => by simp only [Tail.rename, Tail.small, Row.small_rename f r]
+end
+
+mutual
   theorem STy.wk_rename {f : Nat → Nat} : ∀ {Γ Δ : KCtx} (s : STy),
       (∀ i k, Γ[i]? = some k → Δ[f i]? = some k) → s.WK Γ → (s.rename f).WK Δ
-    | _, _, .var i as, h, hs => ⟨by rw [STys.length_rename]; exact h i _ hs.1, STys.wk_rename as h hs.2⟩
+    | _, _, .var i as, h, hs => ⟨by rw [STys.length_rename]; exact h i _ hs.1,
+        by rw [STys.small_rename]; exact hs.2.1, STys.wk_rename as h hs.2.2⟩
     | _, _, .int, _, _ => trivial
     | _, _, .bool, _, _ => trivial
     | _, _, .typ x, h, hs => ATy.wk_rename x h hs
@@ -229,8 +272,9 @@ theorem Tail.wk_shift {Γ : KCtx} (ks : List Kind) {t : Tail} (h : t.WK Γ) :
     (t.rename (· + ks.length)).WK (ks ++ Γ) := Tail.wk_rename t (shift_kinds ks Γ) h
 theorem Con.wk_shift {Γ : KCtx} (ks : List Kind) {c : Con} (h : c.WK Γ) :
     (c.rename (· + ks.length)).WK (ks ++ Γ) := by
-  have := STy.wk_rename c.body (liftR_kinds (tyKinds c.arity) (shift_kinds ks Γ)) h
-  rwa [tyKinds_length] at this
+  have := STy.wk_rename c.body (liftR_kinds (tyKinds c.arity) (shift_kinds ks Γ)) h.2
+  rw [tyKinds_length] at this
+  exact ⟨(STy.small_rename _ _).trans h.1, this⟩
 
 /-! ## Ground substitution -/
 
@@ -238,7 +282,7 @@ theorem Con.wk_shift {Γ : KCtx} (ks : List Kind) {c : Con} (h : c.WK Γ) :
 def GSub.WK (g : GSub) (Γ Δ : KCtx) : Prop :=
   (∀ i n, Γ[i]? = some (.ty n) → match g.ty i with
     | .ren j => Δ[j]? = some (.ty n)
-    | .gnd t => t.WK Δ) ∧
+    | .gnd t => t.small = true ∧ t.WK Δ) ∧
   ∀ i L k, Γ[i]? = some (.row L) → g.row i = some k → Δ[k]? = some (.row L)
 
 theorem GSub.WK.lift {g : GSub} {Γ Δ : KCtx} (h : g.WK Γ Δ) (ks : List Kind) :
@@ -254,7 +298,7 @@ theorem GSub.WK.lift {g : GSub} {Γ Δ : KCtx} (h : g.WK Γ Δ) (ks : List Kind)
       simp only [hlt, ite_false]
       cases e : g.ty (i - ks.length) with
       | ren j => rw [e] at this; simp only [GImg.rename]; rw [getElem?_append_add]; exact this
-      | gnd t => rw [e] at this; exact STy.wk_shift ks this
+      | gnd t => rw [e] at this; exact ⟨(STy.small_rename _ _).trans this.1, STy.wk_shift ks this.2⟩
   · intro i L k hi hk
     simp only [GSub.lift] at hk
     by_cases hlt : i < ks.length
@@ -267,6 +311,51 @@ theorem GSub.WK.lift {g : GSub} {Γ Δ : KCtx} (h : g.WK Γ Δ) (ks : List Kind)
       rw [getElem?_append_add]; exact h.2 _ _ _ hi hk'
 
 mutual
+  theorem STy.small_gs : ∀ {g : GSub} {Γ Δ : KCtx} (s : STy), g.WK Γ Δ → s.WK Γ → s.small = true →
+      (s.gs g).small = true
+    | g, _, _, .var i as, h, hs, hm => by
+        have := h.1 _ _ hs.1
+        simp only [STy.gs]
+        cases e : g.ty i with
+        | ren j => exact STys.small_gs as h hs.2.2 hs.2.1
+        | gnd t => rw [e] at this; exact this.1
+    | _, _, _, .int, _, _, _ => rfl
+    | _, _, _, .bool, _, _, _ => rfl
+    | _, _, _, .typ x, h, hs, hm => ATy.small_gs x h hs hm
+    | _, _, _, .str r, h, hs, hm => Row.small_gs r h hs hm
+    | _, _, _, .fn ks s x, h, hs, hm => by
+        simp only [STy.small, Bool.and_eq_true] at hm
+        simp only [STy.gs, STy.small, Bool.and_eq_true]
+        exact ⟨⟨hm.1.1, STy.small_gs s (h.lift ks) hs.1 hm.1.2⟩, ATy.small_gs x (h.lift ks) hs.2 hm.2⟩
+    | _, _, _, .pfn _ _ _, _, _, hm => by cases hm
+  theorem STys.small_gs : ∀ {g : GSub} {Γ Δ : KCtx} (as : STys), g.WK Γ Δ → as.WK Γ → as.small = true →
+      (as.gs g).small = true
+    | _, _, _, .nil, _, _, _ => rfl
+    | _, _, _, .cons a as, h, hs, hm => by
+        simp only [STys.small, Bool.and_eq_true] at hm
+        simp only [STys.gs, STys.small, Bool.and_eq_true]
+        exact ⟨STy.small_gs a h hs.1 hm.1, STys.small_gs as h hs.2 hm.2⟩
+  theorem ATy.small_gs : ∀ {g : GSub} {Γ Δ : KCtx} (x : ATy), g.WK Γ Δ → x.WK Γ → x.small = true →
+      (x.gs g).small = true
+    | _, _, _, .ex ks s, h, hs, hm => by
+        simp only [ATy.small, Bool.and_eq_true] at hm
+        simp only [ATy.gs, ATy.small, Bool.and_eq_true]
+        exact ⟨hm.1, STy.small_gs s (h.lift ks) hs hm.2⟩
+  theorem Row.small_gs : ∀ {g : GSub} {Γ Δ : KCtx} (r : Row), g.WK Γ Δ → r.WK Γ → r.small = true →
+      (r.gs g).small = true
+    | _, _, _, .nil, _, _, _ => rfl
+    | _, _, _, .cons _ s r, h, hs, hm => by
+        simp only [Row.small, Bool.and_eq_true] at hm
+        simp only [Row.gs, Row.small, Bool.and_eq_true]
+        exact ⟨STy.small_gs s h hs.1 hm.1, Row.small_gs r h hs.2 hm.2⟩
+    | _, _, _, .tail t, h, hs, hm => Tail.small_gs t h hs hm
+  theorem Tail.small_gs : ∀ {g : GSub} {Γ Δ : KCtx} (t : Tail), g.WK Γ Δ → t.WK Γ → t.small = true →
+      (t.gs g).small = true
+    | _, _, _, .var _, _, _, hm => by cases hm
+    | _, _, _, .nest r, h, hs, hm => Row.small_gs r h hs hm
+end
+
+mutual
   theorem STy.wk_gs : ∀ {g : GSub} {Γ Δ : KCtx} (s : STy), g.WK Γ Δ → s.WK Γ → (s.gs g).WK Δ
     | g, _, _, .var i as, h, hs => by
         have := h.1 _ _ hs.1
@@ -274,8 +363,8 @@ mutual
         cases e : g.ty i with
         | ren j =>
           rw [e] at this
-          exact ⟨by rw [STys.length_gs]; exact this, STys.wk_gs as h hs.2⟩
-        | gnd t => rw [e] at this; exact this
+          exact ⟨by rw [STys.length_gs]; exact this, STys.small_gs as h hs.2.2 hs.2.1, STys.wk_gs as h hs.2.2⟩
+        | gnd t => rw [e] at this; exact this.2
     | _, _, _, .int, _, _ => trivial
     | _, _, _, .bool, _, _ => trivial
     | _, _, _, .typ x, h, hs => ATy.wk_gs x h hs
@@ -300,12 +389,12 @@ mutual
     | _, _, _, .nest r, h, hs => Row.wk_gs r h hs
 end
 
-theorem argG_wk {Γ : KCtx} (n : Nat) {as : STys} (h : as.WK Γ) : (argG n as).WK (tyKinds n ++ Γ) Γ := by
+theorem argG_wk {Γ : KCtx} (n : Nat) {as : STys} (hm : as.small = true) (h : as.WK Γ) : (argG n as).WK (tyKinds n ++ Γ) Γ := by
   constructor
   · intro i m hi
     simp only [argG]
     by_cases hlt : i < n
-    · simp only [hlt, ite_true]; exact STys.get_wk i h
+    · simp only [hlt, ite_true]; exact ⟨STys.get_small i hm, STys.get_wk i h⟩
     · rw [tyKinds_ge Γ hlt] at hi; simp only [hlt, ite_false]; exact hi
   · intro i L k hi hk
     simp only [argG] at hk
@@ -349,6 +438,51 @@ theorem Subst.WK.lift {σ : Subst} {Γ Δ : KCtx} (h : σ.WK Γ Δ) (ks : List K
       exact Tail.wk_shift ks (h.2 _ _ hi)
 
 mutual
+  theorem STy.small_subst : ∀ {σ : Subst} {Γ Δ : KCtx} (s : STy), σ.WK Γ Δ → s.WK Γ → s.small = true →
+      (s.subst σ).small = true
+    | σ, _, _, .var i as, h, hs, hm => by
+        have := h.1 _ _ hs.1
+        have ha := STys.small_subst as h hs.2.2 hs.2.1
+        simp only [STy.subst]
+        cases e : σ.ty i with
+        | ren j => exact ha
+        | con c =>
+          rw [e] at this
+          exact STy.small_gs c.body (argG_wk c.arity ha (STys.wk_subst as h hs.2.2)) this.2.2 this.2.1
+    | _, _, _, .int, _, _, _ => rfl
+    | _, _, _, .bool, _, _, _ => rfl
+    | _, _, _, .typ x, h, hs, hm => ATy.small_subst x h hs hm
+    | _, _, _, .str r, h, hs, hm => Row.small_subst r h hs hm
+    | _, _, _, .fn ks s x, h, hs, hm => by
+        simp only [STy.small, Bool.and_eq_true] at hm
+        simp only [STy.subst, STy.small, Bool.and_eq_true]
+        exact ⟨⟨hm.1.1, STy.small_subst s (h.lift ks) hs.1 hm.1.2⟩, ATy.small_subst x (h.lift ks) hs.2 hm.2⟩
+    | _, _, _, .pfn _ _ _, _, _, hm => by cases hm
+  theorem STys.small_subst : ∀ {σ : Subst} {Γ Δ : KCtx} (as : STys), σ.WK Γ Δ → as.WK Γ → as.small = true →
+      (as.subst σ).small = true
+    | _, _, _, .nil, _, _, _ => rfl
+    | _, _, _, .cons a as, h, hs, hm => by
+        simp only [STys.small, Bool.and_eq_true] at hm
+        simp only [STys.subst, STys.small, Bool.and_eq_true]
+        exact ⟨STy.small_subst a h hs.1 hm.1, STys.small_subst as h hs.2 hm.2⟩
+  theorem ATy.small_subst : ∀ {σ : Subst} {Γ Δ : KCtx} (x : ATy), σ.WK Γ Δ → x.WK Γ → x.small = true →
+      (x.subst σ).small = true
+    | _, _, _, .ex ks s, h, hs, hm => by
+        simp only [ATy.small, Bool.and_eq_true] at hm
+        simp only [ATy.subst, ATy.small, Bool.and_eq_true]
+        exact ⟨hm.1, STy.small_subst s (h.lift ks) hs hm.2⟩
+  theorem Row.small_subst : ∀ {σ : Subst} {Γ Δ : KCtx} (r : Row), σ.WK Γ Δ → r.WK Γ → r.small = true →
+      (r.subst σ).small = true
+    | _, _, _, .nil, _, _, _ => rfl
+    | _, _, _, .cons _ s r, h, hs, hm => by
+        simp only [Row.small, Bool.and_eq_true] at hm
+        simp only [Row.subst, Row.small, Bool.and_eq_true]
+        exact ⟨STy.small_subst s h hs.1 hm.1, Row.small_subst r h hs.2 hm.2⟩
+    | _, _, _, .tail t, h, hs, hm => Tail.small_subst t h hs hm
+  theorem Tail.small_subst : ∀ {σ : Subst} {Γ Δ : KCtx} (t : Tail), σ.WK Γ Δ → t.WK Γ → t.small = true →
+      (t.subst σ).small = true
+    | _, _, _, .var _, _, _, hm => by cases hm
+    | _, _, _, .nest r, h, hs, hm => Row.small_subst r h hs hm
   theorem STy.wk_subst : ∀ {σ : Subst} {Γ Δ : KCtx} (s : STy), σ.WK Γ Δ → s.WK Γ → (s.subst σ).WK Δ
     | σ, _, _, .var i as, h, hs => by
         have := h.1 _ _ hs.1
@@ -356,10 +490,10 @@ mutual
         cases e : σ.ty i with
         | ren j =>
           rw [e] at this
-          exact ⟨by rw [STys.length_subst]; exact this, STys.wk_subst as h hs.2⟩
+          exact ⟨by rw [STys.length_subst]; exact this, STys.small_subst as h hs.2.2 hs.2.1, STys.wk_subst as h hs.2.2⟩
         | con c =>
           rw [e] at this
-          exact STy.wk_gs c.body (argG_wk c.arity (STys.wk_subst as h hs.2)) this.2
+          exact STy.wk_gs c.body (argG_wk c.arity (STys.small_subst as h hs.2.2 hs.2.1) (STys.wk_subst as h hs.2.2)) this.2.2
     | _, _, _, .int, _, _ => trivial
     | _, _, _, .bool, _, _ => trivial
     | _, _, _, .typ x, h, hs => ATy.wk_subst x h hs
@@ -384,7 +518,17 @@ end
 def Wits.WK (w : Wits) (Γ : KCtx) (ks : List Kind) : Prop :=
   ∀ (i : Nat) (k : Kind), ks[i]? = some k → match k with
     | .ty n => (w.ty i).arity = n ∧ (w.ty i).WK Γ
-    | .row _ => (w.row i).WK Γ
+    | .row _ => (w.row i).plain = true ∧ (w.row i).WK Γ
+
+theorem Con.wk_of_okAt {Γ : KCtx} {n : Nat} {c : Con} (h : c.okAt Γ n = true) : c.arity = n ∧ c.WK Γ := by
+  simp only [Con.okAt, Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨⟨ha, hm⟩, -⟩, hf⟩ := h
+  exact ⟨ha, hm, by rw [ha]; exact STy.wk_of_fine _ hf⟩
+
+theorem Tail.wk_of_okAt {Γ : KCtx} {L : List Label} {t : Tail} (h : t.okAt Γ L = true) :
+    t.plain = true ∧ t.WK Γ := by
+  simp only [Tail.okAt, Bool.and_eq_true] at h
+  exact ⟨h.1.1, STy.wk_of_fine (.str (.tail t)) h.1.2⟩
 
 theorem Wits.wk_of_ok {w : Wits} {Γ : KCtx} {ks : List Kind} (h : w.ok Γ ks = true) : w.WK Γ ks := by
   intro i k hi
@@ -392,13 +536,8 @@ theorem Wits.wk_of_ok {w : Wits} {Γ : KCtx} {ks : List Kind} (h : w.ok Γ ks = 
   have := List.all_eq_true.mp h i (List.mem_range.mpr hlt)
   simp only [hi] at this
   cases k with
-  | ty n =>
-    simp only [Wits.okAt, Bool.and_eq_true, beq_iff_eq] at this
-    obtain ⟨⟨⟨ha, -⟩, -⟩, hf⟩ := this
-    exact ⟨ha, by unfold Con.WK; rw [ha]; exact STy.wk_of_fine _ hf⟩
-  | row L =>
-    simp only [Wits.okAt, Bool.and_eq_true] at this
-    exact STy.wk_of_fine (.str (.tail (w.row i))) this.1.2
+  | ty n => exact Con.wk_of_okAt this
+  | row L => exact Tail.wk_of_okAt this
 
 theorem Wits.WK.inst {w : Wits} {Γ : KCtx} {ks : List Kind} (ks' : List Kind) (h : w.WK (ks' ++ Γ) ks) :
     (w.inst ks.length ks'.length).WK (ks ++ Γ) (ks' ++ Γ) := by
@@ -412,7 +551,7 @@ theorem Wits.WK.inst {w : Wits} {Γ : KCtx} {ks : List Kind} (ks' : List Kind) (
   · intro i L hi
     simp only [Wits.inst]
     by_cases hlt : i < ks.length
-    · rw [ite_eq_left hlt]; rw [List.getElem?_append_left hlt] at hi; exact h i _ hi
+    · rw [ite_eq_left hlt]; rw [List.getElem?_append_left hlt] at hi; exact (h i _ hi).2
     · rw [ite_eq_right hlt]; rw [List.getElem?_append_right (by omega)] at hi
       exact ⟨L, shift_kinds ks' Γ _ _ hi⟩
 
@@ -491,7 +630,7 @@ mutual
     | _, g, h, .var i as, r, hs => by
         simp only [STy.gs, STy.tr, FTy.gs, r.1 _ _ hs.1]
         cases g.ty i with
-        | ren j => simp only [GImg.tr, STy.tr, STys.tr_gs as r hs.2]
+        | ren j => simp only [GImg.tr, STy.tr, STys.tr_gs as r hs.2.2]
         | gnd t => rfl
     | _, _, _, .int, _, _ => rfl
     | _, _, _, .bool, _, _ => rfl
@@ -604,13 +743,13 @@ mutual
         rw [Fw_Img_rename_id, Fw_Img_rename_id] at e
         have w' := w.1 _ _ hs.1
         simp only [STy.tr]
-        rw [Fw_subst_var, ← STys.tr_subst as r w hs.2, e]
+        rw [Fw_subst_var, ← STys.tr_subst as r w hs.2.2, e]
         simp only [STy.subst]
         cases e' : σ.ty i with
         | ren j => rfl
         | con c =>
           rw [e'] at w'
-          exact STy.tr_gs c.body (argG_rel _ c.arity _) w'.2
+          exact STy.tr_gs c.body (argG_rel _ c.arity _) w'.2.2
     | _, _, _, _, .int, _, _, _ => rfl
     | _, _, _, _, .bool, _, _, _ => rfl
     | _, _, _, _, .typ x, r, w, hs => by simp only [STy.subst, STy.tr, FTy.subst, ATy.tr_subst x r w hs]

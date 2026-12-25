@@ -409,12 +409,17 @@ end
 /-- `n` type variables. -/
 def tyKinds (n : Nat) : KCtx := List.replicate n (.ty 0)
 
-/-- Is this a valid choice for a variable of this kind? A constructor has the right number of parameters,
-and a small, canonical, well-formed body; a rest is plain, well-formed and without the forbidden labels. -/
+/-- A valid choice for a constructor with `n` parameters: a small, canonical, well-formed body. -/
+def Con.okAt (Γ : KCtx) (n : Nat) (c : Con) : Bool :=
+  c.arity == n && c.body.small && c.body.canon == c.body && c.body.fine (tyKinds n ++ Γ)
+
+/-- A valid choice for a rest without `L`: plain and well-formed. -/
+def Tail.okAt (Γ : KCtx) (L : List Label) (t : Tail) : Bool :=
+  t.plain && (STy.str (.tail t)).fine Γ && (Row.tail t).lacksB Γ L
+
 def Wits.okAt (Γ : KCtx) (w : Wits) (i : Nat) : Kind → Bool
-  | .ty n => (w.ty i).arity == n && (w.ty i).body.small && (w.ty i).body.canon == (w.ty i).body &&
-      (w.ty i).body.fine (tyKinds n ++ Γ)
-  | .row L => (w.row i).plain && (STy.str (.tail (w.row i))).fine Γ && (Row.tail (w.row i)).lacksB Γ L
+  | .ty n => (w.ty i).okAt Γ n
+  | .row L => (w.row i).okAt Γ L
 
 def Wits.ok (Γ : KCtx) (w : Wits) (ks : List Kind) : Bool :=
   (List.range ks.length).all fun i => match ks[i]? with

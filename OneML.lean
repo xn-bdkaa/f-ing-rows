@@ -28,6 +28,7 @@ import OneML.C.Source
 import OneML.C.Kinding
 import OneML.C.CoerceTyped
 import OneML.C.ElabTyped
+import OneML.C.Budget
 import OneML.C.Notation
 import OneML.C.ExamplesOld
 import OneML.C.Examples

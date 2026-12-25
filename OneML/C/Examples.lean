@@ -132,6 +132,17 @@ def freshSet := ocB!{
     {type t; type p a; mk : (a : type) => a -> p a};
   x : M.p (M.p bool) = M.mk (M.p (type bool)) (M.mk (type bool) true) }
 
+-- a hidden type may be large and used often: the signature grows when it is filled in
+#guard Exp.ok oc!{
+  type A = {a : int; b : int; c : int; d : int; e : int; f : int; g : int; h : int};
+  M = {type a = A; f = fun (x : {}) => {type t = int}} :>
+    {type a; f : (x : {p : a; q : a; r : a; s : a; u : a}) => {type t}} }
+-- the two sides bind different variables (`e`, `d` and `t`), and `z` is outside both
+#guard Exp.ok oc!{
+  f = fun (Z : {type z}) => {
+    g = fun (X : {F : (p : {type q = Z.z}) => {type t}}) => 1;
+    h : ({type e; type d; F : (p : {type q}) => {type t = {k : p.q}}}) -> int = g } }
+
 /-! ## Types must be pure expressions, as in 1ML -/
 
 #guard Exp.ok oc!{ F = fun (a : type) => type {x : a}; y : F int = {x = 1} }

@@ -2,7 +2,7 @@ import OneML.C.Kinding
 
 /-! # OneML with type constructors: the checker's coercions are well-typed (`sub_typed`, `subA_typed`)
 
-The choices need no argument of their own: the checker verifies every one (`Wits.ok`) before using it. -/
+The choices need no argument of their own: the checker verifies every one before using it (`choose_ok`). -/
 
 namespace OneML.C
 
@@ -14,15 +14,79 @@ theorem orElse_some {α} {a b : Option α} {x : α} (h : (a <|> b) = some x) : a
   | none => exact .inr (by simpa using h)
   | some y => exact .inl (by simpa using h)
 
+theorem Wits.ofList_append_lt {cs ds : List Choice} {i : Nat} (h : i < cs.length) :
+    (Wits.ofList (cs ++ ds)).ty i = (Wits.ofList cs).ty i ∧ (Wits.ofList (cs ++ ds)).row i = (Wits.ofList cs).row i := by
+  simp only [Wits.ofList, List.getElem?_append_left h, and_self]
+
+theorem Wits.ofList_append_eq (cs : List Choice) (c : Choice) :
+    (Wits.ofList (cs ++ [c])).ty cs.length = c.con ∧ (Wits.ofList (cs ++ [c])).row cs.length = c.row := by
+  simp [Wits.ofList]
+
+theorem okAt_append {Γ : KCtx} {cs : List Choice} {c : Choice} {ks : List Kind} {m : Nat} (hl : cs.length = m)
+    (h : ∀ i, i < m → ∃ k, ks[i]? = some k ∧ (Wits.ofList cs).okAt Γ i k = true)
+    (hc : ∃ k, ks[m]? = some k ∧ (match k with | .ty n => c.con.okAt Γ n | .row L => c.row.okAt Γ L) = true) :
+    (cs ++ [c]).length = m + 1 ∧
+      ∀ i, i < m + 1 → ∃ k, ks[i]? = some k ∧ (Wits.ofList (cs ++ [c])).okAt Γ i k = true := by
+  refine ⟨by simp [hl], fun i hi => ?_⟩
+  by_cases hlt : i < m
+  · obtain ⟨k, hk, ho⟩ := h i hlt
+    refine ⟨k, hk, ?_⟩
+    have e := Wits.ofList_append_lt (ds := [c]) (hl ▸ hlt : i < cs.length)
+    cases k <;> simp only [Wits.okAt, e] <;> exact ho
+  · obtain rfl : i = m := by omega
+    obtain ⟨k, hk, ho⟩ := hc
+    refine ⟨k, hk, ?_⟩
+    subst hl
+    have e := Wits.ofList_append_eq cs c
+    cases k <;> simp only [Wits.okAt, e] <;> exact ho
+
+/-- The choices found are valid. -/
+theorem witsAt_ok {Γ : KCtx} {ks : List Kind} {s : STy} : ∀ (m : Nat) (b : W3) (s' : STy) (cs : List Choice),
+    witsAt b Γ ks s m s' = some cs → cs.length = m ∧
+      ∀ i, i < m → ∃ k, ks[i]? = some k ∧ (Wits.ofList cs).okAt Γ i k = true
+  | 0, b, s', cs, h => by
+      rw [witsAt] at h; cases h; exact ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+  | m + 1, b, s', cs, h => by
+      rw [witsAt] at h
+      dsimp only at h
+      split at h
+      · rename_i n hk
+        split at h
+        · split at h
+          · rename_i ho
+            split at h
+            · obtain ⟨cs', h', rfl⟩ := Option.map_eq_some_iff.mp h
+              have ih := witsAt_ok m _ _ _ h'
+              exact okAt_append ih.1 ih.2 ⟨_, hk, ho⟩
+            · cases h
+          · cases h
+        · cases h
+      · rename_i L hk
+        split at h
+        · split at h
+          · rename_i ho
+            split at h
+            · obtain ⟨cs', h', rfl⟩ := Option.map_eq_some_iff.mp h
+              have ih := witsAt_ok m _ _ _ h'
+              exact okAt_append ih.1 ih.2 ⟨_, hk, ho⟩
+            · cases h
+          · cases h
+        · cases h
+      · cases h
+
+theorem ofList_ok {b : W3} {Γ : KCtx} {ks : List Kind} {s s' : STy} {cs : List Choice}
+    (h : witsAt b Γ ks s ks.length s' = some cs) : (Wits.ofList cs).ok Γ ks = true := by
+  refine List.all_eq_true.mpr fun i hi => ?_
+  obtain ⟨k, hk, ho⟩ := (witsAt_ok _ _ _ _ h).2 i (List.mem_range.mp hi)
+  simp only [hk]; exact ho
+
+theorem choose_ok {Γ : KCtx} {ks : List Kind} {s s' : STy} {w : Wits} (h : choose Γ ks s s' = some w) :
+    w.ok Γ ks = true := by
+  obtain ⟨cs, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact ofList_ok hc
+
 theorem choose_wk {Γ : KCtx} {ks : List Kind} {s s' : STy} {w : Wits} (h : choose Γ ks s s' = some w) :
-    w.WK Γ ks := by
-  unfold choose wits at h
-  split at h
-  · dsimp only at h
-    split at h
-    · rename_i hok; cases h; exact Wits.wk_of_ok hok
-    · cases h
-  · cases h
+    w.WK Γ ks := Wits.wk_of_ok (choose_ok h)
 
 /-! ## Access paths -/
 

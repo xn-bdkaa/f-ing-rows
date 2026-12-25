@@ -16,7 +16,11 @@ earlier ones filled in. What is found is stored in canonical form.
 
 **Termination.** The search and the choice of parameters call each other, on types with choices filled in. Each
 such step computes the weight of its new problem and goes on only if that is smaller (`Lt3`); see
-`OneML/Weight.lean` for the weight. That well-formed problems are never cut off is a separate statement.
+`OneML/Weight.lean` for the weight. The variables still to be found count too: filling one in may make types
+larger, but leaves one variable less. Well-formed problems are never cut off (`C/Budget.lean`).
+
+**Alignment.** Two types can only be compared in the same context. A signature under `ks` that is matched under
+the binders `ks'` of the other side is first moved under them (`STy.under`).
 -/
 
 namespace OneML.C
@@ -61,6 +65,12 @@ def ATy.w3 (x : ATy) : W3 := (x.wt rowOne 0, x.wt (fun _ => 1) 0, x.wt (fun _ =>
 def Row.w3 (r : Row) : W3 := (r.wt rowOne 0, r.wt (fun _ => 1) 0, r.wt (fun _ => 0) 1)
 
 def add3 (a b : W3) : W3 := (a.1 + b.1, a.2.1 + b.2.1, a.2.2 + b.2.2)
+
+/-- The weight of finding choices for `ks` in `s'`, given `s`. -/
+def pw (ks : List Kind) (s s' : STy) : W3 :=
+  (ksum rowOne ks + (s.wt rowOne 0 + s'.wt rowOne 0),
+   ksum (fun _ => 1) ks + (s.wt (fun _ => 1) 0 + s'.wt (fun _ => 1) 0),
+   s.wt (fun _ => 0) 1 + s'.wt (fun _ => 0) 1)
 
 /-- Lexicographic order. -/
 def Lt3 (a b : W3) : Prop := a.1 < b.1 ∨ a.1 = b.1 ∧ (a.2.1 < b.2.1 ∨ a.2.1 = b.2.1 ∧ a.2.2 < b.2.2)
@@ -131,6 +141,9 @@ def Con.unshift (n : Nat) (c : Con) : Option Con :=
   let c' := c.rename (· - n)
   if c'.rename (· + n) = c then some c' else none
 
+/-- Move a type under `ks` under the binders `ks'` as well, outside `ks`. -/
+def STy.under (ks ks' : List Kind) (s : STy) : STy := s.rename (liftR ks.length (· + ks'.length))
+
 /-- Fill in variable `m` only, and close the gap. -/
 def fillOne (m : Nat) (c : Con) (t : Tail) : Subst where
   ty i := if i < m then .ren i else if i = m then .con c else .ren (i - 1)
@@ -162,10 +175,11 @@ mutual
     | .pfn ks' s₂ t₂ =>
         match s with
         | .pfn ks s₁ t₁ =>
-            if _h : Lt3 (add3 s₂.w3 s₁.w3) b then
-              match wits (add3 s₂.w3 s₁.w3) (ks' ++ Γ) ks s₂ s₁ with
-              | some w =>
-                let t := t₁.subst (w.inst ks.length ks'.length)
+            let s₁' := s₁.under ks ks'
+            if _h : Lt3 (pw ks s₂ s₁') b then
+              match witsAt (pw ks s₂ s₁') (ks' ++ Γ) ks s₂ ks.length s₁' with
+              | some cs =>
+                let t := t₁.subst ((Wits.ofList cs).inst ks.length ks'.length)
                 let n := ks'.length
                 if _h : Lt3 (add3 t.w3 t₂.w3) b then
                   find (add3 t.w3 t₂.w3) (ks' ++ Γ) (i + n) (ps.map (· + n) ++ params ks') (d + n) t t₂
@@ -193,7 +207,8 @@ mutual
     · exact .right _ (.right _ (by simp; omega))
     · exact .right _ (.right _ (by simp; omega))
     · exact .right _ (.right _ (by simp; omega))
-  /-- The choices for `ks`, outermost first: `s'` is under the first `m` of them, the others are filled in. -/
+  /-- The choices for the first `m` variables of `ks`, outermost first: `s'` is under these, the others are filled
+  in. Each choice is checked before it is used. -/
   def witsAt (b : W3) (Γ : KCtx) (ks : List Kind) (s : STy) (m : Nat) (s' : STy) : Option (List Choice) :=
     match m with
     | 0 => some []
@@ -201,35 +216,38 @@ mutual
       let Γ' := ks.take (m + 1) ++ Γ
       let s₀ := s.rename (· + (m + 1))
       match ks[m]? with
-      | some (.ty _) =>
+      | some (.ty n) =>
           match (find b Γ' m [] 0 s₀ s').bind (Con.unshift (m + 1)) with
           | some c =>
-            (witsAt b Γ ks s m (s'.subst (fillOne m (c.rename (· + m)) (.nest .nil)))).map
-              (· ++ [⟨c, .nest .nil⟩])
+            if c.okAt Γ n then
+              let t := s'.subst (fillOne m (c.rename (· + m)) (.nest .nil))
+              if _h : Lt3 (pw (ks.take m) s t) b then
+                (witsAt (pw (ks.take m) s t) Γ ks s m t).map (· ++ [⟨c, .nest .nil⟩])
+              else none
+            else none
           | none => none
       | some (.row L) =>
           match (STy.findRow m L s₀ s').bind (Tail.unshift (m + 1)) with
-          | some t =>
-            (witsAt b Γ ks s m (s'.subst (fillOne m ⟨0, .int⟩ (t.rename (· + m))))).map
-              (· ++ [⟨⟨0, .int⟩, t⟩])
+          | some r =>
+            if r.okAt Γ L then
+              let t := s'.subst (fillOne m ⟨0, .int⟩ (r.rename (· + m)))
+              if _h : Lt3 (pw (ks.take m) s t) b then
+                (witsAt (pw (ks.take m) s t) Γ ks s m t).map (· ++ [⟨⟨0, .int⟩, r⟩])
+              else none
+            else none
           | none => none
       | none => none
   termination_by (b, 1, m)
   decreasing_by
     · exact .right _ (.left _ _ (by omega))
-    · exact .right _ (.right _ (by omega))
-    · exact .right _ (.right _ (by omega))
-  /-- The choices for the variables `ks` bound on the right, if all are determined and valid. -/
-  def wits (b : W3) (Γ : KCtx) (ks : List Kind) (s s' : STy) : Option Wits :=
-    match witsAt b Γ ks s ks.length s' with
-    | some cs => let w := Wits.ofList cs; if w.ok Γ ks then some w else none
-    | none => none
-  termination_by (b, 2, 0)
-  decreasing_by exact .right _ (.left _ _ (by omega))
+    · exact .left _ _ _h.lex
+    · exact .left _ _ _h.lex
 end
 
-/-- Choices for `ks` in `s'`, read off `s`. -/
-def choose (Γ : KCtx) (ks : List Kind) (s s' : STy) : Option Wits := wits (add3 s.w3 s'.w3) Γ ks s s'
+/-- Choices for the variables `ks` bound in `s'`, read off `s`, if all are determined and valid. Here `s : Γ` and
+`s' : ks ++ Γ`. -/
+def choose (Γ : KCtx) (ks : List Kind) (s s' : STy) : Option Wits :=
+  (witsAt (pw ks s s') Γ ks s ks.length s').map Wits.ofList
 
 /-! ## The checker -/
 
@@ -274,7 +292,7 @@ mutual
         | _, _ => none
     | .str r, .str r' => (subR Γ r r').map (.lam r.tr)
     | .fn ks s₀ x, .fn ks' s' x' =>
-        match choose (ks' ++ Γ) ks s' s₀ with
+        match choose (ks' ++ Γ) ks s' (s₀.under ks ks') with
         | none => none
         | some w =>
           let d := s₀.subst (w.inst ks.length ks'.length)
@@ -287,7 +305,7 @@ mutual
             | _, _ => none
           else none
     | .pfn ks s₀ t₀, .pfn ks' s' t' =>
-        match choose (ks' ++ Γ) ks s' s₀ with
+        match choose (ks' ++ Γ) ks s' (s₀.under ks ks') with
         | none => none
         | some w =>
           let d := s₀.subst (w.inst ks.length ks'.length)
@@ -301,7 +319,7 @@ mutual
           else none
     -- a pure function where an impure one is expected
     | .pfn ks s₀ t₀, .fn ks' s' x' =>
-        match choose (ks' ++ Γ) ks s' s₀ with
+        match choose (ks' ++ Γ) ks s' (s₀.under ks ks') with
         | none => none
         | some w =>
           let d := s₀.subst (w.inst ks.length ks'.length)
@@ -352,7 +370,7 @@ mutual
   def subA (Γ : KCtx) (x y : ATy) : Option Tm :=
     match x, y with
     | .ex ks s, .ex ks' s' =>
-      match choose (ks ++ Γ) ks' s s' with
+      match choose (ks ++ Γ) ks' s (s'.under ks' ks) with
       | none => none
       | some w =>
         let t := s'.subst (w.inst ks'.length ks.length)
