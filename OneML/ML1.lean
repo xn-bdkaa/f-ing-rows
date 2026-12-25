@@ -20,6 +20,7 @@ What is left out or changed, and why:
 * **Records are finite maps** in the paper. Here a record is a list of fields, and rule S-Path compares arguments of
   constructors by equality. So what is chosen is taken in canonical form, with its fields sorted.
 * **`int` is added**, treated as `bool`.
+* **Sums and recursive functions** are added.
 * **Recursive types** are added. The paper only sketches them; its prototype has them, equal only to themselves, with
   `roll` and `unroll`.
 * **Labels** are any string but `•`, as the paper reserves labels of its own.
@@ -108,6 +109,7 @@ mutual
     | pfun {C x T₁ T₂ ks s ks₂ t} : T C T₁ (.ex ks s) → T ((C.bind ks).push (some x) s) T₂ (.ex ks₂ t) → A ks ks₂ →
         T C (.pfn x T₁ T₂) (.ex (liftPure ks ks₂ t).1
           (.pfn ks (s.rename (liftR ks.length (· + ks₂.length))) (liftPure ks ks₂ t).2))
+    | sum {C Ds r} : D C Ds [] r → r.closed = Bool.true → T C (.sum Ds) (.ex [] (.sum r))
     /-- T-Sing, for `type T`. -/
     | singT {C U x} : T C U x → T C (.eqTy U) (.ex [] (.typ x))
     /-- T-Sing, for `E : T`, which 1ML defines as `(fun (X : T) ⇒ X) E`. -/
@@ -153,6 +155,14 @@ mutual
     | roll {C x U s n b as} : C.Has x s → T C U (.ex [] (.mu n b as)) → S C.kinds s (.unfold n b as) →
         E C (.roll x U) Bool.true (.ex [] (.mu n b as))
     | unroll {C x n b as} : C.Has x (.mu n b as) → E C (.unroll x) Bool.true (.ex [] (.unfold n b as))
+    | inj {C l x U s r s'} : C.Has x s → T C U (.ex [] (.sum r)) → r.look l = some s' → S C.kinds s s' →
+        E C (.inj l x U) Bool.true (.ex [] (.sum r))
+    | case_ {C x h U r s y} : C.Has x (.sum r) → C.Has h s → T C U y → S C.kinds s (.str (r.handlers y)) →
+        E C (.case_ x h U) Bool.false y
+    /-- Recursive functions, which the paper gets from a primitive `fix`; they are impure there too. -/
+    | fix {C f x U V e ks s y η y'} : T C U (.ex ks s) → T ((C.bind ks).push (some x) s) V y →
+        E (((C.push (some f) (.fn ks s y)).bind ks).push (some x) s) e η y' → SA (ks ++ C.kinds) y' y →
+        E C (.fix f x U V e) Bool.true (.ex [] (.fn ks s y))
   /-- `Γ ⊢ B :η Ξ`: rules B-Var, B-Incl, B-Empty, each combined with B-Seq. -/
   inductive B : Ctx → Binds → Bool → ATy → Prop
     | empty {C} : B C .nil true (.ex [] (.str .nil))

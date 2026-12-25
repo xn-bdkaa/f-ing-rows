@@ -39,6 +39,8 @@ mutual
     /-- `(= E : T)`: the type `T`, with its abstract types known to be `E`'s. As in 1ML, `(= E)` alone is not
     a type: the type must be written down. -/
     | eqAnn : Exp → Ty → Ty
+    /-- `[l₁ : T₁ | …]`, a sum. Its alternatives make no abstract types. -/
+    | sum : Decs → Ty
   inductive Decs where
     | nil : Decs
     | field : Label → Ty → Decs → Decs
@@ -60,6 +62,12 @@ mutual
     /-- `roll x : T`, where `T` is a recursive type and `x` fits its unfolding. -/
     | roll : String → Ty → Exp
     | unroll : String → Exp
+    /-- `l x : T`, where `T` is a sum. -/
+    | inj : Label → String → Ty → Exp
+    /-- `case x of h : T`, where `h` is a record with a function for each alternative. -/
+    | case_ : String → String → Ty → Exp
+    /-- `rec f (x : T) : U ⇒ E`, a recursive function. -/
+    | fix : String → String → Ty → Ty → Exp → Exp
   inductive Binds where
     | nil : Binds
     | field : Label → Exp → Binds → Binds
@@ -79,6 +87,8 @@ def Exp.seal' (e : Exp) (T : Ty) : Exp := .let_ (.field "$x" e .nil) (.seal "$x"
 def Exp.annot (e : Exp) (T : Ty) : Exp := .app' (.fn "$y" T (.var "$y")) e
 def Exp.roll' (e : Exp) (T : Ty) : Exp := .let_ (.field "$x" e .nil) (.roll "$x" T)
 def Exp.unroll' (e : Exp) : Exp := .let_ (.field "$x" e .nil) (.unroll "$x")
+def Exp.inj' (l : Label) (e : Exp) (T : Ty) : Exp := .let_ (.field "$x" e .nil) (.inj l "$x" T)
+def Exp.case' (e h : Exp) (T : Ty) : Exp := .let_ (.field "$x" e (.field "$h" h .nil)) (.case_ "$x" "$h" T)
 def Exp.ite' (c a b : Exp) (T : Ty) : Exp := .let_ (.field "$c" c .nil) (.ite "$c" a b T)
 
 /-! ## Contexts -/
@@ -159,6 +169,13 @@ def muW (n : Nat) (b : STy) (as : STys) : Wits where
 
 /-- The unfolding `b[σ̄/ᾱ, μβ. λᾱ. b/β]`. -/
 def STy.unfold (n : Nat) (b : STy) (as : STys) : STy := b.subst ((muW n b as).inst (muK n).length 0)
+
+/-! ## Sums -/
+
+/-- `{l : Σ_l → Ξ, …}`, what handles the alternatives of `⟨r⟩` with result `Ξ`. -/
+def Row.handlers : Row → ATy → Row
+  | .cons l s r, y => .cons l (.fn [] s y) (r.handlers y)
+  | _, _ => .nil
 
 /-! ## Helpers -/
 
@@ -285,6 +302,10 @@ mutual
             | none => none
         | none => none
     | .eqTy T => (elabT C T).map fun x => .ex [] (.typ x)
+    | .sum Ds =>
+        match elabDs C [] .nil Ds with
+        | some ([], r) => if r.closed then some (.ex [] (.sum r)) else none
+        | _ => none
     | .eqAnn e T =>
         match elabE C e, elabT C T with
         | some ⟨true, .ex [] s₁, _⟩, some (.ex ks s) =>
@@ -382,6 +403,30 @@ mutual
         match findVar x C.env 0 with
         | some (.mu n b as, t) => some (ret (.unfold n b as) (.unroll t))
         | _ => none
+    | .inj l x T =>
+        match findVar x C.env 0, elabT C T with
+        | some (s, t), some (.ex [] (.sum r)) =>
+            match r.access l with
+            | some (_, s') => (sub C.kinds s s').map fun c => ret (.sum r) (.inj l (.app c t) r.tr)
+            | none => none
+        | _, _ => none
+    | .case_ x h T =>
+        match findVar x C.env 0, findVar h C.env 0, elabT C T with
+        | some (.sum r, tx), some (s, th), some y =>
+            (sub C.kinds s (.str (r.handlers y))).map fun c => ⟨Bool.false, y, .case_ tx (.app c th) y.tr⟩
+        | _, _, _ => none
+    | .fix f x T U e =>
+        match elabT C T with
+        | some (.ex ks s) =>
+            match elabT ((C.bind ks).push (some x) s) U with
+            | some y =>
+                match elabE (((C.push (some f) (.fn ks s y)).bind ks).push (some x) s) e with
+                | some r =>
+                    (subA (ks ++ C.kinds) r.ty y).map fun c =>
+                      ret (.fn ks s y) (.fix (STy.fn ks s y).tr (.tlam ks.length (.lam s.tr (.app c r.tm))))
+                | none => none
+            | none => none
+        | none => none
   def elabBs (C : Ctx) : Binds → Option Res
     | .nil => some (ret (.str .nil) .rnil)
     | .field l e Bs =>

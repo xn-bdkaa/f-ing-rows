@@ -287,6 +287,14 @@ mutual
             exact .eqAnn w (elabE_sound C e _ he) (elabT_sound C T _ hT) (choose_ok hw) (sub_sound _ _ _ _ hc)
           · cases h
         · cases h
+    | C, .sum Ds, x, h => by
+        simp only [elabT] at h
+        split at h
+        · rename_i r hD
+          split at h
+          · rename_i hc; cases h; exact .sum (elabDs_sound C [] .nil Ds [] r hD) hc
+          · cases h
+        · cases h
   theorem elabDs_sound : ∀ (C : Ctx) (ks : List Kind) (r : Row) (Ds : Decs) (ks' : List Kind) (r' : Row),
       elabDs C ks r Ds = some (ks', r') → ElabDs C ks r Ds ks' r'
     | C, ks, r, .nil, ks', r', h => by simp only [elabDs] at h; cases h; exact .nil
@@ -396,6 +404,36 @@ mutual
         simp only [elabE] at h
         split at h
         · rename_i hy; cases h; exact .unroll ⟨_, hy⟩
+        · cases h
+    | C, .inj l y T, x, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i hy hT
+          split at h
+          · rename_i hac
+            obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+            exact .inj ⟨_, hy⟩ (elabT_sound C T _ hT) hac (sub_sound _ _ _ _ hc)
+          · cases h
+        · cases h
+    | C, .case_ y k T, x, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i hy hk hT
+          obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+          exact .case_ ⟨_, hy⟩ ⟨_, hk⟩ (elabT_sound C T _ hT) (sub_sound _ _ _ _ hc)
+        · cases h
+    | C, .fix f y T U E, x, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i hT
+          split at h
+          · rename_i hU
+            split at h
+            · rename_i he
+              obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+              exact .fix (elabT_sound C T _ hT) (elabT_sound _ U _ hU) (elabE_sound _ E _ he) (subA_sound _ _ _ _ hc)
+            · cases h
+          · cases h
         · cases h
   theorem elabBs_sound : ∀ (C : Ctx) (Bs : Binds) (x : Res), elabBs C Bs = some x → ElabBs C Bs x.pure x.ty
     | C, .nil, x, h => by simp only [elabBs] at h; cases h; exact .nil

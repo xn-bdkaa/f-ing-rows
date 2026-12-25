@@ -136,6 +136,7 @@ mutual
     | _, _, _, _, .fn h h', hc => .fn (h.weaken hc) (h'.weaken ((hc.bind _).push _ _))
     | _, _, _, _, .pfn h h' hr, hc => .pfn (h.weaken hc) (h'.weaken ((hc.bind _).push _ _)) hr
     | _, _, _, _, .eqTy h, hc => .eqTy (h.weaken hc)
+    | _, _, _, _, .sum h hr, hc => .sum (h.weaken hc) hr
     | _, _, _, _, .eqAnn w h h' hw hs, hc =>
         .eqAnn w (h.weaken hc) (h'.weaken hc) (hc.kinds ▸ hw) (hc.kinds ▸ hs)
   theorem ElabDs.weaken : ∀ {C C' : Ctx} {ks : List Kind} {r : Row} {Ds : Decs} {ks' : List Kind} {r' : Row},
@@ -165,6 +166,10 @@ mutual
     | _, _, _, _, _, .rec_ hT hok, hc => .rec_ (hT.weaken (hc.recCtx _ _)) (hc.kinds ▸ hok)
     | _, _, _, _, _, .roll hx hT hs, hc => .roll (hc.has _ _ hx) (hT.weaken hc) (hc.kinds ▸ hs)
     | _, _, _, _, _, .unroll hx, hc => .unroll (hc.has _ _ hx)
+    | _, _, _, _, _, .inj hx hT ha hs, hc => .inj (hc.has _ _ hx) (hT.weaken hc) ha (hc.kinds ▸ hs)
+    | _, _, _, _, _, .case_ hx hh hT hs, hc => .case_ (hc.has _ _ hx) (hc.has _ _ hh) (hT.weaken hc) (hc.kinds ▸ hs)
+    | _, _, _, _, _, .fix hT hU he hs, hc => .fix (hT.weaken hc) (hU.weaken ((hc.bind _).push _ _))
+        (he.weaken (((hc.push _ _).bind _).push _ _)) (hc.kinds ▸ hs)
   theorem ElabBs.weaken : ∀ {C C' : Ctx} {Bs : Binds} {η : Bool} {x : ATy}, ElabBs C Bs η x → C.Le C' →
       ElabBs C' Bs η x
     | _, _, _, _, _, .nil, _ => .nil
@@ -187,6 +192,7 @@ mutual
     | _, _, _, _, .fun_ h h', hc => .fun_ (h.weaken hc) (h'.weaken ((hc.bind _).push _ _))
     | _, _, _, _, .pfun h h' ha, hc => .pfun (h.weaken hc) (h'.weaken ((hc.bind _).push _ _)) ha
     | _, _, _, _, .singT h, hc => .singT (h.weaken hc)
+    | _, _, _, _, .sum h hr, hc => .sum (h.weaken hc) hr
     | _, _, _, _, .singA δ h h' hw hs, hc => .singA δ (h.weaken hc) (h'.weaken hc) (hc.kinds ▸ hw) (hc.kinds ▸ hs)
   theorem ML.D.weaken : ∀ {C C' : Ctx} {Ds : Decs} {ks : List Kind} {r : Row}, ML.D A C Ds ks r → C.Le C' →
       ML.D A C' Ds ks r
@@ -213,6 +219,10 @@ mutual
     | _, _, _, _, _, .rec_ hT hok, hc => .rec_ (hT.weaken (hc.recCtx _ _)) (hc.kinds ▸ hok)
     | _, _, _, _, _, .roll hx hT hs, hc => .roll (hc.has _ _ hx) (hT.weaken hc) (hc.kinds ▸ hs)
     | _, _, _, _, _, .unroll hx, hc => .unroll (hc.has _ _ hx)
+    | _, _, _, _, _, .inj hx hT ha hs, hc => .inj (hc.has _ _ hx) (hT.weaken hc) ha (hc.kinds ▸ hs)
+    | _, _, _, _, _, .case_ hx hh hT hs, hc => .case_ (hc.has _ _ hx) (hc.has _ _ hh) (hT.weaken hc) (hc.kinds ▸ hs)
+    | _, _, _, _, _, .fix hT hU he hs, hc => .fix (hT.weaken hc) (hU.weaken ((hc.bind _).push _ _))
+        (he.weaken (((hc.push _ _).bind _).push _ _)) (hc.kinds ▸ hs)
   theorem ML.B.weaken : ∀ {C C' : Ctx} {Bs : Binds} {η : Bool} {x : ATy}, ML.B A C Bs η x → C.Le C' →
       ML.B A C' Bs η x
     | _, _, _, _, _, .empty, _ => .empty
@@ -367,6 +377,41 @@ mutual
           · rename_i e; cases hc; subst e; exact ⟨_, hl, hx⟩
           · exact ih l c hc
 end
+
+/-- As `handler_exact`. -/
+theorem handler_ml {Γ : KCtx} {c s : STy} {y : ATy} (h : Sub Γ c (.fn [] s y)) (hc : c.Given) (hs : s.Given)
+    (hy : y.Expl) (fc : c.Fine Γ) (fs : s.Fine Γ) (fy : y.Fine Γ) : ML.S Γ c (.fn [] s y) := by
+  cases h with
+  | fn w hw h₁ h₂ =>
+    have hv := Wits.ok_iff.mp hw
+    refine .funI w.ty (Valid.pick hv hc.1) ?_ ?_
+    · rw [STy.subst_same _ (fill_same w hc.1 Γ _) fc.1.1]
+      exact h₁.ml hs (STy.Expl.subst hc.2.2.1 (hv.inst _).wk fc.1.1) fs (STy.Fine.subst (hv.inst _) ⟨fc.1.1, fc.2.1⟩)
+    · rw [ATy.subst_same _ (fill_same w hc.1 Γ _) fc.1.2]
+      exact h₂.ml (ATy.Given.subst hc.2.2.2 (hv.inst _).wk fc.1.2) hy (ATy.Fine.subst (hv.inst _) ⟨fc.1.2, fc.2.2⟩) fy
+  | pfnFn w hw h₁ h₂ =>
+    have hv := Wits.ok_iff.mp hw
+    have f₂ := STy.Fine.subst (hv.inst _) ⟨fc.1.2, fc.2.2⟩
+    refine .funPI w.ty (Valid.pick hv hc.1) ?_ ?_
+    · rw [STy.subst_same _ (fill_same w hc.1 Γ _) fc.1.1]
+      exact h₁.ml hs (STy.Expl.subst hc.2.2.1 (hv.inst _).wk fc.1.1) fs (STy.Fine.subst (hv.inst _) ⟨fc.1.1, fc.2.1⟩)
+    · rw [STy.subst_same _ (fill_same w hc.1 Γ _) fc.1.2]
+      exact h₂.ml ⟨.nil, STy.Given.subst hc.2.2.2 (hv.inst _).wk fc.1.2⟩ hy f₂ fy
+
+theorem case_ml {Γ : KCtx} {s : STy} {r : Row} {y : ATy} (h : Sub Γ s (.str (r.handlers y))) (gs : s.Given)
+    (gr : (STy.sum r).Given) (gy : y.Expl) (fs : s.Fine Γ) (fr : (STy.str (r.handlers y)).Fine Γ) :
+    ML.S Γ s (.str (r.handlers y)) := by
+  have gr : r.Given := gr
+  cases h with
+  | @str _ q _ h =>
+    refine .str (handlers_rest y r) (fun l c' hc => (h.look hc).elim fun c h => by rw [h.1]; rfl)
+      (fun l c c' hc hc' => ?_)
+    obtain ⟨d, hd, hs⟩ := h.look hc'
+    rw [hc] at hd; cases hd
+    have f' := Row.look_fine fr hc'
+    obtain ⟨t, ht, rfl⟩ := handlers_look hc'
+    exact handler_ml hs (Row.Given.look (r := q) gs hc) (Row.Given.look gr ht) gy (Row.look_fine fs hc)
+      ⟨f'.1.1, f'.2.1⟩ ⟨f'.1.2, f'.2.2⟩
 
 /-! ## Rows -/
 
@@ -556,6 +601,11 @@ mutual
         have d' := h'.elab hp.2 hC'
         exact .pfn d d' (elabT_ok d' hp.2 hC').2.1.any
     | _, _, _, .singT h, hp, hC => .eqTy (h.elab hp hC)
+    | C, _, _, .sum (Ds := Ds) (r := r) h hc, hp, hC => by
+        have := ML.D.elab h hp hC (C := C) (ks := []) (r := .nil) hC (same_start C) (.start C) rfl (by simp [Row.labels, Row.fields])
+        have e : ML.Row.app (Row.nil.rename (· + ([] : List Kind).length)) r = r := by
+          simp only [ML.Row.app, Row.rename, Row.fields, List.nil_append]; exact (ML.D.flat h).symm
+        rw [e] at this; exact .sum this hc
     | C, _, _, .singA (ks := ks) δ h h' hδ hs, hp, hC => by
         have d := h.elab hp.1 hC
         have d' := h'.elab hp.2 hC
@@ -681,6 +731,24 @@ mutual
         have fT : (STy.mu _ _ _).Fine C.kinds := (elabT_ok dT hp hC).1
         exact .roll hx dT (hs.sub (find_good hC hx).1 (unfold_fine fT))
     | _, _, _, _, .unroll hx, _, _ => .unroll hx
+    | C, _, _, _, .inj (r := r) hx hT hl hs, hp, hC => by
+        have dT := hT.elab hp hC
+        have fT : (STy.sum r).Fine C.kinds := (elabT_ok dT hp hC).1
+        obtain ⟨p, ha⟩ := Row.look_some hl
+        exact .inj hx dT ha (hs.sub (find_good hC hx).1 (Row.look_fineV fT hl))
+    | C, _, _, _, .case_ hx hh hT hs, hp, hC => by
+        have dT := hT.elab hp hC
+        exact .case_ hx hh dT (hs.sub (find_good hC hh).1 (handlers_fine (elabT_ok dT hp hC).1 (find_good hC hx).1))
+    | C, _, _, _, .fix (f := f) (x := x) hT hU he hs, hp, hC => by
+        have dT := hT.elab hp.1 hC
+        have gT := elabT_ok dT hp.1 hC
+        have hC₁ := (hC.bind _).push (some x) gT.1 gT.2.2.2.given
+        have dU := hU.elab hp.2.1 hC₁
+        have gU := elabT_ok dU hp.2.1 hC₁
+        have hC₂ := ((hC.push (some f) (s := .fn _ _ _) ⟨⟨gT.1.1, gU.1.1⟩, gT.1.2, gU.1.2⟩
+          ⟨gT.2.1, gT.2.2.1, gT.2.2.2, gU.2.given⟩).bind _).push (some x) gT.1 gT.2.2.2.given
+        have de := he.elab hp.2.2 hC₂
+        exact .fix dT dU de (hs.sub (elabE_ok de hp.2.2 hC₂).1 gU.1)
   theorem ML.B.elab : ∀ {C : Ctx} {Bs : Binds} {η : Bool} {x : ATy}, ML.B A C Bs η x → Bs.Plain → C.Good →
       ElabBs C Bs η x
     | _, _, _, _, .empty, _, _ => .nil
@@ -725,6 +793,9 @@ mutual
     | _, _, _, _, .rec_ .., _ => rfl
     | _, _, _, _, .roll .., _ => rfl
     | _, _, _, _, .unroll .., _ => rfl
+    | _, _, _, _, .inj .., _ => rfl
+    | _, _, _, _, .case_ .., h => by cases h
+    | _, _, _, _, .fix .., _ => rfl
   theorem ElabBs.pure : ∀ {C : Ctx} {Bs : Binds} {η : Bool} {x : ATy}, ElabBs C Bs η x → η = true → x.eff = true
     | _, _, _, _, .nil, _ => rfl
     | _, _, _, _, .field h h' _, e => by
@@ -772,6 +843,14 @@ mutual
         have g := elabT_ok h hp.1 hC
         exact .pfun (h.ml hp.1 hC) (h'.ml hp.2 ((hC.bind _).push _ g.1 g.2.2.2.given)) trivial
     | _, _, _, .eqTy h, hp, hC => .singT (h.ml hp hC)
+    | C, _, _, .sum h hc, hp, hC => by
+        obtain ⟨k₂, r₂, hk, hr, hD, -⟩ := ElabDs.ml h hp hC (same_start C) (.start C)
+        rw [List.append_nil] at hk; subst hk
+        have e : ∀ n, ML.Row.app (Row.nil.rename (· + n)) r₂ = r₂ := fun n => by
+          simp only [ML.Row.app, Row.rename, Row.fields, List.nil_append]; exact (ML.D.flat hD).symm
+        rcases hr with ⟨-, hr⟩ | ⟨-, rfl, hr⟩
+        · rw [e] at hr; subst hr; exact .sum hD hc
+        · subst hr; exact .sum hD hc
     | C, _, _, .eqAnn (ks := ks) (s := s) w he hT hw hs, hp, hC => by
         have gT := elabT_ok hT hp.2 hC
         have ge := elabE_ok he hp.1 hC
@@ -911,6 +990,24 @@ mutual
         have fT : (STy.mu _ _ _).Fine C.kinds := (elabT_ok hT hp hC).1
         exact .roll hx (hT.ml hp hC) (hs.ml gx (STy.expl_of_small _ (unfold_small fT.1)) fx (unfold_fine fT))
     | _, _, _, _, .unroll hx, _, _ => .unroll hx
+    | C, _, _, _, .inj (l := l) (r := r) (s' := s') hx hT ha hs, hp, hC => by
+        obtain ⟨fx, gx⟩ := find_good hC hx
+        have gT := elabT_ok hT hp hC
+        have hl : r.look l = some s' := by simp only [Row.look, ha]; rfl
+        exact .inj hx (hT.ml hp hC) hl (hs.ml gx (Row.Expl.look (r := r) gT.2.2.2 hl) fx (Row.look_fineV gT.1 hl))
+    | C, _, _, _, .case_ hx hh hT hs, hp, hC => by
+        obtain ⟨fx, gx⟩ := find_good hC hx
+        obtain ⟨fh, gh⟩ := find_good hC hh
+        have gT := elabT_ok hT hp hC
+        exact .case_ hx hh (hT.ml hp hC) (case_ml hs gh gx gT.2 fh (handlers_fine gT.1 fx))
+    | C, _, _, _, .fix (f := f) (x := x) hT hU he hs, hp, hC => by
+        have gT := elabT_ok hT hp.1 hC
+        have hC₁ := (hC.bind _).push (some x) gT.1 gT.2.2.2.given
+        have gU := elabT_ok hU hp.2.1 hC₁
+        have hC₂ := ((hC.push (some f) (s := .fn _ _ _) ⟨⟨gT.1.1, gU.1.1⟩, gT.1.2, gU.1.2⟩
+          ⟨gT.2.1, gT.2.2.1, gT.2.2.2, gU.2.given⟩).bind _).push (some x) gT.1 gT.2.2.2.given
+        have ge := elabE_ok he hp.2.2 hC₂
+        exact .fix (hT.ml hp.1 hC) (hU.ml hp.2.1 hC₁) (he.ml hp.2.2 hC₂) (hs.ml ge.2 gU.2 ge.1 gU.1)
   theorem ElabBs.ml : ∀ {C : Ctx} {Bs : Binds} {η : Bool} {x : ATy}, ElabBs C Bs η x → Bs.Plain → C.Good →
       ML.B Any C Bs η x
     | _, _, _, _, .nil, _, _ => .empty

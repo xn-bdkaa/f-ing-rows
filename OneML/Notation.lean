@@ -36,6 +36,7 @@ scoped syntax ident ":" oty : odec
 scoped syntax "type" ident ident* : odec
 scoped syntax "type" ident ident* "=" oty : odec
 scoped syntax "include" oty : odec
+scoped syntax:max "[" sepBy1(odec, " | ") "]" : oty
 
 scoped syntax:max ident : oexp
 scoped syntax:max num : oexp
@@ -49,6 +50,9 @@ scoped syntax:50 oexp:50 ":" oty : oexp
 scoped syntax:10 "type" oty : oexp
 scoped syntax:10 "roll" oexp:71 ":" oty : oexp
 scoped syntax:70 "unroll" oexp:71 : oexp
+scoped syntax:10 "inj" ident oexp:71 ":" oty : oexp
+scoped syntax:10 "case" oexp:71 "of" oexp:71 ":" oty : oexp
+scoped syntax:10 "rec" ident "(" ident ":" oty ")" ":" oty:26 "=>" oexp:10 : oexp
 scoped syntax:10 "fun" "(" ident ":" oty ")" "=>" oexp:10 : oexp
 scoped syntax:10 "if" oexp "then" oexp "else" oexp:51 ":" oty : oexp
 scoped syntax:10 "let" sepBy(obind, ";", "; ", allowTrailingSep) "in" oexp:10 : oexp
@@ -120,6 +124,9 @@ macro_rules
   | `(onemlT!{ $T:oty -> $U }) => `(Ty.fn "_" onemlT!{ $T } onemlT!{ $U })
   | `(onemlT!{ ($x:ident : $T) => $U }) => `(Ty.pfn $(str x) onemlT!{ $T } onemlT!{ $U })
   | `(onemlT!{ $T:oty => $U }) => `(Ty.pfn "_" onemlT!{ $T } onemlT!{ $U })
+  | `(onemlT!{ [ $Ds|* ] }) => do
+      let ds := Ds.getElems
+      `(Ty.sum onemlD!{ $ds;* })
   | `(onemlT!{ $T:oty $U:oty }) => do `(Ty.path $(← appE T U))
 
 macro_rules
@@ -148,6 +155,10 @@ macro_rules
   | `(onemlE!{ type $T }) => `(Exp.ty onemlT!{ $T })
   | `(onemlE!{ roll $e : $T }) => `(Exp.roll' onemlE!{ $e } onemlT!{ $T })
   | `(onemlE!{ unroll $e }) => `(Exp.unroll' onemlE!{ $e })
+  | `(onemlE!{ inj $l:ident $e : $T }) => `(Exp.inj' $(str l) onemlE!{ $e } onemlT!{ $T })
+  | `(onemlE!{ case $e of $h : $T }) => `(Exp.case' onemlE!{ $e } onemlE!{ $h } onemlT!{ $T })
+  | `(onemlE!{ rec $f:ident ($x:ident : $T) : $U:oty => $e }) =>
+      `(Exp.fix $(str f) $(str x) onemlT!{ $T } onemlT!{ $U } onemlE!{ $e })
   | `(onemlE!{ fun ($x:ident : $T) => $e }) => `(Exp.fn $(str x) onemlT!{ $T } onemlE!{ $e })
   | `(onemlE!{ if $c then $a else $b : $T }) =>
       `(Exp.ite' onemlE!{ $c } onemlE!{ $a } onemlE!{ $b } onemlT!{ $T })

@@ -1,6 +1,6 @@
 import OneML.Notation
 
-/-! # OneML: examples with recursive types
+/-! # OneML: examples with recursive types, sums and recursive functions
 
 `ok`: accepted, and the target gives the generated term the expected type. `bad`: rejected. -/
 
@@ -46,5 +46,56 @@ def trees := onemlB!{
   A = F {type t = int}; B = F {type t = int}; C = F {type t = bool} }
 #guard Exp.ok (.rcd (trees.append onemlB!{ f = fun (x : A.tree) => B.root x }))
 #guard Exp.bad (.rcd (trees.append onemlB!{ f = fun (x : A.tree) => C.root x }))
+
+/-! ## Sums -/
+
+-- fewer alternatives fit where more are expected, not the other way round
+#guard Exp.ok oneml!{ type o = [none : {} | some : int]; x = inj some 3 : o;
+  y : [some : int | none : {} | other : bool] = x }
+#guard Exp.bad oneml!{ type o = [none : {} | some : int];
+  f = fun (y : [some : int | none : {} | other : bool]) => let z : o = y in z }
+#guard Exp.bad oneml!{ x = inj some 3 : [none : {}] }
+-- every alternative needs a handler; others do no harm
+#guard Exp.bad oneml!{ f = fun (x : [a : int | b : bool]) => case x of {a = fun (n : int) => n} : int }
+#guard Exp.ok oneml!{ f = fun (x : [a : int | b : bool]) =>
+  case x of {a = fun (n : int) => n; b = fun (c : bool) => 0; extra = 1} : int }
+-- an alternative cannot hide a type
+#guard Exp.bad oneml!{ type o = [a : {type t}] }
+
+/-! ## Lists -/
+
+def list := onemlB!{
+  type rec list a = [nil : {} | cons : {head : a; tail : list a}];
+  nil = fun (a : type) => roll (inj nil {} : [nil : {} | cons : {head : a; tail : list a}]) : list a;
+  cons = fun (a : type) => fun (x : a) => fun (xs : list a) =>
+    roll (inj cons {head = x; tail = xs} : [nil : {} | cons : {head : a; tail : list a}]) : list a;
+  fold = fun (a : type) => fun (b : type) => fun (n : b) => fun (c : a -> b -> b) =>
+    rec go (xs : list a) : b => case (unroll xs) of {nil = fun (u : {}) => n;
+      cons = fun (p : {head : a; tail : list a}) => let r = go p.tail; k = c p.head in k r} : b }
+#guard Exp.ok (.rcd list)
+#guard Exp.ok (.rcd (list.append onemlB!{ xs = cons (type int) 1 (cons (type int) 2 (nil (type int)));
+  n : int = fold (type int) (type int) 0 (fun (x : int) => fun (y : int) => y) xs }))
+#guard Exp.bad (.rcd (list.append onemlB!{ xs : list bool = cons (type int) 1 (nil (type int)) }))
+
+/-- The same, behind an interface that does not say how lists are made. -/
+def lib := list.append onemlB!{
+  type LIST = {type list a; nil : (a : type) => list a; cons : (a : type) => a -> list a -> list a;
+    fold : (a : type) => (b : type) => b -> (a -> b -> b) -> list a -> b};
+  List :> LIST = {type list a = list a; nil = nil; cons = cons; fold = fold} }
+#guard Exp.ok (.rcd (lib.append onemlB!{ n : int = List.fold (type int) (type int) 0
+  (fun (x : int) => fun (y : int) => x) (List.cons (type int) 7 (List.nil (type int))) }))
+#guard Exp.bad (.rcd (lib.append onemlB!{ f = fun (xs : List.list int) => unroll xs }))
+
+/-- A pure functor with a recursive type inside: its applications to one module agree. -/
+def tset := onemlB!{
+  Set = (fun (E : {type t; lt : t -> t -> bool}) => {
+      type rec tree = [leaf : {} | node : {l : tree; v : E.t; r : tree}]; type set = tree;
+      empty = roll (inj leaf {} : [leaf : {} | node : {l : tree; v : E.t; r : tree}]) : tree;
+      mem = fun (x : E.t) => rec go (s : tree) : bool => case (unroll s) of {leaf = fun (u : {}) => false;
+        node = fun (n : {l : tree; v : E.t; r : tree}) => let a = E.lt x n.v; b = E.lt n.v x in
+          if a then go n.l else (if b then go n.r else true : bool) : bool} : bool}) :>
+    ((E : {type t; lt : t -> t -> bool}) => {type set; empty : set; mem : E.t -> set -> bool});
+  I = {type t = int; lt = fun (x : int) => fun (y : int) => true}; A = Set I; B = Set I }
+#guard Exp.ok (.rcd (tset.append onemlB!{ b : bool = A.mem 3 B.empty }))
 
 end OneML.Examples

@@ -23,6 +23,7 @@ mutual
     | .pfn _ T U => T.Plain ∧ U.Plain
     | .eqTy T => T.Plain
     | .eqAnn e T => e.Plain ∧ T.Plain
+    | .sum Ds => Ds.Plain
   def Decs.Plain : Decs → Prop
     | .nil => True
     | .field _ T Ds => T.Plain ∧ Ds.Plain
@@ -38,6 +39,9 @@ mutual
     | .rec_ _ _ T => T.Plain
     | .roll _ T => T.Plain
     | .unroll _ => True
+    | .inj _ _ T => T.Plain
+    | .case_ _ _ T => T.Plain
+    | .fix _ _ T U e => T.Plain ∧ U.Plain ∧ e.Plain
   def Binds.Plain : Binds → Prop
     | .nil => True
     | .field _ e Bs => e.Plain ∧ Bs.Plain
@@ -289,6 +293,58 @@ theorem Ctx.Good.recCtx {C : Ctx} (h : C.Good) (t : String) (ps : List String) :
     fun _ _ => ⟨.nil, .nil _, trivial⟩
   exact fun e he => ⟨h.fine.recCtx t ps e he, hg e he⟩
 
+theorem handlers_look {y : ATy} {l : Label} {c : STy} : ∀ {r : Row}, (r.handlers y).look l = some c →
+    ∃ s, r.look l = some s ∧ c = .fn [] s y
+  | .nil, h => by simp [Row.handlers, Row.look, Row.access] at h
+  | .cons k s r, h => by
+      simp only [Row.handlers, Row.look, Row.access] at h ⊢
+      split at h
+      · cases h
+      · rename_i hk
+        simp only [hk, ite_false]
+        split at h
+        · rename_i hl; cases h; simp only [hl, ite_true]; exact ⟨s, rfl, rfl⟩
+        · rename_i hl; simp only [hl, ite_false]; exact handlers_look (r := r) h
+  | .tail _, h => by simp [Row.handlers, Row.look, Row.access] at h
+
+/-- A handler for one alternative. What it takes comes from the type of an expression, so it need not be explicit. -/
+theorem handler_exact {Γ : KCtx} {c s : STy} {y : ATy} (h : Sub Γ c (.fn [] s y)) (hc : c.Given) (hs : s.Given)
+    (hy : y.Expl) (fc : c.Fine Γ) (fs : s.Fine Γ) (fy : y.Fine Γ) : SubX Γ c (.fn [] s y) := by
+  cases h with
+  | fn w hw h₁ h₂ =>
+    have hv := Wits.ok_iff.mp hw
+    exact .fn w hv (exact_restFree hc.1 hc.2.1)
+      (h₁.exact hs (STy.Expl.subst hc.2.2.1 (hv.inst _).wk fc.1.1) fs
+        (STy.Fine.subst (hv.inst _) ⟨fc.1.1, fc.2.1⟩))
+      (h₂.exact (ATy.Given.subst hc.2.2.2 (hv.inst _).wk fc.1.2) hy (ATy.Fine.subst (hv.inst _) ⟨fc.1.2, fc.2.2⟩) fy)
+  | pfnFn w hw h₁ h₂ =>
+    have hv := Wits.ok_iff.mp hw
+    have f₂ := STy.Fine.subst (hv.inst _) ⟨fc.1.2, fc.2.2⟩
+    exact .pfnFn w hv (exact_restFree hc.1 hc.2.1)
+      (h₁.exact hs (STy.Expl.subst hc.2.2.1 (hv.inst _).wk fc.1.1) fs
+        (STy.Fine.subst (hv.inst _) ⟨fc.1.1, fc.2.1⟩))
+      (h₂.exact ⟨.nil, STy.Given.subst hc.2.2.2 (hv.inst _).wk fc.1.2⟩ hy f₂ fy)
+
+theorem case_exact {Γ : KCtx} {s : STy} {r : Row} {y : ATy} (h : Sub Γ s (.str (r.handlers y))) (gs : s.Given)
+    (gr : (STy.sum r).Given) (gy : y.Expl) (fs : s.Fine Γ) (fr : (STy.str (r.handlers y)).Fine Γ) :
+    SubX Γ s (.str (r.handlers y)) := by
+  have gr : r.Given := gr
+  cases h with
+  | @str _ q _ h =>
+    refine .str (fun l c' hc => (h.look hc).elim fun c h => by rw [h.1]; rfl) (fun l c c' hc hc' => ?_)
+      (fun j hj => by rw [handlers_rest] at hj; cases hj)
+    obtain ⟨d, hd, hs⟩ := h.look hc'
+    rw [hc] at hd; cases hd
+    have f' := Row.look_fine fr hc'
+    obtain ⟨t, ht, rfl⟩ := handlers_look hc'
+    exact handler_exact hs (Row.Given.look (r := q) gs hc) (Row.Given.look gr ht) gy (Row.look_fine fs hc)
+      ⟨f'.1.1, f'.2.1⟩ ⟨f'.1.2, f'.2.2⟩
+
+theorem handlers_expl {y : ATy} (hy : y.Expl) : ∀ {r : Row}, r.Expl → (r.handlers y).Expl
+  | .nil, _ => trivial
+  | .cons _ _ r, h => ⟨⟨.nil, .nil _, h.1, hy⟩, handlers_expl hy (r := r) h.2⟩
+  | .tail _, _ => trivial
+
 theorem liftPure_allTy {ks ks₂ : List Kind} {t : STy} (h : AllTy ks₂) : AllTy (liftPure ks ks₂ t).1 := by
   intro k hk
   simp only [liftPure, List.mem_map] at hk
@@ -342,6 +398,9 @@ mutual
         refine ⟨?_, .nil, .nil _, eT.2.2.subst ((Wits.ok_iff.mp hw).inst (Γ := C.kinds) []).wk fT.1⟩
         simp only [elabT, ke, kT, hw', hc, Option.map_some]
         rw [STy.subst_same s same fT.1]
+    | C, _, _, .sum (Ds := Ds) (r := r) hD hc, hp, hC => by
+        obtain ⟨h, -, e⟩ := elabDs_complete hD hp hC ⟨trivial, Row.nil_wf _⟩ (.nil _) .nil trivial
+        exact ⟨by simp only [elabT, h, hc, ite_true], .nil, .nil _, e⟩
   theorem elabDs_complete : ∀ {C : Ctx} {ks : List Kind} {r : Row} {Ds : Decs} {ks' : List Kind} {r' : Row},
       ElabDs C ks r Ds ks' r' → Ds.Plain → C.Good → (STy.str r).Fine (ks ++ C.kinds) → Declared ks (.str r) →
       AllTy ks → r.Expl → elabDs C ks r Ds = some (ks', r') ∧ AllTy ks' ∧ r'.Expl
@@ -446,6 +505,37 @@ mutual
         obtain ⟨fx, gx⟩ := find_good hC hx
         obtain ⟨tx, hx⟩ := hx
         exact ⟨⟨_, by simp only [elabE, hx]; rfl⟩, .nil, (STy.expl_of_small _ (unfold_small fx.1)).given⟩
+    | C, _, _, _, .inj (l := l) (r := r) (s' := s') hx hT hac hs, hp, hC => by
+        obtain ⟨fx, gx⟩ := find_good hC hx
+        obtain ⟨kT, eT⟩ := elabT_complete hT hp hC
+        have fT : (STy.sum r).Fine C.kinds := elabT_fine hC.fine kT
+        have hl : r.look l = some s' := by simp only [Row.look, hac]; rfl
+        obtain ⟨c, hc⟩ := (sub_iff_restFree fx (Row.look_fineV fT hl) gx (Row.Expl.look (r := r) eT.2.2 hl)).mpr hs
+        obtain ⟨tx, hx⟩ := hx
+        exact ⟨⟨_, by simp only [elabE, hx, kT, hac, hc, Option.map_some]; rfl⟩, eT.given⟩
+    | C, _, _, _, .case_ (r := r) (y := y) hx hh hT hs, hp, hC => by
+        obtain ⟨fx, gx⟩ := find_good hC hx
+        obtain ⟨fh, gh⟩ := find_good hC hh
+        obtain ⟨kT, eT⟩ := elabT_complete hT hp hC
+        have fT := elabT_fine hC.fine kT
+        obtain ⟨c, hc⟩ := (sub_complete fh (handlers_fine fT fx)
+          (case_exact hs gh gx eT fh (handlers_fine fT fx)))
+        obtain ⟨tx, hx⟩ := hx
+        obtain ⟨th, hh⟩ := hh
+        exact ⟨⟨_, by simp only [elabE, hx, hh, kT, hc, Option.map_some]; rfl⟩, eT.given⟩
+    | C, _, _, _, .fix (f := f) (x := x) (ks := ks) (s := s) (y := y) hT hU he hs, hp, hC => by
+        obtain ⟨kT, eT⟩ := elabT_complete hT hp.1 hC
+        have fT := elabT_fine hC.fine kT
+        have hC₁ := (hC.bind ks).push (some x) fT eT.2.2.given
+        obtain ⟨kU, eU⟩ := elabT_complete hU hp.2.1 hC₁
+        have fU := elabT_fine hC₁.fine kU
+        have gS : (STy.fn ks s y).Given := ⟨eT.1, eT.2.1, eT.2.2, eU.given⟩
+        have hC₂ := ((hC.push (some f) (s := .fn ks s y) ⟨⟨fT.1, fU.1⟩, fT.2, fU.2⟩ gS).bind ks).push (some x) fT
+          eT.2.2.given
+        obtain ⟨⟨t, k⟩, g⟩ := elabE_complete he hp.2.2 hC₂
+        obtain ⟨c, hc⟩ := (subA_iff_restFree (elabE_fine hC₂.fine k) fU g eU).mpr hs
+        have hc : subA (ks ++ C.kinds) _ _ = some c := hc
+        exact ⟨⟨_, by simp only [elabE, kT, kU, k, hc, Option.map_some]; rfl⟩, .nil, gS⟩
   theorem elabBs_complete : ∀ {C : Ctx} {Bs : Binds} {η : Bool} {x : ATy}, ElabBs C Bs η x → Bs.Plain → C.Good →
       (∃ t, elabBs C Bs = some ⟨η, x, t⟩) ∧ x.Given
     | _, _, _, _, .nil, _, _ => ⟨⟨_, by simp only [elabBs]; rfl⟩, .nil, trivial⟩

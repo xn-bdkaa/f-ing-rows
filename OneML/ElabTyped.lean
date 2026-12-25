@@ -301,6 +301,19 @@ theorem unfold_tr {Γ : KCtx} {n : Nat} {b : STy} {as : STys} (h : (STy.mu n b a
       (FTy.rename_id _)] at this
   rw [STy.unfold, FTy.unfold, this, muK_length]; rfl
 
+/-! ## Sums -/
+
+theorem handlers_wk {Γ : KCtx} {y : ATy} (hy : y.WK Γ) : ∀ {r : Row}, r.WK Γ → (r.handlers y).WK Γ
+  | .nil, _ => trivial
+  | .cons _ _ r, h => ⟨⟨h.1, hy⟩, handlers_wk hy (r := r) h.2⟩
+  | .tail _, _ => trivial
+
+theorem handlers_tr (y : ATy) : ∀ {r : Row}, r.closed = true → (r.handlers y).tr = r.tr.handlers y.tr
+  | .nil, _ => rfl
+  | .cons l s r, h => by
+      simp only [Row.handlers, Row.tr, FTy.handlers, STy.tr, List.length_nil, handlers_tr y (r := r) h]
+  | .tail _, h => by cases h
+
 theorem buildRow_typed {G : List FTy} {srcs : List (Tm × Row)}
     (hs : ∀ p ∈ srcs, Tm.infer G p.1 = some p.2.tr) : ∀ (r : Row) (e : Tm),
       buildRow srcs r = some e → Tm.infer G e = some r.tr
@@ -471,6 +484,14 @@ mutual
           · rename_i w hw
             obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
             exact STy.wk_subst s ((choose_wk hw).inst (Γ := C.kinds) []) (elabT_wk C T _ hC hT)
+          · cases h
+        · cases h
+    | C, .sum Ds, x, hC, h => by
+        simp only [elabT] at h
+        split at h
+        · rename_i r hD
+          split at h
+          · rename_i hc; cases h; exact ⟨hc, elabDs_wk C [] .nil Ds [] r hC trivial hD⟩
           · cases h
         · cases h
   theorem elabDs_wk : ∀ (C : Ctx) (ks : List Kind) (r : Row) (Ds : Decs) (ks' : List Kind) (r' : Row),
@@ -654,6 +675,57 @@ mutual
           obtain ⟨wy, tyy⟩ := find_typed hC hy
           refine ret_good (unfold_wk wy) ?_
           rw [unfold_tr wy]; exact Tm.infer_unroll tyy
+        · cases h
+    | C, .inj l y T, x, hC, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i s t r hy hT
+          split at h
+          · rename_i p s' hac
+            obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+            obtain ⟨wy, tyy⟩ := find_typed hC hy
+            have hz : (STy.sum r).WK C.kinds := elabT_wk C T _ hC hT
+            have hl := Row.access_tr hac
+            rw [Row.access_closed hz.1 hac] at hl
+            have hl : r.tr.lookup l = some s'.tr := by
+              cases h₀ : r.tr.lookup l <;> simp [lookups, h₀] at hl ⊢; exact hl
+            exact ret_good hz (Tm.infer_inj (Tm.infer_app (sub_typed _ _ _ _ _ wy (Row.access_wk hz.2 hac) hc) tyy) hl
+              (Row.closed_tr hz.1))
+          · cases h
+        · cases h
+    | C, .case_ y k T, x, hC, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i r tx s th z hy hk hT
+          obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+          obtain ⟨wy, tyy⟩ := find_typed hC hy
+          obtain ⟨wk, tyk⟩ := find_typed hC hk
+          have hz := elabT_wk C T _ hC hT
+          refine ⟨hz, Tm.infer_case (r := r.tr) tyy ?_ (Row.closed_tr wy.1)⟩
+          rw [← handlers_tr z wy.1]
+          exact Tm.infer_app (sub_typed _ s (.str _) _ _ wk (handlers_wk hz wy.2) hc) tyk
+        · cases h
+    | C, .fix f y T U E, x, hC, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i ks s hT
+          have hs := elabT_wk C T _ hC hT
+          split at h
+          · rename_i z hU
+            have hz : z.WK (ks ++ C.kinds) := elabT_wk _ U _ ((hC.bind ks).push (some y) hs) hU
+            have hS : (STy.fn ks s z).WK C.kinds := ⟨hs, hz⟩
+            split at h
+            · rename_i r he
+              obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+              obtain ⟨hw, ht⟩ := elabE_typed _ E _ (((hC.push (some f) hS).bind ks).push (some y) hs) he
+              have hG : (((C.push (some f) (.fn ks s z)).bind ks).push (some y) s).tr =
+                  s.tr :: shift ks.length ((STy.fn ks s z).tr :: C.tr) := by
+                rw [show (STy.fn ks s z).tr :: C.tr = (C.push (some f) (.fn ks s z)).tr from rfl, ← Ctx.bind_tr]; rfl
+              rw [hG] at ht
+              exact ret_good hS (Tm.infer_fix (Tm.infer_tlam (Tm.infer_lam
+                (Tm.infer_app (subA_typed _ _ _ _ _ hw hz hc) ht))))
+            · cases h
+          · cases h
         · cases h
   theorem elabBs_typed : ∀ (C : Ctx) (Bs : Binds) (x : Res), C.WK → elabBs C Bs = some x → Good C x
     | C, .nil, x, _, h => by

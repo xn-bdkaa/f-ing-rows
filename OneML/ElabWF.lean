@@ -232,6 +232,33 @@ theorem muW_valid {Γ : KCtx} {n : Nat} {b : STy} {as : STys} (h : (STy.mu n b a
 theorem unfold_fine {Γ : KCtx} {n : Nat} {b : STy} {as : STys} (h : (STy.mu n b as).Fine Γ) :
     (STy.unfold n b as).Fine Γ := STy.Fine.subst ((muW_valid h).inst (Γ := Γ) []) ⟨h.1.1.2, h.2.2.1⟩
 
+/-! ## Sums -/
+
+theorem handlers_labels (y : ATy) : ∀ {r : Row}, r.closed = true → (r.handlers y).labels = r.labels
+  | .nil, _ => rfl
+  | .cons l s r, h => by
+      have := handlers_labels y (r := r) h
+      simp only [Row.labels] at this
+      simp only [Row.handlers, Row.labels, Row.fields, List.map_cons, this]
+  | .tail _, h => by cases h
+
+theorem handlers_rest (y : ATy) : ∀ (r : Row), (r.handlers y).rest = none
+  | .nil => rfl
+  | .cons _ _ r => handlers_rest y r
+  | .tail _ => rfl
+
+theorem handlers_wf' {Γ : KCtx} {y : ATy} (hy : y.WF Γ) : ∀ {r : Row}, r.WF Γ → (r.handlers y).WF Γ
+  | .nil, _ => trivial
+  | .cons _ _ r, h => ⟨⟨h.1, hy⟩, handlers_wf' hy (r := r) h.2⟩
+  | .tail _, _ => trivial
+
+theorem handlers_fine {Γ : KCtx} {y : ATy} {r : Row} (hy : y.Fine Γ) (h : (STy.sum r).Fine Γ) :
+    (STy.str (r.handlers y)).Fine Γ := by
+  refine ⟨handlers_wk hy.1 h.1.2, ⟨?_, ?_, fun j hj => ?_⟩, handlers_wf' hy.2 h.2.2⟩
+  · rw [handlers_labels y h.1.1]; exact h.2.1.1
+  · rw [handlers_labels y h.1.1]; exact h.2.1.2.1
+  · rw [handlers_rest] at hj; cases hj
+
 mutual
   theorem elabT_wf : ∀ (C : Ctx) (T : Ty) (x : ATy), C.Fine → elabT C T = some x → x.WF C.kinds
     | C, .path e, x, hC, h => by
@@ -342,6 +369,14 @@ mutual
             obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
             have hv := Wits.ok_iff.mp (choose_ok hw)
             exact STy.wf_subst s (hv.inst (Γ := C.kinds) []) (elabT_wk C T _ hC.wk hT) (elabT_wf C T _ hC hT)
+          · cases h
+        · cases h
+    | C, .sum Ds, x, hC, h => by
+        simp only [elabT] at h
+        split at h
+        · rename_i r hD
+          split at h
+          · cases h; exact elabDs_wf C [] .nil Ds [] r hC trivial (Row.nil_wf _) hD
           · cases h
         · cases h
   theorem elabDs_wf : ∀ (C : Ctx) (ks : List Kind) (r : Row) (Ds : Decs) (ks' : List Kind) (r' : Row),
@@ -467,6 +502,36 @@ mutual
         simp only [elabE] at h
         split at h
         · rename_i hy; cases h; exact (unfold_fine (find_fine hC hy)).2
+        · cases h
+    | C, .inj l y T, x, hC, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i hy hT
+          split at h
+          · obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+            exact elabT_wf C T _ hC hT
+          · cases h
+        · cases h
+    | C, .case_ y k T, x, hC, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i hy hk hT
+          obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+          exact elabT_wf C T _ hC hT
+        · cases h
+    | C, .fix f y T U E, x, hC, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i ks s hT
+          have hs := elabT_wf C T _ hC hT
+          have ks' := elabT_wk C T _ hC.wk hT
+          split at h
+          · rename_i z hU
+            split at h
+            · obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+              exact ⟨hs, elabT_wf _ U _ ((hC.bind ks).push (some y) ⟨ks', hs⟩) hU⟩
+            · cases h
+          · cases h
         · cases h
   theorem elabBs_wf : ∀ (C : Ctx) (Bs : Binds) (x : Res), C.Fine → elabBs C Bs = some x → x.ty.WF C.kinds
     | C, .nil, x, _, h => by simp only [elabBs] at h; cases h; exact Row.nil_wf _

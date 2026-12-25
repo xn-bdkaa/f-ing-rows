@@ -780,6 +780,15 @@ mutual
               ((choose_wk hw).inst (Γ := C.kinds) []) (elabT_fine hC hT).1⟩
           · cases h
         · cases h
+    | C, .sum Ds, x, hC, hD, h => by
+        simp only [elabT] at h
+        split at h
+        · rename_i r hE
+          split at h
+          · cases h
+            exact ⟨.nil _, (elabDs_sig C [] .nil Ds [] r hC hD ⟨trivial, Row.nil_wf _⟩ (.nil _) trivial hE).2⟩
+          · cases h
+        · cases h
   theorem elabDs_sig : ∀ (C : Ctx) (ks : List Kind) (r : Row) (Ds : Decs) (ks' : List Kind) (r' : Row),
       C.Fine → C.Decl → (STy.str r).Fine (ks ++ C.kinds) → Declared ks (.str r) → r.Decl →
         elabDs C ks r Ds = some (ks', r') → Declared ks' (.str r') ∧ r'.Decl
@@ -912,6 +921,36 @@ mutual
         split at h
         · rename_i hy; cases h
           exact STy.decl_of_small _ (unfold_small (find_fine hC hy).1)
+        · cases h
+    | C, .inj l y T, x, hC, hD, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i hy hT
+          split at h
+          · obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+            exact (elabT_sig C T _ hC hD hT).decl
+          · cases h
+        · cases h
+    | C, .case_ y k T, x, hC, hD, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i hy hk hT
+          obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+          exact (elabT_sig C T _ hC hD hT).decl
+        · cases h
+    | C, .fix f y T U E, x, hC, hD, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i ks s hT
+          have hs := elabT_sig C T _ hC hD hT
+          split at h
+          · rename_i z hU
+            split at h
+            · obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+              exact ⟨hs.1, hs.2, (elabT_sig _ U _ ((hC.bind ks).push (some y) (elabT_fine hC hT))
+                ((hD.bind ks).push (some y) hs.2) hU).decl⟩
+            · cases h
+          · cases h
         · cases h
   theorem elabBs_decl : ∀ (C : Ctx) (Bs : Binds) (x : Res), C.Fine → C.Decl → elabBs C Bs = some x → x.ty.Decl
     | C, .nil, x, _, _, h => by simp only [elabBs] at h; cases h; trivial

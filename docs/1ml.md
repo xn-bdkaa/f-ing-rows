@@ -96,14 +96,16 @@ Not part of the kernel. What the prototype shows:
 | In | Out, for later |
 |---|---|
 | modules as values, functors as functions | type inference and implicit functions |
-| `type T`, `{…}`, `include`, sealing `:>` | `wrap`, recursive types and recursion |
+| `type T`, `{…}`, `include`, sealing `:>` | `wrap` |
 | rests: `...`, `...X`, `... \ L` | rows with levels above 0, join, interpolated rows |
 | impure functions `->`, with `∃` in results; pure functions `=>` | `where` |
 | type constructors over types, `type list a` | constructors over constructors |
+| recursive types, sums, recursive functions | recursive modules; sums with a rest |
 
-    T ::= E | int | bool | type | {D} | {D; ... \ L} | {D; ...X \ L} | (X : T) -> T | (X : T) => T | (= type T) | (= E : T)
+    T ::= E | int | bool | type | {D} | {D; ... \ L} | {D; ...X \ L} | (X : T) -> T | (X : T) => T | (= type T) | (= E : T) | [l : T | …]
     D ::= l : T | include T | D; D | ε
     E ::= x | k | true | false | if x then E else E : T | type T | {B} | E.l | fun (x : T) => E | x x | x :> T
+          | rec t a̅. T | roll x : T | unroll x | inj l x : T | case x of h : T | rec f (x : T) : T => E
     B ::= l = E | include E | B; B | ε
 
 Its semantic types extend those above with constructors `β σ₁ … σₙ` and pure functions `∀ᾱ ρ̄. Σ ⇒ Σ`. The target is System F with first-order type
@@ -126,6 +128,20 @@ components.
 transformer; it can still be written as an impure functor. This keeps filling in a constructor a single step, where full higher kinds would need
 repeated normalisation in every proof.
 
+### Recursive types and sums
+`type rec list a = [nil : {} | cons : {head : a; tail : list a}]` defines a type `(μβ. λα. σ) a`. It equals only itself. `roll` and `unroll` go to and
+from its unfolding, as in 1ML's prototype; the paper only sketches recursive types, as sealed datatypes, which could not be used in pure functors.
+
+* **A recursive type is small, and its body must be.** So it can be hidden, also by a pure functor, and it can be the choice for a type variable.
+* **It does not disturb termination.** It binds nothing that is ever filled in, and is compared as a whole.
+* **Its body is kept in canonical form**, so the order of fields does not matter.
+* The parameters may change on the way (`t b a` inside `t a b`). Several types can be defined together only by nesting one in the other.
+
+**Sums** `[l : T | …]` are closed. Subtyping goes the other way from records: fewer alternatives fit where more are expected. A sum may hold large
+types, but no alternative can hide one. **Recursive functions** are always impure, since nothing says that they return; so types cannot depend on them.
+
+The target gets `μ`, sums and a fixed point, each with its safety.
+
 ### Theorems
 
 | | Theorem | In Lean |
@@ -145,7 +161,8 @@ What they do not say:
 
 * Theorem 4 is about the rules. The checker always takes exactly the fields left over, and may choose differently once more is known.
 * With rests, completeness is about subtyping, not about whole programs.
-* Theorem 5 is against 1ML's rules as transcribed in `OneML/ML1.lean`, which lists what is left out.
+* Theorem 5 is against 1ML's rules as transcribed in `OneML/ML1.lean`, which lists what is left out. Recursive types, sums and recursive functions are
+  not in the paper's figures; there the transcription has our rules.
 
 ### How it works
 
@@ -180,7 +197,7 @@ What they do not say:
 
 | File | What |
 |---|---|
-| `OneML/FwTypes.lean`, `OneML/FwTerms.lean` | the target: System F with first-order type constructors, and its safety |
+| `OneML/FwTypes.lean`, `OneML/FwTerms.lean` | the target: System F with first-order type constructors, recursive types, sums and a fixed point, and its safety |
 | `OneML/Syntax.lean`, `OneML/SubstLemmas.lean` | semantic types, small and plain types, canonical forms, translation to the target; substitution |
 | `OneML/Checker.lean` | subtyping, returning the coercion |
 | `OneML/Source.lean` | programs, and elaboration to types and target terms |
@@ -191,7 +208,7 @@ What they do not say:
 | `OneML/Look.lean`, `OneML/Exact.lean`, `OneML/Declared.lean` | exact rests, and completeness for them; signatures declare hidden types before use |
 | `OneML/RestFree.lean`, `OneML/ElabComplete.lean` | without rests, checker and elaborator miss nothing |
 | `OneML/ML1.lean`, `OneML/ML1Agree.lean` | 1ML's rules, and theorem 5 |
-| `OneML/Notation.lean`, `OneML/Examples.lean`, `OneML/ExamplesPure.lean` | concrete syntax, and the examples as build-time checks |
+| `OneML/Notation.lean`, `OneML/Examples.lean`, `OneML/ExamplesPure.lean`, `OneML/ExamplesRec.lean` | concrete syntax, and the examples as build-time checks |
 
 An earlier version without pure functions and constructors is in the history, up to the commit "OneML/C: without rests, it is 1ML, pure functions
 included".

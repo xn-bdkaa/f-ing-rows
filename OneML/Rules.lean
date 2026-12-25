@@ -90,6 +90,7 @@ mutual
         ElabT C (.pfn x T₁ T₂) (.ex (liftPure ks ks₂ t).1
           (.pfn ks (s.rename (liftR ks.length (· + ks₂.length))) (liftPure ks ks₂ t).2))
     | eqTy {C T x} : ElabT C T x → ElabT C (.eqTy T) (.ex [] (.typ x))
+    | sum {C Ds r} : ElabDs C [] .nil Ds [] r → r.closed = Bool.true → ElabT C (.sum Ds) (.ex [] (.sum r))
     | eqAnn {C e T s₁ ks s} (w : Wits) : ElabE C e true (.ex [] s₁) →
         ElabT C T (.ex ks s) → w.ok C.kinds ks = true → Sub C.kinds s₁ (s.subst (w.inst ks.length 0)) →
         ElabT C (.eqAnn e T) (.ex [] (s.subst (w.inst ks.length 0)))
@@ -133,6 +134,14 @@ mutual
     | roll {C x T s n b as} : C.Has x s → ElabT C T (.ex [] (.mu n b as)) → Sub C.kinds s (.unfold n b as) →
         ElabE C (.roll x T) true (.ex [] (.mu n b as))
     | unroll {C x n b as} : C.Has x (.mu n b as) → ElabE C (.unroll x) true (.ex [] (.unfold n b as))
+    | inj {C l x T s r p s'} : C.Has x s → ElabT C T (.ex [] (.sum r)) → r.access l = some (p, s') →
+        Sub C.kinds s s' → ElabE C (.inj l x T) true (.ex [] (.sum r))
+    | case_ {C x h T r s y} : C.Has x (.sum r) → C.Has h s → ElabT C T y → Sub C.kinds s (.str (r.handlers y)) →
+        ElabE C (.case_ x h T) false y
+    /-- A recursive function is impure: nothing says that it returns. -/
+    | fix {C f x T U e ks s y η y'} : ElabT C T (.ex ks s) → ElabT ((C.bind ks).push (some x) s) U y →
+        ElabE (((C.push (some f) (.fn ks s y)).bind ks).push (some x) s) e η y' → SubA (ks ++ C.kinds) y' y →
+        ElabE C (.fix f x T U e) true (.ex [] (.fn ks s y))
   inductive ElabBs : Ctx → Binds → Bool → ATy → Prop
     | nil {C} : ElabBs C .nil true (.ex [] (.str .nil))
     | field {C l e Bs η ks s η₂ ks₂ r₂ r'} : ElabE C e η (.ex ks s) →
