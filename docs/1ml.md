@@ -209,9 +209,11 @@ A new version of the kernel is being built in `OneML/C/`, next to the current on
 | Target: System F with first-order constructors, and its safety (`OneML/FwTypes.lean`, `OneML/FwTerms.lean`) | proved |
 | Semantic types with constructors and pure functions; their substitution theory (`C/Syntax.lean`, `C/SubstLemmas.lean`) | proved |
 | Checker and elaborator (`C/Checker.lean`, `C/Source.lean`) | written; terminate by construction; tested (`C/Examples.lean`, `C/ExamplesOld.lean`) |
-| The five theorems | to do |
-
-Until then, that generated code is well-typed is checked for each example by the target's type checker, not proved.
+| 1. Elaborated programs are well-typed and never get stuck (`C/Kinding.lean`, `C/CoerceTyped.lean`, `C/ElabTyped.lean`) | proved (`elab_typed`, `Exp.safe`) |
+| 2. The checker never cuts off a well-formed problem | to do |
+| 3. The checker is sound for the rules, and complete for exact rests | to do |
+| 4. Filling in keeps subtyping | to do |
+| 5. Without rests, it agrees with 1ML | to do |
 
 How it works:
 
@@ -223,6 +225,9 @@ How it works:
 * **Canonical form.** What is found is stored flat with its fields sorted, so `box {a, b}` and `box {b, a}` are one type.
 * **Termination.** A step that fills in choices compares the weight of its new problem with the old one and goes on only if it is smaller. To be proved:
   well-formed problems are never cut off this way.
+* **Safety does not depend on the search.** Every choice is verified before it is used (`Wits.ok`), and the proof of theorem 1 uses only that.
+* **Repacking.** A package whose hidden constructor is `β` is repacked with `λᾱ. β ᾱ`. The two are different terms, so the translation is proved to
+  respect filling in only up to applying a variable to its arguments (`Rel`).
 * **Purity** follows 1ML, and so does the rule that an expression used as a type must be pure.
 
 ## Decisions (2026-12-25)

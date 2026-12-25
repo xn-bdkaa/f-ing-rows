@@ -25,6 +25,9 @@ import OneML.C.Syntax
 import OneML.C.SubstLemmas
 import OneML.C.Checker
 import OneML.C.Source
+import OneML.C.Kinding
+import OneML.C.CoerceTyped
+import OneML.C.ElabTyped
 import OneML.C.Notation
 import OneML.C.ExamplesOld
 import OneML.C.Examples
