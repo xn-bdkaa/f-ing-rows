@@ -1,7 +1,8 @@
 # 1ML with rows: design note
 
-Status: proposal, 2026-12-25. An experiment in the 1ML prototype supports it (`1ml/rows/NOTES.md`).
-**Nothing in this note is proved** except where the last section names a Lean theorem.
+Status: design settled 2026-12-25; the kernel is written in Lean (`OneML/`, build with `lake build OneML`) and accepts or rejects the
+examples of this note as intended. **Its theorems are still to be proved.** An experiment in the 1ML prototype came first
+(`1ml/rows/NOTES.md`).
 
 ## Why 1ML
 In 1ML, modules are ordinary values and signatures are ordinary types. A handle is then just a record, and one row
@@ -30,9 +31,9 @@ The prototype checks all three. `Log`'s parameter needs no annotation: its type 
 As in 1ML, with a rest `r` in records and row variables `ρ` next to type variables `α`:
 
     Ξ ::= ∃ᾱ ρ̄. Σ
-    Σ ::= α | bool | [= Ξ] | {l : Σ, …, r} | ∀ᾱ ρ̄. Σ → Ξ
+    Σ ::= α | int | bool | [= Ξ] | {l : Σ, …, r} | ∀ᾱ ρ̄. Σ → Ξ
     r ::= · | ρ
-    σ ::= α | bool | [= σ] | {l : σ, …} | σ → σ          (small)
+    σ ::= α | int | bool | [= σ] | {l : σ, …} | σ → σ          (small)
 
 * `ρ` has a kind `Row \ L`: it never contains the labels `L`. `{l : Σ, …, ρ}` needs every `l` in `L`.
 * The signature `{D; ...}` elaborates to `∃ᾱ ρ. {…, ρ}`, so as a parameter it gives `∀ᾱ ρ`.
@@ -96,9 +97,9 @@ Not part of the first kernel. What the prototype shows:
 | rests: `...`, `...X`, `... \ L` | `wrap` and recursion |
 | generative functions, `∃` in results | rows with levels above 0, join, interpolated rows |
 
-    T ::= E | bool | type | {D} | {D; ... \ L} | {D; ...X \ L} | (X : T) -> T | (= E)
+    T ::= E | int | bool | type | {D} | {D; ... \ L} | {D; ...X \ L} | (X : T) -> T | (= E)
     D ::= l : T | include T | D; D | ε
-    E ::= x | true | false | if x then E else E : T | type T | {B} | E.l | fun (x : T) => E | x x | x :> T
+    E ::= x | k | true | false | if x then E else E : T | type T | {B} | E.l | fun (x : T) => E | x x | x :> T
     B ::= l = E | include E | B; B | ε
 
 Without type constructors in the kernel the target stays System F, and paths are plain variables.
@@ -126,11 +127,34 @@ The theorems hold for our module calculus, not for this kernel. Its values have 
 The largest change is that type variables now stand for small *records and functions* with subtyping inside, where today they stand
 for core types compared by equality.
 
-## Decisions needed
+## The Lean kernel today
 
-1. **Rows found by checking.** Recommended: exact remainder only. It covers every accepted program in the experiment and is simple to prove. The
-   cost is that subtyping is not transitive in some cases, which our calculus fixes with larger and interpolated rows.
-2. **A caller's field that the rest must not contain.** Recommended: drop it, as width subtyping does. The alternative is an
-   error, which is less surprising but rejects re-applying a functor that adds a field.
-3. **New Lean development or a change to `RowModules`.** Recommended: new, in its own library, borrowing definitions and proof structure. The
-   existing theorems then stay as they are.
+| File | What |
+|---|---|
+| `OneML/Syntax.lean` | semantic types, substitution, small and plain types, translation to System F |
+| `OneML/Checker.lean` | subtyping, returning the coercion |
+| `OneML/Source.lean` | programs, and elaboration to types and System F terms |
+| `OneML/Rules.lean` | the declarative rules; `misses_AC` |
+| `OneML/Notation.lean`, `OneML/Examples.lean` | concrete syntax, and the examples as build-time checks |
+
+For every accepted example, System F's own type checker gives the generated term the expected type. That is a test, not a proof.
+
+Three choices made while writing it:
+
+* System F's terms, types and safety proof are imported from `RowModules`. The types of the source language are new, because values and modules share them.
+* Booleans are Church-encoded, so choosing between modules needs nothing new in System F.
+* The checker recurses on fuel. Theorem 2 should remove it.
+
+## Decisions (2026-12-25)
+
+1. **Rows found by checking: exact remainder only**, in this first checker. The rules allow any valid row, so better choices can be added later without
+   changing them. The cost is pairs the checker misses:
+
+       type A = (X : {...}) -> (Y : {...X}) -> int
+       type B = (X : {a : int}) -> (Y : {a : int}) -> int
+       type C = (X : {a : int; b : int}) -> (Y : {a : int}) -> int
+
+   `A` can be used as `B` and `B` as `C`, but not `A` as `C`: the checker takes `{a, b}` for the rest, and `{a}` was needed.
+   Going through `B` works. The checker of `RowModules` accepts all three.
+2. **A caller's field that the rest must not contain is dropped**, as width subtyping does.
+3. **A separate library, `OneML`.** It may import `RowModules`, never the reverse, so the existing theorems do not depend on it.

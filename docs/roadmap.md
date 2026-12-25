@@ -260,7 +260,7 @@ Outside the core scope. Each item: decide, then specify; formalize where it is c
 
 ### M4. Beyond F-ing *(design started)*
 
-Design note: [`1ml.md`](1ml.md). Experiment: `1ml/rows/NOTES.md`, a modified copy of the 1ML prototype.
+Design note: [`1ml.md`](1ml.md). Kernel in Lean, theorems to come: `OneML/`. Experiment: `1ml/rows/NOTES.md`, a modified copy of the 1ML prototype.
 
 The 1ML port (`design.md` §9): rows for inference, `include` with open rows, small vs. large
 row variables, purity, and the Handle pattern with modules as values.
