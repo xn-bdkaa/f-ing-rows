@@ -174,7 +174,7 @@ expression, if no hidden type escapes. So we accept more.
 `(= E)` follows 1ML: `E` must state its type, as in `(= E : T)` or `(= type T)`. An earlier version allowed any `E`, and that let in the only
 programs without rests on which the checker fell short of the rules. Now `elabE_complete` holds for every program without rests.
 
-## Next: pure functions and type constructors (proposal)
+## Next: pure functions and type constructors (in progress)
 Pure functions `=>` give type constructors, `type list a`, and applicative functors, where applying `Set` twice to the same types gives the same
 `set`. In 1ML the hidden types of a pure function are chosen once, outside it, and depend on the argument's types:
 
@@ -193,13 +193,17 @@ What changes in the kernel:
 |---|---|
 | Kinds | type variables get arities: `β` takes `n` types |
 | Semantic types | `β σ₁ … σₙ` next to `α`; pure and impure arrows |
-| Target | System Fω instead of System F, at least with first-order kinds |
+| Target | System F with first-order constructors, instead of System F |
 | Purity | tracked for expressions, as in 1ML; types only from pure ones |
 | Matching | a constructor is found as `λᾱ. σ`, under the pure functions around it |
 
-**First-order constructors.** A constructor would take types, not other constructors. `list a`, `map k v`, and functors over a parameter `m : type => type` are all
+**First-order constructors** *(decided 2026-12-25)*. A constructor takes types, not other constructors. `list a`, `map k v`, and functors over a parameter `m : type => type` are all
 possible. Not possible: a *pure* functor that takes a constructor and hides a type, such as a monad transformer; it can still be written as an
 impure functor. This keeps filling in a constructor a single step, where full higher kinds would need repeated normalisation in every proof.
+
+**Done so far:** the target (`OneML/FwTypes.lean`, `OneML/FwTerms.lean`), System F with first-order constructors, with its safety proof
+(`Fw.type_safety`). A constructor is applied the moment it is filled in, so types hold nothing left to compute and are compared by plain equality.
+Next: semantic types with constructors, then the checker, then the five theorems again.
 
 ## Decisions (2026-12-25)
 

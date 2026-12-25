@@ -19,3 +19,5 @@ import OneML.ML1
 import OneML.ML1Agree
 import OneML.Notation
 import OneML.Examples
+import OneML.FwTypes
+import OneML.FwTerms
