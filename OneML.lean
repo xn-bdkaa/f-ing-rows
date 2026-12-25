@@ -24,3 +24,5 @@ import OneML.Budget
 import OneML.Declared
 import OneML.ExamplesPure
 import OneML.ExamplesRec
+import OneML.Inference
+import OneML.ExamplesInfer
