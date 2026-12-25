@@ -23,6 +23,7 @@ mutual
     | .str r => r.WK Γ
     | .fn ks s x => s.WK (ks ++ Γ) ∧ x.WK (ks ++ Γ)
     | .mu n b as => (b.small = true ∧ b.WK (muK n ++ Γ)) ∧ as.length = n ∧ as.small = true ∧ as.WK Γ
+    | .sum r => r.closed = true ∧ r.WK Γ
     | .pfn ks s t => s.WK (ks ++ Γ) ∧ t.WK (ks ++ Γ)
   def STys.WK (Γ : KCtx) : STys → Prop
     | .nil => True
@@ -39,6 +40,43 @@ mutual
 end
 
 def Con.WK (Γ : KCtx) (c : Con) : Prop := c.body.small = true ∧ c.body.WK (tyKinds c.arity ++ Γ)
+
+/-! ## Closed records -/
+
+theorem Row.rest_of_closed : ∀ {r : Row}, r.closed = true → r.rest = none
+  | .nil, _ => rfl
+  | .cons _ _ r, h => Row.rest_of_closed (r := r) h
+  | .tail _, h => by cases h
+theorem Row.closed_rename (f : Nat → Nat) : ∀ r : Row, (r.rename f).closed = r.closed
+  | .nil => rfl
+  | .cons _ _ r => Row.closed_rename f r
+  | .tail _ => rfl
+theorem Row.closed_gs (g : GSub) : ∀ r : Row, (r.gs g).closed = r.closed
+  | .nil => rfl
+  | .cons _ _ r => Row.closed_gs g r
+  | .tail _ => rfl
+theorem Row.closed_subst (σ : Subst) : ∀ r : Row, (r.subst σ).closed = r.closed
+  | .nil => rfl
+  | .cons _ _ r => Row.closed_subst σ r
+  | .tail _ => rfl
+theorem Row.closed_ofFlat : ∀ fs : List (Label × STy), (Row.ofFlat fs none).closed = true
+  | [] => rfl
+  | (_, _) :: fs => Row.closed_ofFlat fs
+theorem Row.closed_tr : ∀ {r : Row}, r.closed = true → r.tr.closed = true
+  | .nil, _ => rfl
+  | .cons _ _ r, h => Row.closed_tr (r := r) h
+  | .tail _, h => by cases h
+theorem Row.access_closed {l : Label} : ∀ {r : Row} {p : List Label} {s : STy}, r.closed = true →
+    r.access l = some (p, s) → p = [l]
+  | .nil, _, _, _, h => by simp [Row.access] at h
+  | .cons k s r, _, _, hc, h => by
+      simp only [Row.access] at h
+      split at h
+      · cases h
+      · split at h
+        · cases h; rfl
+        · exact Row.access_closed (r := r) hc h
+  | .tail _, _, _, hc, _ => by cases hc
 
 /-! ## What the checker verifies is well-kinded -/
 
@@ -71,6 +109,9 @@ mutual
         simp only [STy.fine, Bool.and_eq_true, beq_iff_eq] at h
         obtain ⟨⟨⟨⟨hb, hm⟩, -⟩, hl⟩, ha⟩ := h
         exact ⟨⟨hm, STy.wk_of_fine b hb⟩, hl, STys.small_of_fine as ha, STys.wk_of_fine as ha⟩
+    | _, .sum r, h => by
+        simp only [STy.fine, Bool.and_eq_true] at h
+        exact ⟨h.1, Row.wk_of_fine r h.2.2⟩
     | _, .pfn ks s t, h => by
         simp only [STy.fine, Bool.and_eq_true] at h
         exact ⟨STy.wk_of_fine s h.1, STy.wk_of_fine t h.2⟩
@@ -221,6 +262,7 @@ mutual
     | .str r => by simp only [STy.rename, STy.small, Row.small_rename f r]
     | .fn ks s x => by simp only [STy.rename, STy.small, STy.small_rename _ s, ATy.small_rename _ x]
     | .mu n b as => by simp only [STy.rename, STy.small, STy.small_rename _ b, STys.small_rename f as]
+    | .sum r => by simp only [STy.rename, STy.small, Row.small_rename f r]
     | .pfn _ _ _ => rfl
   theorem STys.small_rename (f : Nat → Nat) : ∀ as : STys, (as.rename f).small = as.small
     | .nil => rfl
@@ -249,6 +291,7 @@ mutual
         ⟨STy.wk_rename s (liftR_kinds ks h) hs.1, ATy.wk_rename x (liftR_kinds ks h) hs.2⟩
     | _, _, .mu n b as, h, hs => ⟨⟨by rw [STy.small_rename]; exact hs.1.1, STy.wk_rename b (liftR_kinds (muK n) h) hs.1.2⟩,
         by rw [STys.length_rename]; exact hs.2.1, by rw [STys.small_rename]; exact hs.2.2.1, STys.wk_rename as h hs.2.2.2⟩
+    | _, _, .sum r, h, hs => ⟨by rw [Row.closed_rename]; exact hs.1, Row.wk_rename r h hs.2⟩
     | _, _, .pfn ks s x, h, hs =>
         ⟨STy.wk_rename s (liftR_kinds ks h) hs.1, STy.wk_rename x (liftR_kinds ks h) hs.2⟩
   theorem STys.wk_rename {f : Nat → Nat} : ∀ {Γ Δ : KCtx} (as : STys),
@@ -338,6 +381,7 @@ mutual
     | _, _, _, .mu n b as, h, hs, _ => by
         simp only [STy.gs, STy.small, Bool.and_eq_true]
         exact ⟨STy.small_gs b (h.lift (muK n)) hs.1.2 hs.1.1, STys.small_gs as h hs.2.2.2 hs.2.2.1⟩
+    | _, _, _, .sum r, h, hs, hm => Row.small_gs r h hs.2 hm
     | _, _, _, .pfn _ _ _, _, _, hm => by cases hm
   theorem STys.small_gs : ∀ {g : GSub} {Γ Δ : KCtx} (as : STys), g.WK Γ Δ → as.WK Γ → as.small = true →
       (as.gs g).small = true
@@ -383,6 +427,7 @@ mutual
     | _, _, _, .fn ks s x, h, hs => ⟨STy.wk_gs s (h.lift ks) hs.1, ATy.wk_gs x (h.lift ks) hs.2⟩
     | _, _, _, .mu n b as, h, hs => ⟨⟨STy.small_gs b (h.lift (muK n)) hs.1.2 hs.1.1, STy.wk_gs b (h.lift (muK n)) hs.1.2⟩,
         by rw [STys.length_gs]; exact hs.2.1, STys.small_gs as h hs.2.2.2 hs.2.2.1, STys.wk_gs as h hs.2.2.2⟩
+    | _, _, _, .sum r, h, hs => ⟨by rw [Row.closed_gs]; exact hs.1, Row.wk_gs r h hs.2⟩
     | _, _, _, .pfn ks s x, h, hs => ⟨STy.wk_gs s (h.lift ks) hs.1, STy.wk_gs x (h.lift ks) hs.2⟩
   theorem STys.wk_gs : ∀ {g : GSub} {Γ Δ : KCtx} (as : STys), g.WK Γ Δ → as.WK Γ → (as.gs g).WK Δ
     | _, _, _, .nil, _, _ => trivial
@@ -473,6 +518,7 @@ mutual
     | _, _, _, .mu n b as, h, hs, _ => by
         simp only [STy.subst, STy.small, Bool.and_eq_true]
         exact ⟨STy.small_subst b (h.lift (muK n)) hs.1.2 hs.1.1, STys.small_subst as h hs.2.2.2 hs.2.2.1⟩
+    | _, _, _, .sum r, h, hs, hm => Row.small_subst r h hs.2 hm
     | _, _, _, .pfn _ _ _, _, _, hm => by cases hm
   theorem STys.small_subst : ∀ {σ : Subst} {Γ Δ : KCtx} (as : STys), σ.WK Γ Δ → as.WK Γ → as.small = true →
       (as.subst σ).small = true
@@ -517,6 +563,7 @@ mutual
     | _, _, _, .fn ks s x, h, hs => ⟨STy.wk_subst s (h.lift ks) hs.1, ATy.wk_subst x (h.lift ks) hs.2⟩
     | _, _, _, .mu n b as, h, hs => ⟨⟨STy.small_subst b (h.lift (muK n)) hs.1.2 hs.1.1, STy.wk_subst b (h.lift (muK n)) hs.1.2⟩,
         by rw [STys.length_subst]; exact hs.2.1, STys.small_subst as h hs.2.2.2 hs.2.2.1, STys.wk_subst as h hs.2.2.2⟩
+    | _, _, _, .sum r, h, hs => ⟨by rw [Row.closed_subst]; exact hs.1, Row.wk_subst r h hs.2⟩
     | _, _, _, .pfn ks s x, h, hs => ⟨STy.wk_subst s (h.lift ks) hs.1, STy.wk_subst x (h.lift ks) hs.2⟩
   theorem STys.wk_subst : ∀ {σ : Subst} {Γ Δ : KCtx} (as : STys), σ.WK Γ Δ → as.WK Γ → (as.subst σ).WK Δ
     | _, _, _, .nil, _, _ => trivial
@@ -588,6 +635,7 @@ mutual
         simp only [STy.rename, STy.tr, FTy.rename, liftR_eq, STy.tr_rename _ s, ATy.tr_rename _ x]
     | .mu n b as => by
         simp only [STy.rename, STy.tr, FTy.rename, liftR_eq, STy.tr_rename _ b, STys.tr_rename f as, muK_length]
+    | .sum r => by simp only [STy.rename, STy.tr, FTy.rename, Row.tr_rename f r]
     | .pfn ks s x => by
         simp only [STy.rename, STy.tr, FTy.rename, liftR_eq, STy.tr_rename _ s, STy.tr_rename _ x]
   theorem STys.tr_rename (f : Nat → Nat) : ∀ as : STys, (as.rename f).tr = as.tr.rename f
@@ -662,6 +710,7 @@ mutual
         have e := STy.tr_gs b (r.lift (muK n)) hs.1.2
         simp only [muK_length] at e
         simp only [STy.gs, STy.tr, FTy.gs, STys.tr_gs as r hs.2.2.2, muK_length, e]
+    | _, _, _, .sum x, r, hs => by simp only [STy.gs, STy.tr, FTy.gs, Row.tr_gs x r hs.2]
     | _, _, _, .pfn ks s x, r, hs => by
         simp only [STy.gs, STy.tr, FTy.gs, STy.tr_gs s (r.lift ks) hs.1, STy.tr_gs x (r.lift ks) hs.2]
   theorem STys.tr_gs : ∀ {Γ : KCtx} {g : GSub} {h : Fw.GSub} (as : STys), GRel Γ g h → as.WK Γ →
@@ -785,6 +834,7 @@ mutual
         have e := STy.tr_subst b (r.lift (muK n)) (w.lift (muK n)) hs.1.2
         simp only [muK_length] at e
         simp only [STy.subst, STy.tr, FTy.subst, STys.tr_subst as r w hs.2.2.2, muK_length, e]
+    | _, _, _, _, .sum x, r, w, hs => by simp only [STy.subst, STy.tr, FTy.subst, Row.tr_subst x r w hs.2]
     | _, _, _, _, .pfn ks s x, r, w, hs => by
         simp only [STy.subst, STy.tr, FTy.subst, STy.tr_subst s (r.lift ks) (w.lift ks) hs.1,
           STy.tr_subst x (r.lift ks) (w.lift ks) hs.2]

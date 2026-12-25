@@ -64,6 +64,9 @@ mutual
     /-- S-Empty and S-Str: each field on the right has a partner on the left. -/
     | str {Γ r r'} : r'.rest = none → (∀ l c', r'.look l = some c' → (r.look l).isSome) →
         (∀ l c c', r.look l = some c → r'.look l = some c' → S Γ c c') → S Γ (.str r) (.str r')
+    /-- Sums, which the paper does not have: fewer alternatives fit where more are expected. -/
+    | sum {Γ r r'} : (∀ l c, r.look l = some c → (r'.look l).isSome) →
+        (∀ l c c', r.look l = some c → r'.look l = some c' → S Γ c c') → S Γ (.sum r) (.sum r')
     /-- S-Fun, `I ≤ I`. -/
     | funI {Γ ks s x ks' s' x'} (δ : Nat → Con) : Pick (ks' ++ Γ) ks δ →
         S (ks' ++ Γ) s' (s.subst (fill δ ks.length ks'.length)) →

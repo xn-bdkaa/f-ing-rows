@@ -60,6 +60,7 @@ mutual
     | .str r => r.Ok Γ ∧ r.WF Γ
     | .fn ks s x => s.WF (ks ++ Γ) ∧ x.WF (ks ++ Γ)
     | .mu n b as => b.canon = b ∧ b.WF (muK n ++ Γ) ∧ as.canon = as ∧ as.WF Γ
+    | .sum r => r.Ok Γ ∧ r.WF Γ
     | .pfn ks s t => s.WF (ks ++ Γ) ∧ t.WF (ks ++ Γ)
   def STys.WF (Γ : KCtx) : STys → Prop
     | .nil => True
@@ -105,6 +106,9 @@ mutual
         constructor
         · rintro ⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f, g, h, i⟩; exact ⟨⟨⟨c, a⟩, e, g, f⟩, d, b, h, i⟩
         · rintro ⟨⟨⟨c, a⟩, e, g, f⟩, d, b, h, i⟩; exact ⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f, g, h, i⟩
+    | _, .sum r => by
+        simp only [STy.fine, STy.WK, STy.WF, Bool.and_eq_true, Row.fine_iff r, Row.okB_iff]
+        exact ⟨fun ⟨a, b, c, d⟩ => ⟨⟨a, c⟩, b, d⟩, fun ⟨⟨a, c⟩, b, d⟩ => ⟨a, b, c, d⟩⟩
     | _, .pfn ks s x => by
         simp only [STy.fine, STy.WK, STy.WF, Bool.and_eq_true, STy.fine_iff s, STy.fine_iff x]
         exact and_and_and_comm
@@ -315,6 +319,7 @@ mutual
     | .str r => by simp only [STy.rename, STy.canon, Row.canon_rename f r, Row.rename_rest, Row.ofFlat_rename]
     | .fn ks s x => by simp only [STy.rename, STy.canon, STy.canon_rename _ s, ATy.canon_rename _ x]
     | .mu n b as => by simp only [STy.rename, STy.canon, STy.canon_rename _ b, STys.canon_rename f as]
+    | .sum r => by simp only [STy.rename, STy.canon, Row.canon_rename f r, Row.rename_rest, Row.ofFlat_rename]
     | .pfn ks s x => by simp only [STy.rename, STy.canon, STy.canon_rename _ s, STy.canon_rename _ x]
   theorem STys.canon_rename (f : Nat → Nat) : ∀ as : STys, (as.rename f).canon = as.canon.rename f
     | .nil => rfl
@@ -368,6 +373,7 @@ mutual
         ⟨STy.wf_rename s (liftR_kinds ks h) hs.1, ATy.wf_rename x (liftR_kinds ks h) hs.2⟩
     | _, _, .mu n b as, h, hs => ⟨by rw [STy.canon_rename, hs.1], STy.wf_rename b (liftR_kinds (muK n) h) hs.2.1,
         by rw [STys.canon_rename, hs.2.2.1], STys.wf_rename as h hs.2.2.2⟩
+    | _, _, .sum r, h, hs => ⟨hs.1.rename h, Row.wf_rename r h hs.2⟩
     | _, _, .pfn ks s x, h, hs =>
         ⟨STy.wf_rename s (liftR_kinds ks h) hs.1, STy.wf_rename x (liftR_kinds ks h) hs.2⟩
   theorem STys.wf_rename {f : Nat → Nat} : ∀ {Γ Δ : KCtx} (s : STys),
@@ -397,6 +403,7 @@ mutual
     | .str r => by simp only [STy.rename, STy.plain, Row.plain_rename f r]
     | .fn ks s x => by simp only [STy.rename, STy.plain, STy.plain_rename _ s, ATy.plain_rename _ x]
     | .mu _ _ _ => rfl
+    | .sum r => by simp only [STy.rename, STy.plain, Row.plain_rename f r]
     | .pfn ks s x => by simp only [STy.rename, STy.plain, STy.plain_rename _ s, STy.plain_rename _ x]
   theorem ATy.plain_rename (f : Nat → Nat) : ∀ x : ATy, (x.rename f).plain = x.plain
     | .ex ks s => by simp only [ATy.rename, ATy.plain, STy.plain_rename _ s]
@@ -472,6 +479,9 @@ mutual
     | _, _, _, .mu n b as, h, hk, hw, _ => by
         simp only [STy.gs, STy.canon, STy.canon_gs b (h.lift (muK n)) hk.1.2 hw.2.1 hk.1.1,
           STys.canon_gs as h hk.2.2.2 hw.2.2.2 hk.2.2.1]
+    | g, _, _, .sum r, h, hk, hw, hm => by
+        have h₁ : (r.gs g).rest = none := Row.rest_of_small _ (Row.small_gs r h.wk hk.2 hm)
+        simp only [STy.gs, STy.canon, h₁, Row.rest_of_small r hm, Row.canon_gs r h hk.2 hw.2 hm, Row.ofFlat_gs]
     | _, _, _, .pfn _ _ _, _, _, _, hm => by cases hm
   theorem STys.canon_gs : ∀ {g : GSub} {Γ Δ : KCtx} (s : STys), g.Valid Γ Δ → s.WK Γ → s.WF Γ → s.small = true →
       (s.gs g).canon = s.canon.gs g
@@ -521,6 +531,10 @@ mutual
         ⟨by rw [STy.canon_gs b (h.lift (muK n)) hk.1.2 hw.2.1 hk.1.1, hw.1],
           STy.wf_gs b (h.lift (muK n)) hk.1.2 hw.2.1 hk.1.1,
           by rw [STys.canon_gs as h hk.2.2.2 hw.2.2.2 hk.2.2.1, hw.2.2.1], STys.wf_gs as h hk.2.2.2 hw.2.2.2 hk.2.2.1⟩
+    | g, _, _, .sum r, h, hk, hw, hm => by
+        have h₁ : (r.gs g).rest = none := Row.rest_of_small _ (Row.small_gs r h.wk hk.2 hm)
+        exact ⟨⟨by rw [Row.gs_labels]; exact hw.1.1, by rw [Row.gs_labels]; exact hw.1.2.1,
+          fun j hj => by rw [h₁] at hj; cases hj⟩, Row.wf_gs r h hk.2 hw.2 hm⟩
     | _, _, _, .pfn _ _ _, _, _, _, hm => by cases hm
   theorem STys.wf_gs : ∀ {g : GSub} {Γ Δ : KCtx} (s : STys), g.Valid Γ Δ → s.WK Γ → s.WF Γ → s.small = true →
       (s.gs g).WF Δ
@@ -733,6 +747,9 @@ mutual
     | _, _, _, .mu n b as, h, hk, hw, _ => by
         simp only [STy.subst, STy.canon, STy.canon_subst b (h.lift (muK n)) hk.1.2 hw.2.1 hk.1.1,
           STys.canon_subst as h hk.2.2.2 hw.2.2.2 hk.2.2.1]
+    | σ, _, _, .sum r, h, hk, hw, hm => by
+        have h₁ : (r.subst σ).rest = none := Row.rest_of_small _ (Row.small_subst r h.wk hk.2 hm)
+        simp only [STy.subst, STy.canon, h₁, Row.rest_of_small r hm, Row.canon_subst r h hk.2 hw.2 hm, Row.ofFlat_subst]
     | _, _, _, .pfn _ _ _, _, _, _, hm => by cases hm
   theorem STys.canon_subst : ∀ {σ : Subst} {Γ Δ : KCtx} (s : STys), σ.Valid Γ Δ → s.WK Γ → s.WF Γ → s.small = true →
       (s.subst σ).canon = s.canon.subst σ
@@ -779,6 +796,7 @@ mutual
     | _, _, _, .mu n b as, h, hk, hw =>
         ⟨by rw [STy.canon_subst b (h.lift (muK n)) hk.1.2 hw.2.1 hk.1.1, hw.1], STy.wf_subst b (h.lift (muK n)) hk.1.2 hw.2.1,
           by rw [STys.canon_subst as h hk.2.2.2 hw.2.2.2 hk.2.2.1, hw.2.2.1], STys.wf_subst as h hk.2.2.2 hw.2.2.2⟩
+    | _, _, _, .sum r, h, hk, hs => ⟨hs.1.subst h, Row.wf_subst r h hk.2 hs.2⟩
     | _, _, _, .pfn ks s x, h, hk, hs =>
         ⟨STy.wf_subst s (h.lift ks) hk.1 hs.1, STy.wf_subst x (h.lift ks) hk.2 hs.2⟩
   theorem STys.wf_subst : ∀ {σ : Subst} {Γ Δ : KCtx} (s : STys), σ.Valid Γ Δ → s.WK Γ → s.WF Γ →
@@ -818,6 +836,7 @@ mutual
         obtain ⟨⟨rfl, hs⟩, hx⟩ := h
         simp [STy.plain, STy.plain_of_small s hs, ATy.plain_of_small x hx]
     | .mu _ _ _, _ => rfl
+    | .sum r, h => Row.plain_of_small r h
     | .pfn _ _ _, h => by cases h
   theorem ATy.plain_of_small : ∀ x : ATy, x.small = true → x.plain = true
     | .ex ks s, h => by
@@ -848,6 +867,7 @@ mutual
         simp only [STy.subst, STy.plain, Bool.and_eq_true]
         exact ⟨⟨hs.1.1, STy.plain_subst s (h.lift ks) hk.1 hs.1.2⟩, ATy.plain_subst x (h.lift ks) hk.2 hs.2⟩
     | _, _, _, .mu _ _ _, _, _, _ => rfl
+    | _, _, _, .sum r, h, hk, hs => Row.plain_subst r h hk.2 hs
     | _, _, _, .pfn ks s x, h, hk, hs => by
         simp only [STy.plain, Bool.and_eq_true] at hs
         simp only [STy.subst, STy.plain, Bool.and_eq_true]

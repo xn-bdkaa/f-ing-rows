@@ -49,6 +49,8 @@ mutual
     | pfn : List Kind → STy → STy → STy
     /-- `(μβ. λᾱ. σ) σ̄`, a recursive type with `n` parameters. It equals only itself, not its unfolding. -/
     | mu : Nat → STy → STys → STy
+    /-- `⟨l₁ : Σ₁, …⟩`, one of these alternatives. It has no rest. -/
+    | sum : Row → STy
   inductive STys where
     | nil : STys
     | cons : STy → STys → STys
@@ -107,6 +109,12 @@ mutual
     | .nest r => r.rest
 end
 
+/-- A record written out, without a rest. -/
+def Row.closed : Row → Bool
+  | .nil => true
+  | .cons _ _ r => r.closed
+  | .tail _ => false
+
 def Row.labels (r : Row) : List Label := r.fields.map Prod.fst
 
 def Row.ofFlat : List (Label × STy) → Option Nat → Row
@@ -151,6 +159,7 @@ mutual
     | .str r => .str (r.rename f)
     | .fn ks s x => .fn ks (s.rename (liftR ks.length f)) (x.rename (liftR ks.length f))
     | .mu n b as => .mu n (b.rename (liftR (muK n).length f)) (as.rename f)
+    | .sum r => .sum (r.rename f)
     | .pfn ks s t => .pfn ks (s.rename (liftR ks.length f)) (t.rename (liftR ks.length f))
   def STys.rename (f : Nat → Nat) : STys → STys
     | .nil => .nil
@@ -197,6 +206,7 @@ mutual
     | .str r => .str (r.gs g)
     | .fn ks s x => .fn ks (s.gs (g.lift ks.length)) (x.gs (g.lift ks.length))
     | .mu n b as => .mu n (b.gs (g.lift (muK n).length)) (as.gs g)
+    | .sum r => .sum (r.gs g)
     | .pfn ks s t => .pfn ks (s.gs (g.lift ks.length)) (t.gs (g.lift ks.length))
   def STys.gs (g : GSub) : STys → STys
     | .nil => .nil
@@ -257,6 +267,7 @@ mutual
     | .str r => .str (r.subst σ)
     | .fn ks s x => .fn ks (s.subst (σ.lift ks.length)) (x.subst (σ.lift ks.length))
     | .mu n b as => .mu n (b.subst (σ.lift (muK n).length)) (as.subst σ)
+    | .sum r => .sum (r.subst σ)
     | .pfn ks s t => .pfn ks (s.subst (σ.lift ks.length)) (t.subst (σ.lift ks.length))
   def STys.subst (σ : Subst) : STys → STys
     | .nil => .nil
@@ -316,6 +327,7 @@ mutual
     | .str r => r.small
     | .fn ks s x => ks.isEmpty && s.small && x.small
     | .mu _ b as => b.small && as.small
+    | .sum r => r.small
     | .pfn _ _ _ => false
   def STys.small : STys → Bool
     | .nil => true
@@ -339,6 +351,7 @@ mutual
     | .str r => r.plain
     | .fn ks s x => ks.all (!·.isRow) && s.plain && x.plain
     | .mu _ _ _ => true
+    | .sum r => r.plain
     | .pfn ks s t => ks.all (!·.isRow) && s.plain && t.plain
   def ATy.plain : ATy → Bool
     | .ex ks s => ks.all (!·.isRow) && s.plain
@@ -366,6 +379,7 @@ mutual
     | .str r => .str (.ofFlat r.canon r.rest)
     | .fn ks s x => .fn ks s.canon x.canon
     | .mu n b as => .mu n b.canon as.canon
+    | .sum r => .sum (.ofFlat r.canon r.rest)
     | .pfn ks s t => .pfn ks s.canon t.canon
   def STys.canon : STys → STys
     | .nil => .nil
@@ -403,6 +417,7 @@ mutual
     | .str r => r.okB Γ && r.fine Γ
     | .fn ks s x => s.fine (ks ++ Γ) && x.fine (ks ++ Γ)
     | .mu n b as => b.fine (muK n ++ Γ) && b.small && b.canon == b && as.length == n && as.fine Γ
+    | .sum r => r.closed && (r.okB Γ && r.fine Γ)
     | .pfn ks s t => s.fine (ks ++ Γ) && t.fine (ks ++ Γ)
   def STys.fine (Γ : KCtx) : STys → Bool
     | .nil => true
@@ -455,6 +470,7 @@ mutual
     | .str r => r.tr
     | .fn ks s x => .all ks.length (.arr s.tr x.tr)
     | .mu n b as => .mu n b.tr as.tr
+    | .sum r => .sum r.tr
     | .pfn ks s t => .all ks.length (.arr s.tr t.tr)
   def STys.tr : STys → FTys
     | .nil => .nil

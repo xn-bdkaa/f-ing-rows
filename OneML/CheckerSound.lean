@@ -57,6 +57,10 @@ mutual
       rw [sub] at h
       obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
       exact .str (subR_sound Γ r r' b hb)
+    | .sum r, .sum r' =>
+      rw [sub] at h
+      obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
+      exact .sum (subV_sound Γ r r' b hb)
     | .fn ks s₀ x, .fn ks' s' x' =>
       rw [sub] at h
       split at h
@@ -109,11 +113,20 @@ mutual
     | .typ _, .mu _ _ _ | .mu _ _ _, .typ _
     | .str _, .mu _ _ _ | .mu _ _ _, .str _
     | .fn _ _ _, .mu _ _ _ | .mu _ _ _, .fn _ _ _
-    | .pfn _ _ _, .mu _ _ _ | .mu _ _ _, .pfn _ _ _ => simp [sub] at h
+    | .pfn _ _ _, .mu _ _ _ | .mu _ _ _, .pfn _ _ _
+    | .var _ _, .sum _ | .sum _, .var _ _
+    | .int, .sum _ | .sum _, .int
+    | .bool, .sum _ | .sum _, .bool
+    | .typ _, .sum _ | .sum _, .typ _
+    | .str _, .sum _ | .sum _, .str _
+    | .fn _ _ _, .sum _ | .sum _, .fn _ _ _
+    | .pfn _ _ _, .sum _ | .sum _, .pfn _ _ _
+    | .mu _ _ _, .sum _ | .sum _, .mu _ _ _ => simp [sub] at h
   termination_by add3 s.w3 t.w3
   decreasing_by
     · exact Lt3.lex (by simp only [Lt3, add3, STy.w3, ATy.w3, STy.wt]; omega)
     · exact Lt3.lex (by simp only [Lt3, add3, STy.w3, ATy.w3, STy.wt]; omega)
+    · exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, STy.wt]; omega)
     · exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, STy.wt]; omega)
     · exact (And.left ‹Lt3 _ _ ∧ Lt3 _ _›).lex
     · exact (And.right ‹Lt3 _ _ ∧ Lt3 _ _›).lex
@@ -153,6 +166,26 @@ mutual
       exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, Row.wt]; omega)
     · exact Lt3.lex (by simp only [Lt3, add3, Row.w3, Row.wt]; omega)
     · exact Lt3.lex (by simp only [Lt3, add3, Row.w3, Row.wt, Tail.wt]; omega)
+  theorem subV_sound (Γ : KCtx) (r r' : Row) (e : Tm) (h : subV Γ r r' = some e) : SubV Γ r r' := by
+    match r with
+    | .nil => exact .nil
+    | .cons l s rest =>
+        rw [subV] at h
+        split at h
+        · cases h
+        · rename_i p t hac
+          split at h
+          · rename_i c e' he₁ he₂
+            exact .cons hac (sub_sound Γ s t c he₁) (subV_sound Γ rest r' e' he₂)
+          · cases h
+    | .tail _ => rw [subV] at h; cases h
+  termination_by add3 r.w3 r'.w3
+  decreasing_by
+    · have h1 := Row.access_size (b := rowOne) (u := 0) ‹Row.access _ _ = some (_, _)›
+      have h2 := Row.access_size (b := fun _ => 1) (u := 0) ‹Row.access _ _ = some (_, _)›
+      have h3 := Row.access_size (b := fun _ => 0) (u := 1) ‹Row.access _ _ = some (_, _)›
+      exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, Row.wt]; omega)
+    · exact Lt3.lex (by simp only [Lt3, add3, Row.w3, Row.wt]; omega)
   theorem subA_sound (Γ : KCtx) (x y : ATy) (e : Tm) (h : subA Γ x y = some e) : SubA Γ x y := by
     match x, y with
     | .ex ks s, .ex ks' s' =>

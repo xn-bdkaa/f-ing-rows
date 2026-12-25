@@ -63,6 +63,7 @@ mutual
         simp only [STy.subst, STy.subst_same s (h.lift ks) hs.1, ATy.subst_same x (h.lift ks) hs.2]
     | _, _, _, .mu n b as, h, hs => by
         simp only [STy.subst, STy.subst_same b (h.lift (muK n)) hs.1.2, STys.subst_same as h hs.2.2.2]
+    | _, _, _, .sum r, h, hs => by simp only [STy.subst, Row.subst_same r h hs.2]
     | _, _, _, .pfn ks s x, h, hs => by
         simp only [STy.subst, STy.subst_same s (h.lift ks) hs.1, STy.subst_same x (h.lift ks) hs.2]
   theorem STys.subst_same : ∀ {Γ : KCtx} {σ τ : Subst} (s : STys), σ.Same Γ τ → s.WK Γ → s.subst σ = s.subst τ
@@ -178,6 +179,15 @@ theorem SubR.of_fields {Γ : KCtx} {r : Row} : ∀ (r' : Row),
   | .tail (.var j), _, ht => .rest (ht j rfl)
   | .tail (.nest r''), h, ht => .nest (SubR.of_fields r'' h ht)
 
+/-- Enough for `⟨r⟩ ≤ ⟨r'⟩`: `r'` has every alternative of `r`. -/
+theorem SubV.of_fields {Γ : KCtx} {r' : Row} : ∀ (r : Row), r.closed = true →
+    (∀ f ∈ r.fields, (∃ p, r'.access f.1 = some (p, f.2)) ∧ Sub Γ f.2 f.2) → SubV Γ r r'
+  | .nil, _, _ => .nil
+  | .cons l s r₂, hc, h => by
+      obtain ⟨⟨p, hp⟩, hs⟩ := h (l, s) (List.mem_cons_self ..)
+      exact .cons hp hs (SubV.of_fields r₂ hc fun f hf => h f (List.mem_cons_of_mem _ hf))
+  | .tail _, hc, _ => by cases hc
+
 mutual
   /-- Every well-formed type is a subtype of itself. -/
   theorem Sub.refl : ∀ {Γ : KCtx} (s : STy), s.WK Γ → s.WF Γ → Sub Γ s s
@@ -193,6 +203,8 @@ mutual
         exact .fn (.self ks) (Wits.ok_iff.mpr (Wits.self_valid Γ ks)) (by rw [STy.self_inst k.1]; exact h₁)
           (by rw [ATy.self_inst k.2]; exact h₂)
     | _, .mu _ _ _, _, _ => .mu
+    | _, .sum r, k, h => .sum (.of_fields r k.1
+        (fun f hf => ⟨Row.access_of_mem h.1.1 h.1.2.1 hf, Row.refl_fields r k.2 h.2 f hf⟩))
     | Γ, .pfn ks s x, k, h => by
         have h₁ := Sub.refl s k.1 h.1
         have h₂ := Sub.refl x k.2 h.2
@@ -274,6 +286,7 @@ mutual
         rw [ATy.inst_subst] at k₂
         exact .fn _ (Wits.ok_iff.mpr (hw.subst hσ')) k₁ k₂
     | _, _, _, _, _, .mu, hσ, hs, _ => .refl _ (STy.Fine.subst hσ hs).1 (STy.Fine.subst hσ hs).2
+    | _, _, _, _, _, .sum h, hσ, hs, ht => .sum (SubV.subst h hσ hs.1.2 hs.2.2 ht.1.2 ht.2.2)
     | _, Δ, σ, _, _, .pfn (ks := ks) (s := s) (t := x) (ks' := ks') w hw h₁ h₂, hσ, hs, ht => by
         have hσ' := hσ.lift ks'
         have hw := Wits.ok_iff.mp hw
@@ -309,6 +322,13 @@ mutual
           (SubR.subst h' hσ hr hk.2 hw.2)
     | _, _, _, _, _, .rest hj, hσ, hr, _, _ => .filled hσ hr hj
     | _, _, _, _, _, .nest h, hσ, hr, hk, hw => .nest (SubR.subst h hσ hr hk hw)
+  theorem SubV.subst : ∀ {Γ Δ : KCtx} {σ : Subst} {r r' : Row}, SubV Γ r r' → σ.Valid Γ Δ →
+      r.WK Γ → r.WF Γ → r'.WK Γ → r'.WF Γ → SubV Δ (r.subst σ) (r'.subst σ)
+    | _, _, _, _, _, .nil, _, _, _, _, _ => .nil
+    | _, _, σ, _, _, .cons hac h h', hσ, hk, hw, hk', hw' =>
+        .cons (Row.access_subst σ hac)
+          (Sub.subst h hσ ⟨hk.1, hw.1⟩ ⟨Row.access_wk hk' hac, (Row.wf_iff _ _).mp hw' _ (Row.access_mem hac)⟩)
+          (SubV.subst h' hσ hk.2 hw.2 hk' hw')
 end
 
 end OneML

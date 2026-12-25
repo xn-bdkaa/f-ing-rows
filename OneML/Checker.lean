@@ -41,6 +41,7 @@ mutual
     | .str r => u + r.wt b u
     | .fn ks s x => u + ksum b ks + s.wt b u + x.wt b u
     | .mu _ c as => u + c.wt b u + as.wt b u
+    | .sum r => u + r.wt b u
     | .pfn ks s t => u + ksum b ks + s.wt b u + t.wt b u
   def STys.wt (b : Kind → Nat) (u : Nat) : STys → Nat
     | .nil => 0
@@ -309,6 +310,8 @@ mutual
         | some _, some _ => some (.lam (STy.typ x).tr (.lam y.tr .rnil))
         | _, _ => none
     | .str r, .str r' => (subR Γ r r').map (.lam r.tr)
+    | .sum r, .sum r' =>
+        (subV Γ r r').map fun h => .lam (STy.sum r).tr (.case_ (.var 0) h (STy.sum r').tr)
     | .fn ks s₀ x, .fn ks' s' x' =>
         match choose (ks' ++ Γ) ks s' (s₀.under ks ks') with
         | none => none
@@ -355,6 +358,7 @@ mutual
     · exact Lt3.lex (by simp only [Lt3, add3, STy.w3, ATy.w3, STy.wt]; omega)
     · exact Lt3.lex (by simp only [Lt3, add3, STy.w3, ATy.w3, STy.wt]; omega)
     · exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, STy.wt]; omega)
+    · exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, STy.wt]; omega)
     · exact _h.1.lex
     · exact _h.2.lex
     · exact _h.1.lex
@@ -385,6 +389,25 @@ mutual
       exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, Row.wt]; omega)
     · exact Lt3.lex (by simp only [Lt3, add3, Row.w3, Row.wt]; omega)
     · exact Lt3.lex (by simp only [Lt3, add3, Row.w3, Row.wt, Tail.wt]; omega)
+  /-- What turns each alternative of `r` into one of `⟨r'⟩`. -/
+  def subV (Γ : KCtx) (r r' : Row) : Option Tm :=
+    match r with
+    | .nil => some .rnil
+    | .cons l s rest =>
+        match _h : r'.access l with
+        | none => none
+        | some (p, t) =>
+          match sub Γ s t, subV Γ rest r' with
+          | some c, some e => some (.rcons l (.tlam 0 (.lam s.tr (.inj l (.app c (.var 0)) r'.tr))) e)
+          | _, _ => none
+    | .tail _ => none
+  termination_by add3 r.w3 r'.w3
+  decreasing_by
+    · have h1 := Row.access_size (b := rowOne) (u := 0) _h
+      have h2 := Row.access_size (b := fun _ => 1) (u := 0) _h
+      have h3 := Row.access_size (b := fun _ => 0) (u := 1) _h
+      exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, Row.wt]; omega)
+    · exact Lt3.lex (by simp only [Lt3, add3, Row.w3, Row.wt]; omega)
   /-- If the hidden types cannot be read off, but both sides are the same type up to the order of fields, each hidden
   type stands for itself. This is needed for functions whose result hides a type that nothing names: such a type is
   not in any signature, but can be part of a rest. -/

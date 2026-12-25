@@ -259,6 +259,10 @@ mutual
         obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (h₁ _ _ hl)
         exact ⟨c, hc, (h₂ _ _ _ hc hl).sub (Row.look_fine hs hc) (Row.look_fine ht hl)⟩)
         (fun j hj => by rw [hr] at hj; cases hj))
+    | _, _, _, .sum h₁ h₂, hs, ht => .sum (.of_look _ hs.1.1 (fun f hf => by
+        have hl := hs.2.1.look hf
+        obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (h₁ _ _ hl)
+        exact ⟨c, hc, (h₂ _ _ _ hl hc).sub (Row.look_fineV hs hl) (Row.look_fineV ht hc)⟩))
     | _, _, _, .funI δ hδ h h', hs, ht => .fn _ (Wits.ok_iff.mpr (Pick.valid hδ))
         (h.sub ⟨ht.1.1, ht.2.1⟩ (STy.Fine.subst ((Pick.valid hδ).inst _) ⟨hs.1.1, hs.2.1⟩))
         (h'.sub (ATy.Fine.subst ((Pick.valid hδ).inst _) ⟨hs.1.2, hs.2.2⟩) ⟨ht.1.2, ht.2.2⟩)
@@ -290,6 +294,11 @@ mutual
           (fun l c c' hc hc' => ?_)
         obtain ⟨d, hd, hx⟩ := key l c' hc'
         rw [hc] at hd; cases hd; exact hx
+    | _, _, _, .sum h, hs, ht, fs, ft => by
+        have key := SubV.ml h hs ht fs.1.2 fs.2.2 ft
+        refine .sum (fun l c hc => (key l c hc).elim fun c h => by rw [h.1]; rfl) (fun l c c' hc hc' => ?_)
+        obtain ⟨d, hd, hx⟩ := key l c hc
+        rw [hc'] at hd; cases hd; exact hx
     | Γ, _, _, .fn (ks := ks) (ks' := ks') w hw h h', hs, ht, fs, ft => by
         have hv := Wits.ok_iff.mp hw
         refine .funI w.ty (Valid.pick hv hs.1) ?_ ?_
@@ -343,6 +352,20 @@ mutual
           simp [Row.look, Row.access, Tail.access, Function.comp_def]
         have ih := SubR.ml h hr hr' fr k' w'
         exact fun l c' hc => ih l c' (e l ▸ hc)
+  theorem SubV.ml : ∀ {Γ : KCtx} {r r' : Row}, SubV Γ r r' → r.Given → r'.Expl → r.WK Γ → r.WF Γ →
+      (STy.sum r').Fine Γ → ∀ l c, r.look l = some c → ∃ c', r'.look l = some c' ∧ ML.S Γ c c'
+    | _, _, _, .nil, _, _, _, _, _ => fun l c' h => by simp [Row.look, Row.access] at h
+    | Γ, .cons k s r₂, r', .cons hac h h', hr, hr', kr, wr, fr' => by
+        have ih := SubV.ml h' hr.2 hr' kr.2 wr.2 fr'
+        have hl := show r'.look k = _ by simp [Row.look, hac]; rfl
+        have hx := h.ml hr.1 (Row.Expl.look hr' hl) ⟨kr.1, wr.1⟩ (Row.look_fineV fr' hl)
+        intro l c hc
+        simp only [Row.look, Row.access] at hc
+        split at hc
+        · cases hc
+        · split at hc
+          · rename_i e; cases hc; subst e; exact ⟨_, hl, hx⟩
+          · exact ih l c hc
 end
 
 /-! ## Rows -/

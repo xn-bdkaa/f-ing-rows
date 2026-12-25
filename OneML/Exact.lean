@@ -61,6 +61,8 @@ mutual
     | str {Γ r r'} : (∀ l c', r'.look l = some c' → (r.look l).isSome) →
         (∀ l c c', r.look l = some c → r'.look l = some c' → SubX Γ c c') →
         (∀ j, r'.rest = some j → r.rest = some j) → SubX Γ (.str r) (.str r')
+    | sum {Γ r r'} : (∀ l c, r.look l = some c → (r'.look l).isSome) →
+        (∀ l c c', r.look l = some c → r'.look l = some c' → SubX Γ c c') → SubX Γ (.sum r) (.sum r')
     | fn {Γ ks s x ks' s' x'} (w : Wits) : w.Valid (ks' ++ Γ) ks → Exact ks s' (s.under ks ks') w →
         SubX (ks' ++ Γ) s' (s.subst (w.inst ks.length ks'.length)) →
         SubXA (ks' ++ Γ) (x.subst (w.inst ks.length ks'.length)) x' →
@@ -95,6 +97,19 @@ theorem SubR.of_look {Γ : KCtx} {r : Row} : ∀ (r' : Row),
   | .tail (.var j), _, ht => .rest (ht j rfl)
   | .tail (.nest r₂), h, ht => .nest (SubR.of_look r₂ h ht)
 
+/-- `⟨r⟩ ≤ ⟨r'⟩` by looking up each alternative. -/
+theorem SubV.of_look {Γ : KCtx} {r' : Row} : ∀ (r : Row), r.closed = true →
+    (∀ f ∈ r.fields, ∃ c, r'.look f.1 = some c ∧ Sub Γ f.2 c) → SubV Γ r r'
+  | .nil, _, _ => .nil
+  | .cons l s r₂, hc, h => by
+      obtain ⟨c, hl, hs⟩ := h (l, s) (List.mem_cons_self ..)
+      obtain ⟨p, hp⟩ := Row.look_some hl
+      exact .cons hp hs (SubV.of_look r₂ hc fun f hf => h f (List.mem_cons_of_mem _ hf))
+  | .tail _, hc, _ => by cases hc
+
+theorem Row.look_fineV {Γ : KCtx} {l : Label} {r : Row} {s : STy} (hr : (STy.sum r).Fine Γ)
+    (h : r.look l = some s) : s.Fine Γ := Row.look_fine ⟨hr.1.2, hr.2⟩ h
+
 mutual
   theorem SubX.sub : ∀ {Γ : KCtx} {s t : STy}, SubX Γ s t → t.Fine Γ → s.Fine Γ → Sub Γ s t
     | _, _, _, .var, _, _ => .var
@@ -106,6 +121,10 @@ mutual
         have hl := ht.2.1.look hf
         obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (h₁ _ _ hl)
         exact ⟨c, hc, SubX.sub (h₂ _ _ _ hc hl) (Row.look_fine ht hl) (Row.look_fine hs hc)⟩) h₃)
+    | _, _, _, .sum h₁ h₂, ht, hs => .sum (.of_look _ hs.1.1 (fun f hf => by
+        have hl := hs.2.1.look hf
+        obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (h₁ _ _ hl)
+        exact ⟨c, hc, SubX.sub (h₂ _ _ _ hl hc) (Row.look_fineV ht hc) (Row.look_fineV hs hl)⟩))
     | _, _, _, .fn w hw _ h h', ht, hs => .fn w (Wits.ok_iff.mpr hw)
         (SubX.sub h (STy.Fine.subst (hw.inst _) ⟨hs.1.1, hs.2.1⟩) ⟨ht.1.1, ht.2.1⟩)
         (SubXA.sub h' ⟨ht.1.2, ht.2.2⟩ (ATy.Fine.subst (hw.inst _) ⟨hs.1.2, hs.2.2⟩))
@@ -172,6 +191,18 @@ mutual
           · obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (h₁ l c' hc')
             exact ⟨c, hc, (SubX.canon_eq (h₂ l c c' hc hc') (k₂ l c' c hc' hc) (small ma hc) (small mb hc')
               (Row.look_fine fa hc) (Row.look_fine fb hc')).symm⟩
+        simp only [STy.canon, e, Row.rest_of_small r ma, Row.rest_of_small r' mb]
+    | _, _, _, .sum (r := r) (r' := r') h₁ h₂, .sum k₁ k₂, ma, mb, fa, fb => by
+        have ma : r.small = true := ma
+        have mb : r'.small = true := mb
+        have e : r.canon = r'.canon := by
+          refine Row.canon_ext fa.2.1 fb.2.1 (fun l c hc => ?_) (fun l c' hc' => ?_)
+          · obtain ⟨c', hc'⟩ := Option.isSome_iff_exists.mp (h₁ l c hc)
+            exact ⟨c', hc', SubX.canon_eq (h₂ l c c' hc hc') (k₂ l c' c hc' hc) (Row.look_small ma hc)
+              (Row.look_small mb hc') (Row.look_fineV fa hc) (Row.look_fineV fb hc')⟩
+          · obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (k₁ l c' hc')
+            exact ⟨c, hc, (SubX.canon_eq (h₂ l c c' hc hc') (k₂ l c' c hc' hc) (Row.look_small ma hc)
+              (Row.look_small mb hc') (Row.look_fineV fa hc) (Row.look_fineV fb hc')).symm⟩
         simp only [STy.canon, e, Row.rest_of_small r ma, Row.rest_of_small r' mb]
     | Γ, _, _, .fn (ks := ks) (s := s) (x := x) (ks' := ks') (s' := s') (x' := x') w _ _ h₁ h₂,
         .fn w' _ _ k₁ k₂, ma, mb, fa, fb => by
@@ -278,6 +309,7 @@ mutual
         simp only [STy.gs, STy.rename, STy.gs_isRen s (h.lift ks) hk.1, ATy.gs_isRen x (h.lift ks) hk.2]
     | _, _, _, .mu n b as, h, hk => by
         simp only [STy.gs, STy.rename, STy.gs_isRen b (h.lift (muK n)) hk.1.2, STys.gs_isRen as h hk.2.2.2]
+    | _, _, _, .sum r, h, hk => by simp only [STy.gs, STy.rename, Row.gs_isRen r h hk.2]
     | _, _, _, .pfn ks s x, h, hk => by
         simp only [STy.gs, STy.rename, STy.gs_isRen s (h.lift ks) hk.1, STy.gs_isRen x (h.lift ks) hk.2]
   theorem STys.gs_isRen : ∀ {g : GSub} {Γ : KCtx} {f : Nat → Nat} (s : STys), g.IsRen Γ f → s.WK Γ →
@@ -441,9 +473,9 @@ def FindOK (Γ : KCtx) (s t : STy) : Prop :=
 
 /-- Opposite these, there is nothing to find. -/
 theorem find_none {b : W3} {Γ : KCtx} {i u d : Nat} {ps : List Nat} {s p : STy}
-    (hp : (∃ j as, p = .var j as) ∨ p = .int ∨ p = .bool ∨ (∃ ks a x, p = .fn ks a x) ∨ ∃ n b as, p = .mu n b as) :
+    (hp : (∃ j as, p = .var j as) ∨ p = .int ∨ p = .bool ∨ (∃ ks a x, p = .fn ks a x) ∨ (∃ n b as, p = .mu n b as) ∨ ∃ r, p = .sum r) :
     find b Γ i u d ps s p = none ∧ ¬ Root i u d ps p := by
-  rcases hp with ⟨j, as, rfl⟩ | rfl | rfl | ⟨ks, a, x, rfl⟩ | ⟨n, b, as, rfl⟩ <;>
+  rcases hp with ⟨j, as, rfl⟩ | rfl | rfl | ⟨ks, a, x, rfl⟩ | ⟨n, b, as, rfl⟩ | ⟨r, rfl⟩ <;>
     exact ⟨by simp only [find], fun h => by cases h⟩
 
 theorem FindOK.of_none {b : W3} {Γ : KCtx} {i u d : Nat} {ps : List Nat} {s p : STy} {c₀ : Con}
@@ -459,7 +491,8 @@ theorem find_typ {Γ : KCtx} {x y : ATy} (hm : x.small = y.small) (h : SubXA Γ 
   | int => exact FindOK.of_none (find_none (.inr (.inl rfl)))
   | bool => exact FindOK.of_none (find_none (.inr (.inr (.inl rfl))))
   | fn => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inl ⟨_, _, _, rfl⟩)))))
-  | mu => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inr ⟨_, _, _, rfl⟩)))))
+  | mu => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inr (.inl ⟨_, _, _, rfl⟩))))))
+  | sum => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inr (.inr ⟨_, rfl⟩))))))
   | str => simp [STy.subst] at ht
   | pfn => simp [STy.subst] at ht
   | typ q =>
@@ -606,6 +639,7 @@ theorem findRow_opp {i : Nat} {L : List Label} {Γ : KCtx} : ∀ (s s' : STy) {a
   | s, .fn _ _ _, _, _, h => by cases s <;> simp [STy.findRow] at h
   | s, .pfn _ _ _, _, _, h => by cases s <;> simp [STy.findRow] at h
   | s, .mu _ _ _, _, _, h => by cases s <;> simp [STy.findRow] at h
+  | s, .sum _, _, _, h => by cases s <;> simp [STy.findRow] at h
 termination_by _ s' => s'.wt (fun _ => 0) 1
 decreasing_by simp only [STy.wt]; omega
 
@@ -1018,7 +1052,8 @@ theorem find_pfn_ok {Γ : KCtx} {ks ks' : List Kind} {s₁ t₁ s' t' : STy} {w�
   | int => exact FindOK.of_none (find_none (.inr (.inl rfl)))
   | bool => exact FindOK.of_none (find_none (.inr (.inr (.inl rfl))))
   | fn => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inl ⟨_, _, _, rfl⟩)))))
-  | mu => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inr ⟨_, _, _, rfl⟩)))))
+  | mu => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inr (.inl ⟨_, _, _, rfl⟩))))))
+  | sum => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inr (.inr ⟨_, rfl⟩))))))
   | str => simp [STy.subst] at ht
   | typ => simp [STy.subst] at ht
   | pfn kp s₂' t₂ =>
@@ -1061,7 +1096,8 @@ theorem find_str_ok {Γ : KCtx} {r r' : Row} (h₁ : ∀ l c', r'.look l = some 
   | int => exact FindOK.of_none (find_none (.inr (.inl rfl)))
   | bool => exact FindOK.of_none (find_none (.inr (.inr (.inl rfl))))
   | fn => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inl ⟨_, _, _, rfl⟩)))))
-  | mu => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inr ⟨_, _, _, rfl⟩)))))
+  | mu => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inr (.inl ⟨_, _, _, rfl⟩))))))
+  | sum => exact FindOK.of_none (find_none (.inr (.inr (.inr (.inr (.inr ⟨_, rfl⟩))))))
   | pfn => simp [STy.subst] at ht
   | typ => simp [STy.subst] at ht
   | str rp =>
@@ -1094,11 +1130,13 @@ theorem find_str_ok {Γ : KCtx} {r r' : Row} (h₁ : ∀ l c', r'.look l = some 
         exact findR_some rp (Row.look_mem hl) hc ((part l c cp hc hl).2 hr)
 
 theorem find_other {Γ : KCtx} {s t : STy} (h : ∀ (w : Wits) (u d : Nat) (p : STy), t = p.subst (fillS w u d) →
-    (∃ j as, p = .var j as) ∨ p = .int ∨ p = .bool ∨ (∃ ks a x, p = .fn ks a x) ∨ ∃ n b as, p = .mu n b as) : FindOK Γ s t :=
+    (∃ j as, p = .var j as) ∨ p = .int ∨ p = .bool ∨ (∃ ks a x, p = .fn ks a x) ∨ (∃ n b as, p = .mu n b as) ∨ ∃ r, p = .sum r) : FindOK Γ s t :=
   fun _ _ _ _ _ _ _ _ _ _ _ _ _ ht _ _ => FindOK.of_none (find_none (h _ _ _ _ ht))
 
 theorem SubX.find : ∀ {Γ : KCtx} {s t : STy}, SubX Γ s t → s.Fine Γ → t.Fine Γ → FindOK Γ s t
   | _, _, _, .var, _, _ => find_other fun w u d p h => by
+      cases p <;> first | (simp; done) | exact absurd h (by simp [STy.subst])
+  | _, _, _, .sum .., _, _ => find_other fun w u d p h => by
       cases p <;> first | (simp; done) | exact absurd h (by simp [STy.subst])
   | _, _, _, .mu, _, _ => find_other fun w u d p h => by
       cases p <;> first | (simp; done) | exact absurd h (by simp [STy.subst])
@@ -1162,6 +1200,23 @@ theorem subR_some {Γ : KCtx} {r : Row} (hn : restLabel ∉ r.labels) : ∀ (r' 
       obtain ⟨e, he⟩ := subR_some hn r₂ h ht
       exact ⟨_, by rw [subR, he]; rfl⟩
 
+theorem subV_some {Γ : KCtx} {r' : Row} : ∀ (r : Row), r.closed = true →
+    (∀ f ∈ r.fields, ∃ c, r'.look f.1 = some c ∧ ∃ e, sub Γ f.2 c = some e) → ∃ e, subV Γ r r' = some e
+  | .nil, _, _ => ⟨_, by rw [subV]⟩
+  | .cons l t r₂, hc, h => by
+      obtain ⟨c, hl, e, he⟩ := h (l, t) (List.mem_cons_self ..)
+      obtain ⟨p, hp⟩ := Row.look_some hl
+      obtain ⟨e', he'⟩ := subV_some r₂ hc (fun f hf => h f (List.mem_cons_of_mem _ hf))
+      dsimp only at he hp
+      apply Option.isSome_iff_exists.mp
+      rw [subV]
+      split
+      · rename_i hac; rw [hp] at hac; cases hac
+      · rename_i q s hac
+        rw [hp] at hac; cases hac
+        rw [he, he']; rfl
+  | .tail _, hc, _ => by cases hc
+
 /-- The choices of the checker, for a rule that fills in `ks`. -/
 theorem SubX.choose {Γ : KCtx} {ks ks' : List Kind} {s' s : STy} {w : Wits} (hw : w.Valid (ks' ++ Γ) ks)
     (hx : Exact ks s' (s.under ks ks') w) (h : SubX (ks' ++ Γ) s' (s.subst (w.inst ks.length ks'.length)))
@@ -1189,6 +1244,13 @@ mutual
           obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (h₁ _ _ hl)
           exact ⟨c, hc, SubX.complete (h₂ _ _ _ hc hl) (Row.look_fine hs hc) (Row.look_fine ht hl)⟩
         obtain ⟨e, he⟩ := this
+        exact ⟨_, by rw [OneML.sub, he]; rfl⟩
+    | Γ, _, _, .sum (r := r) (r' := r') h₁ h₂, hs, ht => by
+        obtain ⟨e, he⟩ : ∃ e, subV Γ r r' = some e := by
+          refine subV_some r hs.1.1 (fun f hf => ?_)
+          have hl := hs.2.1.look hf
+          obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (h₁ _ _ hl)
+          exact ⟨c, hc, SubX.complete (h₂ _ _ _ hl hc) (Row.look_fineV hs hl) (Row.look_fineV ht hc)⟩
         exact ⟨_, by rw [OneML.sub, he]; rfl⟩
     | Γ, _, _, .fn (ks := ks) (s := s) (x := x) (ks' := ks') w hw hx h h', hs, ht => by
         have fs : s.Fine (ks ++ Γ) := ⟨hs.1.1, hs.2.1⟩

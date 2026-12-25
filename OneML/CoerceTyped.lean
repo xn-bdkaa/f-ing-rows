@@ -262,6 +262,10 @@ mutual
       rw [sub] at h
       obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
       exact Tm.infer_lam (subR_typed Γ r r' b G hs ht hb)
+    | .sum r, .sum r' =>
+      rw [sub] at h
+      obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
+      exact Tm.infer_lam (Tm.infer_case (r := r.tr) rfl (subV_typed Γ r r' b _ hs.1 ht.1 hs.2 ht.2 hb) (Row.closed_tr hs.1))
     | .fn ks s₀ x, .fn ks' s' x' =>
       rw [sub] at h
       split at h
@@ -339,9 +343,18 @@ mutual
     | .typ _, .mu _ _ _ | .mu _ _ _, .typ _
     | .str _, .mu _ _ _ | .mu _ _ _, .str _
     | .fn _ _ _, .mu _ _ _ | .mu _ _ _, .fn _ _ _
-    | .pfn _ _ _, .mu _ _ _ | .mu _ _ _, .pfn _ _ _ => simp [sub] at h
+    | .pfn _ _ _, .mu _ _ _ | .mu _ _ _, .pfn _ _ _
+    | .var _ _, .sum _ | .sum _, .var _ _
+    | .int, .sum _ | .sum _, .int
+    | .bool, .sum _ | .sum _, .bool
+    | .typ _, .sum _ | .sum _, .typ _
+    | .str _, .sum _ | .sum _, .str _
+    | .fn _ _ _, .sum _ | .sum _, .fn _ _ _
+    | .pfn _ _ _, .sum _ | .sum _, .pfn _ _ _
+    | .mu _ _ _, .sum _ | .sum _, .mu _ _ _ => simp [sub] at h
   termination_by add3 s.w3 t.w3
   decreasing_by
+    · exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, STy.wt]; omega)
     · exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, STy.wt]; omega)
     · exact (And.left ‹Lt3 _ _ ∧ Lt3 _ _›).lex
     · exact (And.right ‹Lt3 _ _ ∧ Lt3 _ _›).lex
@@ -387,6 +400,36 @@ mutual
       exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, Row.wt]; omega)
     · exact Lt3.lex (by simp only [Lt3, add3, Row.w3, Row.wt]; omega)
     · exact Lt3.lex (by simp only [Lt3, add3, Row.w3, Row.wt, Tail.wt]; omega)
+  theorem subV_typed (Γ : KCtx) (r r' : Row) (e : Tm) (G : List FTy) (hc : r.closed = true) (hc' : r'.closed = true)
+      (hr : r.WK Γ) (hr' : r'.WK Γ) (h : subV Γ r r' = some e) :
+      Tm.infer G e = some (r.tr.handlers (STy.sum r').tr) := by
+    match r with
+    | .nil => rw [subV] at h; cases h; rfl
+    | .cons l s rest =>
+        rw [subV] at h
+        split at h
+        · cases h
+        · rename_i p t hac
+          split at h
+          · rename_i c e' he₁ he₂
+            cases h
+            have hp := Row.access_closed hc' hac
+            have hl := Row.access_tr hac
+            rw [hp] at hl
+            have hl : r'.tr.lookup l = some t.tr := by
+              cases h₀ : r'.tr.lookup l <;> simp [lookups, h₀] at hl ⊢; exact hl
+            exact Tm.infer_rcons (Tm.infer_tlam (Tm.infer_lam (Tm.infer_inj
+              (Tm.infer_app (sub_typed Γ s t c _ hr.1 (Row.access_wk hr' hac) he₁) rfl) hl (Row.closed_tr hc'))))
+              (subV_typed Γ rest r' e' G hc hc' hr.2 hr' he₂)
+          · cases h
+    | .tail _ => cases hc
+  termination_by add3 r.w3 r'.w3
+  decreasing_by
+    · have h1 := Row.access_size (b := rowOne) (u := 0) ‹Row.access _ _ = some (_, _)›
+      have h2 := Row.access_size (b := fun _ => 1) (u := 0) ‹Row.access _ _ = some (_, _)›
+      have h3 := Row.access_size (b := fun _ => 0) (u := 1) ‹Row.access _ _ = some (_, _)›
+      exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, Row.wt]; omega)
+    · exact Lt3.lex (by simp only [Lt3, add3, Row.w3, Row.wt]; omega)
   theorem subA_typed (Γ : KCtx) (x y : ATy) (e : Tm) (G : List FTy) (hx : x.WK Γ) (hy : y.WK Γ)
       (h : subA Γ x y = some e) : Tm.infer G e = some (.arr x.tr y.tr) := by
     match x, y with

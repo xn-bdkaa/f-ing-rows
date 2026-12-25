@@ -27,6 +27,8 @@ mutual
     /-- `(μβ. λᾱ. τ) τ̄`, with `n` parameters: binds the parameters `0 … n-1` and `β = n` in `τ`. -/
     | mu : Nat → FTy → FTys → FTy
     | rnil : FTy
+    /-- `⟨l₁ : τ₁, …⟩`, one of the alternatives in the record type given. -/
+    | sum : FTy → FTy
     | rcons : Label → FTy → FTy → FTy
   inductive FTys where
     | nil : FTys
@@ -56,6 +58,7 @@ mutual
     | .ex n a => .ex n (a.rename (liftR n f))
     | .mu n a as => .mu n (a.rename (liftR (n + 1) f)) (as.rename f)
     | .rnil => .rnil
+    | .sum a => .sum (a.rename f)
     | .rcons l a r => .rcons l (a.rename f) (r.rename f)
   def FTys.rename (f : Nat → Nat) : FTys → FTys
     | .nil => .nil
@@ -94,6 +97,7 @@ mutual
     | .ex n a => .ex n (a.gs (g.lift n))
     | .mu n a as => .mu n (a.gs (g.lift (n + 1))) (as.gs g)
     | .rnil => .rnil
+    | .sum a => .sum (a.gs g)
     | .rcons l a r => .rcons l (a.gs g) (r.gs g)
   def FTys.gs (g : GSub) : FTys → FTys
     | .nil => .nil
@@ -136,6 +140,7 @@ mutual
     | .ex n a => .ex n (a.subst (σ.lift n))
     | .mu n a as => .mu n (a.subst (σ.lift (n + 1))) (as.subst σ)
     | .rnil => .rnil
+    | .sum a => .sum (a.subst σ)
     | .rcons l a r => .rcons l (a.subst σ) (r.subst σ)
   def FTys.subst (σ : FSub) : FTys → FTys
     | .nil => .nil
@@ -161,6 +166,7 @@ mutual
     | .ex n a => by simp only [FTy.rename, FTy.rename_ext (liftR_ext h n) a]
     | .mu n a as => by simp only [FTy.rename, FTy.rename_ext (liftR_ext h (n + 1)) a, FTys.rename_ext h as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.rename, FTy.rename_ext h a]
     | .rcons l a r => by simp only [FTy.rename, FTy.rename_ext h a, FTy.rename_ext h r]
   theorem FTys.rename_ext {f g : Nat → Nat} (h : ∀ i, f i = g i) : ∀ a : FTys, a.rename f = a.rename g
     | .nil => rfl
@@ -184,6 +190,7 @@ mutual
     | .ex n a => by simp only [FTy.rename, FTy.rename_ext (liftR_id n) a]; rw [show a.rename (fun i => i) = a from FTy.rename_id a]
     | .mu n a as => by simp only [FTy.rename, FTy.rename_ext (liftR_id (n + 1)) a, FTys.rename_id as]; rw [show a.rename (fun i => i) = a from FTy.rename_id a]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.rename, FTy.rename_id a]
     | .rcons l a r => by simp only [FTy.rename, FTy.rename_id a, FTy.rename_id r]
   theorem FTys.rename_id : ∀ a : FTys, a.rename id = a
     | .nil => rfl
@@ -199,6 +206,7 @@ mutual
     | .ex n a => by simp only [FTy.rename, FTy.rename_rename _ _ a, FTy.rename_ext (liftR_comp n f g) a]
     | .mu n a as => by simp only [FTy.rename, FTy.rename_rename _ _ a, FTy.rename_ext (liftR_comp (n + 1) f g) a, FTys.rename_rename f g as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.rename, FTy.rename_rename f g a]
     | .rcons l a r => by simp only [FTy.rename, FTy.rename_rename f g a, FTy.rename_rename f g r]
   theorem FTys.rename_rename (f g : Nat → Nat) : ∀ a : FTys, (a.rename f).rename g = a.rename fun i => g (f i)
     | .nil => rfl
@@ -229,6 +237,7 @@ mutual
     | .ex n a => by simp only [FTy.gs, FTy.gs_ext (GSub.lift_ext e n) a]
     | .mu n a as => by simp only [FTy.gs, FTy.gs_ext (GSub.lift_ext e (n + 1)) a, FTys.gs_ext e as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.gs, FTy.gs_ext e a]
     | .rcons l a r => by simp only [FTy.gs, FTy.gs_ext e a, FTy.gs_ext e r]
   theorem FTys.gs_ext {g h : GSub} (e : ∀ i, g i = h i) : ∀ a : FTys, a.gs g = a.gs h
     | .nil => rfl
@@ -252,6 +261,7 @@ mutual
     | .ex n a => by simp only [FTy.gs, FTy.rename, FTy.gs_ext (GSub.lift_ren f n) a, FTy.gs_ren _ a]
     | .mu n a as => by simp only [FTy.gs, FTy.rename, FTy.gs_ext (GSub.lift_ren f (n + 1)) a, FTy.gs_ren _ a, FTys.gs_ren f as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.gs, FTy.rename, FTy.gs_ren f a]
     | .rcons l a r => by simp only [FTy.gs, FTy.rename, FTy.gs_ren f a, FTy.gs_ren f r]
   theorem FTys.gs_ren (f : Nat → Nat) : ∀ a : FTys, a.gs (fun i => .ren (f i)) = a.rename f
     | .nil => rfl
@@ -273,6 +283,7 @@ mutual
     | .ex n a => by simp only [FTy.gs, FTy.rename, FTy.rename_gs _ _ a, FTy.gs_ext (GSub.lift_pre f g n) a]
     | .mu n a as => by simp only [FTy.gs, FTy.rename, FTy.rename_gs _ _ a, FTy.gs_ext (GSub.lift_pre f g (n + 1)) a, FTys.rename_gs f g as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.gs, FTy.rename, FTy.rename_gs f g a]
     | .rcons l a r => by simp only [FTy.gs, FTy.rename, FTy.rename_gs f g a, FTy.rename_gs f g r]
   theorem FTys.rename_gs (f : Nat → Nat) (g : GSub) : ∀ a : FTys, (a.rename f).gs g = a.gs fun i => g (f i)
     | .nil => rfl
@@ -304,6 +315,7 @@ mutual
     | .ex n a => by simp only [FTy.gs, FTy.rename, FTy.gs_rename _ _ a, FTy.gs_ext (GSub.lift_post g f n) a]
     | .mu n a as => by simp only [FTy.gs, FTy.rename, FTy.gs_rename _ _ a, FTy.gs_ext (GSub.lift_post g f (n + 1)) a, FTys.gs_rename g f as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.gs, FTy.rename, FTy.gs_rename g f a]
     | .rcons l a r => by simp only [FTy.gs, FTy.rename, FTy.gs_rename g f a, FTy.gs_rename g f r]
   theorem FTys.gs_rename (g : GSub) (f : Nat → Nat) : ∀ a : FTys, (a.gs g).rename f = a.gs fun i => (g i).rename f
     | .nil => rfl
@@ -341,6 +353,7 @@ mutual
     | .ex n a => by simp only [FTy.gs, FTy.gs_gs _ _ a, FTy.gs_ext (GImg.lift_gs g h n) a]
     | .mu n a as => by simp only [FTy.gs, FTy.gs_gs _ _ a, FTy.gs_ext (GImg.lift_gs g h (n + 1)) a, FTys.gs_gs g h as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.gs, FTy.gs_gs g h a]
     | .rcons l a r => by simp only [FTy.gs, FTy.gs_gs g h a, FTy.gs_gs g h r]
   theorem FTys.gs_gs (g h : GSub) : ∀ a : FTys, (a.gs g).gs h = a.gs fun i => (g i).gs h
     | .nil => rfl
@@ -395,6 +408,7 @@ mutual
     | .ex n a => by simp only [FTy.subst, FTy.subst_ext (FSub.lift_ext e n) a]
     | .mu n a as => by simp only [FTy.subst, FTy.subst_ext (FSub.lift_ext e (n + 1)) a, FTys.subst_ext e as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.subst, FTy.subst_ext e a]
     | .rcons l a r => by simp only [FTy.subst, FTy.subst_ext e a, FTy.subst_ext e r]
   theorem FTys.subst_ext {σ τ : FSub} (e : ∀ i, σ i = τ i) : ∀ a : FTys, a.subst σ = a.subst τ
     | .nil => rfl
@@ -416,6 +430,7 @@ mutual
     | .ex n a => by simp only [FTy.subst, FTy.rename, FTy.subst_ext (FSub.lift_ren f n) a, FTy.subst_ren _ a]
     | .mu n a as => by simp only [FTy.subst, FTy.rename, FTy.subst_ext (FSub.lift_ren f (n + 1)) a, FTy.subst_ren _ a, FTys.subst_ren f as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.subst, FTy.rename, FTy.subst_ren f a]
     | .rcons l a r => by simp only [FTy.subst, FTy.rename, FTy.subst_ren f a, FTy.subst_ren f r]
   theorem FTys.subst_ren (f : Nat → Nat) : ∀ a : FTys, a.subst (fun i => .ren (f i)) = a.rename f
     | .nil => rfl
@@ -437,6 +452,7 @@ mutual
     | .ex n a => by simp only [FTy.subst, FTy.rename, FTy.rename_subst _ _ a, FTy.subst_ext (FSub.lift_pre f σ n) a]
     | .mu n a as => by simp only [FTy.subst, FTy.rename, FTy.rename_subst _ _ a, FTy.subst_ext (FSub.lift_pre f σ (n + 1)) a, FTys.rename_subst f σ as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.subst, FTy.rename, FTy.rename_subst f σ a]
     | .rcons l a r => by simp only [FTy.subst, FTy.rename, FTy.rename_subst f σ a, FTy.rename_subst f σ r]
   theorem FTys.rename_subst (f : Nat → Nat) (σ : FSub) : ∀ a : FTys, (a.rename f).subst σ = a.subst fun i => σ (f i)
     | .nil => rfl
@@ -468,6 +484,7 @@ mutual
     | .ex n a => by simp only [FTy.subst, FTy.rename, FTy.subst_rename _ _ a, FTy.subst_ext (FSub.lift_post σ f n) a]
     | .mu n a as => by simp only [FTy.subst, FTy.rename, FTy.subst_rename _ _ a, FTy.subst_ext (FSub.lift_post σ f (n + 1)) a, FTys.subst_rename σ f as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.subst, FTy.rename, FTy.subst_rename σ f a]
     | .rcons l a r => by simp only [FTy.subst, FTy.rename, FTy.subst_rename σ f a, FTy.subst_rename σ f r]
   theorem FTys.subst_rename (σ : FSub) (f : Nat → Nat) : ∀ a : FTys, (a.subst σ).rename f = a.subst fun i => (σ i).rename f
     | .nil => rfl
@@ -510,6 +527,7 @@ mutual
     | .ex n a => by simp only [FTy.gs, FTy.subst, FTy.gs_subst _ _ a, FTy.subst_ext (GImg.lift_subst g τ n) a]
     | .mu n a as => by simp only [FTy.gs, FTy.subst, FTy.gs_subst _ _ a, FTy.subst_ext (GImg.lift_subst g τ (n + 1)) a, FTys.gs_subst g τ as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.gs, FTy.subst, FTy.gs_subst g τ a]
     | .rcons l a r => by simp only [FTy.gs, FTy.subst, FTy.gs_subst g τ a, FTy.gs_subst g τ r]
   theorem FTys.gs_subst (g : GSub) (τ : FSub) : ∀ a : FTys, (a.gs g).subst τ = a.subst fun i => (g i).subst τ
     | .nil => rfl
@@ -575,6 +593,7 @@ mutual
     | .ex n a => by simp only [FTy.subst, FTy.gs, FTy.subst_gs _ _ a, FTy.subst_ext (Img.lift_gs σ h n) a]
     | .mu n a as => by simp only [FTy.subst, FTy.gs, FTy.subst_gs _ _ a, FTy.subst_ext (Img.lift_gs σ h (n + 1)) a, FTys.subst_gs σ h as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.subst, FTy.gs, FTy.subst_gs σ h a]
     | .rcons l a r => by simp only [FTy.subst, FTy.gs, FTy.subst_gs σ h a, FTy.subst_gs σ h r]
   theorem FTys.subst_gs (σ : FSub) (h : GSub) : ∀ a : FTys, (a.subst σ).gs h = a.subst fun i => (σ i).gs h
     | .nil => rfl
@@ -647,6 +666,7 @@ mutual
     | .ex n a => by simp only [FTy.subst, FTy.subst_subst _ _ a, FTy.subst_ext (Img.lift_subst σ τ n) a]
     | .mu n a as => by simp only [FTy.subst, FTy.subst_subst _ _ a, FTy.subst_ext (Img.lift_subst σ τ (n + 1)) a, FTys.subst_subst σ τ as]
     | .rnil => rfl
+    | .sum a => by simp only [FTy.subst, FTy.subst_subst σ τ a]
     | .rcons l a r => by simp only [FTy.subst, FTy.subst_subst σ τ a, FTy.subst_subst σ τ r]
   theorem FTys.subst_subst (σ τ : FSub) : ∀ a : FTys, (a.subst σ).subst τ = a.subst fun i => (σ i).subst τ
     | .nil => rfl
@@ -765,7 +785,47 @@ theorem FTy.lookup_subst (σ : FSub) (l : Label) : ∀ {a A : FTy}, a.lookup l =
       split at h
       · rename_i e; cases h; simp [e]
       · rename_i e; simp [e, FTy.lookup_subst σ l h]
-  | .var _ _, _, h | .int, _, h | .arr _ _, _, h | .all _ _, _, h | .ex _ _, _, h | .mu _ _ _, _, h | .rnil, _, h => by
+  | .var _ _, _, h | .int, _, h | .arr _ _, _, h | .all _ _, _, h | .ex _ _, _, h | .mu _ _ _, _, h | .sum _, _, h | .rnil, _, h => by
       simp [FTy.lookup] at h
+
+/-! ## Sums -/
+
+/-- What handles each alternative, with a result of type `t`. The empty `∀` is there because functions of the source
+language always have one. -/
+def FTy.handlers : FTy → FTy → FTy
+  | .rcons l a r, t => .rcons l (.all 0 (.arr a t)) (r.handlers t)
+  | _, _ => .rnil
+
+theorem FSub.lift_zero (σ : FSub) (i : Nat) : σ.lift 0 i = σ i := by
+  simp only [FSub.lift, Nat.not_lt_zero, ite_false, Nat.sub_zero]; exact Img.rename_zero _
+
+theorem FTy.handlers_lookup (t : FTy) (l : Label) : ∀ {r a : FTy}, r.lookup l = some a →
+    (r.handlers t).lookup l = some (.all 0 (.arr a t))
+  | .rcons l' b r, a, h => by
+      simp only [FTy.lookup] at h
+      simp only [FTy.handlers, FTy.lookup]
+      split at h
+      · rename_i e; cases h; simp [e]
+      · rename_i e; simp [e, FTy.handlers_lookup t l h]
+  | .var _ _, _, h | .int, _, h | .arr _ _, _, h | .all _ _, _, h | .ex _ _, _, h | .mu _ _ _, _, h | .sum _, _, h
+  | .rnil, _, h => by simp [FTy.lookup] at h
+
+/-- Only alternatives: a record type written out. -/
+def FTy.closed : FTy → Bool
+  | .rnil => true
+  | .rcons _ _ r => r.closed
+  | _ => false
+
+theorem FTy.closed_subst (σ : FSub) : ∀ {r : FTy}, r.closed = true → (r.subst σ).closed = true
+  | .rnil, _ => rfl
+  | .rcons _ _ r, h => FTy.closed_subst σ (r := r) h
+  | .var _ _, h | .int, h | .arr _ _, h | .all _ _, h | .ex _ _, h | .mu _ _ _, h | .sum _, h => by cases h
+
+theorem FTy.handlers_subst (σ : FSub) (t : FTy) : ∀ {r : FTy}, r.closed = true →
+    (r.handlers t).subst σ = (r.subst σ).handlers (t.subst σ)
+  | .rnil, _ => rfl
+  | .rcons l a r, h => by
+      simp only [FTy.handlers, FTy.subst, FTy.handlers_subst σ t (r := r) h, FTy.subst_ext (FSub.lift_zero σ)]
+  | .var _ _, h | .int, h | .arr _ _, h | .all _ _, h | .ex _ _, h | .mu _ _ _, h | .sum _, h => by cases h
 
 end OneML.Fw

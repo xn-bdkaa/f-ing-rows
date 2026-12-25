@@ -29,6 +29,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.rename, ATy.rename_ext h x]
     | .str r => by simp only [STy.rename, Row.rename_ext h r]
+    | .sum r => by simp only [STy.rename, Row.rename_ext h r]
     | .fn ks s x => by simp only [STy.rename, STy.rename_ext (liftR_ext h _) s, ATy.rename_ext (liftR_ext h _) x]
     | .mu n b as => by simp only [STy.rename, STy.rename_ext (liftR_ext h _) b, STys.rename_ext h as]
     | .pfn ks s t => by simp only [STy.rename, STy.rename_ext (liftR_ext h _) s, STy.rename_ext (liftR_ext h _) t]
@@ -53,6 +54,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.rename, ATy.rename_id x]
     | .str r => by simp only [STy.rename, Row.rename_id r]
+    | .sum r => by simp only [STy.rename, Row.rename_id r]
     | .fn ks s x => by simp only [STy.rename, STy.rename_id s, STy.rename_ext (liftR_id _) s, ATy.rename_id x, ATy.rename_ext (liftR_id _) x]
     | .mu n b as => by simp only [STy.rename, STy.rename_id b, STy.rename_ext (liftR_id _) b, STys.rename_id as]
     | .pfn ks s t => by simp only [STy.rename, STy.rename_id s, STy.rename_ext (liftR_id _) s, STy.rename_id t, STy.rename_ext (liftR_id _) t]
@@ -77,6 +79,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.rename, ATy.rename_rename f g x]
     | .str r => by simp only [STy.rename, Row.rename_rename f g r]
+    | .sum r => by simp only [STy.rename, Row.rename_rename f g r]
     | .fn ks s x => by simp only [STy.rename, STy.rename_rename _ _ s, STy.rename_ext (liftR_comp _ f g) s, ATy.rename_rename _ _ x, ATy.rename_ext (liftR_comp _ f g) x]
     | .mu n b as => by simp only [STy.rename, STy.rename_rename _ _ b, STy.rename_ext (liftR_comp _ f g) b, STys.rename_rename f g as]
     | .pfn ks s t => by simp only [STy.rename, STy.rename_rename _ _ s, STy.rename_ext (liftR_comp _ f g) s, STy.rename_rename _ _ t, STy.rename_ext (liftR_comp _ f g) t]
@@ -113,6 +116,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.gs, ATy.gs_ext e x]
     | .str r => by simp only [STy.gs, Row.gs_ext e r]
+    | .sum r => by simp only [STy.gs, Row.gs_ext e r]
     | .fn ks s x => by simp only [STy.gs, STy.gs_ext (e.lift _) s, ATy.gs_ext (e.lift _) x]
     | .mu n b as => by simp only [STy.gs, STy.gs_ext (e.lift _) b, STys.gs_ext e as]
     | .pfn ks s t => by simp only [STy.gs, STy.gs_ext (e.lift _) s, STy.gs_ext (e.lift _) t]
@@ -150,6 +154,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.gs, STy.rename, ATy.gs_ren f x]
     | .str r => by simp only [STy.gs, STy.rename, Row.gs_ren f r]
+    | .sum r => by simp only [STy.gs, STy.rename, Row.gs_ren f r]
     | .fn ks s x => by simp only [STy.gs, STy.rename, STy.gs_ren (liftR ks.length f) s, STy.gs_ext (GSub.lift_ren f _) s, ATy.gs_ren (liftR ks.length f) x, ATy.gs_ext (GSub.lift_ren f _) x]
     | .mu n b as => by simp only [STy.gs, STy.rename, STy.gs_ren (liftR (muK n).length f) b, STy.gs_ext (GSub.lift_ren f _) b, STys.gs_ren f as]
     | .pfn ks s t => by simp only [STy.gs, STy.rename, STy.gs_ren (liftR ks.length f) s, STy.gs_ext (GSub.lift_ren f _) s, STy.gs_ren (liftR ks.length f) t, STy.gs_ext (GSub.lift_ren f _) t]
@@ -187,6 +192,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.gs, STy.rename, ATy.rename_gs f g x]
     | .str r => by simp only [STy.gs, STy.rename, Row.rename_gs f g r]
+    | .sum r => by simp only [STy.gs, STy.rename, Row.rename_gs f g r]
     | .fn ks s x => by simp only [STy.gs, STy.rename, STy.rename_gs _ _ s, STy.gs_ext (GSub.lift_pre f g _) s, ATy.rename_gs _ _ x, ATy.gs_ext (GSub.lift_pre f g _) x]
     | .mu n b as => by simp only [STy.gs, STy.rename, STy.rename_gs _ _ b, STy.gs_ext (GSub.lift_pre f g _) b, STys.rename_gs f g as]
     | .pfn ks s t => by simp only [STy.gs, STy.rename, STy.rename_gs _ _ s, STy.gs_ext (GSub.lift_pre f g _) s, STy.rename_gs _ _ t, STy.gs_ext (GSub.lift_pre f g _) t]
@@ -228,6 +234,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.gs, STy.rename, ATy.gs_rename g f x]
     | .str r => by simp only [STy.gs, STy.rename, Row.gs_rename g f r]
+    | .sum r => by simp only [STy.gs, STy.rename, Row.gs_rename g f r]
     | .fn ks s x => by simp only [STy.gs, STy.rename, STy.gs_rename _ _ s, STy.gs_ext (GSub.lift_post g f _) s, ATy.gs_rename _ _ x, ATy.gs_ext (GSub.lift_post g f _) x]
     | .mu n b as => by simp only [STy.gs, STy.rename, STy.gs_rename _ _ b, STy.gs_ext (GSub.lift_post g f _) b, STys.gs_rename g f as]
     | .pfn ks s t => by simp only [STy.gs, STy.rename, STy.gs_rename _ _ s, STy.gs_ext (GSub.lift_post g f _) s, STy.gs_rename _ _ t, STy.gs_ext (GSub.lift_post g f _) t]
@@ -290,6 +297,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.gs, ATy.gs_gs g h x]
     | .str r => by simp only [STy.gs, Row.gs_gs g h r]
+    | .sum r => by simp only [STy.gs, Row.gs_gs g h r]
     | .fn ks s x => by simp only [STy.gs, STy.gs_gs _ _ s, STy.gs_ext (GSub.lift_comp g h _) s, ATy.gs_gs _ _ x, ATy.gs_ext (GSub.lift_comp g h _) x]
     | .mu n b as => by simp only [STy.gs, STy.gs_gs _ _ b, STy.gs_ext (GSub.lift_comp g h _) b, STys.gs_gs g h as]
     | .pfn ks s t => by simp only [STy.gs, STy.gs_gs _ _ s, STy.gs_ext (GSub.lift_comp g h _) s, STy.gs_gs _ _ t, STy.gs_ext (GSub.lift_comp g h _) t]
@@ -365,6 +373,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.subst, ATy.subst_ext e x]
     | .str r => by simp only [STy.subst, Row.subst_ext e r]
+    | .sum r => by simp only [STy.subst, Row.subst_ext e r]
     | .fn ks s x => by simp only [STy.subst, STy.subst_ext (e.lift _) s, ATy.subst_ext (e.lift _) x]
     | .mu n b as => by simp only [STy.subst, STy.subst_ext (e.lift _) b, STys.subst_ext e as]
     | .pfn ks s t => by simp only [STy.subst, STy.subst_ext (e.lift _) s, STy.subst_ext (e.lift _) t]
@@ -401,6 +410,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.subst, STy.rename, ATy.subst_ren f x]
     | .str r => by simp only [STy.subst, STy.rename, Row.subst_ren f r]
+    | .sum r => by simp only [STy.subst, STy.rename, Row.subst_ren f r]
     | .fn ks s x => by simp only [STy.subst, STy.rename, STy.subst_ren (liftR ks.length f) s, STy.subst_ext (Subst.lift_ren f _) s, ATy.subst_ren (liftR ks.length f) x, ATy.subst_ext (Subst.lift_ren f _) x]
     | .mu n b as => by simp only [STy.subst, STy.rename, STy.subst_ren (liftR (muK n).length f) b, STy.subst_ext (Subst.lift_ren f _) b, STys.subst_ren f as]
     | .pfn ks s t => by simp only [STy.subst, STy.rename, STy.subst_ren (liftR ks.length f) s, STy.subst_ext (Subst.lift_ren f _) s, STy.subst_ren (liftR ks.length f) t, STy.subst_ext (Subst.lift_ren f _) t]
@@ -436,6 +446,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.subst, STy.rename, ATy.rename_subst f σ x]
     | .str r => by simp only [STy.subst, STy.rename, Row.rename_subst f σ r]
+    | .sum r => by simp only [STy.subst, STy.rename, Row.rename_subst f σ r]
     | .fn ks s x => by simp only [STy.subst, STy.rename, STy.rename_subst _ _ s, STy.subst_ext (Subst.lift_pre f σ _) s, ATy.rename_subst _ _ x, ATy.subst_ext (Subst.lift_pre f σ _) x]
     | .mu n b as => by simp only [STy.subst, STy.rename, STy.rename_subst _ _ b, STy.subst_ext (Subst.lift_pre f σ _) b, STys.rename_subst f σ as]
     | .pfn ks s t => by simp only [STy.subst, STy.rename, STy.rename_subst _ _ s, STy.subst_ext (Subst.lift_pre f σ _) s, STy.rename_subst _ _ t, STy.subst_ext (Subst.lift_pre f σ _) t]
@@ -476,6 +487,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.subst, STy.rename, ATy.subst_rename σ f x]
     | .str r => by simp only [STy.subst, STy.rename, Row.subst_rename σ f r]
+    | .sum r => by simp only [STy.subst, STy.rename, Row.subst_rename σ f r]
     | .fn ks s x => by simp only [STy.subst, STy.rename, STy.subst_rename _ _ s, STy.subst_ext (Subst.lift_post σ f _) s, ATy.subst_rename _ _ x, ATy.subst_ext (Subst.lift_post σ f _) x]
     | .mu n b as => by simp only [STy.subst, STy.rename, STy.subst_rename _ _ b, STy.subst_ext (Subst.lift_post σ f _) b, STys.subst_rename σ f as]
     | .pfn ks s t => by simp only [STy.subst, STy.rename, STy.subst_rename _ _ s, STy.subst_ext (Subst.lift_post σ f _) s, STy.subst_rename _ _ t, STy.subst_ext (Subst.lift_post σ f _) t]
@@ -546,6 +558,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.gs, STy.subst, ATy.gs_subst g τ x]
     | .str r => by simp only [STy.gs, STy.subst, Row.gs_subst g τ r]
+    | .sum r => by simp only [STy.gs, STy.subst, Row.gs_subst g τ r]
     | .fn ks s x => by simp only [STy.gs, STy.subst, STy.gs_subst _ _ s, STy.subst_ext (GSub.lift_thenSubst g τ _) s, ATy.gs_subst _ _ x, ATy.subst_ext (GSub.lift_thenSubst g τ _) x]
     | .mu n b as => by simp only [STy.gs, STy.subst, STy.gs_subst _ _ b, STy.subst_ext (GSub.lift_thenSubst g τ _) b, STys.gs_subst g τ as]
     | .pfn ks s t => by simp only [STy.gs, STy.subst, STy.gs_subst _ _ s, STy.subst_ext (GSub.lift_thenSubst g τ _) s, STy.gs_subst _ _ t, STy.subst_ext (GSub.lift_thenSubst g τ _) t]
@@ -617,6 +630,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.subst, STy.gs, ATy.subst_gs σ h x]
     | .str r => by simp only [STy.subst, STy.gs, Row.subst_gs σ h r]
+    | .sum r => by simp only [STy.subst, STy.gs, Row.subst_gs σ h r]
     | .fn ks s x => by simp only [STy.subst, STy.gs, STy.subst_gs _ _ s, STy.subst_ext (Subst.lift_thenGs σ h _) s, ATy.subst_gs _ _ x, ATy.subst_ext (Subst.lift_thenGs σ h _) x]
     | .mu n b as => by simp only [STy.subst, STy.gs, STy.subst_gs _ _ b, STy.subst_ext (Subst.lift_thenGs σ h _) b, STys.subst_gs σ h as]
     | .pfn ks s t => by simp only [STy.subst, STy.gs, STy.subst_gs _ _ s, STy.subst_ext (Subst.lift_thenGs σ h _) s, STy.subst_gs _ _ t, STy.subst_ext (Subst.lift_thenGs σ h _) t]
@@ -706,6 +720,7 @@ mutual
     | .int | .bool => rfl
     | .typ x => by simp only [STy.subst, ATy.subst_subst σ τ x]
     | .str r => by simp only [STy.subst, Row.subst_subst σ τ r]
+    | .sum r => by simp only [STy.subst, Row.subst_subst σ τ r]
     | .fn ks s x => by simp only [STy.subst, STy.subst_subst _ _ s, STy.subst_ext (Subst.lift_comp σ τ _) s, ATy.subst_subst _ _ x, ATy.subst_ext (Subst.lift_comp σ τ _) x]
     | .mu n b as => by simp only [STy.subst, STy.subst_subst _ _ b, STy.subst_ext (Subst.lift_comp σ τ _) b, STys.subst_subst σ τ as]
     | .pfn ks s t => by simp only [STy.subst, STy.subst_subst _ _ s, STy.subst_ext (Subst.lift_comp σ τ _) s, STy.subst_subst _ _ t, STy.subst_ext (Subst.lift_comp σ τ _) t]

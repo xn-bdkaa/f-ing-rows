@@ -28,6 +28,7 @@ mutual
     | .str r => by simp only [STy.rename, STy.wt, Row.wt_rename b u f r]
     | .fn ks s x => by simp only [STy.rename, STy.wt, STy.wt_rename b u _ s, ATy.wt_rename b u _ x]
     | .mu n c as => by simp only [STy.rename, STy.wt, STy.wt_rename b u _ c, STys.wt_rename b u f as]
+    | .sum r => by simp only [STy.rename, STy.wt, Row.wt_rename b u f r]
     | .pfn ks s x => by simp only [STy.rename, STy.wt, STy.wt_rename b u _ s, STy.wt_rename b u _ x]
   theorem STys.wt_rename (b : Kind → Nat) (u : Nat) (f : Nat → Nat) : ∀ s : STys, (s.rename f).wt b u = s.wt b u
     | .nil => rfl
@@ -61,6 +62,7 @@ mutual
     | .mu _ c as, h => by
         simp only [STy.small, Bool.and_eq_true] at h
         simp only [STy.wt, STy.small_wt b c h.1, STys.small_wt b as h.2]
+    | .sum r, h => by simp only [STy.wt, Row.small_wt b r h]
     | .pfn _ _ _, h => by cases h
   theorem STys.small_wt (b : Kind → Nat) : ∀ s : STys, s.small = true → s.wt b 0 = 0
     | .nil, _ => rfl
@@ -105,6 +107,7 @@ mutual
         simp only [STy.plain, Bool.and_eq_true] at h
         simp only [STy.wt, ksum_rowOne h.1.1, STy.plain_wt s w.1 h.1.2, ATy.plain_wt x w.2 h.2]
     | _, .mu _ c as, w, _ => by simp only [STy.wt, STy.small_wt _ c w.1.1, STys.small_wt _ as w.2.2.1]
+    | _, .sum r, w, h => by simp only [STy.wt, Row.plain_wt r w.2 h]
     | _, .pfn ks s x, w, h => by
         simp only [STy.plain, Bool.and_eq_true] at h
         simp only [STy.wt, ksum_rowOne h.1.1, STy.plain_wt s w.1 h.1.2, STy.plain_wt x w.2 h.2]
@@ -156,6 +159,7 @@ mutual
     | σ, Γ, Δ, .mu n c as, w, _, h => by
         have m : (STy.mu n c as).small = true := by simp only [STy.small, Bool.and_eq_true]; exact ⟨h.1.1, h.2.2.1⟩
         rw [STy.small_wt b _ (STy.small_subst _ w h m), STy.small_wt b _ m]
+    | _, _, _, .sum r, w, l, h => by simp only [STy.subst, STy.wt, Row.wt_subst r w l h.2]
     | _, _, _, .pfn ks s x, w, l, h => by
         simp only [STy.subst, STy.wt, STy.wt_subst s (w.lift ks) (l.lift ks) h.1,
           STy.wt_subst x (w.lift ks) (l.lift ks) h.2]
@@ -324,6 +328,7 @@ mutual
     | .bool, s, _, _, _ => by simp only [find]
     | .fn _ _ _, s, _, _, _ => by simp only [find]
     | .mu _ _ _, s, _, _, _ => by simp only [find]
+    | .sum _, s, _, _, _ => by simp only [find]
   theorem findR_budget {b b' : W3} {Γ : KCtx} {i u d : Nat} {ps : List Nat} : ∀ (r' r : Row), r.WK Γ →
       Le3 (add3 r.w3 r'.w3) b → Le3 (add3 r.w3 r'.w3) b' → findR b Γ i u d ps r r' = findR b' Γ i u d ps r r'
     | .nil, r, _, _, _ => by simp only [findR]

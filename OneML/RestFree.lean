@@ -30,6 +30,7 @@ mutual
     | .typ x => x.Expl
     | .str r => r.Expl
     | .fn ks s x => AllTy ks ∧ Declared ks s ∧ s.Expl ∧ x.Expl
+    | .sum r => r.Expl
     | .pfn ks s t => AllTy ks ∧ Declared ks s ∧ s.Expl ∧ t.Expl
   def ATy.Expl : ATy → Prop
     | .ex ks s => AllTy ks ∧ Declared ks s ∧ s.Expl
@@ -49,6 +50,7 @@ mutual
     | .typ x => x.Expl
     | .str r => r.Given
     | .fn ks s x => AllTy ks ∧ Declared ks s ∧ s.Expl ∧ x.Given
+    | .sum r => r.Given
     | .pfn ks s t => AllTy ks ∧ Declared ks s ∧ s.Expl ∧ t.Given
   def ATy.Given : ATy → Prop
     | .ex ks s => AllTy ks ∧ s.Given
@@ -70,6 +72,7 @@ mutual
     | .str r, h => Row.Expl.given (r := r) h
     | .fn _ _ x, h => ⟨h.1, h.2.1, h.2.2.1, ATy.Expl.given (x := x) h.2.2.2⟩
     | .mu _ _ _, _ => trivial
+    | .sum r, h => Row.Expl.given (r := r) h
     | .pfn _ _ t, h => ⟨h.1, h.2.1, h.2.2.1, STy.Expl.given (s := t) h.2.2.2⟩
   theorem ATy.Expl.given : ∀ {x : ATy}, x.Expl → x.Given
     | .ex _ s, h => ⟨h.1, STy.Expl.given (s := s) h.2.2⟩
@@ -91,6 +94,7 @@ mutual
     | .str r, h => Row.Expl.decl (r := r) h
     | .fn _ s x, h => ⟨h.2.1, STy.Expl.decl (s := s) h.2.2.1, (ATy.Expl.sig (x := x) h.2.2.2).decl⟩
     | .mu _ _ _, _ => trivial
+    | .sum r, h => Row.Expl.decl (r := r) h
     | .pfn _ s t, h => ⟨h.2.1, STy.Expl.decl (s := s) h.2.2.1, STy.Expl.decl (s := t) h.2.2.2⟩
   theorem ATy.Expl.sig : ∀ {x : ATy}, x.Expl → x.Sig
     | .ex _ s, h => ⟨h.2.1, STy.Expl.decl (s := s) h.2.2⟩
@@ -112,6 +116,7 @@ mutual
     | .str r, h => Row.Given.decl (r := r) h
     | .fn _ s x, h => ⟨h.2.1, STy.Expl.decl (s := s) h.2.2.1, ATy.Given.decl (x := x) h.2.2.2⟩
     | .mu _ _ _, _ => trivial
+    | .sum r, h => Row.Given.decl (r := r) h
     | .pfn _ s t, h => ⟨h.2.1, STy.Expl.decl (s := s) h.2.2.1, STy.Given.decl (s := t) h.2.2.2⟩
   theorem ATy.Given.decl : ∀ {x : ATy}, x.Given → x.Decl
     | .ex _ s, h => STy.Given.decl (s := s) h.2
@@ -160,6 +165,7 @@ mutual
         obtain ⟨⟨rfl, hs⟩, hx⟩ := h
         exact ⟨.nil, .nil _, STy.expl_of_small s hs, ATy.expl_of_small x hx⟩
     | .mu _ _ _, _ => trivial
+    | .sum r, h => Row.expl_of_small r h
     | .pfn _ _ _, h => by cases h
   theorem ATy.expl_of_small : ∀ x : ATy, x.small = true → x.Expl
     | .ex ks s, h => by
@@ -188,6 +194,7 @@ mutual
     | .str r, f, h => Row.Expl.rename (r := r) f h
     | .fn _ s x, f, h => ⟨h.1, h.2.1.rename f, STy.Expl.rename (s := s) _ h.2.2.1, ATy.Expl.rename (x := x) _ h.2.2.2⟩
     | .mu _ _ _, _, _ => trivial
+    | .sum r, f, h => Row.Expl.rename (r := r) f h
     | .pfn _ s x, f, h => ⟨h.1, h.2.1.rename f, STy.Expl.rename (s := s) _ h.2.2.1, STy.Expl.rename (s := x) _ h.2.2.2⟩
   theorem ATy.Expl.rename : ∀ {x : ATy} (f : Nat → Nat), x.Expl → (x.rename f).Expl
     | .ex _ s, f, h => ⟨h.1, h.2.1.rename f, STy.Expl.rename (s := s) _ h.2.2⟩
@@ -209,6 +216,7 @@ mutual
     | .str r, f, h => Row.Given.rename (r := r) f h
     | .fn _ s x, f, h => ⟨h.1, h.2.1.rename f, STy.Expl.rename (s := s) _ h.2.2.1, ATy.Given.rename (x := x) _ h.2.2.2⟩
     | .mu _ _ _, _, _ => trivial
+    | .sum r, f, h => Row.Given.rename (r := r) f h
     | .pfn _ s x, f, h => ⟨h.1, h.2.1.rename f, STy.Expl.rename (s := s) _ h.2.2.1, STy.Given.rename (s := x) _ h.2.2.2⟩
   theorem ATy.Given.rename : ∀ {x : ATy} (f : Nat → Nat), x.Given → (x.rename f).Given
     | .ex _ s, f, h => ⟨h.1, STy.Given.rename (s := s) _ h.2⟩
@@ -231,6 +239,7 @@ mutual
     | .fn ks s x, σ, _, _, h, w, k => ⟨h.1, h.2.1.subst σ, STy.Expl.subst (s := s) h.2.2.1 (w.lift ks) k.1,
         ATy.Expl.subst (x := x) h.2.2.2 (w.lift ks) k.2⟩
     | .mu _ _ _, _, _, _, _, _, _ => trivial
+    | .sum r, _, _, _, h, w, k => Row.Expl.subst (r := r) h w k.2
     | .pfn ks s x, σ, _, _, h, w, k => ⟨h.1, h.2.1.subst σ, STy.Expl.subst (s := s) h.2.2.1 (w.lift ks) k.1,
         STy.Expl.subst (s := x) h.2.2.2 (w.lift ks) k.2⟩
   theorem ATy.Expl.subst : ∀ {x : ATy} {σ : Subst} {Γ Δ : KCtx}, x.Expl → σ.WK Γ Δ → x.WK Γ → (x.subst σ).Expl
@@ -254,6 +263,7 @@ mutual
     | .fn ks s x, σ, _, _, h, w, k => ⟨h.1, h.2.1.subst σ, STy.Expl.subst (s := s) h.2.2.1 (w.lift ks) k.1,
         ATy.Given.subst (x := x) h.2.2.2 (w.lift ks) k.2⟩
     | .mu _ _ _, _, _, _, _, _, _ => trivial
+    | .sum r, _, _, _, h, w, k => Row.Given.subst (r := r) h w k.2
     | .pfn ks s x, σ, _, _, h, w, k => ⟨h.1, h.2.1.subst σ, STy.Expl.subst (s := s) h.2.2.1 (w.lift ks) k.1,
         STy.Given.subst (s := x) h.2.2.2 (w.lift ks) k.2⟩
   theorem ATy.Given.subst : ∀ {x : ATy} {σ : Subst} {Γ Δ : KCtx}, x.Given → σ.WK Γ Δ → x.WK Γ → (x.subst σ).Given
@@ -284,6 +294,18 @@ theorem SubR.look {Γ : KCtx} {r : Row} {l : Label} {c' : STy} : ∀ {r' : Row},
   | .tail (.nest r'), .nest h', h => by
       refine SubR.look h' ?_
       simpa [Row.look, Row.access, Tail.access, Function.comp_def] using h
+
+/-- The larger sum has every alternative of the smaller. -/
+theorem SubV.look {Γ : KCtx} {r' : Row} {l : Label} {c : STy} : ∀ {r : Row}, SubV Γ r r' →
+    r.look l = some c → ∃ c', r'.look l = some c' ∧ Sub Γ c c'
+  | _, .nil, h => by simp [Row.look, Row.access] at h
+  | .cons k _ _, .cons hac hs h', h => by
+      simp only [Row.look, Row.access] at h
+      split at h
+      · cases h
+      · split at h
+        · rename_i e; cases h; subst e; exact ⟨_, by simp [Row.look, hac], hs⟩
+        · exact SubV.look h' h
 
 /-- A hidden type cannot be equivalent to anything from outside its binder. -/
 theorem Root.not_mutual {i u d : Nat} {ps : List Nat} {b : STy} (h : Root i u d ps b) : ps = [] →
@@ -389,6 +411,17 @@ mutual
             exact ⟨⟨trivial, small_mutual s s' k₁ h₁ hs hb.2.2.1 ⟨fb.1.1, fb.2.1⟩⟩,
               small_mutualA x x' h₂ k₂ hx hb.2.2.2 ⟨fb.1.2, fb.2.2⟩⟩
     | _, .mu _ _ _, _, h, _, ha, _, _ => by cases h; exact ha
+    | _, .sum r, _, h, h', ha, hb, fb => by
+        cases h with
+        | @sum _ _ r' h₁ => cases h' with
+          | sum h₂ =>
+            refine (Row.small_iff r').mpr ⟨fun g hg => ?_, ((Row.expl_iff r').mp hb).2⟩
+            have hc' := fb.2.1.look hg
+            obtain ⟨c, hc, hs'⟩ := h₂.look hc'
+            obtain ⟨d, hd, hs⟩ := h₁.look hc
+            rw [hc'] at hd; cases hd
+            have := Row.look_size (fun _ => 0) 1 hc
+            exact small_mutual c g.2 hs hs' (Row.look_small ha hc) (Row.Expl.look hb hc') (Row.look_fineV fb hc')
     | _, .pfn _ _ _, _, _, _, ha, _, _ => by cases ha
   termination_by _ a => a.wt (fun _ => 0) 1
   decreasing_by all_goals simp only [STy.wt]; omega
@@ -443,6 +476,11 @@ mutual
           (SubA.exact h₂ (ATy.Given.subst hs.2.2.2 (hv.inst _).wk fs.1.2) ht.2.2.2
             (ATy.Fine.subst (hv.inst _) ⟨fs.1.2, fs.2.2⟩) ⟨ft.1.2, ft.2.2⟩)
     | _, _, _, .mu, _, _, _, _ => .mu
+    | _, _, _, .sum h, hs, ht, fs, ft => by
+        have key := SubV.exact h hs ht fs.1.2 fs.2.2 ft
+        refine .sum (fun l c hc => (key l c hc).elim fun c h => by rw [h.1]; rfl) (fun l c c' hc hc' => ?_)
+        obtain ⟨d, hd, hx⟩ := key l c hc
+        rw [hc'] at hd; cases hd; exact hx
     | _, _, _, .pfn w hw h₁ h₂, hs, ht, fs, ft => by
         have hv := Wits.ok_iff.mp hw
         exact .pfn w hv (exact_restFree hs.1 hs.2.1)
@@ -483,6 +521,20 @@ mutual
           simp [Row.look, Row.access, Tail.access, Function.comp_def]
         have ih := SubR.exact h hr hr' fr k' w'
         exact fun l c' hc => ih l c' (e l ▸ hc)
+  theorem SubV.exact : ∀ {Γ : KCtx} {r r' : Row}, SubV Γ r r' → r.Given → r'.Expl → r.WK Γ → r.WF Γ →
+      (STy.sum r').Fine Γ → ∀ l c, r.look l = some c → ∃ c', r'.look l = some c' ∧ SubX Γ c c'
+    | _, _, _, .nil, _, _, _, _, _ => fun l c' h => by simp [Row.look, Row.access] at h
+    | Γ, .cons k s r₂, r', .cons hac h h', hr, hr', kr, wr, fr' => by
+        have ih := SubV.exact h' hr.2 hr' kr.2 wr.2 fr'
+        have hl := show r'.look k = _ by simp [Row.look, hac]; rfl
+        have hx := Sub.exact h hr.1 (Row.Expl.look hr' hl) ⟨kr.1, wr.1⟩ (Row.look_fineV fr' hl)
+        intro l c hc
+        simp only [Row.look, Row.access] at hc
+        split at hc
+        · cases hc
+        · split at hc
+          · rename_i e; cases hc; subst e; exact ⟨_, hl, hx⟩
+          · exact ih l c hc
 end
 
 /-- **Without rests, the checker accepts exactly what the rules allow.** -/

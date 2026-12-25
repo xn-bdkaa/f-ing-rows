@@ -27,6 +27,8 @@ mutual
     /-- Type components are compared both ways. -/
     | typ {Γ x y} : SubA Γ x y → SubA Γ y x → Sub Γ (.typ x) (.typ y)
     | str {Γ r r'} : SubR Γ r r' → Sub Γ (.str r) (.str r')
+    /-- Fewer alternatives fit where more are expected. -/
+    | sum {Γ r r'} : SubV Γ r r' → Sub Γ (.sum r) (.sum r')
     | fn {Γ ks s x ks' s' x'} (w : Wits) : w.ok (ks' ++ Γ) ks = true →
         Sub (ks' ++ Γ) s' (s.subst (w.inst ks.length ks'.length)) →
         SubA (ks' ++ Γ) (x.subst (w.inst ks.length ks'.length)) x' →
@@ -51,6 +53,11 @@ mutual
         SubR Γ r (.cons l t rest)
     | rest {Γ r j} : r.rest = some j → SubR Γ r (.tail (.var j))
     | nest {Γ r r'} : SubR Γ r r' → SubR Γ r (.tail (.nest r'))
+  /-- Every alternative of `r` is in `r'`. -/
+  inductive SubV : KCtx → Row → Row → Prop
+    | nil {Γ r'} : SubV Γ .nil r'
+    | cons {Γ r' l s rest p t} : r'.access l = some (p, t) → Sub Γ s t → SubV Γ rest r' →
+        SubV Γ (.cons l s rest) r'
 end
 
 /-- The variable `x` has type `s`. -/
