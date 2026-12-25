@@ -1,122 +1,92 @@
 import OneML.Kinding
 
-/-! # OneML: the checker's coercions are well-typed (`sub_typed`, `subA_typed`) -/
+/-! # OneML: the checker's coercions are well-typed (`sub_typed`, `subA_typed`)
+
+The choices need no argument of their own: the checker verifies every one before using it (`choose_ok`). -/
 
 namespace OneML
 
-open RowModules (Label FTy Tm)
-open RowModules.FCtx (shift)
-
-/-! ## The choices are well-kinded -/
+open Fw (FTy FTys Tm)
+open Fw.FCtx (shift)
 
 theorem orElse_some {α} {a b : Option α} {x : α} (h : (a <|> b) = some x) : a = some x ∨ b = some x := by
   cases a with
   | none => exact .inr (by simpa using h)
   | some y => exact .inl (by simpa using h)
 
-theorem Row.leftover_wk {Γ : KCtx} {r : Row} (r' : Row) (L : List Label) (h : r.WK Γ) :
-    (r.leftover r' L).WK Γ := by
-  have ⟨hf, ht⟩ := (Row.wk_iff Γ r).mp h
-  have key : (Row.ofFlat (r.fields.filter fun f => !(r'.labels.contains f.1) && !(L.contains f.1))
-      r.rest).WK Γ := Row.ofFlat_wk (fun f hm => hf f (List.mem_filter.mp hm).1) ht
-  unfold Row.leftover
-  dsimp only
-  split
-  · rename_i j _ hj; exact ht j hj
-  · exact key
+theorem Wits.ofList_append_lt {cs ds : List Choice} {i : Nat} (h : i < cs.length) :
+    (Wits.ofList (cs ++ ds)).ty i = (Wits.ofList cs).ty i ∧ (Wits.ofList (cs ++ ds)).row i = (Wits.ofList cs).row i := by
+  simp only [Wits.ofList, List.getElem?_append_left h, and_self]
 
-mutual
-  theorem STy.findTy_wk {Γ : KCtx} {i : Nat} : ∀ (s' s : STy) {a : STy},
-      s.WK Γ → STy.findTy i s s' = some a → a.WK Γ
-    | .typ (.ex ks t), s, a, hs, h => by
-        unfold STy.findTy at h
+theorem Wits.ofList_append_eq (cs : List Choice) (c : Choice) :
+    (Wits.ofList (cs ++ [c])).ty cs.length = c.con ∧ (Wits.ofList (cs ++ [c])).row cs.length = c.row := by
+  simp [Wits.ofList]
+
+theorem okAt_append {Γ : KCtx} {cs : List Choice} {c : Choice} {ks : List Kind} {m : Nat} (hl : cs.length = m)
+    (h : ∀ i, i < m → ∃ k, ks[i]? = some k ∧ (Wits.ofList cs).okAt Γ i k = true)
+    (hc : ∃ k, ks[m]? = some k ∧ (match k with | .ty n => c.con.okAt Γ n | .row L => c.row.okAt Γ L) = true) :
+    (cs ++ [c]).length = m + 1 ∧
+      ∀ i, i < m + 1 → ∃ k, ks[i]? = some k ∧ (Wits.ofList (cs ++ [c])).okAt Γ i k = true := by
+  refine ⟨by simp [hl], fun i hi => ?_⟩
+  by_cases hlt : i < m
+  · obtain ⟨k, hk, ho⟩ := h i hlt
+    refine ⟨k, hk, ?_⟩
+    have e := Wits.ofList_append_lt (ds := [c]) (hl ▸ hlt : i < cs.length)
+    cases k <;> simp only [Wits.okAt, e] <;> exact ho
+  · obtain rfl : i = m := by omega
+    obtain ⟨k, hk, ho⟩ := hc
+    refine ⟨k, hk, ?_⟩
+    subst hl
+    have e := Wits.ofList_append_eq cs c
+    cases k <;> simp only [Wits.okAt, e] <;> exact ho
+
+/-- The choices found are valid. -/
+theorem witsAt_ok {Γ : KCtx} {ks : List Kind} {s : STy} : ∀ (m : Nat) (b : W3) (s' : STy) (cs : List Choice),
+    witsAt b Γ ks s m s' = some cs → cs.length = m ∧
+      ∀ i, i < m → ∃ k, ks[i]? = some k ∧ (Wits.ofList cs).okAt Γ i k = true
+  | 0, b, s', cs, h => by
+      rw [witsAt] at h; cases h; exact ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+  | m + 1, b, s', cs, h => by
+      rw [witsAt] at h
+      dsimp only at h
+      split at h
+      · rename_i n hk
         split at h
         · split at h
-          · split at h
-            · cases h; exact hs
+          · rename_i ho
+            split at h
+            · obtain ⟨cs', h', rfl⟩ := Option.map_eq_some_iff.mp h
+              have ih := witsAt_ok m _ _ _ h'
+              exact okAt_append ih.1 ih.2 ⟨_, hk, ho⟩
             · cases h
           · cases h
-        · rename_i heq; cases heq
         · cases h
-    | .str r', s, a, hs, h => by
-        cases s with
-        | str r => exact Row.findTy_wk r' r hs (by simpa [STy.findTy] using h)
-        | _ => simp [STy.findTy] at h
-    | .var _, s, _, _, h => by cases s <;> simp [STy.findTy] at h
-    | .int, s, _, _, h => by cases s <;> simp [STy.findTy] at h
-    | .bool, s, _, _, h => by cases s <;> simp [STy.findTy] at h
-    | .fn _ _ _, s, _, _, h => by cases s <;> simp [STy.findTy] at h
-  theorem Row.findTy_wk {Γ : KCtx} {i : Nat} : ∀ (r' r : Row) {a : STy},
-      r.WK Γ → Row.findTy i r r' = some a → a.WK Γ
-    | .nil, _, _, _, h => by simp [Row.findTy] at h
-    | .cons l s' rest, r, a, hr, h => by
-        simp only [Row.findTy] at h
-        rcases orElse_some h with h | h
+      · rename_i L hk
+        split at h
         · split at h
-          · rename_i p s hac; exact STy.findTy_wk s' s (Row.access_wk hr hac) h
+          · rename_i ho
+            split at h
+            · obtain ⟨cs', h', rfl⟩ := Option.map_eq_some_iff.mp h
+              have ih := witsAt_ok m _ _ _ h'
+              exact okAt_append ih.1 ih.2 ⟨_, hk, ho⟩
+            · cases h
           · cases h
-        · exact Row.findTy_wk rest r hr h
-    | .tail t, r, _, hr, h => Tail.findTy_wk t r hr (by simpa [Row.findTy] using h)
-  theorem Tail.findTy_wk {Γ : KCtx} {i : Nat} : ∀ (t : Tail) (r : Row) {a : STy},
-      r.WK Γ → Tail.findTy i r t = some a → a.WK Γ
-    | .var _, _, _, _, h => by simp [Tail.findTy] at h
-    | .nest r', r, _, hr, h => Row.findTy_wk r' r hr (by simpa [Tail.findTy] using h)
-end
+        · cases h
+      · cases h
 
-mutual
-  theorem STy.findRow_wk {Γ : KCtx} {i : Nat} {L : List Label} : ∀ (s' s : STy) {a : Tail},
-      s.WK Γ → STy.findRow i L s s' = some a → a.WK Γ
-    | .str r', s, a, hs, h => by
-        cases s with
-        | str r =>
-          simp only [STy.findRow] at h
-          split at h
-          · cases h; exact Row.leftover_wk r' L hs
-          · exact Row.findRow_wk r' r hs h
-        | _ => simp [STy.findRow] at h
-    | .typ _, s, _, _, h => by cases s <;> simp [STy.findRow] at h
-    | .var _, s, _, _, h => by cases s <;> simp [STy.findRow] at h
-    | .int, s, _, _, h => by cases s <;> simp [STy.findRow] at h
-    | .bool, s, _, _, h => by cases s <;> simp [STy.findRow] at h
-    | .fn _ _ _, s, _, _, h => by cases s <;> simp [STy.findRow] at h
-  theorem Row.findRow_wk {Γ : KCtx} {i : Nat} {L : List Label} : ∀ (r' r : Row) {a : Tail},
-      r.WK Γ → Row.findRow i L r r' = some a → a.WK Γ
-    | .nil, _, _, _, h => by simp [Row.findRow] at h
-    | .cons l s' rest, r, a, hr, h => by
-        simp only [Row.findRow] at h
-        rcases orElse_some h with h | h
-        · split at h
-          · rename_i p s hac; exact STy.findRow_wk s' s (Row.access_wk hr hac) h
-          · cases h
-        · exact Row.findRow_wk rest r hr h
-    | .tail t, r, _, hr, h => Tail.findRow_wk t r hr (by simpa [Row.findRow] using h)
-  theorem Tail.findRow_wk {Γ : KCtx} {i : Nat} {L : List Label} : ∀ (t : Tail) (r : Row) {a : Tail},
-      r.WK Γ → Tail.findRow i L r t = some a → a.WK Γ
-    | .var _, _, _, _, h => by simp [Tail.findRow] at h
-    | .nest r', r, _, hr, h => Row.findRow_wk r' r hr (by simpa [Tail.findRow] using h)
-end
+theorem ofList_ok {b : W3} {Γ : KCtx} {ks : List Kind} {s s' : STy} {cs : List Choice}
+    (h : witsAt b Γ ks s ks.length s' = some cs) : (Wits.ofList cs).ok Γ ks = true := by
+  refine List.all_eq_true.mpr fun i hi => ?_
+  obtain ⟨k, hk, ho⟩ := (witsAt_ok _ _ _ _ h).2 i (List.mem_range.mp hi)
+  simp only [hk]; exact ho
 
-theorem wits_wk {Γ : KCtx} {ks : List Kind} {s s' : STy} {w : Wits} (hs : s.WK Γ)
-    (h : wits Γ ks s s' = some w) : w.WK Γ := by
-  simp only [wits] at h
-  split at h
-  · cases h
-    refine ⟨fun i => ?_, fun i => ?_⟩
-    · show STy.WK Γ (match ks[i]? with | some .ty => (STy.findTy i s s').getD .int | _ => .int)
-      split
-      · cases hf : STy.findTy i s s' with
-        | none => trivial
-        | some a => exact STy.findTy_wk s' s hs hf
-      · trivial
-    · show Tail.WK Γ (match ks[i]? with
-        | some (.row L) => (STy.findRow i L s s').getD (.nest .nil) | _ => .nest .nil)
-      split
-      · rename_i L _
-        cases hf : STy.findRow i L s s' with
-        | none => trivial
-        | some a => exact STy.findRow_wk s' s hs hf
-      · trivial
-  · cases h
+theorem choose_ok {Γ : KCtx} {ks : List Kind} {s s' : STy} {w : Wits} (h : choose Γ ks s s' = some w) :
+    w.ok Γ ks = true := by
+  obtain ⟨cs, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact ofList_ok hc
+
+theorem choose_wk {Γ : KCtx} {ks : List Kind} {s s' : STy} {w : Wits} (h : choose Γ ks s s' = some w) :
+    w.WK Γ ks := Wits.wk_of_ok (choose_ok h)
 
 /-! ## Access paths -/
 
@@ -209,7 +179,7 @@ end
 
 mutual
   theorem Row.restAccess_tr : ∀ {r : Row} {p : List Label} {j : Nat},
-      r.restAccess = some (p, j) → lookups r.tr p = some (.var j)
+      r.restAccess = some (p, j) → lookups r.tr p = some (.var j .nil)
     | .nil, _, _, h => by simp [Row.restAccess] at h
     | .cons k s r, _, _, h => by
         simp only [Row.restAccess] at h
@@ -225,7 +195,7 @@ mutual
         have := Tail.restAccess_tr (t := t) (by simpa [Row.restAccess] using h)
         exact this
   theorem Tail.restAccess_tr : ∀ {t : Tail} {p : List Label} {j : Nat},
-      t.restAccess = some (p, j) → lookups (.rcons restLabel t.tr .rnil) p = some (.var j)
+      t.restAccess = some (p, j) → lookups (.rcons restLabel t.tr .rnil) p = some (.var j .nil)
     | .var _, _, _, h => by
         simp only [Tail.restAccess] at h; cases h; simp [Tail.tr, lookups, FTy.lookup]
     | .nest r, _, _, h => by
@@ -237,56 +207,141 @@ end
 
 /-! ## Coercions -/
 
+theorem pack0_tr (A : FTy) : A.subst (Fw.FSub.inst 0 []) = A := by
+  rw [FTy.subst_ext (τ := fun i => .ren i) (fun i => by simp [Fw.FSub.inst])]; exact FTy.subst_id A
+
+/-- The body shared by the three function cases: call `f`, of the smaller type, on the converted argument. -/
+theorem call_typed {G : List FTy} {Γ : KCtx} {ks ks' : List Kind} {w : Wits} {s₀ s' : STy} {B : FTy} {cd : Tm}
+    {F : FTy} (hF : F = .all ks.length (.arr s₀.tr B)) (hw : w.WK (ks' ++ Γ) ks) (hs : s₀.WK (ks ++ Γ))
+    (h1 : Tm.infer (s'.tr :: shift ks'.length (F :: G)) cd =
+      some (.arr s'.tr (s₀.subst (w.inst ks.length ks'.length)).tr)) :
+    Tm.infer (s'.tr :: shift ks'.length (F :: G)) (.app (.tapp (.var 1) (w.trs ks)) (.app cd (.var 0))) =
+      some ((B.rename (Fw.liftR ks.length (· + ks'.length))).subst (Fw.FSub.inst ks.length (w.trs ks))) := by
+  subst hF
+  have hv := Tm.infer_tapp (ts := w.trs ks) (n := ks.length)
+    (B := (FTy.arr s₀.tr B).rename (Fw.liftR ks.length (· + ks'.length)))
+    (e := .var 1) (Γ := s'.tr :: shift ks'.length (.all ks.length (.arr s₀.tr B) :: G)) rfl (w.trs_length ks)
+  simp only [FTy.rename, FTy.subst] at hv
+  rw [STy.inst_tr hw hs] at hv
+  exact Tm.infer_app hv (Tm.infer_app h1 rfl)
+
+theorem packA_typed {Γ : KCtx} {G : List FTy} {ks ks' : List Kind} {s s' : STy} {w : Wits} {c : Tm}
+    (hσ : w.WK (ks ++ Γ) ks') (hy : s'.WK (ks' ++ Γ))
+    (h : Tm.infer (s.tr :: shift ks.length ((ATy.ex ks s).tr :: G)) c =
+      some (.arr s.tr (s'.subst (w.inst ks'.length ks.length)).tr)) :
+    Tm.infer G (packA ks s ks' s' w c) = some (.arr (ATy.ex ks s).tr (ATy.ex ks' s').tr) := by
+  have hp := Tm.infer_pack (ts := w.trs ks')
+    (B := s'.tr.rename (Fw.liftR ks'.length (· + ks.length)))
+    (Tm.infer_app h (rfl : Tm.infer _ (.var 0) = some s.tr))
+    (by rw [Wits.trs_length]; exact (STy.inst_tr hσ hy).symm)
+  rw [Wits.trs_length] at hp
+  exact Tm.infer_lam (Tm.infer_unpack (C := (ATy.ex ks' s').tr) (B := s.tr) rfl hp)
+
 mutual
-  /-- `m` names the measure, so that it follows `s` and `t` through the case analysis. -/
-  theorem sub_typed' (Γ : KCtx) (s t : STy) (m : Nat × Nat × Nat) (hm : add3 s.w3 t.w3 = m) (e : Tm)
-      (G : List FTy) (hs : s.WK Γ) (ht : t.WK Γ) (h : sub Γ s t = some e) : Tm.infer G e = some (.arr s.tr t.tr) := by
-    unfold sub at h
-    split at h
-    · split at h
-      · rename_i e; cases h; subst e; rfl
+  theorem sub_typed (Γ : KCtx) (s t : STy) (e : Tm) (G : List FTy) (hs : s.WK Γ) (ht : t.WK Γ)
+      (h : sub Γ s t = some e) : Tm.infer G e = some (.arr s.tr t.tr) := by
+    match s, t with
+    | .var i as, .var j bs =>
+      rw [sub] at h
+      split at h
+      · rename_i e; cases h; obtain ⟨rfl, rfl⟩ := e; rfl
       · cases h
-    · cases h; rfl
-    · cases h; rfl
-    · split at h
+    | .int, .int => rw [sub] at h; cases h; rfl
+    | .bool, .bool => rw [sub] at h; cases h; rfl
+    | .typ x, .typ y =>
+      rw [sub] at h
+      split at h
       · cases h; rfl
       · cases h
-    · rename_i r r'
+    | .str r, .str r' =>
+      rw [sub] at h
       obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
       exact Tm.infer_lam (subR_typed Γ r r' b G hs ht hb)
-    · rename_i ks s₀ x ks' s' x'
+    | .fn ks s₀ x, .fn ks' s' x' =>
+      rw [sub] at h
       split at h
       · cases h
       · rename_i w hw
+        dsimp only at h
         split at h
-        · rename_i cd cc hcd hcc
-          cases h
-          have hσ := (wits_wk ht.1 hw).inst ks ks'
-          have h1 := sub_typed' _ _ _ _ rfl cd (s'.tr :: shift ks'.length
-            ((STy.fn ks s₀ x).tr :: G)) ht.1 (STy.wk_subst s₀ hσ hs.1) hcd
-          have h2 := subA_typed _ _ _ cc (s'.tr :: shift ks'.length
-            ((STy.fn ks s₀ x).tr :: G)) (ATy.wk_subst x hσ hs.2) ht.2 hcc
-          rw [STy.tr_subst _ s₀ hs.1] at h1
-          rw [ATy.tr_subst _ x hs.2] at h2
-          have hv := Tm.infer_tapp (ts := w.trs ks) (n := ks.length)
-            (B := (FTy.arr s₀.tr x.tr).subst ((RowModules.Subst.shiftBy ks'.length).lift ks.length))
-            (e := .var 1) (Γ := s'.tr :: shift ks'.length ((STy.fn ks s₀ x).tr :: G)) rfl
-            (w.trs_length ks)
-          rw [inst_tr w ks Γ] at hv
-          simp only [FTy.fsubst] at hv
-          exact Tm.infer_lam (Tm.infer_tlam (Tm.infer_lam
-            (Tm.infer_app h2 (Tm.infer_app hv (Tm.infer_app h1 rfl)))))
+        · rename_i hlt
+          split at h
+          · rename_i cd cc hcd hcc
+            cases h
+            have hσ := choose_wk hw
+            have h1 := sub_typed _ _ _ cd (s'.tr :: shift ks'.length ((STy.fn ks s₀ x).tr :: G)) ht.1
+              (STy.wk_subst s₀ (hσ.inst ks') hs.1) hcd
+            have h2 := subA_typed _ _ _ cc (s'.tr :: shift ks'.length ((STy.fn ks s₀ x).tr :: G))
+              (ATy.wk_subst x (hσ.inst ks') hs.2) ht.2 hcc
+            have hc := call_typed (F := (STy.fn ks s₀ x).tr) rfl hσ hs.1 h1
+            rw [ATy.inst_tr hσ hs.2] at hc
+            exact Tm.infer_lam (Tm.infer_tlam (Tm.infer_lam (Tm.infer_app h2 hc)))
+          · cases h
         · cases h
-    · cases h
-  termination_by m
+    | .pfn ks s₀ x, .pfn ks' s' x' =>
+      rw [sub] at h
+      split at h
+      · cases h
+      · rename_i w hw
+        dsimp only at h
+        split at h
+        · rename_i hlt
+          split at h
+          · rename_i cd cc hcd hcc
+            cases h
+            have hσ := choose_wk hw
+            have h1 := sub_typed _ _ _ cd (s'.tr :: shift ks'.length ((STy.pfn ks s₀ x).tr :: G)) ht.1
+              (STy.wk_subst s₀ (hσ.inst ks') hs.1) hcd
+            have h2 := sub_typed _ _ _ cc (s'.tr :: shift ks'.length ((STy.pfn ks s₀ x).tr :: G))
+              (STy.wk_subst x (hσ.inst ks') hs.2) ht.2 hcc
+            have hc := call_typed (F := (STy.pfn ks s₀ x).tr) rfl hσ hs.1 h1
+            rw [STy.inst_tr hσ hs.2] at hc
+            exact Tm.infer_lam (Tm.infer_tlam (Tm.infer_lam (Tm.infer_app h2 hc)))
+          · cases h
+        · cases h
+    | .pfn ks s₀ x, .fn ks' s' x' =>
+      rw [sub] at h
+      split at h
+      · cases h
+      · rename_i w hw
+        dsimp only at h
+        split at h
+        · rename_i hlt
+          split at h
+          · rename_i cd cc hcd hcc
+            cases h
+            have hσ := choose_wk hw
+            have h1 := sub_typed _ _ _ cd (s'.tr :: shift ks'.length ((STy.pfn ks s₀ x).tr :: G)) ht.1
+              (STy.wk_subst s₀ (hσ.inst ks') hs.1) hcd
+            have h2 := subA_typed _ (.ex [] _) _ cc (s'.tr :: shift ks'.length ((STy.pfn ks s₀ x).tr :: G))
+              (STy.wk_subst x (hσ.inst ks') hs.2) ht.2 hcc
+            have hc := call_typed (F := (STy.pfn ks s₀ x).tr) rfl hσ hs.1 h1
+            rw [STy.inst_tr hσ hs.2] at hc
+            exact Tm.infer_lam (Tm.infer_tlam (Tm.infer_lam (Tm.infer_app h2
+              (Tm.infer_pack (ts := []) hc (pack0_tr _).symm))))
+          · cases h
+        · cases h
+    | .var _ _, .int | .var _ _, .bool | .var _ _, .typ _ | .var _ _, .str _ | .var _ _, .fn _ _ _ | .var _ _, .pfn _ _ _
+    | .int, .var _ _ | .int, .bool | .int, .typ _ | .int, .str _ | .int, .fn _ _ _ | .int, .pfn _ _ _
+    | .bool, .var _ _ | .bool, .int | .bool, .typ _ | .bool, .str _ | .bool, .fn _ _ _ | .bool, .pfn _ _ _
+    | .typ _, .var _ _ | .typ _, .int | .typ _, .bool | .typ _, .str _ | .typ _, .fn _ _ _ | .typ _, .pfn _ _ _
+    | .str _, .var _ _ | .str _, .int | .str _, .bool | .str _, .typ _ | .str _, .fn _ _ _ | .str _, .pfn _ _ _
+    | .fn _ _ _, .var _ _ | .fn _ _ _, .int | .fn _ _ _, .bool | .fn _ _ _, .typ _ | .fn _ _ _, .str _ | .fn _ _ _, .pfn _ _ _
+    | .pfn _ _ _, .var _ _ | .pfn _ _ _, .int | .pfn _ _ _, .bool | .pfn _ _ _, .typ _ | .pfn _ _ _, .str _ => simp [sub] at h
+  termination_by add3 s.w3 t.w3
   decreasing_by
-    · exact hm ▸ dec_str _ _
-    · exact hm ▸ dec_dom ((wits_tame ‹wits _ _ _ _ = some _›).fills _) _ _ _ _ _
-    · exact hm ▸ dec_cod ((wits_tame ‹wits _ _ _ _ = some _›).fills _) _ _ _ _ _
-  theorem subR_typed : ∀ (Γ : KCtx) (r r' : Row) (e : Tm) (G : List FTy),
-      r.WK Γ → r'.WK Γ → subR Γ r r' = some e → Tm.infer (r.tr :: G) e = some r'.tr
-    | _, _, .nil, _, _, _, _, h => by rw [subR] at h; cases h; rfl
-    | Γ, r, .cons l t rest, e, G, hr, hr', h => by
+    · exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, STy.wt]; omega)
+    · exact (And.left ‹Lt3 _ _ ∧ Lt3 _ _›).lex
+    · exact (And.right ‹Lt3 _ _ ∧ Lt3 _ _›).lex
+    · exact (And.left ‹Lt3 _ _ ∧ Lt3 _ _›).lex
+    · exact (And.right ‹Lt3 _ _ ∧ Lt3 _ _›).lex
+    · exact (And.left ‹Lt3 _ _ ∧ Lt3 _ _›).lex
+    · exact (And.right ‹Lt3 _ _ ∧ Lt3 _ _›).lex
+  theorem subR_typed (Γ : KCtx) (r r' : Row) (e : Tm) (G : List FTy) (hr : r.WK Γ) (hr' : r'.WK Γ)
+      (h : subR Γ r r' = some e) : Tm.infer (r.tr :: G) e = some r'.tr := by
+    match r' with
+    | .nil => rw [subR] at h; cases h; rfl
+    | .cons l t rest =>
         rw [subR] at h
         split at h
         · cases h
@@ -294,12 +349,11 @@ mutual
           split at h
           · rename_i c e' hc he'
             cases h
-            exact Tm.infer_rcons (Tm.infer_app
-                (sub_typed' Γ s t _ rfl c _ (Row.access_wk hr hac) hr'.1 hc)
+            exact Tm.infer_rcons (Tm.infer_app (sub_typed Γ s t c _ (Row.access_wk hr hac) hr'.1 hc)
                 (infer_projs p (e := .var 0) (R := r.tr) rfl (Row.access_tr hac)))
               (subR_typed Γ r rest e' G hr hr'.2 he')
           · cases h
-    | _, r, .tail (.var j), e, G, _, _, h => by
+    | .tail (.var j) =>
         rw [subR] at h
         split at h
         · rename_i p j' hac
@@ -309,42 +363,44 @@ mutual
               (infer_projs p (e := .var 0) (R := r.tr) rfl (Row.restAccess_tr hac)) rfl
           · cases h
         · cases h
-    | Γ, r, .tail (.nest r'), e, G, hr, hr', h => by
+    | .tail (.nest r') =>
         rw [subR] at h
         obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.mp h
         exact Tm.infer_rcons (subR_typed Γ r r' e' G hr hr' he') rfl
-  termination_by _ r r' => add3 r.w3 r'.w3
+  termination_by add3 r.w3 r'.w3
   decreasing_by
-    · exact dec_field ‹_ = some (_, _)› _ _
-    · exact dec_rest _ _ _ _
-    · exact dec_nest _ _
-  theorem subA_typed : ∀ (Γ : KCtx) (x y : ATy) (e : Tm) (G : List FTy),
-      x.WK Γ → y.WK Γ → subA Γ x y = some e → Tm.infer G e = some (.arr x.tr y.tr)
-    | Γ, .ex ks s, .ex ks' s', e, G, hx, hy, h => by
+    · have h1 := Row.access_size (b := rowOne) (u := 0) ‹Row.access _ _ = some (_, _)›
+      have h2 := Row.access_size (b := fun _ => 1) (u := 0) ‹Row.access _ _ = some (_, _)›
+      have h3 := Row.access_size (b := fun _ => 0) (u := 1) ‹Row.access _ _ = some (_, _)›
+      exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, Row.wt]; omega)
+    · exact Lt3.lex (by simp only [Lt3, add3, Row.w3, Row.wt]; omega)
+    · exact Lt3.lex (by simp only [Lt3, add3, Row.w3, Row.wt, Tail.wt]; omega)
+  theorem subA_typed (Γ : KCtx) (x y : ATy) (e : Tm) (G : List FTy) (hx : x.WK Γ) (hy : y.WK Γ)
+      (h : subA Γ x y = some e) : Tm.infer G e = some (.arr x.tr y.tr) := by
+    match x, y with
+    | .ex ks s, .ex ks' s' =>
         rw [subA] at h
-        split at h
-        · cases h
-        · rename_i w hw
-          split at h
-          · rename_i c hc
-            cases h
-            have hσ := (wits_wk hx hw).inst ks' ks
-            have h1 := sub_typed' _ _ _ _ rfl c (s.tr :: shift ks.length ((ATy.ex ks s).tr :: G)) hx
-              (STy.wk_subst s' hσ hy) hc
-            rw [STy.tr_subst _ s' hy] at h1
-            have hp := Tm.infer_pack (ts := w.trs ks')
-              (B := s'.tr.subst ((RowModules.Subst.shiftBy ks.length).lift ks'.length))
-              (Tm.infer_app h1 (rfl : Tm.infer _ (.var 0) = some s.tr))
-              (by rw [Wits.trs_length, inst_tr w ks' Γ])
-            rw [Wits.trs_length] at hp
-            exact Tm.infer_lam (Tm.infer_unpack (C := (ATy.ex ks' s').tr) (B := s.tr) rfl hp)
+        rcases orElse_some h with h | h
+        · split at h
           · cases h
-  termination_by _ x y => add3 x.w3 y.w3
-  decreasing_by exact dec_ex ((wits_tame ‹wits _ _ _ _ = some _›).fills _) _ _ _
+          · rename_i w hw
+            dsimp only at h
+            split at h
+            · obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+              have hσ := choose_wk hw
+              exact packA_typed hσ hy (sub_typed _ _ _ c _ hx (STy.wk_subst s' (hσ.inst ks) hy) hc)
+            · cases h
+        · split at h
+          · rename_i he
+            dsimp only at h
+            split at h
+            · obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+              have hσ := Wits.wk_of_ok he.2.2
+              exact packA_typed hσ hy (sub_typed _ _ _ c _ hx (STy.wk_subst s' (hσ.inst ks) hy) hc)
+            · cases h
+          · cases h
+  termination_by add3 x.w3 y.w3
+  decreasing_by all_goals exact (‹Lt3 _ _› : Lt3 _ _).lex
 end
-
-theorem sub_typed (Γ : KCtx) (s t : STy) (e : Tm) (G : List FTy) (hs : s.WK Γ) (ht : t.WK Γ)
-    (h : sub Γ s t = some e) : Tm.infer G e = some (.arr s.tr t.tr) :=
-  sub_typed' Γ s t _ rfl e G hs ht h
 
 end OneML

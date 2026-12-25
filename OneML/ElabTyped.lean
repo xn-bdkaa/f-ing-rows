@@ -1,20 +1,19 @@
 import OneML.Source
 import OneML.CoerceTyped
-import RowModules.TargetSafety
 
 /-!
 # OneML: elaborated programs are well-typed (theorem 1 of `docs/1ml.md`)
 
-    elabE C E = some (Ξ, e)   ⟹   Ξ is well-kinded  and  ⟦C⟧ ⊢ e : ⟦Ξ⟧
+    elabE C E = some ⟨η, Ξ, e⟩   ⟹   Ξ is well-kinded  and  ⟦C⟧ ⊢ e : ⟦Ξ⟧
 
-for every context whose types are well-kinded (`elabE_typed`). With System F's type safety, a program
+for every context whose types are well-kinded (`elabE_typed`). With the target's type safety, a program
 that is accepted never gets stuck (`Exp.safe`).
 -/
 
 namespace OneML
 
-open RowModules (Label FTy Tm FSubst Steps Value Step)
-open RowModules.FCtx (shift)
+open Fw (FTy FTys Tm Steps Value Step)
+open Fw.FCtx (shift)
 
 /-! ## Contexts -/
 
@@ -74,51 +73,16 @@ theorem find_typed {C : Ctx} {x : String} {s : STy} {t : Tm} (hC : C.WK)
 
 /-! ## Helpers -/
 
-theorem STy.unshift_wk {Γ : KCtx} (ks : List Kind) {s s' : STy} (hs : s.WK (ks ++ Γ))
-    (h : s.unshift ks.length = some s') : s'.WK Γ := by
-  simp only [STy.unshift] at h
-  split at h
-  · rename_i e; cases h; rw [← e] at hs
-    exact STy.wk_of_rename _ (fun i k hi => by rwa [getElem?_append_add] at hi) hs
-  · cases h
+theorem packVars_typed {G : List FTy} {Γ : KCtx} {ks : List Kind} {e : Tm} {s : STy} (hs : s.WK (ks ++ Γ))
+    (h : Tm.infer G e = some s.tr) : Tm.infer G (packVars ks e s) = some ((ATy.ex ks s).tr.shift ks.length) := by
+  have := Tm.infer_pack (ts := varCons ks) (B := s.tr.rename (Fw.liftR ks.length (· + ks.length))) h
+    (by rw [varCons_length]; exact (STy.vars_tr hs).symm)
+  rw [varCons_length] at this
+  exact this
 
-theorem ATy.unshift_wk {Γ : KCtx} (ks : List Kind) {s s' : ATy} (hs : s.WK (ks ++ Γ))
-    (h : s.unshift ks.length = some s') : s'.WK Γ := by
-  simp only [ATy.unshift] at h
-  split at h
-  · rename_i e; cases h; rw [← e] at hs
-    exact ATy.wk_of_rename _ (fun i k hi => by rwa [getElem?_append_add] at hi) hs
-  · cases h
-
-theorem packVars_typed {G : List FTy} {n : Nat} {e : Tm} {s : STy} (h : Tm.infer G e = some s.tr) :
-    Tm.infer G (packVars n e s) = some ((FTy.ex n s.tr).shift n) := by
-  have := Tm.infer_pack (ts := (List.range n).map FTy.var)
-    (B := s.tr.subst ((RowModules.Subst.shiftBy n).lift n)) h (by
-      rw [FTy.subst_fsubst]
-      conv => lhs; rw [← FTy.fsubst_var s.tr]
-      apply FTy.fsubst_ext; intro i
-      simp only [List.length_map, List.length_range]
-      by_cases hi : i < n
-      · simp [RowModules.Subst.lift, hi, RowModules.Ty.toF, FTy.fsubst, FSubst.inst, FSubst.ofList,
-          List.getD_eq_getElem?_getD]
-      · have e : ((RowModules.Subst.shiftBy n).lift n i).toF = .var (i + n) := by
-          simp only [RowModules.Subst.lift, hi, RowModules.Subst.shiftBy, RowModules.Ty.shift,
-            RowModules.Ty.rename, RowModules.Ty.toF, ite_false]
-          congr 1; omega
-        rw [e]
-        simp only [FTy.fsubst, FSubst.inst, show ¬ (i + n < n) by omega, ite_false, Nat.add_sub_cancel])
-  simpa [packVars, FTy.shift, FTy.subst] using this
-
-theorem shift_zero (A : FTy) : A.shift 0 = A := by
-  rw [shift_eq_fsubst]; exact FTy.fsubst_var A
-
-theorem pack0_typed {G : List FTy} {e : Tm} {s : STy} (h : Tm.infer G e = some s.tr) :
-    Tm.infer G (packVars 0 e s) = some (ATy.ex [] s).tr := by
-  rw [packVars_typed h, shift_zero]; rfl
-
-theorem shift_shift (a b : Nat) (A : FTy) : (A.shift a).shift b = A.shift (a + b) := by
-  simp only [shift_eq_fsubst, FTy.fsubst_comp]
-  exact FTy.fsubst_ext (fun i => by simp [FTy.fsubst, Nat.add_assoc]) A
+theorem pack0_typed {G : List FTy} {Γ : KCtx} {e : Tm} {s : STy} (hs : s.WK Γ) (h : Tm.infer G e = some s.tr) :
+    Tm.infer G (packVars [] e s) = some (ATy.ex [] s).tr := by
+  rw [packVars_typed (ks := []) hs h]; exact congrArg some (FTy.shift_zero _)
 
 theorem seqRow_wk {Γ : KCtx} {ovr : Bool} {r₁ r₂ r : Row} (h₁ : r₁.WK Γ) (h₂ : r₂.WK Γ)
     (h : seqRow Γ ovr r₁ r₂ = some r) : r.WK Γ := by
@@ -143,6 +107,66 @@ theorem seqRow_wk {Γ : KCtx} {ovr : Bool} {r₁ r₂ r : Row} (h₁ : r₁.WK �
       · cases h
     · cases h
   · cases h
+
+theorem mem_params {ks : List Kind} {i : Nat} (h : i ∈ params ks) : ks[i]? = some (.ty 0) := by
+  simpa using (List.mem_filter.mp h).2
+
+/-- The kinds outside the hidden types are kept. -/
+theorem liftSub_up {Γ : KCtx} {ks ks₂ ks' : List Kind} (hlen : ks'.length = ks₂.length) (i : Nat) (k : Kind)
+    (hm : ¬ i < ks₂.length) (hi : (ks₂ ++ (ks ++ Γ))[i]? = some k) :
+    (ks ++ (ks' ++ Γ))[if i < ks₂.length + ks.length then i - ks₂.length else i]? = some k := by
+  rw [List.getElem?_append_right (by omega)] at hi
+  by_cases hk : i < ks₂.length + ks.length
+  · rw [ite_eq_left hk, List.getElem?_append_left (by omega)]
+    rwa [List.getElem?_append_left (by omega)] at hi
+  · rw [ite_eq_right hk, List.getElem?_append_right (by omega), List.getElem?_append_right (by omega), hlen]
+    rw [List.getElem?_append_right (by omega)] at hi
+    rw [← hi]; congr 1; omega
+
+theorem liftSub_wk {Γ : KCtx} {ks ks₂ : List Kind} (t : STy) (hr : ks₂.any Kind.isRow = false) :
+    (liftSub ks ks₂).WK (ks₂ ++ (ks ++ Γ)) (ks ++ ((liftPure ks ks₂ t).1 ++ Γ)) := by
+  have hlen : ((liftPure ks ks₂ t).1).length = ks₂.length := by simp [liftPure]
+  have up := liftSub_up (Γ := Γ) (ks := ks) hlen
+  constructor
+  · intro i n hi
+    by_cases hm : i < ks₂.length
+    · rw [List.getElem?_append_left hm] at hi
+      simp only [liftSub, arityAt, hm, ite_true, hi]
+      refine ⟨rfl, varArgs_small _, show STy.WK (tyKinds n ++ _) (.var _ (varArgs _)) from
+        ⟨?_, varArgs_small _, varArgs_wk ?_⟩⟩
+      · rw [varArgs_length, List.length_append, List.length_map, List.length_range,
+          tyKinds_ge _ (by omega), List.getElem?_append_right (by omega),
+          List.getElem?_append_left (by rw [hlen]; omega)]
+        simp only [liftPure, List.getElem?_map, show i + ks.length + n - n - ks.length = i by omega, hi,
+          Option.map_some]
+      · intro j hj
+        rcases List.mem_append.mp hj with hj | hj
+        · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hj
+          have hp := mem_params hp
+          rw [tyKinds_ge _ (by omega), Nat.add_sub_cancel,
+            List.getElem?_append_left (List.getElem?_eq_some_iff.mp hp).1]
+          exact hp
+        · exact tyKinds_lt _ (List.mem_range.mp hj)
+    · have := up i _ hm hi
+      simp only [liftSub, hm, ite_false]
+      split
+      · rename_i hk; rwa [ite_eq_left hk] at this
+      · rename_i hk; rwa [ite_eq_right hk] at this
+  · intro i L hi
+    by_cases hm : i < ks₂.length
+    · rw [List.getElem?_append_left hm] at hi
+      have := List.any_eq_false.mp hr _ (List.mem_of_getElem? hi)
+      exact absurd rfl this
+    · have := up i _ hm hi
+      simp only [liftSub, hm, ite_false]
+      split
+      · rename_i hk; rw [ite_eq_left hk] at this; exact ⟨L, this⟩
+      · rename_i hk; rw [ite_eq_right hk] at this; exact ⟨L, this⟩
+
+/-- Moving hidden types out of a pure function keeps its result well-kinded. -/
+theorem liftPure_wk {Γ : KCtx} {ks ks₂ : List Kind} {t : STy} (hr : ks₂.any Kind.isRow = false)
+    (h : t.WK (ks₂ ++ (ks ++ Γ))) : (liftPure ks ks₂ t).2.WK (ks ++ ((liftPure ks ks₂ t).1 ++ Γ)) :=
+  STy.wk_subst t (liftSub_wk t hr) h
 
 theorem buildRow_typed {G : List FTy} {srcs : List (Tm × Row)}
     (hs : ∀ p ∈ srcs, Tm.infer G p.1 = some p.2.tr) : ∀ (r : Row) (e : Tm),
@@ -180,33 +204,34 @@ theorem buildRow_typed {G : List FTy} {srcs : List (Tm × Row)}
 /-! ## The theorem -/
 
 /-- What is proved of an elaborated expression. -/
-def Good (C : Ctx) (x : ATy) (e : Tm) : Prop := x.WK C.kinds ∧ Tm.infer C.tr e = some x.tr
+def Good (C : Ctx) (r : Res) : Prop := r.ty.WK C.kinds ∧ Tm.infer C.tr r.tm = some r.ty.tr
 
 theorem ret_good {C : Ctx} {s : STy} {e : Tm} (hs : s.WK C.kinds) (he : Tm.infer C.tr e = some s.tr) :
-    Good C (ret s e).1 (ret s e).2 := ⟨hs, pack0_typed he⟩
+    Good C (ret s e) := ⟨hs, pack0_typed hs he⟩
 
-theorem seqBs_good {C : Ctx} {ks : List Kind} {r : Row} {mk : Tm → Tm} {t : Tm} {S : STy}
-    {name : Option String} {later : Option (ATy × Tm)} {x : ATy} {e : Tm}
+theorem seqBs_good {C : Ctx} {η : Bool} {ks : List Kind} {r : Row} {mk : Tm → Tm} {t : Tm} {S : STy}
+    {name : Option String} {later : Option Res} {x : Res}
     (ht : Tm.infer C.tr t = some (ATy.ex ks S).tr) (hr : r.WK (ks ++ C.kinds))
     (hmk : ∀ n G e, Tm.infer G e = some (S.tr.shift n) →
       Tm.infer G (mk e) = some (r.rename (· + n)).tr)
-    (hl : ∀ y t₂, later = some (y, t₂) → Good ((C.bind ks).push name S) y t₂)
-    (h : seqBs C ks r mk t later = some (x, e)) : Good C x e := by
+    (hl : ∀ y, later = some y → Good ((C.bind ks).push name S) y)
+    (h : seqBs C η ks r mk t later = some x) : Good C x := by
   unfold seqBs at h
   split at h
-  · rename_i ks₂ r₂ t₂
+  · rename_i η₂ ks₂ r₂ t₂
     dsimp only at h
     split at h
     · rename_i r' hsr
       split at h
       · rename_i b hb
         cases h
-        obtain ⟨hw₂, ht₂⟩ := hl _ _ rfl
+        obtain ⟨hw₂, ht₂⟩ := hl _ rfl
         have hw₂ : r₂.WK (ks₂ ++ (ks ++ C.kinds)) := hw₂
         have hr₁ : (r.rename (· + ks₂.length)).WK (ks₂ ++ (ks ++ C.kinds)) := Row.wk_shift ks₂ hr
         rw [List.append_assoc] at hsr
         have hw' := seqRow_wk hr₁ hw₂ hsr
-        refine ⟨by simpa [ATy.WK, STy.WK, List.append_assoc] using hw', ?_⟩
+        have hw : (STy.str r').WK ((ks₂ ++ ks) ++ C.kinds) := by rw [List.append_assoc]; exact hw'
+        refine ⟨hw, ?_⟩
         have hG : ((C.bind ks).push name S).tr = S.tr :: shift ks.length C.tr := by
           rw [← Ctx.bind_tr]; rfl
         rw [hG] at ht₂
@@ -217,13 +242,8 @@ theorem seqBs_good {C : Ctx} {ks : List Kind} {r : Row} {mk : Tm → Tm} {t : Tm
             rcases hp with rfl | rfl
             · rfl
             · exact hmk _ _ _ rfl) r' b hb
-        have hp := packVars_typed (n := ks₂.length + ks.length) (s := .str r') hb'
-        have hC : (ATy.ex (ks₂ ++ ks) (.str r')).tr.shift (ks₂.length + ks.length) =
-            ((ATy.ex (ks₂ ++ ks) (.str r')).tr.shift ks.length).shift ks₂.length := by
-          rw [shift_shift, Nat.add_comm]
-        have hn : (ATy.ex (ks₂ ++ ks) (.str r')).tr = .ex (ks₂.length + ks.length) (STy.str r').tr := by
-          simp [ATy.tr]
-        rw [← hn, hC] at hp
+        have hp := packVars_typed hw hb'
+        rw [List.length_append, Nat.add_comm, ← FTy.shift_shift] at hp
         exact Tm.infer_unpack ht (Tm.infer_unpack ht₂ hp)
       · cases h
     · cases h
@@ -234,12 +254,12 @@ mutual
     | C, .path e, x, hC, h => by
         simp only [elabT] at h
         split at h
-        · rename_i ks y t he
-          exact ATy.unshift_wk ks (elabE_typed C e _ _ hC he).1 h
+        · rename_i y t he; cases h
+          exact (elabE_typed C e _ hC he).1
         · cases h
     | C, .int, x, _, h => by simp only [elabT] at h; cases h; trivial
     | C, .bool, x, _, h => by simp only [elabT] at h; cases h; trivial
-    | C, .type, x, _, h => by simp only [elabT] at h; cases h; rfl
+    | C, .type, x, _, h => by simp only [elabT] at h; cases h; exact ⟨rfl, rfl, trivial⟩
     | C, .rcd Ds, x, hC, h => by
         simp only [elabT, Option.map_eq_some_iff] at h
         obtain ⟨⟨ks, r⟩, hD, h⟩ := h
@@ -266,20 +286,17 @@ mutual
           split at h
           · cases h
           · split at h
-            · rename_i ks' s t he
+            · rename_i r' t he
               split at h
-              · rename_i r' hu
-                split at h
-                · cases h
-                  have hs := (elabE_typed _ e _ _ ((hC.bind ks).push none (s := .str r) hr) he).1
-                  have hr' : (STy.str r').WK (ks ++ C.kinds) := STy.unshift_wk ks' hs hu
-                  obtain ⟨f₁, -⟩ := (Row.wk_iff _ r).mp hr
-                  obtain ⟨f₂, t₂⟩ := (Row.wk_iff _ r').mp hr'
-                  refine Row.ofFlat_wk (fun f hf => ?_) t₂
-                  rcases List.mem_append.mp hf with hf | hf
-                  · exact f₁ f hf
-                  · exact f₂ f (List.mem_filter.mp hf).1
-                · cases h
+              · cases h
+                have hr' : (STy.str r').WK (ks ++ C.kinds) :=
+                  (elabE_typed _ e _ ((hC.bind ks).push none (s := .str r) hr) he).1
+                obtain ⟨f₁, -⟩ := (Row.wk_iff _ r).mp hr
+                obtain ⟨f₂, t₂⟩ := (Row.wk_iff _ r').mp hr'
+                refine Row.ofFlat_wk (fun f hf => ?_) t₂
+                rcases List.mem_append.mp hf with hf | hf
+                · exact f₁ f hf
+                · exact f₂ f (List.mem_filter.mp hf).1
               · cases h
             · cases h
         · cases h
@@ -291,6 +308,24 @@ mutual
           have hs := elabT_wk C T₁ _ hC h₁
           exact ⟨hs, elabT_wk _ T₂ _ ((hC.bind ks).push (some y) hs) h₂⟩
         · cases h
+    | C, .pfn y T₁ T₂, x, hC, h => by
+        simp only [elabT] at h
+        split at h
+        · rename_i ks s h₁
+          split at h
+          · rename_i ks₂ t h₂
+            split at h
+            · cases h
+            · rename_i hrow
+              cases h
+              have hs := elabT_wk C T₁ _ hC h₁
+              have ht := elabT_wk _ T₂ _ ((hC.bind ks).push (some y) hs) h₂
+              have hlen : ((liftPure ks ks₂ t).1).length = ks₂.length := by simp [liftPure]
+              refine ⟨?_, liftPure_wk (by simpa using hrow) ht⟩
+              have := STy.wk_rename s (liftR_kinds ks (shift_kinds (liftPure ks ks₂ t).1 C.kinds)) hs
+              rwa [hlen] at this
+          · cases h
+        · cases h
     | C, .eqTy T, x, hC, h => by
         simp only [elabT, Option.map_eq_some_iff] at h
         obtain ⟨y, hT, rfl⟩ := h
@@ -298,15 +333,11 @@ mutual
     | C, .eqAnn e T, x, hC, h => by
         simp only [elabT] at h
         split at h
-        · rename_i ks' s' t ks s he hT
+        · rename_i s₁ t ks s he hT
           split at h
-          · rename_i s₁ hu
-            split at h
-            · rename_i w hw
-              obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
-              have hs := STy.unshift_wk ks' (elabE_typed C e _ _ hC he).1 hu
-              exact STy.wk_subst s ((wits_wk hs hw).inst ks []) (elabT_wk C T _ hC hT)
-            · cases h
+          · rename_i w hw
+            obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+            exact STy.wk_subst s ((choose_wk hw).inst (Γ := C.kinds) []) (elabT_wk C T _ hC hT)
           · cases h
         · cases h
   theorem elabDs_wk : ∀ (C : Ctx) (ks : List Kind) (r : Row) (Ds : Decs) (ks' : List Kind) (r' : Row),
@@ -338,143 +369,162 @@ mutual
             exact elabDs_wk C (k ++ ks) r₁ Ds ks' r' hC hr₁ h
           · cases h
         · cases h
-  theorem elabE_typed : ∀ (C : Ctx) (E : Exp) (x : ATy) (e : Tm), C.WK → elabE C E = some (x, e) →
-      Good C x e
-    | C, .var y, x, e, hC, h => by
+  theorem elabE_typed : ∀ (C : Ctx) (E : Exp) (x : Res), C.WK → elabE C E = some x → Good C x
+    | C, .var y, x, hC, h => by
         simp only [elabE, Option.map_eq_some_iff] at h
-        obtain ⟨⟨s, t⟩, hf, h⟩ := h
-        cases h
+        obtain ⟨⟨s, t⟩, hf, rfl⟩ := h
         exact ret_good (find_typed hC hf).1 (find_typed hC hf).2
-    | C, .lit k, x, e, _, h => by
+    | C, .lit k, x, _, h => by
         simp only [elabE] at h; cases h; exact ret_good (s := .int) trivial rfl
-    | C, .true, x, e, _, h => by
+    | C, .true, x, _, h => by
         simp only [elabE] at h; cases h; exact ret_good (s := .bool) trivial rfl
-    | C, .false, x, e, _, h => by
+    | C, .false, x, _, h => by
         simp only [elabE] at h; cases h; exact ret_good (s := .bool) trivial rfl
-    | C, .ite z e₁ e₂ T, x, e, hC, h => by
+    | C, .ite z e₁ e₂ T, x, hC, h => by
         simp only [elabE] at h
         split at h
-        · rename_i c y y₁ t₁ y₂ t₂ hz hT h₁ h₂
+        · rename_i c y r₁ r₂ hz hT h₁ h₂
           split at h
           · rename_i c₁ c₂ hc₁ hc₂
             cases h
             have hy := elabT_wk C T _ hC hT
             have hC' : (C.push none (.str .nil)).WK := hC.push none (s := .str .nil) trivial
-            obtain ⟨w₁, i₁⟩ := elabE_typed _ e₁ _ _ hC' h₁
-            obtain ⟨w₂, i₂⟩ := elabE_typed _ e₂ _ _ hC' h₂
-            have hb : ∀ {c' t' y'}, y'.WK C.kinds → subA C.kinds y' x = some c' →
+            obtain ⟨w₁, i₁⟩ := elabE_typed _ e₁ _ hC' h₁
+            obtain ⟨w₂, i₂⟩ := elabE_typed _ e₂ _ hC' h₂
+            have hb : ∀ {c' t' y'}, y'.WK C.kinds → subA C.kinds y' y = some c' →
                 Tm.infer (C.push none (.str .nil)).tr t' = some y'.tr →
-                Tm.infer C.tr (.lam .rnil (.app c' t')) = some (.arr .rnil x.tr) :=
+                Tm.infer C.tr (.lam .rnil (.app c' t')) = some (.arr .rnil y.tr) :=
               fun hw hc ht => Tm.infer_lam (Tm.infer_app (subA_typed _ _ _ _ _ hw hy hc) ht)
-            have hv := Tm.infer_tapp (ts := [FTy.arr .rnil x.tr]) (find_typed hC hz).2 rfl
+            have hv := Tm.infer_tapp (ts := [⟨0, FTy.arr .rnil y.tr⟩]) (find_typed hC hz).2 rfl
+            have hv : Tm.infer C.tr (.tapp c [⟨0, .arr .rnil y.tr⟩]) =
+                some (.arr (.arr .rnil y.tr) (.arr (.arr .rnil y.tr) (.arr .rnil y.tr))) := by
+              rw [hv]
+              simp [FTy.subst, Fw.FSub.inst, FTy.gs_argG_zero]
             exact ⟨hy, Tm.infer_app (Tm.infer_app (Tm.infer_app hv (hb w₁ hc₁ i₁)) (hb w₂ hc₂ i₂)) rfl⟩
           · cases h
         · cases h
-    | C, .ty T, x, e, hC, h => by
+    | C, .ty T, x, hC, h => by
         simp only [elabE, Option.map_eq_some_iff] at h
-        obtain ⟨y, hT, h⟩ := h
-        cases h
+        obtain ⟨y, hT, rfl⟩ := h
         exact ret_good (s := .typ y) (elabT_wk C T y hC hT) rfl
-    | C, .rcd Bs, x, e, hC, h => elabBs_typed C Bs x e hC (by simpa [elabE] using h)
-    | C, .dot E l, x, e, hC, h => by
+    | C, .rcd Bs, x, hC, h => elabBs_typed C Bs x hC (by simpa [elabE] using h)
+    | C, .dot E l, x, hC, h => by
         simp only [elabE] at h
         split at h
-        · rename_i ks r t he
+        · rename_i η ks r t he
           split at h
           · rename_i p s hac
             cases h
-            obtain ⟨hw, ht⟩ := elabE_typed C E _ _ hC he
-            refine ⟨Row.access_wk (r := r) hw hac, ?_⟩
+            obtain ⟨hw, ht⟩ := elabE_typed C E _ hC he
+            have hs := Row.access_wk (r := r) hw hac
+            refine ⟨hs, ?_⟩
             exact Tm.infer_unpack (C := (ATy.ex ks s).tr) (B := r.tr) ht
-              (packVars_typed (infer_projs p (e := .var 0) (R := r.tr) rfl (Row.access_tr hac)))
+              (packVars_typed hs (infer_projs p (e := .var 0) (R := r.tr) rfl (Row.access_tr hac)))
           · cases h
         · cases h
-    | C, .fn y T E, x, e, hC, h => by
+    | C, .fn y T E, x, hC, h => by
         simp only [elabE] at h
         split at h
         · rename_i ks s hT
-          obtain ⟨⟨z, t⟩, he, h⟩ := Option.map_eq_some_iff.mp h
-          cases h
           have hs := elabT_wk C T _ hC hT
-          obtain ⟨hw, ht⟩ := elabE_typed _ E _ _ ((hC.bind ks).push (some y) hs) he
+          have hC' := (hC.bind ks).push (some y) hs
           have hG : ((C.bind ks).push (some y) s).tr = s.tr :: shift ks.length C.tr := by
             rw [← Ctx.bind_tr]; rfl
-          rw [hG] at ht
-          exact ret_good (s := .fn ks s z) ⟨hs, hw⟩ (Tm.infer_tlam (Tm.infer_lam ht))
+          split at h
+          · rename_i s' t he
+            cases h
+            obtain ⟨hw, ht⟩ := elabE_typed _ E _ hC' he
+            rw [hG] at ht
+            refine ret_good (s := .pfn ks s s') ⟨hs, hw⟩ (Tm.infer_tlam (Tm.infer_lam ?_))
+            exact Tm.infer_unpack (n := 0) (B := s'.tr) ht (by rw [FTy.shift_zero]; rfl)
+          · rename_i z t _ he
+            cases h
+            obtain ⟨hw, ht⟩ := elabE_typed _ E _ hC' he
+            rw [hG] at ht
+            exact ret_good (s := .fn ks s z) ⟨hs, hw⟩ (Tm.infer_tlam (Tm.infer_lam ht))
+          · cases h
         · cases h
-    | C, .app f y, x, e, hC, h => by
+    | C, .app f y, x, hC, h => by
         simp only [elabE] at h
+        have key : ∀ {ks : List Kind} {s s' : STy} {B : FTy} {tf tx c : Tm} {w : Wits},
+            s.WK (ks ++ C.kinds) → s'.WK C.kinds → w.WK C.kinds ks →
+            Tm.infer C.tr tf = some (.all ks.length (.arr s.tr B)) → Tm.infer C.tr tx = some s'.tr →
+            sub C.kinds s' (s.subst (w.inst ks.length 0)) = some c →
+            Tm.infer C.tr (.app (.tapp tf (w.trs ks)) (.app c tx)) =
+              some ((B.rename (Fw.liftR ks.length (· + 0))).subst (Fw.FSub.inst ks.length (w.trs ks))) := by
+          intro ks s s' B tf tx c w hs hs' hw hf hx hc
+          have h1 := sub_typed _ _ _ _ C.tr hs' (STy.wk_subst s (hw.inst (Γ := C.kinds) []) hs) hc
+          have hf' : Tm.infer C.tr tf =
+              some (.all ks.length ((FTy.arr s.tr B).rename (Fw.liftR ks.length (· + 0)))) := by
+            rw [hf]; exact congrArg some (FTy.shift_zero _).symm
+          have hv := Tm.infer_tapp hf' (w.trs_length ks)
+          simp only [FTy.rename, FTy.subst] at hv
+          rw [show (s.tr.rename (Fw.liftR ks.length (· + 0))).subst _ = _ from
+            STy.inst_tr (ks' := []) (Γ := C.kinds) hw hs] at hv
+          exact Tm.infer_app hv (Tm.infer_app h1 hx)
         split at h
         · rename_i ks s z tf s' tx hf hx
           split at h
           · rename_i w hw
-            obtain ⟨c, hc, h⟩ := Option.map_eq_some_iff.mp h
-            cases h
+            obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
             obtain ⟨wf, tyf⟩ := find_typed hC hf
             obtain ⟨wx, tyx⟩ := find_typed hC hx
-            have hσ : (w.inst ks.length 0).WK (ks ++ C.kinds) C.kinds := (wits_wk wx hw).inst ks []
-            have h1 := sub_typed _ _ _ _ C.tr wx (STy.wk_subst s hσ wf.1) hc
-            rw [STy.tr_subst _ s wf.1] at h1
-            have hv := Tm.infer_tapp (ts := w.trs ks) tyf (w.trs_length ks)
-            have e0 : ∀ A : FTy, A = A.subst ((RowModules.Subst.shiftBy 0).lift ks.length) := by
-              intro A
-              conv => lhs; rw [← FTy.subst_var A]
-              apply FTy.subst_ext; intro i
-              simp only [RowModules.Subst.lift, RowModules.Subst.shiftBy]
-              split
-              · rfl
-              · simp [RowModules.Ty.shift, RowModules.Ty.rename]; omega
-            rw [e0 (.arr s.tr z.tr), inst_tr w ks C.kinds] at hv
-            simp only [FTy.fsubst] at hv
-            refine ⟨ATy.wk_subst z hσ wf.2, ?_⟩
-            rw [ATy.tr_subst _ z wf.2]
-            exact Tm.infer_app hv (Tm.infer_app h1 tyx)
+            have hσ := choose_wk hw
+            refine ⟨ATy.wk_subst z (hσ.inst (Γ := C.kinds) []) wf.2, ?_⟩
+            exact (key wf.1 wx hσ tyf tyx hc).trans (congrArg some (ATy.inst_tr (ks' := []) hσ wf.2))
+          · cases h
+        · rename_i ks s z tf s' tx hf hx
+          split at h
+          · rename_i w hw
+            obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+            obtain ⟨wf, tyf⟩ := find_typed hC hf
+            obtain ⟨wx, tyx⟩ := find_typed hC hx
+            have hσ := choose_wk hw
+            refine ret_good (STy.wk_subst z (hσ.inst (Γ := C.kinds) []) wf.2) ?_
+            exact (key wf.1 wx hσ tyf tyx hc).trans (congrArg some (STy.inst_tr (ks' := []) hσ wf.2))
           · cases h
         · cases h
-    | C, .seal y T, x, e, hC, h => by
+    | C, .seal y T, x, hC, h => by
         simp only [elabE] at h
         split at h
         · rename_i s t z hy hT
-          obtain ⟨c, hc, h⟩ := Option.map_eq_some_iff.mp h
-          cases h
+          obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
           obtain ⟨wy, tyy⟩ := find_typed hC hy
           have hz := elabT_wk C T _ hC hT
-          exact ⟨hz, Tm.infer_app (subA_typed _ (.ex [] s) _ _ _ wy hz hc) (pack0_typed tyy)⟩
+          exact ⟨hz, Tm.infer_app (subA_typed _ (.ex [] s) _ _ _ wy hz hc) (pack0_typed wy tyy)⟩
         · cases h
-  theorem elabBs_typed : ∀ (C : Ctx) (Bs : Binds) (x : ATy) (e : Tm), C.WK →
-      elabBs C Bs = some (x, e) → Good C x e
-    | C, .nil, x, e, _, h => by
+  theorem elabBs_typed : ∀ (C : Ctx) (Bs : Binds) (x : Res), C.WK → elabBs C Bs = some x → Good C x
+    | C, .nil, x, _, h => by
         simp only [elabBs] at h; cases h; exact ret_good (s := .str .nil) trivial rfl
-    | C, .field l E Bs, x, e, hC, h => by
+    | C, .field l E Bs, x, hC, h => by
         simp only [elabBs] at h
         split at h
-        · rename_i ks s t he
-          obtain ⟨hw, ht⟩ := elabE_typed C E _ _ hC he
+        · rename_i η ks s t he
+          obtain ⟨hw, ht⟩ := elabE_typed C E _ hC he
           refine seqBs_good (S := s) (r := .cons l s .nil) (name := some l) ht ⟨hw, trivial⟩ (fun n G e' h' => ?_)
-            (fun y t₂ h₂ => elabBs_typed _ Bs y t₂ ((hC.bind ks).push (some l) hw) h₂) h
+            (fun y h₂ => elabBs_typed _ Bs y ((hC.bind ks).push (some l) hw) h₂) h
           have := Tm.infer_rcons (l := l) h' (rfl : Tm.infer G .rnil = some .rnil)
           simpa [Row.rename, Row.tr, STy.tr_shift] using this
         · cases h
-    | C, .incl E Bs, x, e, hC, h => by
+    | C, .incl E Bs, x, hC, h => by
         simp only [elabBs] at h
         split at h
-        · rename_i ks r t he
-          obtain ⟨hw, ht⟩ := elabE_typed C E _ _ hC he
+        · rename_i η ks r t he
+          obtain ⟨hw, ht⟩ := elabE_typed C E _ hC he
           refine seqBs_good (S := .str r) (name := none) ht hw (fun n G e' h' => ?_)
-            (fun y t₂ h₂ => elabBs_typed _ Bs y t₂ ((hC.bind ks).push none hw) h₂) h
+            (fun y h₂ => elabBs_typed _ Bs y ((hC.bind ks).push none hw) h₂) h
           simpa [STy.tr, Row.tr_shift] using h'
         · cases h
 end
 
 /-- **Elaborated programs are well-typed.** -/
-theorem elab_typed {E : Exp} {x : ATy} {e : Tm} (h : elabE {} E = some (x, e)) :
-    Tm.infer [] e = some x.tr :=
-  (elabE_typed {} E x e (fun _ h => by cases h) h).2
+theorem elab_typed {E : Exp} {x : Res} (h : elabE {} E = some x) : Tm.infer [] x.tm = some x.ty.tr :=
+  (elabE_typed {} E x (fun _ h => by cases h) h).2
 
 /-- **Type safety**: whatever an accepted program reduces to is a value or can take a step, and still
 has the program's type. -/
-theorem Exp.safe {E : Exp} {x : ATy} {e e' : Tm} (h : elabE {} E = some (x, e)) (hs : Steps e e') :
-    Tm.infer [] e' = some x.tr ∧ (Value e' ∨ ∃ e'', Step e' e'') :=
-  RowModules.type_safety (elab_typed h) hs
+theorem Exp.safe {E : Exp} {x : Res} {e' : Tm} (h : elabE {} E = some x) (hs : Steps x.tm e') :
+    Tm.infer [] e' = some x.ty.tr ∧ (Value e' ∨ ∃ e'', Step e' e'') :=
+  Fw.type_safety (elab_typed h) hs
 
 end OneML

@@ -8,6 +8,6 @@ name = "RowModules"
 [[lean_lib]]
 name = "RowModulesArchive"
 
-# Our 1ML with rests (`docs/1ml.md`): `lake build OneML`. It may import RowModules, never the reverse.
+# Our 1ML with rests (`docs/1ml.md`): `lake build OneML`. It does not depend on RowModules, nor the reverse.
 [[lean_lib]]
 name = "OneML"

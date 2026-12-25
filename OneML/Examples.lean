@@ -1,9 +1,8 @@
 import OneML.Notation
-import OneML.ML1Agree
 
 /-! # OneML: the examples of `docs/1ml.md`, run through the checker
 
-`ok`: accepted, and System F gives the generated term the translated type. `bad`: rejected.
+`ok`: accepted, and the target gives the generated term the translated type. `bad`: rejected.
 The prototype's inference examples (`1ml/rows/cases.txt`) are not here, except annotated. -/
 
 namespace OneML.Examples
@@ -159,18 +158,7 @@ would say here what the type hidden by `F` is. -/
 def hidden := onemlB!{ F = fun (x : {}) => let M = {type t = int; v = 1} :> {type t; v : int} in M.v }
 #guard Exp.ok (.rcd (hidden.append onemlB!{ G : (= F : {} -> int) = F }))
 
-/-! ## 1ML
-
-`agrees_ml` applies to ordinary programs without rests: here, choosing a module at run time and passing
-functors around. -/
-
-example : (Exp.rcd (choice.append onemlB!{ M = if true then A else B : S; n : int = M.out M.v })).Simple := by
-  simp [choice, Binds.append, Exp.let_, Exp.annot, Exp.app', Exp.ite', Exp.Simple, Binds.Simple, Ty.Simple,
-    Decs.Simple, Exp.Static]
-example : (Exp.rcd higher).Simple := by
-  simp [higher, Binds.append, Exp.let_, Exp.app', Exp.Simple, Binds.Simple, Ty.Simple, Decs.Simple, Exp.Static]
-
-/-- Not 1ML, but accepted here: a type taken from the result of a call. 1ML wants a pure expression. -/
+/-- A type taken from the result of a call, which must be pure. -/
 def callType := onemlB!{ F = fun (x : int) => {type t = int}; one = 1 }
 #guard Exp.ok (.rcd (callType.append
   (.field "y" (.annot (.lit 2) (.path (.dot (.app "F" "one") "t"))) .nil)))
@@ -192,7 +180,7 @@ def loopK : STy := .fn [] (.str (.cons "p" (.str (.tail (.var 0)))
   (.cons "q" (.str (.tail (.var 0))) .nil))) (.ex [] (.str .nil))
 def loopN : STy := .fn [.row []] (.str (.cons "p" (.str (.tail (.var 0)))
   (.cons "q" (.str (.cons "n" loopK .nil)) .nil))) (.ex [] (.str .nil))
-def loopW : Wits := ⟨fun _ => .int, fun _ => .nest (.cons "n" loopN .nil)⟩
+def loopW : Wits := ⟨fun _ => ⟨0, .int⟩, fun _ => .nest (.cons "n" loopN .nil)⟩
 def loopM : STy := loopK.subst (loopW.inst 1 0)
 
 #guard (sub [] loopN loopM).isNone

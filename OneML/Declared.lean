@@ -1,15 +1,15 @@
-import OneML.C.Exact
-import OneML.C.ElabWF
+import OneML.Exact
+import OneML.ElabWF
 
 /-!
-# OneML with type constructors: signatures declare their hidden types before use
+# OneML: signatures declare their hidden types before use
 
 The checker looks for hidden types in the order in which they are declared (`Exact.lean`, `Declared`). Here: every
 signature that a program can write is in that order (`elabT_sig`), and so is every signature inside the type of an
 expression (`elabE_decl`).
 -/
 
-namespace OneML.C
+namespace OneML
 
 open Fw (Tm)
 
@@ -489,19 +489,19 @@ theorem liftSub_moves {ks ks₂ : List Kind} {u : Nat} (hu : u ≤ ks₂.length)
 theorem Root.liftSub {ks ks₂ : List Kind} {Γ : KCtx} {i u d : Nat} {ps : List Nat} {t : STy} (h : Root i u d ps t) :
     ∀ {D : List Kind}, D.length = d → (∀ p ∈ ps, p < d) → d ≤ i → i - d < ks₂.length → u ≤ ks₂.length →
       ks₂.any Kind.isRow = false → t.WK (D ++ (ks₂ ++ Γ)) →
-      Root (i + ks.length) u (d + ks.length) ((params ks).map (· + d) ++ ps) (t.subst ((OneML.C.liftSub ks ks₂).lift d)) := by
+      Root (i + ks.length) u (d + ks.length) ((params ks).map (· + d) ++ ps) (t.subst ((OneML.liftSub ks ks₂).lift d)) := by
   induction h with
   | @here i u d ps =>
     intro D hD hp hi hm hu hrow hk
     subst hD
-    have e : (STy.var i (varArgs ps)).subst ((OneML.C.liftSub ks ks₂).lift D.length) =
+    have e : (STy.var i (varArgs ps)).subst ((OneML.liftSub ks ks₂).lift D.length) =
         .var (i + ks.length) (varArgs ((params ks).map (· + D.length) ++ ps)) := by
       have hkind : ks₂[i - D.length]? = some (.ty ps.length) := by
         have := hk.1
         simp only [List.nil_append] at this
         rw [List.getElem?_append_right hi, List.getElem?_append_left hm, varArgs_length] at this; exact this
       rw [STy.subst_var, varArgs_subst fun p hq => by simp [Subst.lift, hp p hq]]
-      simp only [Subst.lift, show ¬ i < D.length by omega, ite_false, OneML.C.liftSub, arityAt, hm, ite_true, hkind, Img.rename,
+      simp only [Subst.lift, show ¬ i < D.length by omega, ite_false, OneML.liftSub, arityAt, hm, ite_true, hkind, Img.rename,
         Img.app, Con.rename, STy.rename, varArgs_rename, List.map_append, List.map_map]
       have h₁ : liftR ps.length (· + D.length) (i - D.length + ks.length + ps.length) = i + ks.length + ps.length := by
         simp only [liftR, show ¬ i - D.length + ks.length + ps.length < ps.length by omega, ite_false]; omega
@@ -530,7 +530,7 @@ theorem Root.liftSub {ks ks₂ : List Kind} {Γ : KCtx} {i u d : Nat} {ps : List
       · have := varArgs_gs (n := ps.length) (varArgs ps) (varArgs ps) 0 (by rw [varArgs_length]; omega)
           (fun i _ => by rw [Nat.zero_add])
         rwa [varArgs_length, ← List.range_eq_range'] at this
-    have e' : (STy.typ (.ex [] (.var i (varArgs ps)))).subst ((OneML.C.liftSub ks ks₂).lift D.length) =
+    have e' : (STy.typ (.ex [] (.var i (varArgs ps)))).subst ((OneML.liftSub ks ks₂).lift D.length) =
         .typ (.ex [] (.var (i + ks.length) (varArgs ((params ks).map (· + D.length) ++ ps)))) := by
       rw [← e]; exact congrArg (fun z => STy.typ (.ex [] z)) (STy.subst_ext (Subst.lift_zero _) _)
     rw [e']; exact .here
@@ -888,4 +888,4 @@ mutual
         · cases h
 end
 
-end OneML.C
+end OneML

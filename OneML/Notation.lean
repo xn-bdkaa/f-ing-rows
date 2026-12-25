@@ -3,7 +3,8 @@ import OneML.Source
 /-!
 # OneML: concrete syntax for examples
 
-`onemlE!{ … }` is an expression and `onemlT!{ … }` a type. A program is a sequence of bindings.
+`T => U` is a pure function type. `type list a` declares a constructor, `type list a = T` defines one, and `list int`
+applies it. `onemlE!{ … }` is an expression and `onemlT!{ … }` a type. A program is a sequence of bindings.
 -/
 
 namespace OneML
@@ -17,20 +18,23 @@ declare_syntax_cat obind
 
 namespace Notation
 
-scoped syntax ident : oty
-scoped syntax "int" : oty
-scoped syntax "bool" : oty
-scoped syntax "type" : oty
-scoped syntax "(" oty ")" : oty
-scoped syntax "(" "=" oexp ")" : oty
-scoped syntax "{" sepBy(odec, ";", "; ", allowTrailingSep) "}" : oty
-scoped syntax "{" sepBy(odec, ";", "; ", allowTrailingSep) "..." (ident)? ("\\" ident,+)? "}" : oty
+scoped syntax:max ident : oty
+scoped syntax:max "int" : oty
+scoped syntax:max "bool" : oty
+scoped syntax:max "type" : oty
+scoped syntax:max "(" oty ")" : oty
+scoped syntax:max "(" "=" oexp ")" : oty
+scoped syntax:max "{" sepBy(odec, ";", "; ", allowTrailingSep) "}" : oty
+scoped syntax:max "{" sepBy(odec, ";", "; ", allowTrailingSep) "..." (ident)? ("\\" ident,+)? "}" : oty
 scoped syntax:25 "(" ident ":" oty ")" "->" oty:25 : oty
 scoped syntax:25 oty:26 "->" oty:25 : oty
+scoped syntax:25 "(" ident ":" oty ")" "=>" oty:25 : oty
+scoped syntax:25 oty:26 "=>" oty:25 : oty
+scoped syntax:70 oty:70 oty:71 : oty
 
 scoped syntax ident ":" oty : odec
-scoped syntax "type" ident : odec
-scoped syntax "type" ident "=" oty : odec
+scoped syntax "type" ident ident* : odec
+scoped syntax "type" ident ident* "=" oty : odec
 scoped syntax "include" oty : odec
 
 scoped syntax:max ident : oexp
@@ -50,7 +54,7 @@ scoped syntax:10 "let" sepBy(obind, ";", "; ", allowTrailingSep) "in" oexp:10 : 
 scoped syntax ident "=" oexp : obind
 scoped syntax ident ":" oty "=" oexp : obind
 scoped syntax ident ":>" oty "=" oexp : obind
-scoped syntax "type" ident "=" oty : obind
+scoped syntax "type" ident ident* "=" oty : obind
 scoped syntax "include" oexp : obind
 
 syntax "onemlE!{" oexp "}" : term
@@ -69,6 +73,26 @@ private def pathE (x : Ident) : MacroM Term := do
   | y :: p => p.foldlM (fun e l => `(Exp.dot $e $(quote l))) (← `(Exp.var $(quote y)))
 
 private def str (x : Ident) : Term := quote x.getId.toString
+
+/-- A type as an argument: a path is the value itself, anything else is `type T`. -/
+private def argE (T : TSyntax `oty) : MacroM Term := do
+  match T with
+  | `(oty| $x:ident) => pathE x
+  | _ => `(Exp.ty onemlT!{ $T })
+
+/-- `F T₁ … Tₙ`, where `F` is a path. -/
+private partial def appE (T U : TSyntax `oty) : MacroM Term := do
+  let f ← match T with
+    | `(oty| $x:ident) => pathE x
+    | `(oty| $T':oty $U':oty) => appE T' U'
+    | _ => Macro.throwErrorAt T "only a named constructor can be applied"
+  `(Exp.app' $f $(← argE U))
+
+/-- `type => … => T`, one parameter for each name. -/
+private def conT (as : Array Ident) (T : Term) : MacroM Term :=
+  as.foldrM (init := T) fun a (T : Term) => `(Ty.pfn $(str a) Ty.type $T)
+private def conE (as : Array Ident) (e : Term) : MacroM Term :=
+  as.foldrM (init := e) fun a (e : Term) => `(Exp.fn $(str a) Ty.type $e)
 
 macro_rules
   | `(onemlT!{ $x:ident }) => do `(Ty.path $(← pathE x))
@@ -91,6 +115,9 @@ macro_rules
       | some x => `(Ty.openAs onemlD!{ $Ds;* } $(← pathE x) $L)
   | `(onemlT!{ ($x:ident : $T) -> $U }) => `(Ty.fn $(str x) onemlT!{ $T } onemlT!{ $U })
   | `(onemlT!{ $T:oty -> $U }) => `(Ty.fn "_" onemlT!{ $T } onemlT!{ $U })
+  | `(onemlT!{ ($x:ident : $T) => $U }) => `(Ty.pfn $(str x) onemlT!{ $T } onemlT!{ $U })
+  | `(onemlT!{ $T:oty => $U }) => `(Ty.pfn "_" onemlT!{ $T } onemlT!{ $U })
+  | `(onemlT!{ $T:oty $U:oty }) => do `(Ty.path $(← appE T U))
 
 macro_rules
   | `(onemlD!{ $Ds;* }) => do
@@ -98,8 +125,9 @@ macro_rules
       for d in Ds.getElems.reverse do
         r ← match d with
           | `(odec| $x:ident : $T) => `(Decs.field $(str x) onemlT!{ $T } $r)
-          | `(odec| type $x:ident) => `(Decs.field $(str x) Ty.type $r)
-          | `(odec| type $x:ident = $T) => `(Decs.field $(str x) (Ty.eqTy onemlT!{ $T }) $r)
+          | `(odec| type $x:ident $as:ident*) => do `(Decs.field $(str x) $(← conT as (← `(Ty.type))) $r)
+          | `(odec| type $x:ident $as:ident* = $T) => do
+              `(Decs.field $(str x) $(← conT as (← `(Ty.eqTy onemlT!{ $T }))) $r)
           | `(odec| include $T) => `(Decs.incl onemlT!{ $T } $r)
           | _ => Macro.throwUnsupported
       return r
@@ -128,7 +156,8 @@ macro_rules
           | `(obind| $x:ident = $e) => `(Binds.field $(str x) onemlE!{ $e } $r)
           | `(obind| $x:ident : $T = $e) => `(Binds.field $(str x) onemlE!{ $e : $T } $r)
           | `(obind| $x:ident :> $T = $e) => `(Binds.field $(str x) onemlE!{ $e :> $T } $r)
-          | `(obind| type $x:ident = $T) => `(Binds.field $(str x) (Exp.ty onemlT!{ $T }) $r)
+          | `(obind| type $x:ident $as:ident* = $T) => do
+              `(Binds.field $(str x) $(← conE as (← `(Exp.ty onemlT!{ $T }))) $r)
           | `(obind| include $e) => `(Binds.incl onemlE!{ $e } $r)
           | _ => Macro.throwUnsupported
       return r

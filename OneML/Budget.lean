@@ -1,7 +1,7 @@
-import OneML.C.CoerceTyped
+import OneML.CoerceTyped
 
 /-!
-# OneML with type constructors: the checker never cuts off a well-formed problem (theorem 2 of `docs/1ml.md`)
+# OneML: the checker never cuts off a well-formed problem (theorem 2 of `docs/1ml.md`)
 
 The checker goes on with a problem only if its weight got smaller (`Lt3`), which is why it always stops. Here:
 on well-kinded types every such test succeeds. So the checker satisfies the same equations with the tests left
@@ -15,7 +15,7 @@ The weight counts row binders, then all binders, then size; variables still to b
 * Filling in a rest adds no row binder: rests are plain.
 -/
 
-namespace OneML.C
+namespace OneML
 
 /-! ## Renaming keeps the weight -/
 
@@ -594,4 +594,4 @@ theorem subA_ex {Γ : KCtx} {ks ks' : List Kind} {s s' : STy} (h : (ATy.ex ks' s
       dsimp only; rw [dite_eq_left (key (Wits.wk_of_ok he.2.2))]
     · rw [ite_eq_right he, ite_eq_right he]
 
-end OneML.C
+end OneML
