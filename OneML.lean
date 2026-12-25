@@ -29,6 +29,11 @@ import OneML.C.Kinding
 import OneML.C.CoerceTyped
 import OneML.C.ElabTyped
 import OneML.C.Budget
+import OneML.C.Rules
+import OneML.C.CheckerSound
+import OneML.C.WellFormed
+import OneML.C.Stable
+import OneML.C.ElabWF
 import OneML.C.Notation
 import OneML.C.ExamplesOld
 import OneML.C.Examples

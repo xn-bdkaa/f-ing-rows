@@ -131,20 +131,20 @@ def ret (s : STy) (e : Tm) : Res := ⟨Bool.true, .ex [] s, packVars [] e s⟩
 def ATy.eff : ATy → Bool
   | .ex ks _ => ks.isEmpty
 
-/-- `∃ks₂. Σ'`, the result of a pure function of `ks`, hidden types moved outside it: each becomes a constructor over
-the type parameters of the function, followed by its own. The result lives under `ks` and then the new `∃`. -/
+/-- Each hidden type `ks₂` of a pure function of `ks` becomes a constructor, outside the function, over the type
+parameters of the function followed by its own. -/
+def liftSub (ks ks₂ : List Kind) : Subst where
+  ty i :=
+    if i < ks₂.length then
+      let a := match ks₂[i]? with | some (.ty a) => a | _ => 0
+      .con ⟨a, .var (i + ks.length + a) (varArgs ((params ks).map (· + a) ++ List.range a))⟩
+    else if i < ks₂.length + ks.length then .ren (i - ks₂.length) else .ren i
+  row i := if i < ks₂.length then .nest .nil else if i < ks₂.length + ks.length then .var (i - ks₂.length) else .var i
+
+/-- `∃ks₂. Σ'`, the result of a pure function of `ks`, hidden types moved outside it. The result lives under `ks` and
+then the new `∃`. -/
 def liftPure (ks ks₂ : List Kind) (t : STy) : List Kind × STy :=
-  let ps := params ks
-  let n := ps.length
-  let m := ks₂.length
-  (ks₂.map fun | .ty a => .ty (n + a) | k => k,
-   t.subst
-    { ty := fun i =>
-        if i < m then
-          let a := match ks₂[i]? with | some (.ty a) => a | _ => 0
-          .con ⟨a, .var (i + ks.length + a) (varArgs (ps.map (· + a) ++ List.range a))⟩
-        else if i < m + ks.length then .ren (i - m) else .ren i
-      row := fun i => if i < m then .nest .nil else if i < m + ks.length then .var (i - m) else .var i })
+  (ks₂.map fun | .ty a => .ty ((params ks).length + a) | k => k, t.subst (liftSub ks ks₂))
 
 /-- `{r₁; r₂}`: `r₂` is later. In a record of values (`ovr`) its fields replace those of `r₁`; in a
 record type the fields must differ. At most one side has a rest, and it must not contain the other

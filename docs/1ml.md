@@ -211,8 +211,9 @@ A new version of the kernel is being built in `OneML/C/`, next to the current on
 | Checker and elaborator (`C/Checker.lean`, `C/Source.lean`) | written; terminate by construction; tested (`C/Examples.lean`, `C/ExamplesOld.lean`) |
 | 1. Elaborated programs are well-typed and never get stuck (`C/Kinding.lean`, `C/CoerceTyped.lean`, `C/ElabTyped.lean`) | proved (`elab_typed`, `Exp.safe`) |
 | 2. The checker always stops, and never cuts off a well-formed problem (`C/Budget.lean`) | proved |
-| 3. The checker is sound for the rules, and complete for exact rests | to do |
-| 4. Filling in keeps subtyping | to do |
+| 3a. What the checker accepts, the rules allow (`C/Rules.lean`, `C/CheckerSound.lean`) | proved (`sub_sound`, `elab_sound`) |
+| 3b. The checker accepts what the rules allow, for exact rests | to do |
+| 4. Filling in keeps subtyping, and elaboration gives well-formed types (`C/WellFormed.lean`, `C/Stable.lean`, `C/ElabWF.lean`) | proved (`Sub.subst`, `elabE_fine`) |
 | 5. Without rests, it agrees with 1ML | to do |
 
 How it works:

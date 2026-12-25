@@ -111,26 +111,27 @@ theorem seqRow_wk {Γ : KCtx} {ovr : Bool} {r₁ r₂ r : Row} (h₁ : r₁.WK �
 theorem mem_params {ks : List Kind} {i : Nat} (h : i ∈ params ks) : ks[i]? = some (.ty 0) := by
   simpa using (List.mem_filter.mp h).2
 
-/-- Moving hidden types out of a pure function keeps its result well-kinded. -/
-theorem liftPure_wk {Γ : KCtx} {ks ks₂ : List Kind} {t : STy} (hr : ks₂.any Kind.isRow = false)
-    (h : t.WK (ks₂ ++ (ks ++ Γ))) : (liftPure ks ks₂ t).2.WK (ks ++ ((liftPure ks ks₂ t).1 ++ Γ)) := by
-  refine STy.wk_subst t ?_ h
-  have hlen : ((liftPure ks ks₂ t).1).length = ks₂.length := by simp [liftPure]
-  have up : ∀ (i : Nat) (k : Kind), ¬ i < ks₂.length → (ks₂ ++ (ks ++ Γ))[i]? = some k →
-      (ks ++ ((liftPure ks ks₂ t).1 ++ Γ))[if i < ks₂.length + ks.length then i - ks₂.length else i]? = some k := by
-    intro i k hm hi
+/-- The kinds outside the hidden types are kept. -/
+theorem liftSub_up {Γ : KCtx} {ks ks₂ ks' : List Kind} (hlen : ks'.length = ks₂.length) (i : Nat) (k : Kind)
+    (hm : ¬ i < ks₂.length) (hi : (ks₂ ++ (ks ++ Γ))[i]? = some k) :
+    (ks ++ (ks' ++ Γ))[if i < ks₂.length + ks.length then i - ks₂.length else i]? = some k := by
+  rw [List.getElem?_append_right (by omega)] at hi
+  by_cases hk : i < ks₂.length + ks.length
+  · rw [ite_eq_left hk, List.getElem?_append_left (by omega)]
+    rwa [List.getElem?_append_left (by omega)] at hi
+  · rw [ite_eq_right hk, List.getElem?_append_right (by omega), List.getElem?_append_right (by omega), hlen]
     rw [List.getElem?_append_right (by omega)] at hi
-    by_cases hk : i < ks₂.length + ks.length
-    · rw [ite_eq_left hk, List.getElem?_append_left (by omega)]
-      rwa [List.getElem?_append_left (by omega)] at hi
-    · rw [ite_eq_right hk, List.getElem?_append_right (by omega), List.getElem?_append_right (by omega), hlen]
-      rw [List.getElem?_append_right (by omega)] at hi
-      rw [← hi]; congr 1; omega
+    rw [← hi]; congr 1; omega
+
+theorem liftSub_wk {Γ : KCtx} {ks ks₂ : List Kind} (t : STy) (hr : ks₂.any Kind.isRow = false) :
+    (liftSub ks ks₂).WK (ks₂ ++ (ks ++ Γ)) (ks ++ ((liftPure ks ks₂ t).1 ++ Γ)) := by
+  have hlen : ((liftPure ks ks₂ t).1).length = ks₂.length := by simp [liftPure]
+  have up := liftSub_up (Γ := Γ) (ks := ks) hlen
   constructor
   · intro i n hi
     by_cases hm : i < ks₂.length
     · rw [List.getElem?_append_left hm] at hi
-      simp only [hm, ite_true, hi]
+      simp only [liftSub, hm, ite_true, hi]
       refine ⟨rfl, varArgs_small _, show STy.WK (tyKinds n ++ _) (.var _ (varArgs _)) from
         ⟨?_, varArgs_small _, varArgs_wk ?_⟩⟩
       · rw [varArgs_length, List.length_append, List.length_map, List.length_range,
@@ -147,7 +148,7 @@ theorem liftPure_wk {Γ : KCtx} {ks ks₂ : List Kind} {t : STy} (hr : ks₂.any
           exact hp
         · exact tyKinds_lt _ (List.mem_range.mp hj)
     · have := up i _ hm hi
-      simp only [hm, ite_false]
+      simp only [liftSub, hm, ite_false]
       split
       · rename_i hk; rwa [ite_eq_left hk] at this
       · rename_i hk; rwa [ite_eq_right hk] at this
@@ -157,10 +158,15 @@ theorem liftPure_wk {Γ : KCtx} {ks ks₂ : List Kind} {t : STy} (hr : ks₂.any
       have := List.any_eq_false.mp hr _ (List.mem_of_getElem? hi)
       exact absurd rfl this
     · have := up i _ hm hi
-      simp only [hm, ite_false]
+      simp only [liftSub, hm, ite_false]
       split
       · rename_i hk; rw [ite_eq_left hk] at this; exact ⟨L, this⟩
       · rename_i hk; rw [ite_eq_right hk] at this; exact ⟨L, this⟩
+
+/-- Moving hidden types out of a pure function keeps its result well-kinded. -/
+theorem liftPure_wk {Γ : KCtx} {ks ks₂ : List Kind} {t : STy} (hr : ks₂.any Kind.isRow = false)
+    (h : t.WK (ks₂ ++ (ks ++ Γ))) : (liftPure ks ks₂ t).2.WK (ks ++ ((liftPure ks ks₂ t).1 ++ Γ)) :=
+  STy.wk_subst t (liftSub_wk t hr) h
 
 theorem buildRow_typed {G : List FTy} {srcs : List (Tm × Row)}
     (hs : ∀ p ∈ srcs, Tm.infer G p.1 = some p.2.tr) : ∀ (r : Row) (e : Tm),
