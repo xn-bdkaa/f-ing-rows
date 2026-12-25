@@ -118,10 +118,11 @@ def ret (s : STy) (e : Tm) : ATy × Tm := (.ex [] s, packVars 0 e s)
 
 /-- `{r₁; r₂}`: `r₂` is later. In a record of values (`ovr`) its fields replace those of `r₁`; in a
 record type the fields must differ. At most one side has a rest, and it must not contain the other
-side's fields: an unknown field may neither be replaced silently nor replace a known one (rule 4). -/
+side's fields: an unknown field may neither be replaced silently nor replace a known one (rule 4). The
+reserved label is refused. -/
 def seqRow (Γ : KCtx) (ovr : Bool) (r₁ r₂ : Row) : Option Row :=
   let fs := r₁.fields.filter fun f => !r₂.labels.contains f.1
-  if (ovr || fs.length = r₁.fields.length) && !r₂.labels.contains restLabel then
+  if (ovr || fs.length = r₁.fields.length) && !(r₁.labels ++ r₂.labels).contains restLabel then
     match r₁.rest, r₂.rest with
     | none, none => some (.ofFlat (fs ++ r₂.fields) none)
     | some j, none =>

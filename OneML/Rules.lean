@@ -1,10 +1,11 @@
 import OneML.Source
+import OneML.WellFormed
 
 /-!
 # OneML: the declarative rules
 
 What the checker and the elaborator should be sound for. The one real difference is in the choices
-for bound variables: here **any** valid choice will do, where the checker reads one off the other side
+for bound variables: here **any** valid choice will do (`Wits.Valid`), where the checker reads one off the other side
 (`wits`). So the rules accept more; `misses_AC` is the example from `docs/1ml.md`.
 
 Types only; the System F terms are left to `elabE`.
@@ -23,13 +24,13 @@ mutual
     /-- Type components are compared both ways. -/
     | typ {Γ x y} : SubA Γ x y → SubA Γ y x → Sub Γ (.typ x) (.typ y)
     | str {Γ r r'} : SubR Γ r r' → Sub Γ (.str r) (.str r')
-    | fn {Γ ks s x ks' s' x'} (w : Wits) : w.ok (ks' ++ Γ) ks = true →
+    | fn {Γ ks s x ks' s' x'} (w : Wits) : w.Valid (ks' ++ Γ) ks →
         Sub (ks' ++ Γ) s' (s.subst (w.inst ks.length ks'.length)) →
         SubA (ks' ++ Γ) (x.subst (w.inst ks.length ks'.length)) x' →
         Sub Γ (.fn ks s x) (.fn ks' s' x')
   /-- `Γ ⊢ Ξ ≤ Ξ'` -/
   inductive SubA : KCtx → ATy → ATy → Prop
-    | ex {Γ ks s ks' s'} (w : Wits) : w.ok (ks ++ Γ) ks' = true →
+    | ex {Γ ks s ks' s'} (w : Wits) : w.Valid (ks ++ Γ) ks' →
         Sub (ks ++ Γ) s (s'.subst (w.inst ks'.length ks.length)) → SubA Γ (.ex ks s) (.ex ks' s')
   /-- `Γ ⊢ r ≤ r'`: every field of `r'` is in `r`; other fields of `r` may be dropped. -/
   inductive SubR : KCtx → Row → Row → Prop
@@ -89,7 +90,7 @@ mutual
         ElabE C (.dot e l) (.ex ks s)
     | fn {C x T e ks s y} : ElabT C T (.ex ks s) → ElabE ((C.bind ks).push (some x) s) e y →
         ElabE C (.fn x T e) (.ex [] (.fn ks s y))
-    | app {C f x ks s y s'} (w : Wits) : C.Has f (.fn ks s y) → C.Has x s' → w.ok C.kinds ks = true →
+    | app {C f x ks s y s'} (w : Wits) : C.Has f (.fn ks s y) → C.Has x s' → w.Valid C.kinds ks →
         Sub C.kinds s' (s.subst (w.inst ks.length 0)) →
         ElabE C (.app f x) (y.subst (w.inst ks.length 0))
     | seal {C x T s y} : C.Has x s → ElabT C T y → SubA C.kinds (.ex [] s) y → ElabE C (.seal x T) y
@@ -124,7 +125,17 @@ theorem misses_AC : Sub [] tyA tyC := by
   let w₀ : Wits := ⟨fun _ => .int, fun _ => .nest .nil⟩
   have a : ∀ r p, Row.access "a" r = some (p, .int) → SubR [] r recA := fun _ _ h =>
     .cons h .int .nil
-  exact .fn w (by decide) (.str (.nest (a _ _ (by rfl))))
-    (.ex w₀ (by decide) (.fn w₀ (by decide) (.str (.nest (a _ _ (by rfl)))) (.ex w₀ (by decide) .int)))
+  have v₀ : w₀.Valid [] [] := ⟨fun i h => by simp at h, fun i L h => by simp at h⟩
+  have v : w.Valid [] [.row []] := by
+    refine ⟨fun i h => ?_, fun i L h => ?_⟩
+    · cases i <;> simp at h
+    · have hL : L = [] := by cases i with
+        | zero => simpa using h.symm
+        | succ i => simp at h
+      subst hL
+      have ok : (Row.tail (.nest recA)).Ok [] := ⟨by decide, by decide, fun j hj => by cases hj⟩
+      exact ⟨rfl, ⟨⟨trivial, trivial⟩, ok, trivial, trivial⟩, ⟨by simp, fun j hj => by cases hj⟩⟩
+  exact .fn w v (.str (.nest (a _ _ (by rfl))))
+    (.ex w₀ v₀ (.fn w₀ v₀ (.str (.nest (a _ _ (by rfl)))) (.ex w₀ v₀ .int)))
 
 end OneML

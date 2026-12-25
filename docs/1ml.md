@@ -1,7 +1,7 @@
 # 1ML with rows: design note
 
 Status: design settled 2026-12-25; the kernel is written in Lean (`OneML/`, build with `lake build OneML`) and accepts or rejects the
-examples of this note as intended. **Theorems 1 to 3 below are proved; 4 and 5 are not.** An experiment in the 1ML prototype came first
+examples of this note as intended. **Theorems 1 to 4 below are proved, except one half of 3; 5 is not.** An experiment in the 1ML prototype came first
 (`1ml/rows/NOTES.md`).
 
 ## Why 1ML
@@ -112,9 +112,11 @@ Theorems wanted, in order:
 1. Elaborated programs are well-typed in System F. *Proved:* `elab_typed`, and with System F's safety `Exp.safe`: an accepted program
    never gets stuck.
 2. Subtyping terminates. *Proved:* `sub` is defined by recursion on the triple above.
-3. The checker is sound for the declarative rules. *Proved:* `sub_sound`, `elabE_sound`. Still open: that it is complete when each rest is exactly what
+3. The checker is sound for the declarative rules. *Proved:* `sub_sound`, `elab_sound`. Still open: that it is complete when each rest is exactly what
    is left over.
-4. Checks survive filling in types and rows. Rule 3 exists for this.
+4. Checks survive filling in types and rows. *Proved* for subtyping in the rules: `Sub.subst`. Rule 3 exists for this: the proof needs that a small type
+   mentions no declared rest. It is not a statement about the checker, which always takes exactly the fields left over and may choose differently once
+   more is known.
 5. On programs without rests, the system agrees with 1ML without its pure functions.
 
 ## What we already have
@@ -144,7 +146,9 @@ for core types compared by equality.
 | `OneML/CoerceTyped.lean` | the checker's coercions are well-typed (`sub_typed`) |
 | `OneML/ElabTyped.lean` | theorem 1 |
 | `OneML/Rules.lean` | the declarative rules; `misses_AC` |
+| `OneML/WellFormed.lean`, `OneML/ElabWF.lean` | well-formed types and valid choices; elaboration produces only well-formed types |
 | `OneML/CheckerSound.lean` | theorem 3 |
+| `OneML/Stable.lean` | reflexivity (`Sub.refl`) and theorem 4 |
 | `OneML/Notation.lean`, `OneML/Examples.lean` | concrete syntax, and the examples as build-time checks |
 
 The examples also run System F's type checker on every generated term, which theorem 1 now makes redundant.

@@ -5,7 +5,11 @@ import OneML.Kinding
 import OneML.CoerceTyped
 import OneML.Source
 import OneML.ElabTyped
+import OneML.SubstLemmas
+import OneML.WellFormed
+import OneML.ElabWF
 import OneML.Rules
 import OneML.CheckerSound
+import OneML.Stable
 import OneML.Notation
 import OneML.Examples

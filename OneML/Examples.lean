@@ -43,6 +43,9 @@ def fresh := onemlB!{
 #guard Exp.ok (.rcd (fresh.append onemlB!{ n = A.eq A.v }))
 #guard Exp.bad (.rcd (fresh.append onemlB!{ n = A.eq B.v }))
 
+-- The reserved label cannot be used, even in a program not written in this notation.
+#guard Exp.bad (.rcd (.field "•" (.lit 1) .nil))
+
 /-! ## Rests -/
 
 #guard Exp.ok oneml!{
