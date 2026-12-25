@@ -4,8 +4,8 @@ import OneML.RestFree
 # OneML: without rests, the elaborator accepts whatever the rules allow
 
 `elabE_complete`: if the rules give a program a type, the elaborator accepts it, with the same type up to
-the order of fields. The programs are those of `Exp.Plain`: no rests, and `(= E)` only for `type T` and
-`x :> T`, as in 1ML (rule T-Sing), so that every type written in a program is explicit.
+the order of fields. The programs are those of `Exp.Plain`: no rests. Every type written in a program is
+explicit; the restriction on `(= E)` is needed for that.
 -/
 
 namespace OneML
@@ -21,9 +21,8 @@ mutual
     | .rcd Ds => Ds.Plain
     | .open_ _ _ | .openAs _ _ _ => False
     | .fn _ T U => T.Plain ∧ U.Plain
-    | .eq (.ty T) => T.Plain
-    | .eq (.seal _ T) => T.Plain
-    | .eq _ => False
+    | .eqTy T => T.Plain
+    | .eqAnn e T => e.Plain ∧ T.Plain
   def Decs.Plain : Decs → Prop
     | .nil => True
     | .field _ T Ds => T.Plain ∧ Ds.Plain
@@ -102,6 +101,23 @@ mutual
   theorem Tail.Expl.of_rename : ∀ {t : Tail} {f : Nat → Nat}, (t.rename f).Expl → t.Expl
     | .var _, _, h => h.elim
     | .nest r, _, h => Row.Expl.of_rename (r := r) h
+end
+
+mutual
+  theorem STy.Given.of_rename : ∀ {s : STy} {f : Nat → Nat}, (s.rename f).Given → s.Given
+    | .var _, _, _ | .int, _, _ | .bool, _, _ => trivial
+    | .typ x, _, h => ATy.Expl.of_rename (x := x) h
+    | .str r, _, h => Row.Given.of_rename (r := r) h
+    | .fn _ s x, _, h => ⟨h.1.of_rename, STy.Expl.of_rename (s := s) h.2.1, ATy.Given.of_rename (x := x) h.2.2⟩
+  theorem ATy.Given.of_rename : ∀ {x : ATy} {f : Nat → Nat}, (x.rename f).Given → x.Given
+    | .ex _ s, _, h => ⟨h.1, STy.Given.of_rename (s := s) h.2⟩
+  theorem Row.Given.of_rename : ∀ {r : Row} {f : Nat → Nat}, (r.rename f).Given → r.Given
+    | .nil, _, _ => trivial
+    | .cons _ s r, _, h => ⟨STy.Given.of_rename (s := s) h.1, Row.Given.of_rename (r := r) h.2⟩
+    | .tail t, _, h => Tail.Given.of_rename (t := t) h
+  theorem Tail.Given.of_rename : ∀ {t : Tail} {f : Nat → Nat}, (t.rename f).Given → t.Given
+    | .var _, _, h => h.elim
+    | .nest r, _, h => Row.Given.of_rename (r := r) h
 end
 
 theorem STy.unshift_some {n : Nat} {s s' : STy} (h : s.unshift n = some s') : s'.rename (· + n) = s := by
@@ -616,24 +632,32 @@ mutual
           refine ⟨_, ?_, .ex (.fn ea eb)⟩
           simp only [elabT, ha]
           exact (congrArg (Option.map _) hb).trans rfl
-    | C, _, _, .eq (e := e) (ks := ks) (s := s) (s' := s') he hu, hp, hC => by
-        have hpe : e.Plain := by cases e <;> first | exact hp | exact hp.elim
-        obtain ⟨⟨fz, gz⟩, hz⟩ := elabE_complete he hpe hC
-        have fy : s'.Fine C.kinds := ⟨STy.unshift_wk ks fz.1 hu, STy.unshift_wf ks fz.2 hu⟩
-        have es : s.Expl := by
-          cases e with
-          | ty T => cases he; exact gz.2
-          | «seal» y T => cases he with | «seal» h₁ h₂ h₃ => exact (elabT_complete h₂ hp hC).1.2.2
-          | _ => exact hp.elim
-        have ey : s'.Expl := by
+    | C, _, _, .eqTy h, hp, hC => by
+        obtain ⟨⟨f, e⟩, k⟩ := elabT_complete h hp hC
+        refine ⟨⟨f, ⟨by simp, by simp⟩, e⟩, fun E₁ hE hF => ?_⟩
+        obtain ⟨y, hy, ey⟩ := k E₁ hE hF
+        exact ⟨_, by simp only [elabT, hy, Option.map_some], .ex (.typ ey)⟩
+    | C, _, _, .eqAnn (ks' := ks') (s' := s') (s₁ := s₁) (ks := ks) (s := s) w he hu hT hw hs, hp, hC => by
+        obtain ⟨⟨fe, ge⟩, ke⟩ := elabE_complete he hp.1 hC
+        obtain ⟨⟨fT, eT⟩, kT⟩ := elabT_complete hT hp.2 hC
+        have fT : s.Fine (ks ++ C.kinds) := fT
+        have f₁ : s₁.Fine C.kinds := ⟨STy.unshift_wk ks' fe.1 hu, STy.unshift_wf ks' fe.2 hu⟩
+        have g₁ : s₁.Given := by
           have := STy.unshift_some hu
-          exact STy.Expl.of_rename (f := (· + ks.length)) (by rw [this]; exact es)
-        refine ⟨⟨fy, ⟨by simp, by simp⟩, ey⟩, fun E₁ hE hF => ?_⟩
-        obtain ⟨x₁, t, hx₁, e⟩ := hz E₁ hE hF
-        cases e with
-        | ex e =>
-          obtain ⟨y₁, hy₁, ey₁⟩ := STy.unshift_eqv e (elabE_wf _ _ _ _ hF hx₁) hu
-          exact ⟨_, by simp only [elabT, hx₁, hy₁, Option.map_some], .ex ey₁⟩
+          exact STy.Given.of_rename (f := (· + ks'.length)) (by rw [this]; exact ge.2)
+        have v : (w.inst ks.length 0).Valid (ks ++ C.kinds) C.kinds := Wits.Valid.inst (ks' := []) hw
+        refine ⟨⟨fT.subst v, ⟨by simp, by simp⟩, eT.2.subst v fT.1⟩, fun E₁ hE hF => ?_⟩
+        obtain ⟨x, t, hx, ex⟩ := ke E₁ hE hF
+        obtain ⟨y, hy, ey⟩ := kT E₁ hE hF
+        cases ex with
+        | @ex _ _ a ea => cases ey with
+          | @ex _ _ b eb =>
+            have fa := elabE_fine hF hx
+            have fb : b.Fine (ks ++ C.kinds) := elabT_fine hF hy
+            obtain ⟨a₁, ha₁, ea₁⟩ := STy.unshift_eqv (Γ := ks' ++ C.kinds) ea fa.2 hu
+            have fa₁ : a₁.Fine C.kinds := ⟨STy.unshift_wk ks' fa.1 ha₁, STy.unshift_wf ks' fa.2 ha₁⟩
+            obtain ⟨w₁, hw₁, ⟨c, hc⟩, hσ, -, v₁⟩ := app_some hw hs eT.1 eT.2 g₁ eb ea₁ fT fb f₁ fa₁
+            exact ⟨_, by simp only [elabT, hx, hy, ha₁, hw₁, hc, Option.map_some], .ex (eb.subst hσ v v₁ fT fb)⟩
   theorem elabDs_complete : ∀ {C : Ctx} {ks : List Kind} {r : Row} {Ds : Decs} {ks' : List Kind} {r' : Row},
       ElabDs C ks r Ds ks' r' → Ds.Plain → C.Good → (STy.str r).Fine (ks ++ C.kinds) → Roots ks (.str r) →
       r.Expl → ((STy.str r').Fine (ks' ++ C.kinds) ∧ Roots ks' (.str r') ∧ r'.Expl) ∧

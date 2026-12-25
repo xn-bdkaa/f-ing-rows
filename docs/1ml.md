@@ -100,7 +100,7 @@ Not part of the first kernel. What the prototype shows:
 | rests: `...`, `...X`, `... \ L` | `wrap` and recursion |
 | generative functions, `∃` in results | rows with levels above 0, join, interpolated rows |
 
-    T ::= E | int | bool | type | {D} | {D; ... \ L} | {D; ...X \ L} | (X : T) -> T | (= E)
+    T ::= E | int | bool | type | {D} | {D; ... \ L} | {D; ...X \ L} | (X : T) -> T | (= type T) | (= E : T)
     D ::= l : T | include T | D; D | ε
     E ::= x | k | true | false | if x then E else E : T | type T | {B} | E.l | fun (x : T) => E | x x | x :> T
     B ::= l = E | include E | B; B | ε
@@ -115,7 +115,8 @@ Theorems wanted, in order:
 3. The checker is sound for the declarative rules, and complete when each rest is exactly what is left over. *Proved:* `sub_sound`, `elab_sound`,
    `sub_complete`. *Exact* is defined without mentioning the checker (`Exact`): wherever a variable occurs, its choice is what the other type has there.
    Without rests every choice is exact, so there the checker and the rules agree (`sub_complete_restFree`), if the type on the right is explicit: each
-   abstract type it binds is one of its `type` components. That holds for signatures as written, but `(= F)` can break it (1ML does not allow it, see below).
+   abstract type it binds is one of its `type` components. Every type written in a program is, so without rests the elaborator accepts whatever the rules allow
+   (`elabE_complete`).
 4. Checks survive filling in types and rows. *Proved* for subtyping in the rules: `Sub.subst`. Rule 3 exists for this: the proof needs that a small type
    mentions no declared rest. It is not a statement about the checker, which always takes exactly the fields left over and may choose differently once
    more is known.
@@ -167,15 +168,11 @@ Two choices made while writing it:
 * Booleans are Church-encoded, so choosing between modules needs nothing new in System F.
 
 ## Where we differ from 1ML
-Besides rests, and leaving pure functions out:
+Besides rests, and leaving pure functions out: an expression used as a type must be pure in 1ML, with no call and no hidden type. Here it may be any
+expression, if no hidden type escapes. So we accept more.
 
-| | 1ML | Here |
-|---|---|---|
-| An expression used as a type, `E.t` | must be pure: no call, no hidden type | may be any expression, if no hidden type escapes |
-| `(= E)` | only `(= E : T)`, `(= E :> T)`, `(= type T)`, to help inference | any `E` |
-
-Both make us accept more. The second also lets in the only programs without rests on which our checker falls short of our rules
-(theorem 3), and inference will want the restriction. Whether to adopt 1ML's rules here is open.
+`(= E)` follows 1ML: `E` must state its type, as in `(= E : T)` or `(= type T)`. An earlier version allowed any `E`, and that let in the only
+programs without rests on which the checker fell short of the rules. Now `elabE_complete` holds for every program without rests.
 
 ## Decisions (2026-12-25)
 
@@ -191,3 +188,4 @@ Both make us accept more. The second also lets in the only programs without rest
    works at every place where the rest occurs.
 2. **A caller's field that the rest must not contain is dropped**, as width subtyping does.
 3. **A separate library, `OneML`.** It may import `RowModules`, never the reverse, so the existing theorems do not depend on it.
+4. **`(= E)` must state its type**, as in 1ML.

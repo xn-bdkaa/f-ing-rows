@@ -154,13 +154,10 @@ def misses := onemlB!{
 #guard Exp.ok (.rcd (misses.append onemlB!{ f = fun (g : A) => ((g : B) : C) }))
 #guard Exp.bad (.rcd (misses.append onemlB!{ f = fun (g : A) => (g : C) }))
 
-/-- `(= F)` is the type of `F` itself. If calling `F` hides a type that its result does not show, nothing says
-what that type is when `F` is compared with it, and the checker does not guess. Such a type is not
-explicit (`Expl` in `RestFree.lean`). -/
+/-- `(= F)` alone is not a type, as in 1ML: the type must be written down. If it could be left out, nothing
+would say here what the type hidden by `F` is. -/
 def hidden := onemlB!{ F = fun (x : {}) => let M = {type t = int; v = 1} :> {type t; v : int} in M.v }
-#guard Exp.ok (.rcd (hidden.append onemlB!{ G : {} -> int = fun (x : {}) => 1 }))
-#guard Exp.bad (.rcd (hidden.append onemlB!{ G : (= F) = F }))
-#guard Exp.ok oneml!{ F = fun (x : {}) => {type t = int; v = 1} :> {type t; v : int}; G : (= F) = F }
+#guard Exp.ok (.rcd (hidden.append onemlB!{ G : (= F : {} -> int) = F }))
 
 /-! ## 1ML
 
@@ -178,9 +175,9 @@ def callType := onemlB!{ F = fun (x : int) => {type t = int}; one = 1 }
 #guard Exp.ok (.rcd (callType.append
   (.field "y" (.annot (.lit 2) (.path (.dot (.app "F" "one") "t"))) .nil)))
 
-/-- Not 1ML, but accepted here: `(= E)` for any expression. -/
-def sameAs := oneml!{ x = 1; y : (= x) = 2 }
-#guard sameAs.ok
+/-- `(= E : T)`: `T`, with its abstract types known to be `E`'s. -/
+def sameAs := onemlB!{ A = {type t = int; v = 1} :> {type t; v : t}; B : (= A : {type t; v : t}) = A }
+#guard Exp.ok (.rcd (sameAs.append onemlB!{ x : A.t = B.v }))
 
 /-! ## Why rests are plain
 

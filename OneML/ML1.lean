@@ -16,7 +16,8 @@ What is left out or changed, and why:
   guessed: `Pick`. It must be small, as S-Forget demands.
 * **`int` is added**, treated as `bool`.
 * **Labels** are any string but `•`, as the paper reserves labels of its own.
-* `(= E)` is allowed for the kernel forms `type T` and `x :> T`; the paper also allows the derived `E : T`.
+* `(= E)` is allowed for `type T` and `E : T`. The paper also allows `E :> T`, but only when `T` hides nothing,
+  and then it means `T`.
 -/
 
 namespace OneML.ML
@@ -86,9 +87,10 @@ mutual
     | fun_ {C x T₁ T₂ ks s y} : T C T₁ (.ex ks s) → T ((C.bind ks).push (some x) s) T₂ y →
         T C (.fn x T₁ T₂) (.ex [] (.fn ks s y))
     /-- T-Sing, for `type T`. -/
-    | singT {C U s} : E C (.ty U) .P (.ex [] s) → T C (.eq (.ty U)) (.ex [] s)
-    /-- T-Sing, for `x :> T`. -/
-    | singS {C x U s} : E C (.seal x U) .P (.ex [] s) → T C (.eq (.seal x U)) (.ex [] s)
+    | singT {C U x} : T C U x → T C (.eqTy U) (.ex [] (.typ x))
+    /-- T-Sing, for `E : T`, which 1ML defines as `(fun (X : T) ⇒ X) E`. -/
+    | singA {C e U s' ks s} (δ : Nat → STy) : E C e .P (.ex [] s') → T C U (.ex ks s) → Pick C.kinds ks δ →
+        S C.kinds s' (s.subst (fill δ ks.length 0)) → T C (.eqAnn e U) (.ex [] (s.subst (fill δ ks.length 0)))
   /-- `Γ ⊢ D ⇝ ∃ks. {r}`: rules D-Var, D-Incl, D-Empty, each combined with D-Seq. -/
   inductive D : Ctx → Decs → List Kind → Row → Prop
     | empty {C} : D C .nil [] .nil

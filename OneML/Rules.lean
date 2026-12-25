@@ -64,8 +64,10 @@ mutual
           (r.fields ++ r'.fields.filter fun f => !(r.labels ++ L).contains f.1) r'.rest)))
     | fn {C x T₁ T₂ ks s y} : ElabT C T₁ (.ex ks s) → ElabT ((C.bind ks).push (some x) s) T₂ y →
         ElabT C (.fn x T₁ T₂) (.ex [] (.fn ks s y))
-    | eq {C e ks s s'} : ElabE C e (.ex ks s) → s.unshift ks.length = some s' →
-        ElabT C (.eq e) (.ex [] s')
+    | eqTy {C T x} : ElabT C T x → ElabT C (.eqTy T) (.ex [] (.typ x))
+    | eqAnn {C e T ks' s' s₁ ks s} (w : Wits) : ElabE C e (.ex ks' s') → s'.unshift ks'.length = some s₁ →
+        ElabT C T (.ex ks s) → w.Valid C.kinds ks → Sub C.kinds s₁ (s.subst (w.inst ks.length 0)) →
+        ElabT C (.eqAnn e T) (.ex [] (s.subst (w.inst ks.length 0)))
   /-- `ElabDs C ks r D̄ ks' r'`: after `∃ks. {r}`, the declarations give `∃ks'. {r'}`. -/
   inductive ElabDs : Ctx → List Kind → Row → Decs → List Kind → Row → Prop
     | nil {C ks r} : ElabDs C ks r .nil ks r

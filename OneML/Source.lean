@@ -3,7 +3,8 @@ import OneML.Checker
 /-!
 # OneML: programs, and their elaboration into System F
 
-    T ::= E | int | bool | type | {D̄} | {D̄; ... \ L} | {D̄; ...E \ L} | (x : T) → T | (= E)
+    T ::= E | int | bool | type | {D̄} | {D̄; ... \ L} | {D̄; ...E \ L} | (x : T) → T
+      | (= type T) | (= E : T)
     D ::= l : T | include T
     E ::= x | k | true | false | if x then E else E : T | type T | {B̄} | E.l
         | fun (x : T) ⇒ E | x x | x :> T
@@ -30,8 +31,11 @@ mutual
     /-- `{D̄; ...E \ L}`: and the other fields of `E`, except `L`. -/
     | openAs : Decs → Exp → List Label → Ty
     | fn : String → Ty → Ty → Ty
-    /-- `(= E)`: the type of `E` itself. -/
-    | eq : Exp → Ty
+    /-- `(= type T)`: the type of `type T` itself. -/
+    | eqTy : Ty → Ty
+    /-- `(= E : T)`: the type `T`, with its abstract types known to be `E`'s. As in 1ML, `(= E)` alone is not
+    a type: the type must be written down. -/
+    | eqAnn : Exp → Ty → Ty
   inductive Decs where
     | nil : Decs
     | field : Label → Ty → Decs → Decs
@@ -186,10 +190,19 @@ mutual
         match elabT C T₁ with
         | some (.ex ks s) => (elabT ((C.bind ks).push (some x) s) T₂).map fun y => .ex [] (.fn ks s y)
         | none => none
-    | .eq e =>
-        match elabE C e with
-        | some (.ex ks s, _) => (s.unshift ks.length).map (.ex [])
-        | none => none
+    | .eqTy T => (elabT C T).map fun x => .ex [] (.typ x)
+    | .eqAnn e T =>
+        match elabE C e, elabT C T with
+        | some (.ex ks' s', _), some (.ex ks s) =>
+            match s'.unshift ks'.length with
+            | some s₁ =>
+              match wits C.kinds ks s₁ s with
+              | some w =>
+                let t := s.subst (w.inst ks.length 0)
+                (sub C.kinds s₁ t).map fun _ => .ex [] t
+              | none => none
+            | none => none
+        | _, _ => none
   /-- Declarations after `∃ks. {r}`, whose fields are in scope. -/
   def elabDs (C : Ctx) (ks : List Kind) (r : Row) : Decs → Option (List Kind × Row)
     | .nil => some (ks, r)

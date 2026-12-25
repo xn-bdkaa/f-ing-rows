@@ -76,7 +76,10 @@ macro_rules
   | `(onemlT!{ bool }) => `(Ty.bool)
   | `(onemlT!{ type }) => `(Ty.type)
   | `(onemlT!{ ($T:oty) }) => `(onemlT!{ $T })
-  | `(onemlT!{ (= $e) }) => `(Ty.eq onemlE!{ $e })
+  | `(onemlT!{ (= $e:oexp) }) => match e with
+      | `(oexp| type $T:oty) => `(Ty.eqTy onemlT!{ $T })
+      | `(oexp| $a:oexp : $T:oty) => `(Ty.eqAnn onemlE!{ $a } onemlT!{ $T })
+      | _ => Macro.throwErrorAt e "`(= E)` needs a type: `(= E : T)` or `(= type T)`"
   | `(onemlT!{ { $Ds;* } }) => `(Ty.rcd onemlD!{ $Ds;* })
   | `(onemlT!{ { $Ds;* ... $[$x:ident]? $[\ $ls,*]? } }) => do
       let ls : List Term := match ls with
@@ -96,7 +99,7 @@ macro_rules
         r ← match d with
           | `(odec| $x:ident : $T) => `(Decs.field $(str x) onemlT!{ $T } $r)
           | `(odec| type $x:ident) => `(Decs.field $(str x) Ty.type $r)
-          | `(odec| type $x:ident = $T) => `(Decs.field $(str x) (Ty.eq (Exp.ty onemlT!{ $T })) $r)
+          | `(odec| type $x:ident = $T) => `(Decs.field $(str x) (Ty.eqTy onemlT!{ $T }) $r)
           | `(odec| include $T) => `(Decs.incl onemlT!{ $T } $r)
           | _ => Macro.throwUnsupported
       return r

@@ -128,7 +128,9 @@ mutual
     | _, _, _, _, .openAs h hr he hu hl, hc =>
         .openAs (h.weaken hc) hr (he.weaken ((hc.bind _).pushR _)) hu (hc.kinds ▸ hl)
     | _, _, _, _, .fn h h', hc => .fn (h.weaken hc) (h'.weaken ((hc.bind _).push _ _))
-    | _, _, _, _, .eq h hu, hc => .eq (h.weaken hc) hu
+    | _, _, _, _, .eqTy h, hc => .eqTy (h.weaken hc)
+    | _, _, _, _, .eqAnn w h hu h' hw hs, hc =>
+        .eqAnn w (h.weaken hc) hu (h'.weaken hc) (hc.kinds ▸ hw) (hc.kinds ▸ hs)
   theorem ElabDs.weaken : ∀ {C C' : Ctx} {ks : List Kind} {r : Row} {Ds : Decs} {ks' : List Kind} {r' : Row},
       ElabDs C ks r Ds ks' r' → C.Le C' → ElabDs C' ks r Ds ks' r'
     | _, _, _, _, _, _, _, .nil, _ => .nil
@@ -167,7 +169,7 @@ mutual
     | _, _, _, _, .str h, hc => .str (h.weaken hc)
     | _, _, _, _, .fun_ h h', hc => .fun_ (h.weaken hc) (h'.weaken ((hc.bind _).push _ _))
     | _, _, _, _, .singT h, hc => .singT (h.weaken hc)
-    | _, _, _, _, .singS h, hc => .singS (h.weaken hc)
+    | _, _, _, _, .singA δ h h' hw hs, hc => .singA δ (h.weaken hc) (h'.weaken hc) (hc.kinds ▸ hw) (hc.kinds ▸ hs)
   theorem ML.D.weaken : ∀ {C C' : Ctx} {Ds : Decs} {ks : List Kind} {r : Row}, ML.D C Ds ks r → C.Le C' →
       ML.D C' Ds ks r
     | _, _, _, _, _, .empty, _ => .empty
@@ -501,8 +503,13 @@ mutual
         have d := h.elab hp.1 hC
         have g := (elabT_complete d hp.1 hC).1
         exact .fn d (h'.elab hp.2 ((hC.bind _).push _ g.1 g.2.2.given))
-    | _, _, _, .singT h, hp, hC => .eq (h.elab hp hC) (STy.unshift_zero _)
-    | _, _, _, .singS h, hp, hC => .eq (h.elab hp hC) (STy.unshift_zero _)
+    | _, _, _, .singT h, hp, hC => .eqTy (h.elab hp hC)
+    | C, _, _, .singA (ks := ks) δ h h' hδ hs, hp, hC => by
+        have d := h.elab hp.1 hC
+        have d' := h'.elab hp.2 hC
+        have v : (fill δ ks.length 0).Valid (ks ++ C.kinds) C.kinds := Wits.Valid.inst (ks' := []) (Pick.valid hδ)
+        exact .eqAnn _ d (STy.unshift_zero _) d' (Pick.valid hδ)
+          (hs.sub (elabE_complete d hp.1 hC).1.1 (STy.Fine.subst v (elabT_complete d' hp.2 hC).1.1))
   theorem ML.D.flat : ∀ {C : Ctx} {Ds : Decs} {ks : List Kind} {r : Row}, ML.D C Ds ks r → r.Flat
     | _, _, _, _, .empty => rfl
     | _, _, _, _, .var .. => app_flat _ _
@@ -650,15 +657,15 @@ mutual
 end
 
 mutual
-  /-- No rests; expressions used as types are `Static`; `(= E)` only for `type T`. -/
+  /-- No rests, and expressions used in types are `Static`. -/
   def Ty.Simple : Ty → Prop
     | .path e => e.Static ∧ e.Simple
     | .int | .bool | .type => True
     | .rcd Ds => Ds.Simple
     | .open_ _ _ | .openAs _ _ _ => False
     | .fn _ T U => T.Simple ∧ U.Simple
-    | .eq (.ty T) => T.Simple
-    | .eq _ => False
+    | .eqTy T => T.Simple
+    | .eqAnn e T => e.Static ∧ e.Simple ∧ T.Simple
   def Decs.Simple : Decs → Prop
     | .nil => True
     | .field _ T Ds => T.Simple ∧ Ds.Simple
@@ -684,9 +691,8 @@ mutual
     | .rcd Ds, h => Decs.Simple.plain (Ds := Ds) h
     | .open_ _ _, h | .openAs _ _ _, h => h.elim
     | .fn _ T U, h => ⟨Ty.Simple.plain (T := T) h.1, Ty.Simple.plain (T := U) h.2⟩
-    | .eq (.ty T), h => Ty.Simple.plain (T := T) h
-    | .eq (.var _), h | .eq (.lit _), h | .eq .true, h | .eq .false, h | .eq (.ite _ _ _ _), h
-    | .eq (.rcd _), h | .eq (.dot _ _), h | .eq (.fn _ _ _), h | .eq (.app _ _), h | .eq (.seal _ _), h => h.elim
+    | .eqTy T, h => Ty.Simple.plain (T := T) h
+    | .eqAnn e T, h => ⟨Exp.Simple.plain (e := e) h.2.1, Ty.Simple.plain (T := T) h.2.2⟩
   theorem Decs.Simple.plain : ∀ {Ds : Decs}, Ds.Simple → Ds.Plain
     | .nil, _ => trivial
     | .field _ T Ds, h => ⟨Ty.Simple.plain (T := T) h.1, Decs.Simple.plain (Ds := Ds) h.2⟩
@@ -773,16 +779,20 @@ mutual
     | C, _, _, .fn h h', hp, hC => by
         have g := (elabT_complete h hp.1.plain hC).1
         exact .fun_ (h.ml hp.1 hC) (h'.ml hp.2 ((hC.bind _).push _ g.1 g.2.2.given))
-    | C, .eq (.ty U), _, .eq h hu, hp, hC => by
-        cases h with
-        | ty h =>
-          rw [List.length_nil, STy.unshift_zero] at hu; cases hu
-          exact .singT (.type (h.ml hp hC))
-    | _, .eq (.var _), _, .eq _ _, hp, _ | _, .eq (.lit _), _, .eq _ _, hp, _ | _, .eq .true, _, .eq _ _, hp, _
-    | _, .eq .false, _, .eq _ _, hp, _ | _, .eq (.ite _ _ _ _), _, .eq _ _, hp, _
-    | _, .eq (.rcd _), _, .eq _ _, hp, _ | _, .eq (.dot _ _), _, .eq _ _, hp, _
-    | _, .eq (.fn _ _ _), _, .eq _ _, hp, _ | _, .eq (.app _ _), _, .eq _ _, hp, _
-    | _, .eq (.seal _ _), _, .eq _ _, hp, _ => hp.elim
+    | _, _, _, .eqTy h, hp, hC => .singT (h.ml hp hC)
+    | C, _, _, .eqAnn (ks := ks) (s := s) w he hu hT hw hs, hp, hC => by
+        have gT := (elabT_complete hT hp.2.2.plain hC).1
+        have ge := (elabE_complete he hp.2.1.plain hC).1
+        obtain ⟨η, d⟩ := he.ml hp.2.1 hC
+        obtain ⟨rfl, s', e⟩ := d.static hp.1
+        cases e
+        rw [List.length_nil, STy.unshift_zero] at hu; cases hu
+        have fT : s.Fine (ks ++ C.kinds) := gT.1
+        have v : (w.inst ks.length 0).Valid (ks ++ C.kinds) C.kinds := Wits.Valid.inst (ks' := []) hw
+        have es := gT.2.2.subst v fT.1
+        have hs' := (hs.exact ge.2.2 es ge.1 (fT.subst v)).ml ge.2.2 es ge.1 (fT.subst v)
+        rw [← STy.fill_eq w _ _ gT.2.2.given] at hs' ⊢
+        exact .singA w.ty d (hT.ml hp.2.2 hC) (Valid.pick hw gT.2.1.1) hs'
   /-- The result is the record so far followed by the new declarations; with no declaration it is the record. -/
   theorem ElabDs.ml : ∀ {C : Ctx} {ks : List Kind} {r : Row} {Ds : Decs} {ks' : List Kind} {r' : Row},
       ElabDs C ks r Ds ks' r' → Ds.Simple → C.Good → ∀ {A : Ctx}, A.Same (C.after ks r) → Declared C ks r →

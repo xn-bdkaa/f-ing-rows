@@ -386,12 +386,25 @@ mutual
           have hs := elabT_wf C T₁ _ hC h₁
           exact ⟨hs, elabT_wf _ T₂ _ ((hC.bind ks).push (some y) ⟨elabT_wk C T₁ _ hC.wk h₁, hs⟩) h₂⟩
         · cases h
-    | C, .eq e, x, hC, h => by
+    | C, .eqTy T, x, hC, h => by
+        simp only [elabT, Option.map_eq_some_iff] at h
+        obtain ⟨y, hT, rfl⟩ := h
+        exact elabT_wf C T y hC hT
+    | C, .eqAnn e T, x, hC, h => by
         simp only [elabT] at h
         split at h
-        · rename_i ks s t he
-          obtain ⟨s', hu, rfl⟩ := Option.map_eq_some_iff.mp h
-          exact STy.unshift_wf ks (elabE_wf C e _ _ hC he) hu
+        · rename_i ks' s' t ks s he hT
+          split at h
+          · rename_i s₁ hu
+            split at h
+            · rename_i w hw
+              obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+              have hs : s₁.Fine C.kinds := ⟨STy.unshift_wk ks' (elabE_typed C e _ _ hC.wk he).1 hu,
+                STy.unshift_wf ks' (elabE_wf C e _ _ hC he) hu⟩
+              have hv : w.Valid ([] ++ C.kinds) ks := wits_valid hs hw
+              exact STy.wf_subst s hv.inst (elabT_wk C T _ hC.wk hT) (elabT_wf C T _ hC hT)
+            · cases h
+          · cases h
         · cases h
   theorem elabDs_wf : ∀ (C : Ctx) (ks : List Kind) (r : Row) (Ds : Decs) (ks' : List Kind) (r' : Row),
       C.Fine → r.WK (ks ++ C.kinds) → (STy.str r).WF (ks ++ C.kinds) → elabDs C ks r Ds = some (ks', r') →
