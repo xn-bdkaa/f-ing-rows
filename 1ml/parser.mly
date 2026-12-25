@@ -1,5 +1,6 @@
 /*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  */
 
 %{
@@ -32,7 +33,7 @@ let parse_error s = raise (Source.Error (Source.nowhere_region, s))
 %token WITH
 %token LPAR RPAR
 %token LBRACE RBRACE
-%token DOT AT TICK
+%token DOT AT TICK ELLIPSIS
 %token COMMA SEMI
 
 %token EOF
@@ -133,12 +134,28 @@ attyp :
     { HoleT@@at() }
   | LBRACE dec RBRACE
     { StrT($2)@@at() }
+  | LBRACE dec ELLIPSIS without RBRACE
+    { OpenT($2, None, $4)@@at() }
+  | LBRACE dec ELLIPSIS apppathexp without RBRACE
+    { OpenT($2, Some $4, $5)@@at() }
   | LPAR RPAR
     { StrT(EmptyD@@at())@@at() }
   | LPAR typlist RPAR
     { match $2 with [t] -> t | ts -> tupT(ts)@@at() }
   | LPAR EQUAL exp RPAR
     { EqT($3)@@at() }
+;
+without :
+  |
+    { [] }
+  | SYM labellist
+    { if $1 <> "\\" then parse_error "syntax error"; $2 }
+;
+labellist :
+  | name
+    { $1::[] }
+  | name COMMA labellist
+    { $1::$3 }
 ;
 apptyp :
   | attyp

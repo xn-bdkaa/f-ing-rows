@@ -1,11 +1,12 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 include Fomega
 
 let eta_typrow a r = Types.map_rowi (fun l _ -> DotT(VarT(a), l)) r
-let eta_exprow x r = Types.map_rowi (fun l _ -> DotE(VarE(x), l)) r
+let eta_exprow x r = Types.map_rowi (fun l _ -> DotE(VarE(x), l)) (Types.known_row r)
 
 let arrK(ks, k) = List.fold_right (fun ki k -> ArrK(ki, k)) ks k
 

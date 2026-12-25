@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 type lab = string
@@ -20,6 +21,7 @@ type feff =
 
 type kind =
   | BaseK
+  | RowK of lab list  (* sorted; labels the row must not contain *)
   | ProdK of kind row
   | FunK of kind list * kind
 
@@ -48,7 +50,8 @@ and undet =
   { id : int;
     mutable level : level;
     mutable vars : varset;
-    mutable il : Fomega.typ lazy_t option
+    mutable il : Fomega.typ lazy_t option;
+    mutable lacks : lab list option  (* Some ls: stands for a row without ls *)
   }
 
 
@@ -103,6 +106,31 @@ let rec as_tup_row = function
 let map_row f xr = List.map (fun (l, x) -> (l, f x)) xr
 let map_rowi f xr = List.map (fun (l, x) -> (l, f l x)) xr
 
+(* A record type may end in a tail: a last field labelled "|" whose type is the
+   rest of the record (a row variable, or a StrT once it is known). *)
+let tail_lab = "|"
+let is_tail (l, _) = l = tail_lab
+
+let rec flat_row = function
+  | [] -> []
+  | (l, InferT({contents = Det t}))::r when l = tail_lab -> flat_row ((l, t)::r)
+  | [l, StrT(r)] when l = tail_lab -> flat_row r
+  | lt::r -> lt::flat_row r
+
+let split_row r =
+  let r' = flat_row r in
+  List.filter (fun lt -> not (is_tail lt)) r',
+  (try Some (List.assoc tail_lab r') with Not_found -> None)
+
+let join_row r = function
+  | None -> r
+  | Some t -> r @ [tail_lab, t]
+
+let known_row r = fst (split_row r)
+
+let union_labs ls1 ls2 = List.sort_uniq Stdlib.compare (ls1 @ ls2)
+let subset_labs ls1 ls2 = List.for_all (fun l -> List.mem l ls2) ls1
+
 let intersect_row r1 r2 =
   List.filter (fun (l1, _) -> List.exists (fun (l2, _) -> l1 = l2) r2) r1
 
@@ -112,7 +140,7 @@ let diff_row r1 r2 =
 let rec project_typ ls t =
   match ls, t with
   | [], _ -> t
-  | l::ls', StrT(tr) -> project_typ ls' (List.assoc l tr)
+  | l::ls', StrT(tr) -> project_typ ls' (List.assoc l (known_row tr))
   | _ -> raise Not_found
 
 
@@ -139,6 +167,51 @@ and is_small_extyp = function
   | ExT(aks, t) -> aks = [] && is_small_typ t
 
 and is_small_row r = List.for_all (fun (l, t) -> is_small_typ t) r
+
+
+(* Does the type mention a rest declared by a signature? Such a rest may hold
+   large types, so the type counts as large where it would be hidden. Inferred
+   rests, once generalised, are projections (DotT) and always small. *)
+let rec has_open_rest = function
+  | VarT _ | PrimT _ | InferT {contents = Undet _} -> false
+  | InferT {contents = Det t} -> has_open_rest t
+  | StrT(r) ->
+    List.exists (fun (l, t) ->
+      let rec declared = function
+        | InferT {contents = Det t} -> declared t
+        | VarT _ | AppT _ -> true
+        | t -> has_open_rest t
+      in if l = tail_lab then declared t else has_open_rest t) r
+  | TupT(r) -> List.exists (fun (_, t) -> has_open_rest t) r
+  | FunT(_, t, ExT(_, t'), _) -> has_open_rest t || has_open_rest t'
+  | TypT(ExT(_, t)) | WrapT(ExT(_, t)) | LamT(_, t) | DotT(t, _)
+  | RecT(_, t) -> has_open_rest t
+  | AppT(t, ts) -> List.exists has_open_rest (t::ts)
+
+
+(* Does the type bind a row variable? *)
+let rec has_row_kind = function
+  | BaseK -> false
+  | RowK _ -> true
+  | ProdK(kr) -> List.exists (fun (_, k) -> has_row_kind k) kr
+  | FunK(_, k) -> has_row_kind k
+
+let rec binds_row_typ = function
+  | VarT _ | PrimT _ | InferT {contents = Undet _} -> false
+  | InferT {contents = Det t} -> binds_row_typ t
+  | StrT(r) | TupT(r) -> List.exists (fun (_, t) -> binds_row_typ t) r
+  | FunT(aks, t, s, _) ->
+    List.exists (fun (_, k) -> has_row_kind k) aks ||
+    binds_row_typ t || binds_row_extyp s
+  | TypT(s) | WrapT(s) -> binds_row_extyp s
+  | LamT(aks, t) -> binds_row_typ t
+  | AppT(t, ts) -> List.exists binds_row_typ (t::ts)
+  | DotT(t, _) -> binds_row_typ t
+  | RecT(_, t) -> binds_row_typ t
+
+and binds_row_extyp = function
+  | ExT(aks, t) ->
+    List.exists (fun (_, k) -> has_row_kind k) aks || binds_row_typ t
 
 
 (* Free variables and occurrence check *)
@@ -238,6 +311,16 @@ and undet_typs level ts =
   List.fold_left (fun zs t -> Lib.List.merge_nodup zs (undet_typ level t)) [] ts
 and undet_row level r = undet_typs level (List.map snd r)
 *)
+
+
+(* Does u occur other than in function arguments? *)
+let rec returns_typ u pos = function
+  | StrT(r) -> List.exists (fun (l, t) -> returns_typ u pos t) r
+  | FunT(aks, t, ExT(_, t'), f) ->
+    returns_typ u (not pos) t || returns_typ u pos t'
+  | InferT({contents = Det t}) -> returns_typ u pos t
+  | InferT({contents = Undet u'}) -> pos && u.id = u'.id
+  | t -> occurs_typ u t
 
 
 (* Substitution *)
@@ -351,7 +434,7 @@ let rec norm_typ = function
 and norm_extyp = function
   | ExT(aks, t) -> ExT(aks, norm_typ t)
 
-and norm_row r = map_row norm_typ r
+and norm_row r = flat_row (map_row norm_typ r)
 
 
 (* Kinding *)
@@ -362,8 +445,16 @@ let rec kind_of_typ = function
   | VarT(a, k) -> k
   | PrimT(t) -> BaseK
   | StrT(r) ->
-    if List.for_all (fun (l, k) -> k = BaseK) (kind_of_row r) then BaseK
-    else raise Kind
+    let r', to_ = split_row r in
+    if not (List.for_all (fun (l, k) -> k = BaseK) (kind_of_row r')) then
+      raise Kind;
+    (match to_ with
+    | None -> BaseK
+    | Some t ->
+      match kind_of_typ t with
+      | RowK(ls) when subset_labs (List.map fst r') ls -> BaseK
+      | _ -> raise Kind
+    )
   | FunT(aks, t, s, f) ->
     if kind_of_typ t = BaseK && kind_of_extyp s = BaseK then BaseK
     else raise Kind
@@ -382,7 +473,11 @@ let rec kind_of_typ = function
     | _ -> raise Kind
     )
   | RecT(ak, t) -> assert (kind_of_typ t = snd ak); snd ak
-  | InferT(z) -> BaseK
+  | InferT(z) ->
+    match !z with
+    | Undet {lacks = Some ls} -> RowK(ls)
+    | Undet {lacks = None} -> BaseK
+    | Det t -> kind_of_typ t
 
 and kind_of_extyp = function
   | ExT(aks, t) -> if kind_of_typ t = BaseK then BaseK else raise Kind
@@ -417,7 +512,12 @@ let stamp () =
 let rec guess_typ vars = function
   | BaseK ->
     let i = stamp () in
-    let z = ref (Undet{id = i; level = i; vars = vars; il = None}) in
+    let z = ref (Undet{id = i; level = i; vars = vars; il = None; lacks = None}) in
+    InferT(z), [z]
+  | RowK(ls) ->
+    let i = stamp () in
+    let z =
+      ref (Undet{id = i; level = i; vars = vars; il = None; lacks = Some ls}) in
     InferT(z), [z]
   | ProdK(kr) ->
     let tzsr = map_row (guess_typ vars) kr in
@@ -435,6 +535,7 @@ let rec follow_typ = function
     | Undet _ -> t
     | Det t' -> follow_typ t'
     )
+  | StrT(r) -> StrT(flat_row r)
   | t -> t
 
 let rec extrude_typ u vs = function
@@ -452,7 +553,12 @@ let rec extrude_typ u vs = function
   | RecT(ak, t) -> extrude_typ u (add_bind [ak] vs) t
   | InferT(z) ->
     match !z with
-    | Undet u' -> u.id != u'.id && (u'.level <- min u.level u'.level; true)
+    | Undet u' ->
+      u.id != u'.id && begin
+        u'.level <- min u.level u'.level;
+        u'.vars <- inter u'.vars (union u.vars vs);
+        true
+      end
     | Det t -> extrude_typ u vs t
 
 and extrude_extyp u vs = function
@@ -461,7 +567,6 @@ and extrude_extyp u vs = function
 and extrude_row u vs = List.for_all (fun (l, t) -> extrude_typ u vs t)
 
 let update_infer z t =
-  assert (kind_of_typ t = BaseK);
   let u = match !z with Undet u -> u | Det _ -> assert false in
   z := Det t;
   (match u.il with None -> () | Some t' -> ignore (Lazy.force t'))
@@ -470,9 +575,28 @@ let close_typ z t =
   assert (VarSet.cardinal (vars_typ t) = 1);
   update_infer z t
 
-let resolve_typ z t =
+(* Require that a tail does not contain ls: false if it does, or may. *)
+let rec lack ls t =
+  match follow_typ t with
+  | InferT({contents = Undet({lacks = Some ls'} as u)}) ->
+    u.lacks <- Some (union_labs ls ls'); true
+  | StrT(r) ->
+    let r', to_ = split_row r in
+    List.for_all (fun (l, _) -> not (List.mem l ls)) r' &&
+    (match to_ with None -> true | Some t' -> lack ls t')
+  | t' ->
+    match kind_of_typ t' with
+    | RowK(ls') -> subset_labs ls ls'
+    | _ -> false
+
+let rec resolve_typ z t =
   let u = match !z with Undet u -> u | Det _ -> assert false in
   match follow_typ t with
+  | StrT([l, t']) when l = tail_lab && u.lacks <> None -> resolve_typ z t'
+  | InferT({contents = Undet {lacks = Some ls'}} as z') as t'
+    when z != z' && u.lacks <> None && u.lacks <> Some ls' ->
+    let ls = match u.lacks with Some ls -> ls | None -> assert false in
+    lack ls t' && lack ls' (InferT(z)) && resolve_typ z t'
   | InferT(z') as t' ->
     z == z' ||
     (match !z' with
@@ -484,9 +608,27 @@ let resolve_typ z t =
     | Det _ -> assert false
     )
   | t' ->
+    (match u.lacks with
+    | Some ls -> lack ls t'
+    | None -> true  (* kinds are checked by Fomega *)
+    ) &&
     is_small_typ t' &&
     extrude_typ u VarSet.empty t' &&
     (update_infer z t'; true)
+
+(* Extend an unknown rest by fields ls. *)
+let extend_tail t ls =
+  match t with
+  | InferT({contents = Undet({lacks = Some ls'} as u)} as z)
+    when List.for_all (fun l -> not (List.mem l ls')) ls ->
+    let guess k = guess_typ u.vars k in
+    let fzs = map_row guess (List.map (fun l -> l, BaseK) ls) in
+    let r = map_row fst fzs in
+    let t', zs' = guess (RowK(union_labs ls ls')) in
+    if resolve_typ z (StrT(r @ [tail_lab, t'])) then
+      Some (r, t', zs' @ List.concat (List.map (fun (_, (_, zs)) -> zs) fzs))
+    else None
+  | _ -> None
 
 let resolve_always z t = if not (resolve_typ z t) then assert false
 
@@ -520,8 +662,10 @@ let rec unify_typ t1 t2 =
   | _, _ -> false
     
 and unify_row r1 r2 =
-  (* TODO: reorder; row unification *)
-  try List.for_all2 (fun (l1, t1) (l2, t2) -> l1 = l2 && unify_typ t1 t2) r1 r2
+  let sort r =
+    List.sort (fun (l1, _) (l2, _) -> Stdlib.compare l1 l2) (flat_row r) in
+  try List.for_all2 (fun (l1, t1) (l2, t2) -> l1 = l2 && unify_typ t1 t2)
+    (sort r1) (sort r2)
   with Invalid_argument _ -> false
 
 
@@ -576,10 +720,12 @@ let paren my_prec required_prec s =
 
 let rec string_of_row' sep string_of' prec r =
     String.concat ", "
-      (List.map (fun (l, t) -> l ^ sep ^ string_of' base_prec t) r)
+      (List.map (fun (l, t) ->
+        (if l = tail_lab then "| " else l ^ sep) ^ string_of' base_prec t) r)
 
 let rec string_of_kind' prec = function
   | BaseK -> "*"
+  | RowK(ls) -> "Row\\{" ^ String.concat "," ls ^ "}"
   | ProdK(kr) -> "{" ^ string_of_row' ":" string_of_kind' base_prec kr ^ "}"
   | FunK([], k) -> string_of_kind' prec k
   | FunK(k1::ks, k) ->
@@ -719,8 +865,7 @@ let rec print_row' sep print' prec ctxt xr =
   List.iter (fun (l, x) ->
     open_hovbox 0;
     print_string l;
-    print_string " ";
-    print_string sep;
+    if l <> tail_lab then (print_string " "; print_string sep);
     print_break 1 2;
     open_hovbox 0;
     print' prec (enter l ctxt) x;
@@ -732,8 +877,8 @@ let rec print_row' sep print' prec ctxt xr =
   close_box ()
 
 let rec print_kind' prec ctxt = function
-  | BaseK ->
-    print_string "*"
+  | (BaseK | RowK _) as k ->
+    print_string (string_of_kind k)
   | ProdK(kr) ->
     print_brack "{" "}" (fun () ->
       print_row' ":" print_kind' base_prec ctxt kr;

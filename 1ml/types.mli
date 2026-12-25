@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 (* Syntax *)
@@ -23,6 +24,7 @@ type feff =
 
 type kind =
   | BaseK
+  | RowK of lab list
   | ProdK of kind row
   | FunK of kind list * kind
 
@@ -51,7 +53,8 @@ and undet =
   { id : int;
     mutable level : level;
     mutable vars : varset;
-    mutable il : Fomega.typ lazy_t option
+    mutable il : Fomega.typ lazy_t option;
+    mutable lacks : lab list option
   }
 
 
@@ -93,6 +96,12 @@ val as_tup_row : 'a row -> 'a list option
 val map_row : ('a -> 'b) -> 'a row -> 'b row
 val map_rowi : (lab -> 'a -> 'b) -> 'a row -> 'b row
 
+val tail_lab : lab
+val flat_row : typ row -> typ row
+val split_row : typ row -> typ row * typ option
+val join_row : typ row -> typ option -> typ row
+val known_row : typ row -> typ row
+
 val intersect_row : 'a row -> 'a row -> 'a row
 val diff_row : 'a row -> 'a row -> 'a row
 
@@ -103,6 +112,8 @@ val project_typ : lab list -> typ -> typ (* raise Not_found *)
 
 val is_small_typ : typ -> bool
 val is_small_extyp : extyp -> bool
+val binds_row_typ : typ -> bool
+val has_open_rest : typ -> bool
 
 
 (* Free variables and occurrence check *)
@@ -114,6 +125,7 @@ val contains_typ : var -> typ -> bool
 val contains_extyp : var -> extyp -> bool
 
 val occurs_typ : undet -> typ -> bool
+val returns_typ : undet -> bool -> typ -> bool
 val occurs_extyp : undet -> extyp -> bool
 
 (* TODO: remove
@@ -160,6 +172,8 @@ val guess_typ : varset -> kind -> typ * infer ref list
 val guess_typs : varset -> (var * kind) list -> typ list * infer ref list
 
 val resolve_typ : infer ref -> typ -> bool
+val lack : lab list -> typ -> bool
+val extend_tail : typ -> lab list -> (typ row * typ * infer ref list) option
 val resolve_always : infer ref -> typ -> unit
 val close_typ : infer ref -> typ -> unit
 

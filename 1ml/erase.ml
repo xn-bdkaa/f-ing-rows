@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 open Types
@@ -9,6 +10,7 @@ let rec erase_row erase = map_row erase
 
 let rec erase_kind = function
   | BaseK -> IL.BaseK
+  | RowK(ls) -> IL.RowK(ls)
   | ProdK(kr) -> IL.ProdK(erase_row erase_kind kr)
   | FunK(ks, k) -> IL.arrK(List.map erase_kind ks, erase_kind k)
 

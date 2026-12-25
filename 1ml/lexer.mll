@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 {
@@ -93,6 +94,7 @@ rule token = parse
   | ":>" { SEAL }
   | "->" { ARROW }
   | "=>" { DARROW }
+  | "..." { ELLIPSIS }
   | "." { DOT }
   | "'" { TICK }
   | "(" { LPAR }

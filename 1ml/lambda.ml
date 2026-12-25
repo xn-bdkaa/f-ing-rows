@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 (* Syntax *)
@@ -16,14 +17,15 @@ and exp =
   | IfE of exp * exp * exp
   | LamE of var * exp
   | AppE of exp * exp
-  | TupE of exp list
-  | DotE of exp * int
+  | TupE of (lab * exp) list
+  | DotE of exp * lab
+  | ExtE of exp * lab list * (lab * exp) list
   | RecE of var * exp
   | LetE of exp * var * exp
 
 and value =
   | PrimV of Prim.const
-  | TupV of value list
+  | TupV of (lab * value) list
   | FunV of env * var * exp
   | RecV of value option ref
 
@@ -32,7 +34,7 @@ and value =
 
 let rec string_of_value = function
   | PrimV(c) -> Prim.string_of_const c
-  | TupV(vs) -> "[" ^ String.concat ", " (List.map string_of_value vs) ^ "]"
+  | TupV(vs) -> "[" ^ String.concat ", " (List.map (fun (l, v) -> l ^ " = " ^ string_of_value v) vs) ^ "]"
   | FunV(env, x, e) -> "(\\" ^ x ^ "...)"
   | RecV(r) ->
     match !r with
@@ -46,12 +48,12 @@ exception Error of string
 
 let rec consts_of_value = function
   | PrimV(c) -> [c]
-  | TupV(vs) -> List.map (fun v -> List.hd (consts_of_value v)) vs
+  | TupV(vs) -> List.map (fun (_, v) -> List.hd (consts_of_value v)) vs
   | v -> raise (Error ("AppE2: " ^ string_of_value v))
 
 let value_of_consts = function
   | [c] -> PrimV(c)
-  | cs -> TupV(List.map (fun c -> PrimV(c)) cs)
+  | cs -> TupV(List.mapi (fun i c -> "_" ^ string_of_int (i + 1), PrimV(c)) cs)
 
 let rec unroll = function
   | RecV(r) ->
@@ -79,10 +81,19 @@ and eval' env = function
     | PrimV(Prim.FunV f), v2 -> value_of_consts (f.Prim.fn (consts_of_value v2))
     | v1, _ -> raise (Error ("AppE1: " ^ string_of_value v1))
     )
-  | TupE(es) -> TupV(List.map (eval env) es)
-  | DotE(e, i) ->
+  | TupE(er) -> TupV(List.map (fun (l, e) -> l, eval env e) er)
+  | ExtE(e, ls, er) ->
     (match eval env e with
-    | TupV(vs) -> List.nth vs i
+    | TupV(vr) ->
+      TupV(List.sort (fun (l1, _) (l2, _) -> compare l1 l2)
+        (List.filter (fun (l, _) -> not (List.mem l ls)) vr
+          @ List.map (fun (l, e) -> l, eval env e) er))
+    | v -> raise (Error ("ExtE: " ^ string_of_value v))
+    )
+  | DotE(e, l) ->
+    (match eval env e with
+    | TupV(vr) ->
+      (try List.assoc l vr with Not_found -> raise (Error ("DotE: label " ^ l)))
     | v -> raise (Error ("DotE: " ^ string_of_value v))
     )
   | RecE(x, e) ->

@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 (* Syntax *)
@@ -11,6 +12,7 @@ type 'a row = (lab * 'a) list
 
 type kind =
   | BaseK
+  | RowK of lab list
   | ArrK of kind * kind
   | ProdK of kind row
 
@@ -36,6 +38,7 @@ type exp =
   | AppE of exp * exp
   | TupE of exp row
   | DotE of exp * lab
+  | ExtE of exp * lab list * exp row  (* drop labels, then add fields *)
   | GenE of var * kind * exp
   | InstE of exp * typ
   | PackE of typ * exp * typ
@@ -67,6 +70,8 @@ val add_val : var -> typ -> env -> env
 val lookup_typ : var -> env -> kind (* raise Error *)
 val lookup_val : var -> env -> typ (* raise Error *)
 
+
+val lookup_lab : lab -> 'a row -> 'a (* raise Error *)
 
 (* Substitutions *)
 

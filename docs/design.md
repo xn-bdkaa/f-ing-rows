@@ -463,6 +463,8 @@ Status as of 2026-12-11. The roadmap is in [`roadmap.md`](roadmap.md).
 
 ## 9. Future work: porting to 1ML
 
+*A concrete proposal, after an experiment in the 1ML prototype, is in [`1ml.md`](1ml.md).*
+
 1ML elaborates into the same semantic signatures as F-ing, plus a small/large type distinction,
 first-class modules everywhere, pure/impure function types and type inference. Layers 1–2
 should carry over unchanged at the semantic level. The 1ML-specific work:

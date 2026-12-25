@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 module F = Fomega
@@ -8,10 +9,6 @@ module L = Lambda
 (* Rows *)
 
 let sort_row r = List.sort (fun (l1, _) (l2, _) -> compare l1 l2) r
-
-let rec lookup_row l i = function
-  | [] -> assert false
-  | (l', t)::r -> if l = l' then i, t else lookup_row l (i + 1) r
 
 
 (* Compilation *)
@@ -37,15 +34,23 @@ let rec compile_exp env = function
   | F.TupE(er) ->
     let er', tr = compile_row env er in
     List.fold_right (fun (l, e') e'' -> L.LetE(e', "." ^ l, e''))
-      er' (L.TupE(List.map (fun (l, _) -> L.VarE("." ^ l)) (sort_row er'))),
+      er' (L.TupE(List.map (fun (l, _) -> l, L.VarE("." ^ l)) (sort_row er'))),
     F.ProdT(tr)
   | F.DotE(e, l) ->
     let e', t = compile_exp env e in
     (match F.force_typ t with
     | F.ProdT(tr) ->
-      let i, t' = lookup_row l 0 (sort_row tr) in
-      L.DotE(e', i), t'
+      L.DotE(e', l), F.lookup_lab l tr
     | t_ -> assert false
+    )
+  | F.ExtE(e, ls, er) ->
+    let e', t = compile_exp env e in
+    let er', tr = compile_row env er in
+    (match F.force_typ t with
+    | F.ProdT(tr') ->
+      L.ExtE(e', ls, er'),
+      F.ProdT(tr @ List.filter (fun (l, _) -> not (List.mem l ls)) tr')
+    | _ -> assert false
     )
   | F.GenE(a, k, e) ->
     let e', t = compile_exp (F.add_typ a k env) e in

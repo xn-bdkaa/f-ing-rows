@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 (* Syntax *)
@@ -16,14 +17,15 @@ and exp =
   | IfE of exp * exp * exp
   | LamE of var * exp
   | AppE of exp * exp
-  | TupE of exp list
-  | DotE of exp * int
+  | TupE of (lab * exp) list
+  | DotE of exp * lab
+  | ExtE of exp * lab list * (lab * exp) list
   | RecE of var * exp
   | LetE of exp * var * exp
 
 and value =
   | PrimV of Prim.const
-  | TupV of value list
+  | TupV of (lab * value) list
   | FunV of env * var * exp
   | RecV of value option ref
 

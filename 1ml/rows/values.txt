@@ -1,0 +1,13 @@
+n | 1    | getA = fun x => x.a; n = getA {a = 1; b = true};
+n | 3    | f = fun x => x.a + x.b; n = f {a = 1; b = 2};
+n | 7    | upd = fun x => {include x; serve = 2}; m = upd {serve = 1; metrics = 7}; n = m.metrics;
+n | 2    | upd = fun x => {include x; serve = 2}; m = upd {serve = 1; metrics = 7}; n = m.serve;
+n | 3    | twice f x = f (f x); inc = fun x => {include x; n = x.n + 1}; m = twice inc {n = 1; b = true}; n = m.n;
+n | true | twice f x = f (f x); inc = fun x => {include x; n = x.n + 1}; m = twice inc {n = 1; b = true}; n = m.b;
+n | 102  | f = fun x => {q = x.flush; p = {include x; flush = 100}}; m = f {flush = 2; b = 3}; n = m.q + m.p.flush;
+n | 3    | f = fun x => {q = x.flush; p = {include x; flush = 100}}; m = f {flush = 2; b = 3}; n = m.p.b;
+n | 5    | swap = fun x => {include x; a = x.b; b = x.a}; m = swap {b = 5; z = 0; a = 4}; n = m.a;
+n | 4    | swap = fun x => {include x; a = x.b; b = x.a}; m = swap {b = 5; z = 0; a = 4}; n = m.b;
+n | 0    | swap = fun x => {include x; a = x.b; b = x.a}; m = swap {b = 5; z = 0; a = 4}; n = m.z;
+n | 44   | type MW = (X : {serve : int -> int; ...}) => {serve : int -> int; ...X}; Compose (F : MW) (G : MW) (X : {serve : int -> int; ...}) = F (G X); Log : MW = fun X => {include X; serve = fun r => r + X.serve r}; Dbl : MW = fun X => {include X; serve = fun r => 2 * X.serve r}; S = Compose Dbl Log {serve = fun r => r * 10; metrics = 5}; n = S.serve 2;
+n | 5    | type MW = (X : {serve : int -> int; ...}) => {serve : int -> int; ...X}; Compose (F : MW) (G : MW) (X : {serve : int -> int; ...}) = F (G X); Log : MW = fun X => {include X; serve = fun r => r + X.serve r}; S = Compose Log Log {serve = fun r => r * 10; metrics = 5}; n = S.metrics;

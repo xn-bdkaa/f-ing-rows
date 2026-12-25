@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 open Source
@@ -124,6 +125,28 @@ and paths_row ta ps = function
 
 (* Instantiation *)
 
+(* The rest of included or selected records of unknown type. *)
+let guess_rest env ls =
+  let t, zs = guess_typ (Env.domain_typ env) (RowK(ls)) in [tail_lab, t], zs
+
+(* {tr1; tr2}: at most one side may have a rest, and it must not contain the
+   names the other side declares. *)
+let join_rests at tr1 tr2 =
+  let (r1, tl1), (r2, tl2) = split_row tr1, split_row tr2 in
+  let ls1 = List.map fst (diff_row r1 r2) and ls2 = List.map fst r2 in
+  (match tl1, tl2 with
+  | Some _, Some _ -> error at "two included structures with unknown fields"
+  | Some t, None ->
+    if not (lack ls2 t) then
+      error at ("included structure may already have fields " ^
+        String.concat ", " ls2)
+  | None, Some t when ls1 <> [] ->
+    error at ("fields unknown here may replace " ^
+      String.concat ", " (List.map quote ls1) ^
+      "; annotate the included structure, or include it first")
+  | _ -> ());
+  match tl1 with Some _ -> tl1 | None -> tl2
+
 let rec instantiate env t e =
   match follow_typ t with
   | FunT(aks1, t1, ExT(aks2, t2), Implicit) ->
@@ -184,6 +207,36 @@ let rec elab_typ env typ l =
 
   | EL.StrT(dec) ->
     elab_dec env dec l
+
+  | EL.OpenT(dec, expo, vars) ->
+    let ExT(aks, t), zs = elab_dec env dec l in
+    let r, tl = match t with StrT(tr) -> split_row tr | _ -> assert false in
+    if tl <> None then error typ.at "type already has a rest";
+    let ls = List.sort_uniq compare
+      (List.map fst r @ List.map (fun var -> var.it) vars) in
+    (match expo with
+    | None ->
+      let env' = add_typs aks env in
+      let a = freshen_var env' (append_path l "...") in
+      let k = RowK(ls) in
+      ExT(aks @ [a, k], StrT(r @ [tail_lab, VarT(a, k)])), zs
+    | Some exp ->
+      let env' = add_row r (add_typs aks env) in
+      let t', zs' = elab_pathexp env' exp l in
+      let r', tl' =
+        match t' with
+        | StrT(tr) -> split_row tr
+        | InferT(z) ->
+          let tr, _ = guess_rest env' [] in
+          resolve_always z (StrT(tr)); split_row tr
+        | _ -> error exp.at "expression is not a structure" in
+      let rest = List.filter (fun (l, _) -> not (List.mem l ls)) r' in
+      (match tl' with
+      | Some t when not (lack ls t) ->
+        error exp.at "its rest may already have some of these fields"
+      | _ -> ());
+      ExT(aks, StrT(join_row (r @ rest) tl')), zs @ zs'
+    )
 
   | EL.FunT(var, typ1, typ2, eff, impl) ->
     let ExT(aks1, t1) as s1, zs1 = elab_typ env typ1 var.it in
@@ -262,11 +315,13 @@ and elab_dec env dec l =
 
   | EL.InclD(typ) ->
     let ExT(aks, t) as s, zs = elab_typ env typ l in
-    (match t with
-    | StrT(tr) -> ()
-    | InferT(z) -> resolve_always z (StrT[])  (* TODO: row polymorphism *)
+    (match follow_typ t with
+    | StrT(tr) -> s, zs
+    | InferT(z) ->
+      let tr, zs' = guess_rest (add_typs aks env) [] in
+      resolve_always z (StrT(tr)); ExT(aks, StrT(tr)), zs' @ zs
     | _ -> error dec.at "included type is not a structure"
-    ); s, zs
+    )
 
   | EL.EmptyD ->
     ExT([], StrT[]), []
@@ -276,11 +331,13 @@ and elab_dec env dec l =
     | ExT(aks1, StrT(tr1)), zs1 ->
       (match elab_dec (add_row tr1 (add_typs aks1 env)) dec2 l with
       | ExT(aks2, StrT(tr2)), zs2 ->
+        let tl = join_rests dec.at tr1 tr2 in
+        let tr1 = known_row tr1 and tr2 = known_row tr2 in
         let ls = intersect_row tr1 tr2 in
         if ls <> [] then
           error dec.at ("multiple declarations for " ^
             String.concat ", " (List.map (fun (l, _) -> quote l) ls));
-        ExT(aks1 @ aks2, StrT(tr1 @ tr2)), zs1 @ zs2
+        ExT(aks1 @ aks2, StrT(join_row (tr1 @ tr2) tl)), zs1 @ zs2
       | _ -> assert false
       )
     | _ -> assert false
@@ -418,12 +475,21 @@ Trace.debug (lazy ("[FunE] env =" ^ VarSet.fold (fun a s -> s ^ " " ^ a) (domain
     let ExT(aks, t), p, zs1, e1 = elab_instexp env exp1 "" in
     let tr, zs2 =
       match t with
-      | StrT(tr) -> tr, []
+      | StrT(tr) ->
+        (match split_row tr with
+        | r, Some tl when not (List.mem_assoc var.it r) ->
+          (match extend_tail tl [var.it] with
+          | Some (r', _, zs) -> r', zs
+          | None -> r, []
+          )
+        | r, _ -> r, []
+        )
       | InferT(z) ->
-        (* TODO: row polymorphism *)
-        let t, zs = guess_typ (Env.domain_typ (add_typs aks env)) BaseK in
-        let tr = [l, t] in
-        resolve_always z (StrT(tr)); tr, zs
+        let env' = add_typs aks env in
+        let t, zs = guess_typ (Env.domain_typ env') BaseK in
+        let rest, zs' = guess_rest env' [var.it] in
+        let tr = (var.it, t)::rest in
+        resolve_always z (StrT(tr)); tr, zs @ zs'
       | _ -> error exp1.at "expression is not a structure"
     in
 Trace.debug (lazy ("[DotE] l = " ^ var.it));
@@ -567,11 +633,12 @@ and elab_bind env bind l =
   | EL.InclB(exp) ->
     let ExT(aks, t) as s, p, zs, e = elab_instexp env exp l in
     (match t with
-    | StrT(tr) -> ()
-    | InferT(z) -> resolve_always z (StrT[])  (* TODO: row polymorphism *)
+    | StrT(tr) -> s, p, zs, e
+    | InferT(z) ->
+      let tr, zs' = guess_rest (add_typs aks env) [] in
+      resolve_always z (StrT(tr)); ExT(aks, StrT(tr)), p, zs' @ zs, e
     | _ -> error bind.at "included expression is not a structure"
-    );
-    s, p, zs, e
+    )
 
   | EL.EmptyB ->
     ExT([], StrT[]), Pure, [], IL.TupE[]
@@ -581,8 +648,11 @@ and elab_bind env bind l =
     | ExT(aks1, StrT(tr1)), p1, zs1, e1 ->
       (match elab_bind (add_row tr1 (add_typs aks1 env)) bind2 l with
       | ExT(aks2, StrT(tr2)), p2, zs2, e2 ->
+        let tl1 = snd (split_row tr1) in
+        let tl = join_rests bind.at tr1 tr2 in
+        let tr1 = known_row tr1 and tr2 = known_row tr2 in
         let tr1' = diff_row tr1 tr2 in
-        let s = ExT(aks1 @ aks2, StrT(tr1' @ tr2)) in
+        let s = ExT(aks1 @ aks2, StrT(join_row (tr1' @ tr2) tl)) in
         let x1 = IL.rename "x1" and x2 = IL.rename "x2" in
 Trace.debug (lazy ("[SeqB] x1 : t1 = " ^ x1 ^ " : " ^ string_of_norm_typ (StrT(tr1))));
 Trace.debug (lazy ("[SeqB] x2 : t2 = " ^ x2 ^ " : " ^ string_of_norm_typ (StrT(tr2))));
@@ -595,7 +665,12 @@ Trace.debug (lazy ("[SeqB] s = " ^ string_of_norm_extyp s));
             (IL.openE(e2, List.map fst aks2, x2,
               IL.packE(
                 List.map erase_typ (varTs aks1 @ varTs aks2),
-                IL.TupE(IL.eta_exprow x1 tr1' @ IL.eta_exprow x2 tr2),
+                (let er = IL.eta_exprow x1 tr1' @ IL.eta_exprow x2 tr2 in
+                match tl with
+                | None -> IL.TupE(er)
+                | Some _ ->
+                  let x, tr = if tl1 <> None then x1, tr1 else x2, tr2 in
+                  IL.ExtE(IL.VarE(x), List.map fst tr, er)),
                 erase_extyp s
               )
             )
@@ -619,14 +694,25 @@ Trace.debug (lazy ("[GenE] a1 = " ^ string_of_typ (VarT(a1, BaseK))));
       | Undet u -> u.level >= level
       | Det _ -> assert false
     ) (lift (add_typs aks env) zs) in
+  (* A rest that is only accepted, never returned, need not be a parameter:
+     subtyping drops it. *)
+  let zs1 = if p = Impure then zs1 else List.filter (fun z ->
+      match !z with
+      | Undet({lacks = Some _} as u) when not (returns_typ u true t) ->
+        resolve_always z (StrT[]); false
+      | _ -> true
+    ) zs1 in
   if p = Impure || zs1 = [] then
     s, p, zs1 @ zs2, e
   else begin
     assert (aks = []);
-    let kr = List.mapi (fun i _ -> lab (i + 1), BaseK) zs1 in
+    let kr =
+      List.mapi (fun i z -> lab (i + 1), kind_of_typ (InferT(z))) zs1 in
     let k1 = ProdK(kr) in
     let ta1 = VarT(a1, ProdK(kr)) in
-    let tr = map_rowi (fun l k -> TypT(ExT([], DotT(ta1, l)))) kr in
+    let tr = map_rowi (fun l k ->
+        let t = DotT(ta1, l) in
+        TypT(ExT([], match k with RowK _ -> StrT[tail_lab, t] | _ -> t))) kr in
     List.iter2 (fun z (l, k) -> close_typ z (DotT(ta1, l))) zs1 kr;
     let t1' = StrT(tr) in
     ExT(aks, FunT([a1, k1], t1', ExT([], t), Implicit)), Pure, zs2,

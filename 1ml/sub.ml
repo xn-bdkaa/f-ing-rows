@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 open Types
@@ -11,6 +12,7 @@ open Erase
 
 type error =
   | Missing
+  | RowInRow
   | Mismatch of typ * typ
   | Struct of lab * error
   | FunEffect of eff * eff
@@ -27,6 +29,7 @@ let quote x = "`" ^ x ^ "'"
 
 let rec string_of_error = function
   | Missing -> "missing"
+  | RowInRow -> "has a rest of its own, so it cannot be part of a rest"
   | Mismatch(t1, t2) ->
     "mismatch (" ^ string_of_typ_sort t1 ^ " vs " ^ string_of_typ_sort t2 ^ ")"
     ^ " (trying " ^ string_of_typ t1 ^ " < " ^ string_of_typ t2 ^ ")"
@@ -118,17 +121,25 @@ let rec sub_typ env t1 t2 ps =
 
     | FunT(aks11, t11, ExT(aks12, t12), Implicit), t2 ->
       assert (aks12 = []);
-      let ts1, zs1 = guess_typs (Env.domain_typ env) aks11 in
+      (* The parameters of an expected function are in scope for the instance. *)
+      let aks2 = match t2 with FunT(aks2, _, _, Explicit _) -> aks2 | _ -> [] in
+      let ts1, zs1 = guess_typs (Env.domain_typ (add_typs aks2 env)) aks11 in
       let t1' = subst_typ (subst aks11 ts1) t12 in
       let ts2, zs2, f = sub_typ env t1' t2 ps in
-      ts2, zs1 @ zs2,
-      IL.AppE(f, IL.AppE(IL.instE(e1, List.map erase_typ ts1),
-        materialize_typ (subst_typ (subst aks11 ts1) t11)))
+      let e = IL.AppE(f, IL.AppE(IL.instE(e1, List.map erase_typ ts1),
+        materialize_typ (subst_typ (subst aks11 ts1) t11))) in
+      (match t2 with
+      | FunT(_, t21, _, _) when aks2 <> [] ->
+        ts2, lift env (zs1 @ zs2),
+        IL.genE(erase_bind aks2, IL.LamE("y", erase_typ t21,
+          IL.AppE(IL.instE(e, List.map erase_typ (varTs aks2)), IL.VarE("y"))))
+      | _ -> ts2, zs1 @ zs2, e)
 
     | TypT(s1), TypT(s2) ->
       (match s1, s2, ps with
       | ExT(aks1, t), ExT([], p1), p2::ps' when p1 = p2 ->
-        if aks1 <> [] || not (!undecidable_flag || is_small_typ t) then
+        if aks1 <> [] || 
+          not (!undecidable_flag || is_small_typ t && not (has_open_rest t)) then
           raise (Sub (Mismatch (t1, t2)));
         [t], [], e1
       | _ ->
@@ -137,9 +148,7 @@ let rec sub_typ env t1 t2 ps =
       )
 
     | StrT(tr1), StrT(tr2) ->
-      let ts, zs, fs = sub_row env tr1 tr2 ps in
-      ts, zs,
-      IL.TupE(List.map2 (fun (l, _) f -> l, IL.AppE(f, IL.DotE(e1, l))) tr2 fs)
+      sub_str env tr1 tr2 ps e1
 
     | FunT(aks1, t11, s1, Explicit p1), FunT(aks2, t21, s2, Explicit p2) ->
       if p1 = Impure && p2 = Pure then raise (Sub (FunEffect(p1, p2)));
@@ -194,8 +203,7 @@ let rec sub_typ env t1 t2 ps =
       ts, zs1 @ zs2, IL.AppE(f, e1)
 
     | InferT(z) as t1, (StrT(tr2) as t2) ->
-      (* TODO: row polymorphism *)
-      let tzsr = map_row (fun _ -> guess_typ (Env.domain_typ env) BaseK) tr2 in
+      let tzsr = guess_row env tr2 true in
       let t1' = StrT(map_row fst tzsr) in
       let zs1 = List.concat (List.map snd (List.map snd tzsr)) in
       let ts, zs2, f = sub_typ env t1' t2 ps in
@@ -222,8 +230,7 @@ let rec sub_typ env t1 t2 ps =
       ts, zs1 @ zs2, IL.AppE(f, e1)
 
     | StrT(tr1) as t1, (InferT(z) as t2) ->
-      (* TODO: row polymorphism *)
-      let tzsr = map_row (fun _ -> guess_typ (Env.domain_typ env) BaseK) tr1 in
+      let tzsr = guess_row env tr1 (snd (split_row tr1) <> None) in
       let t2' = StrT(map_row fst tzsr) in
       let zs1 = List.concat (List.map snd (List.map snd tzsr)) in
       let ts, zs2, f = sub_typ env t1 t2' ps in
@@ -269,6 +276,81 @@ and sub_extyp env s1 s2 ps =
       IL.openE(IL.VarE("x"), List.map fst aks1, "y",
         IL.packE(List.map erase_typ ts,
           IL.AppE(f, IL.VarE("y")), erase_extyp s2)))
+
+(* A record type of unknown field types with the labels of tr, open or closed. *)
+and guess_row env tr is_open =
+  let vars = Env.domain_typ env in
+  let r = known_row tr in
+  map_row (fun _ -> guess_typ vars BaseK) r @
+  (if is_open then
+    [tail_lab, guess_typ vars (RowK(List.sort compare (List.map fst r)))]
+  else [])
+
+(* Records with tails. Fields missing on the left extend its unknown rest. The
+   tail on the right is solved with exactly the fields left over, except those
+   it must not contain, which are dropped as by width subtyping. *)
+and sub_str env tr1 tr2 ps e1 =
+  let r1, tl1 = split_row tr1 in
+  let r2, tl2 = split_row tr2 in
+  let missing = List.map fst (diff_row r2 r1) in
+  let r1, tl1, zs0 =
+    match missing, tl1 with
+    | [], _ | _, None -> r1, tl1, []
+    | _, Some t ->
+      match extend_tail t missing with
+      | Some (r, t', zs) -> r1 @ r, Some t', zs
+      | None -> raise (Sub (Struct(List.hd missing, Missing)))
+  in
+  let ts, zs, fs = sub_row env r1 r2 ps in
+  let er = List.map2 (fun (l, _) f -> l, IL.AppE(f, IL.DotE(e1, l))) r2 fs in
+  match tl2 with
+  | None -> ts, zs0 @ zs, IL.TupE(er)
+  | Some t2 ->
+    let t2 = norm_typ t2 in
+    let same =
+      match (match tl1 with Some t -> Some (norm_typ t) | None -> None), t2 with
+      | Some (InferT(z1)), InferT(z2) -> z1 == z2
+      | Some (InferT _), _ | _, InferT _ | None, _ -> false
+      | Some t1, _ -> t1 = t2 in
+    match t2, Lib.List.drop (List.length ts) ps with
+    | t2, p::_ when t2 = p ->
+      (* An abstract rest: exactly the fields left over, small or large. *)
+      let ls = match kind_of_typ t2 with RowK(ls) -> ls | _ -> assert false in
+      let rest = List.filter (fun (l, _) -> not (List.mem l ls)) r1 in
+      List.iter (fun (l, t) ->
+        if not !undecidable_flag && binds_row_typ t then
+          raise (Sub (Struct(l, RowInRow)))) rest;
+      (match tl1 with
+      | Some t1 when not (lack ls t1) ->
+        raise (Sub (Mismatch(StrT tr1, StrT tr2)))
+      | _ -> ());
+      let er' = er @ List.map (fun (l, _) -> l, IL.DotE(e1, l)) rest in
+      ts @ [StrT(join_row rest tl1)], zs0 @ zs,
+      if tl1 = None then IL.TupE(er') else IL.ExtE(e1, List.map fst r1, er')
+    | InferT(z2), _ when not same ->
+      let ls = match kind_of_typ t2 with RowK(ls) -> ls | _ -> assert false in
+      let rest = List.filter (fun (l, _) -> not (List.mem l ls)) r1 in
+      let subs = List.map (fun (l, t) ->
+          let t', zs1 = guess_typ (Env.domain_typ env) BaseK in
+          let _, zs2, f = try sub_typ env t t' [] with Sub e ->
+            raise (Sub (Struct(l, e))) in
+          (l, t'), zs1 @ zs2, (l, IL.AppE(f, IL.DotE(e1, l)))
+        ) rest in
+      let rest' = List.map (fun (lt, _, _) -> lt) subs in
+      let zs' = List.concat (List.map (fun (_, zs, _) -> zs) subs) in
+      let er' = er @ List.map (fun (_, _, le) -> le) subs in
+      if not (resolve_typ z2 (StrT(join_row rest' tl1))) then
+        raise (Sub (Mismatch(StrT(join_row rest' tl1), t2)));
+      ts, zs0 @ zs @ zs',
+      if tl1 = None then IL.TupE(er') else IL.ExtE(e1, List.map fst r1, er')
+    | _ ->
+      let ok = same ||
+        (match tl1 with
+        | Some t1 ->
+          (match norm_typ t1 with InferT(z1) -> resolve_typ z1 t2 | _ -> false)
+        | None -> false) in
+      if not ok then raise (Sub (Mismatch(StrT tr1, StrT tr2)));
+      ts, zs0 @ zs, IL.ExtE(e1, List.map fst r1, er)
 
 and sub_row env tr1 tr2 ps =
   match tr2 with

@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 (* Syntax *)
@@ -11,6 +12,7 @@ type 'a row = (lab * 'a) list
 
 type kind =
   | BaseK
+  | RowK of lab list
   | ArrK of kind * kind
   | ProdK of kind row
 
@@ -36,6 +38,7 @@ type exp =
   | AppE of exp * exp
   | TupE of exp row
   | DotE of exp * lab
+  | ExtE of exp * lab list * exp row  (* drop labels, then add fields *)
   | GenE of var * kind * exp
   | InstE of exp * typ
   | PackE of typ * exp * typ
@@ -57,8 +60,25 @@ let tup_row xs = List.mapi (fun i x -> lab (i + 1), x) xs
 let lookup_lab l row =
   try List.assoc l row with Not_found -> raise (Error ("label " ^ l))
 
+let tail_lab = "|"
+
+let rec flat_row = function
+  | [] -> []
+  | (l, InferT(t', _))::r when l = tail_lab && Lazy.is_val t' ->
+    flat_row ((l, Lazy.force t')::r)
+  | [l, ProdT(r)] when l = tail_lab -> flat_row r
+  | lt::r -> lt::flat_row r
+
+let norm_typ_fwd = ref (fun t -> t)
+
 let rec force_typ = function
   | InferT(t', _) -> force_typ (Lazy.force t')
+  | ProdT(r) as t when List.mem_assoc tail_lab r -> !norm_typ_fwd t
+  | AppT _ | DotT _ as t ->
+    (match !norm_typ_fwd t with
+    | AppT _ | DotT _ as t' -> t'
+    | t' -> force_typ t'
+    )
   | t -> t
 
 let string_of_typ_fwd = ref (fun _ -> failwith "string_of_typ_fwd")
@@ -140,6 +160,8 @@ let rec subst_typ_exp s = function
   | AppE(e1, e2) -> AppE(subst_typ_exp s e1, subst_typ_exp s e2)
   | TupE(er) -> TupE(subst_row subst_typ_exp s er)
   | DotE(e, l) -> DotE(subst_typ_exp s e, l)
+  | ExtE(e, ls, er) ->
+    ExtE(subst_typ_exp s e, ls, subst_row subst_typ_exp s er)
   | GenE(a, k, e) ->
     let a' = rename a in GenE(a', k, subst_typ_exp ([a, VarT(a')]@s) e)
   | InstE(e, t) -> InstE(subst_typ_exp s e, subst_typ s t)
@@ -161,6 +183,7 @@ let rec subst_exp s = function
   | AppE(e1, e2) -> AppE(subst_exp s e1, subst_exp s e2)
   | TupE(er) -> TupE(subst_row subst_exp s er)
   | DotE(e, l) -> DotE(subst_exp s e, l)
+  | ExtE(e, ls, er) -> ExtE(subst_exp s e, ls, subst_row subst_exp s er)
   | GenE(a, k, e) -> GenE(a, k, subst_exp s e)
   | InstE(e, t) -> InstE(subst_exp s e, t)
   | PackE(t1, e, t) -> PackE(t1, subst_exp s e, t)
@@ -180,7 +203,7 @@ let rec subst_exp s = function
 
 let rec varT(a, k) = varT' (VarT(a)) k
 and varT' t = function
-  | BaseK -> t
+  | BaseK | RowK _ -> t
   | ArrK(k1, k2) ->
     let a = rename "eta" in LamT(a, k1, varT' (AppT(t, varT(a, k1))) k2)
   | ProdK(kr) ->
@@ -193,7 +216,7 @@ let rec norm_typ = function
   | VarT(a) -> VarT(a)
   | PrimT(t) -> PrimT(t)
   | ArrT(t1, t2) -> ArrT(norm_typ t1, norm_typ t2)
-  | ProdT(tr) -> ProdT(norm_row norm_typ tr)
+  | ProdT(tr) -> ProdT(flat_row (norm_row norm_typ tr))
   | AllT(a, k, t) -> AllT(a, k, norm_typ t)
   | AnyT(a, k, t) -> AnyT(a, k, norm_typ t)
   | LamT(a, k, t) -> LamT(a, k, t)
@@ -212,6 +235,8 @@ let rec norm_typ = function
   | InferT(t', id) ->
     if Lazy.is_val t' then norm_typ (Lazy.force t') else InferT(t', id)
 
+
+let _ = norm_typ_fwd := norm_typ
 
 let rec consts_of_val = function
   | PrimE(c) -> [c]
@@ -242,6 +267,13 @@ let rec norm_exp = function
     (match norm_exp e with
     | TupE(vr) -> lookup_lab l vr
     | _ -> raise (Error "DotE")
+    )
+  | ExtE(e, ls, er) ->
+    (match norm_exp e with
+    | TupE(vr) ->
+      TupE(List.filter (fun (l, _) -> not (List.mem l ls)) vr
+        @ norm_row norm_exp er)
+    | _ -> raise (Error "ExtE")
     )
   | GenE(a, k, e) -> GenE(a, k, e)
   | InstE(e1, t) ->
@@ -277,7 +309,9 @@ and equal_typ' t1 t2 =
   | VarT(a1), VarT(a2) -> a1 = a2
   | PrimT(t1), PrimT(t2) -> t1 = t2
   | ArrT(t11, t12), ArrT(t21, t22) -> equal_typ' t11 t21 && equal_typ' t12 t22
-  | ProdT(tr1), ProdT(tr2) -> equal_row equal_typ' tr1 tr2
+  | ProdT(tr1), ProdT(tr2) ->
+    let sort = List.sort (fun (l1, _) (l2, _) -> compare l1 l2) in
+    equal_row equal_typ' (sort tr1) (sort tr2)
   | AllT(a1, k1, t1), AllT(a2, k2, t2) ->
     k1 = k2 && equal_typ t1 (subst_typ [a2, VarT(a1)] t2)
   | AnyT(a1, k1, t1), AnyT(a2, k2, t2) ->
@@ -316,7 +350,14 @@ let rec infer_typ env = function
   | PrimT(t) -> BaseK
   | ArrT(t1, t2) ->
     check_typ env t1 BaseK "ArrT1"; check_typ env t2 BaseK "ArrT2"; BaseK
-  | ProdT(tr) -> check_row check_typ env tr BaseK "ProdT"; BaseK
+  | ProdT(tr) ->
+    let tail, tr' = List.partition (fun (l, _) -> l = tail_lab) (flat_row tr) in
+    let ls = List.map fst tr' in
+    if List.length (List.sort_uniq compare ls) <> List.length ls then
+      raise (Error "ProdT: duplicate label");
+    check_row check_typ env tr' BaseK "ProdT";
+    List.iter (fun (_, t) -> check_typ env t (RowK(ls)) "ProdT: tail") tail;
+    BaseK
   | AllT(a, k, t) -> check_typ (add_typ a k env) t BaseK "AllT"; BaseK
   | AnyT(a, k, t) -> check_typ (add_typ a k env) t BaseK "AnyT"; BaseK
   | LamT(a, k, t) -> ArrK(k, infer_typ (add_typ a k env) t)
@@ -334,7 +375,25 @@ let rec infer_typ env = function
   | RecT(a, k, t) -> check_typ (add_typ a k env) t k "RecT"; k
   | InferT(t', id) -> BaseK
 
-and check_typ env t k s = if infer_typ env t <> k then raise (Error s)
+and check_typ env t k s =
+  let mem ls l = List.mem l ls in
+  match k, norm_typ t with
+  | RowK(ls), ProdT(tr) ->
+    ignore (infer_typ env t);
+    List.iter (fun (l, t') ->
+      if l = tail_lab then check_typ env t' k s
+      else if mem ls l then raise (Error (s ^ ": label " ^ l))) tr
+  | RowK(ls), InferT _ -> ()
+  | RowK(ls), t' ->
+    (match infer_typ env t' with
+    | RowK(ls') when List.for_all (mem ls') ls -> ()
+    | _ -> raise (Error s)
+    )
+  | ArrK(k1, k2), LamT(a, k1', t') when k1 = k1' ->
+    check_typ (add_typ a k1 env) t' k2 s
+  | ProdK(kr), TupT(tr) when List.map fst kr = List.map fst tr ->
+    List.iter2 (fun (_, k') (_, t') -> check_typ env t' k' s) kr tr
+  | _ -> if infer_typ env t <> k then raise (Error s)
 
 let infer_prim_typ = function
   | Prim.VarT -> VarT("a")
@@ -370,6 +429,14 @@ let rec infer_exp env = function
     (match force_typ (infer_exp env e) with
     | ProdT(tr) -> lookup_lab l tr
     | _ -> raise (Error "DotE1")
+    )
+  | ExtE(e, ls, er) ->
+    (match force_typ (infer_exp env e) with
+    | ProdT(tr) ->
+      let t = ProdT(infer_row infer_exp env er
+        @ List.filter (fun (l, _) -> not (List.mem l ls)) tr) in
+      check_typ env t BaseK "ExtE"; t
+    | _ -> raise (Error "ExtE1")
     )
   | GenE(a, k, e) -> AllT(a, k, infer_exp (add_typ a k env) e)
   | InstE(e, t) ->
@@ -429,6 +496,7 @@ let string_of_row sep string_of r =
 
 let rec string_of_kind = function
   | BaseK -> "*"
+  | RowK(ls) -> "Row\\{" ^ String.concat "," ls ^ "}"
   | ArrK(k1, k2) -> "(" ^ string_of_kind k1 ^ "->" ^ string_of_kind k2 ^ ")"
   | ProdK[] -> "1"
   | ProdK(kr) -> "{" ^ string_of_row ":" string_of_kind kr ^ "}"
@@ -469,6 +537,9 @@ let rec string_of_exp = function
   | AppE(e1, e2) -> "(" ^ string_of_exp e1 ^ " " ^ string_of_exp e2 ^ ")"
   | TupE(er) -> "{" ^ string_of_row " = " string_of_exp er ^ "}"
   | DotE(e, l) -> string_of_exp e ^ "." ^ l
+  | ExtE(e, ls, er) ->
+    "{" ^ string_of_row " = " string_of_exp er ^ " | " ^ string_of_exp e ^
+      " \\ " ^ String.concat "," ls ^ "}"
   | GenE(a, k, e) ->
     "(\\" ^ a ^ ":" ^ string_of_kind k ^ ". " ^ string_of_exp e ^ ")"
   | InstE(e, t) -> "(" ^ string_of_exp e ^ " " ^ string_of_typ t ^ ")"

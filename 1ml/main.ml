@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 let name = "1ML"
@@ -66,7 +67,7 @@ let process file source =
         (Erase.erase_env !env) fprog (Erase.erase_extyp sign) "Prog"
     end;
     let Types.ExT(aks, typ) = sign in
-    let typrow = match typ with Types.StrT(row) -> row | _ -> [] in
+    let typrow = match typ with Types.StrT(row) -> Types.known_row row | _ -> [] in
     if !no_run_flag then
       print_sig sign
     else begin
@@ -107,11 +108,11 @@ let process file source =
           print_sig sign
         end;
         let ls = match sign with
-          | Types.ExT(_, Types.StrT(tr)) -> List.sort compare (List.map fst tr)
+          | Types.ExT(_, Types.StrT(tr)) -> List.sort compare (List.map fst (Types.known_row tr))
           | _ -> assert false
         in
         let vs = match value with
-          | Lambda.TupV(vs) -> vs
+          | Lambda.TupV(vr) -> List.map (fun l -> List.assoc l vr) ls
           | _ -> assert false
         in
         state := List.fold_right2 Lambda.Env.add ls vs !state

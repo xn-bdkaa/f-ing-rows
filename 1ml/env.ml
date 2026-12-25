@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 open Types
@@ -18,7 +19,7 @@ let add_typ a k env =
 let add_typs aks env =
   List.fold_left (fun env (a, k) -> add_typ a k env) env aks
 let add_val x t env = {env with var = VarMap.add x t env.var}
-let add_row tr env = List.fold_left (fun env (l, t) -> add_val l t env) env tr
+let add_row tr env = List.fold_left (fun env (l, t) -> add_val l t env) env (known_row tr)
 
 let mem_typ a env = VarMap.mem a env.typ
 let mem_val x env = VarMap.mem x env.var

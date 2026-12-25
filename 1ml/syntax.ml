@@ -1,5 +1,6 @@
 (*
  * (c) 2014 Andreas Rossberg
+ * Modified: rows; see rows/NOTES.md
  *)
 
 open Source
@@ -23,6 +24,7 @@ and typ' =
   | TypT
   | HoleT
   | StrT of dec
+  | OpenT of dec * exp option * var list  (* {D; ...E \ Xs} *)
   | FunT of var * typ * typ * eff * impl
   | WrapT of typ
   | EqT of exp
@@ -337,6 +339,7 @@ let label_of_typ t =
   | TypT -> "TypT"
   | HoleT -> "HoleT"
   | StrT _ -> "StrT"
+  | OpenT _ -> "OpenT"
   | FunT _ -> "FunT"
   | WrapT _ -> "WrapT"
   | EqT _ -> "EqT"
@@ -387,6 +390,8 @@ let rec string_of_typ t =
   | TypT -> node' []
   | HoleT -> node' []
   | StrT(d) -> node' [string_of_dec d]
+  | OpenT(d, None, _) -> node' [string_of_dec d]
+  | OpenT(d, Some e, _) -> node' [string_of_dec d; string_of_exp e]
   | FunT(x, t1, t2, p, i) ->
     node' [string_of_var x; string_of_typ t1; string_of_typ t2;
       string_of_eff p; string_of_impl i]
