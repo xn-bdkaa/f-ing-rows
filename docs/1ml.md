@@ -214,7 +214,8 @@ A new version of the kernel is being built in `OneML/C/`, next to the current on
 | 3a. What the checker accepts, the rules allow (`C/Rules.lean`, `C/CheckerSound.lean`) | proved (`sub_sound`, `elab_sound`) |
 | 3b. The checker accepts what the rules allow, for exact rests (`C/Exact.lean`), and signatures declare hidden types before use (`C/Declared.lean`) | proved (`sub_complete`, `elabT_sig`) |
 | 4. Filling in keeps subtyping, and elaboration gives well-formed types (`C/WellFormed.lean`, `C/Stable.lean`, `C/ElabWF.lean`) | proved (`Sub.subst`, `elabE_fine`) |
-| 5. Without rests, it agrees with 1ML | to do |
+| 3c. Without rests, the elaborator accepts exactly the programs the rules allow (`C/RestFree.lean`, `C/ElabComplete.lean`) | proved (`elabE_iff`) |
+| 5. Without rests, it agrees with 1ML, pure functions included (`C/ML1.lean`, `C/ML1Agree.lean`) | proved (`ml_accepted`, `agrees_ml`) |
 
 How it works:
 
@@ -239,6 +240,10 @@ How it works:
   rest. (The first kernel still has this gap.)
 * **What completeness assumes** (`SubX`): each rest is exactly the fields left over; and a small type stands opposite a small type. `{l : int; ...}`
   and `{l : int}` are subtypes of each other when the rest is empty, but only the second can be hidden.
+* **Agreement with 1ML.** `C/ML1.lean` transcribes the paper's figures, T-PFun, S-Fun, E-Fun and E-App with their effects included, and lists what is
+  left out. For every program without rests we give the same types and the same purity. One difference is a parameter of the rules: in 1ML a type
+  hidden by a pure functor may depend on constructors the functor takes, here only on its plain types. So `(M : {type m a}) => {type t}` gives the
+  same `t` for all `M` with the same plain types. Where such functors take plain types only, or hide nothing, the rules are the paper's.
 * **Purity** follows 1ML, and so does the rule that an expression used as a type must be pure.
 
 ## Decisions (2026-12-25)

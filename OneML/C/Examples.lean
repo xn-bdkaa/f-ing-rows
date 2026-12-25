@@ -1,4 +1,5 @@
 import OneML.C.Notation
+import OneML.C.ML1Agree
 
 /-! # OneML with type constructors: examples
 
@@ -149,6 +150,23 @@ def unnamed := ocB!{
 -- it can still be part of a rest
 #guard Exp.ok (.rcd (unnamed.append ocB!{ F = fun (X : {v : int; ...}) => X.v; n = F M }))
 #guard Exp.ok (.rcd (unnamed.append ocB!{ N : {...M} = M }))
+
+-- so a hidden type is the same whatever constructor is passed; in 1ML it depends on it (`Any` in `ML1.lean`)
+#guard Exp.ok oc!{
+  F = (fun (M : {type m a}) => {type t = int; v = 1}) :> ((M : {type m a}) => {type t; v : t});
+  A = F {type m a = a}; B = F {type m a = {x : a}}; s : A.t = B.v }
+#guard Exp.bad oc!{
+  F = (fun (M : {type m}) => {type t = int; v = 1}) :> ((M : {type m}) => {type t; v : t});
+  A = F {type m = int}; B = F {type m = bool}; s : A.t = B.v }
+
+/-! ## Programs of 1ML
+
+`agrees_ml` applies to every program without rests, such as these. -/
+
+example {η x} : (∃ t, elabE {} (.rcd box) = some ⟨η, x, t⟩) ↔ ML.E ML.Any {} (.rcd box) η x :=
+  agrees_ml (by simp [box, Exp.Plain, Binds.Plain, Ty.Plain, Decs.Plain, Exp.app', Exp.seal', Exp.let_, Binds.append])
+example {η x} : (∃ t, elabE {} (.rcd monad) = some ⟨η, x, t⟩) ↔ ML.E ML.Any {} (.rcd monad) η x :=
+  agrees_ml (by simp [monad, Exp.Plain, Binds.Plain, Ty.Plain, Decs.Plain, Exp.app', Exp.annot, Exp.let_, Binds.append])
 
 /-! ## Types must be pure expressions, as in 1ML -/
 
