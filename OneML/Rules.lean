@@ -81,7 +81,7 @@ mutual
     | true {C} : ElabE C .true (.ex [] .bool)
     | false {C} : ElabE C .false (.ex [] .bool)
     | ite {C x e₁ e₂ T y y₁ y₂} : C.Has x .bool → ElabT C T y →
-        ElabE (C.push none .int) e₁ y₁ → ElabE (C.push none .int) e₂ y₂ →
+        ElabE (C.push none (.str .nil)) e₁ y₁ → ElabE (C.push none (.str .nil)) e₂ y₂ →
         SubA C.kinds y₁ y → SubA C.kinds y₂ y → ElabE C (.ite x e₁ e₂ T) y
     | ty {C T x} : ElabT C T x → ElabE C (.ty T) (.ex [] (.typ x))
     | rcd {C Bs x} : ElabBs C Bs x → ElabE C (.rcd Bs) x

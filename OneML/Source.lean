@@ -215,7 +215,7 @@ mutual
     | .true => some (ret .bool (.tlam 1 (.lam (.var 0) (.lam (.var 0) (.var 1)))))
     | .false => some (ret .bool (.tlam 1 (.lam (.var 0) (.lam (.var 0) (.var 0)))))
     | .ite x e₁ e₂ T =>
-        match findVar x C.env 0, elabT C T, elabE (C.push none .int) e₁, elabE (C.push none .int) e₂ with
+        match findVar x C.env 0, elabT C T, elabE (C.push none (.str .nil)) e₁, elabE (C.push none (.str .nil)) e₂ with
         | some (.bool, c), some y, some (y₁, t₁), some (y₂, t₂) =>
             match subA subFuel C.kinds y₁ y, subA subFuel C.kinds y₂ y with
             | some c₁, some c₂ => some (y, .app (.app (.app (.tapp c [.arr .rnil y.tr])

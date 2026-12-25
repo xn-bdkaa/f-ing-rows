@@ -1,7 +1,7 @@
 # 1ML with rows: design note
 
 Status: design settled 2026-12-25; the kernel is written in Lean (`OneML/`, build with `lake build OneML`) and accepts or rejects the
-examples of this note as intended. **Its theorems are still to be proved.** An experiment in the 1ML prototype came first
+examples of this note as intended. **Theorem 1 below is proved; 2 to 5 are not.** An experiment in the 1ML prototype came first
 (`1ml/rows/NOTES.md`).
 
 ## Why 1ML
@@ -106,7 +106,8 @@ Without type constructors in the kernel the target stays System F, and paths are
 
 Theorems wanted, in order:
 
-1. Elaborated programs are well-typed in System F.
+1. Elaborated programs are well-typed in System F. *Proved:* `elab_typed`, and with System F's safety `Exp.safe`: an accepted program
+   never gets stuck.
 2. Subtyping terminates.
 3. The checker is sound for the declarative rules, and complete when each rest is exactly what is left over.
 4. Checks survive filling in types and rows. Rule 3 exists for this.
@@ -118,7 +119,7 @@ The theorems hold for our module calculus, not for this kernel. Its values have 
 | Need | In Lean today | What changes |
 |---|---|---|
 | Records with rests, lacks, normal forms | `Row2`, `Sig2.nf_canonical` | fields may be plain values, functions included |
-| Soundness of elaboration | `elabModule_decl` | functions and conditionals are ordinary expressions |
+| Soundness of elaboration for the rules | `elabModule_decl` | functions and conditionals are ordinary expressions |
 | Checker total, sound, accepts every exact derivation | `subtypeB_sound`, `subtypeB_complete` | small records can be chosen for a type variable |
 | Undecidable without a restriction | `UndecidableSpec.lean` | carries over as the reason for rule 2; not restated |
 | Agreement without rows | `elabModule_iff_fing` | compare with 1ML instead of F-ing |
@@ -134,10 +135,13 @@ for core types compared by equality.
 | `OneML/Syntax.lean` | semantic types, substitution, small and plain types, translation to System F |
 | `OneML/Checker.lean` | subtyping, returning the coercion |
 | `OneML/Source.lean` | programs, and elaboration to types and System F terms |
+| `OneML/Kinding.lean` | every variable is used at its kind; then filling in variables commutes with the translation (`STy.tr_subst`) |
+| `OneML/CoerceTyped.lean` | the checker's coercions are well-typed (`sub_typed`) |
+| `OneML/ElabTyped.lean` | theorem 1 |
 | `OneML/Rules.lean` | the declarative rules; `misses_AC` |
 | `OneML/Notation.lean`, `OneML/Examples.lean` | concrete syntax, and the examples as build-time checks |
 
-For every accepted example, System F's own type checker gives the generated term the expected type. That is a test, not a proof.
+The examples also run System F's type checker on every generated term, which theorem 1 now makes redundant.
 
 Three choices made while writing it:
 

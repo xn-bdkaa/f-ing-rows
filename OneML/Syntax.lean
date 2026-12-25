@@ -84,10 +84,12 @@ def Row.ofFlat : List (Label × STy) → Option Nat → Row
   | (l, s) :: fs, t => .cons l s (Row.ofFlat fs t)
 
 mutual
-  /-- Where the target keeps field `l`: how many rests to enter, and the field's type. -/
+  /-- Where the target keeps field `l`: the path through nested rests, and the field's type. A field
+  labelled `•` would hide the rest, so lookup stops there. -/
   def Row.access (l : Label) : Row → Option (List Label × STy)
     | .nil => none
-    | .cons k s r => if l = k then some ([l], s) else r.access l
+    | .cons k s r =>
+        if k = restLabel then none else if l = k then some ([l], s) else r.access l
     | .tail t => t.access l
   def Tail.access (l : Label) : Tail → Option (List Label × STy)
     | .var _ => none
@@ -98,7 +100,7 @@ mutual
   /-- Where the target keeps the final row variable. -/
   def Row.restAccess : Row → Option (List Label × Nat)
     | .nil => none
-    | .cons _ _ r => r.restAccess
+    | .cons k _ r => if k = restLabel then none else r.restAccess
     | .tail t => t.restAccess
   def Tail.restAccess : Tail → Option (List Label × Nat)
     | .var j => some ([restLabel], j)

@@ -1,6 +1,9 @@
 import OneML.Syntax
 import OneML.Checker
+import OneML.Kinding
+import OneML.CoerceTyped
 import OneML.Source
+import OneML.ElabTyped
 import OneML.Rules
 import OneML.Notation
 import OneML.Examples
