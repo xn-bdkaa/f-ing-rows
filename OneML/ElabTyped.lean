@@ -168,6 +168,139 @@ theorem liftPure_wk {Γ : KCtx} {ks ks₂ : List Kind} {t : STy} (hr : ks₂.any
     (h : t.WK (ks₂ ++ (ks ++ Γ))) : (liftPure ks ks₂ t).2.WK (ks ++ ((liftPure ks ks₂ t).1 ++ Γ)) :=
   STy.wk_subst t (liftSub_wk t hr) h
 
+/-! ## Recursive types -/
+
+theorem muK_param {n i : Nat} (h : i < n) (Γ : KCtx) : (muK n ++ Γ)[i]? = some (.ty 0) := by
+  simp only [muK]
+  rw [List.append_assoc, List.getElem?_append_left (by simpa using h)]; simp [h]
+
+theorem muK_self (n : Nat) (Γ : KCtx) : (muK n ++ Γ)[n]? = some (.ty n) := by
+  simp only [muK]
+  rw [List.append_assoc, List.getElem?_append_right (by simp)]; simp
+
+theorem curryArgs_length (n : Nat) : (curryArgs n).length = n := by simp [curryArgs, varArgs_length]
+
+theorem curryArgs_wk (n : Nat) (Γ : KCtx) : (curryArgs n).WK (tyKinds n ++ Γ) :=
+  varArgs_wk fun i hi => tyKinds_lt _ (by simpa using hi)
+
+theorem curry_wk {Γ : KCtx} : ∀ (n : Nat) {s : STy}, s.WK (tyKinds n ++ Γ) → (curry n s).WK Γ
+  | 0, _, h => h
+  | n + 1, s, h => curry_wk n (s := .pfn [.ty 0] (tyVal 0) s) ⟨show (STy.var 0 .nil).WK _ from ⟨rfl, rfl, trivial⟩, h⟩
+
+theorem recSelf_wk (n : Nat) (Γ : KCtx) : (recSelf n).WK (muK n ++ Γ) := by
+  refine curry_wk n ⟨?_, varArgs_small _, curryArgs_wk n _⟩
+  show (tyKinds n ++ (muK n ++ Γ))[n + n]? = some (.ty (curryArgs n).length)
+  rw [tyKinds_ge _ (by omega), Nat.add_sub_cancel, muK_self, curryArgs_length]
+
+theorem recBody_wk {Γ : KCtx} {n : Nat} {b : STy} (hm : b.small = true) (hb : b.WK (muK n ++ Γ)) :
+    (recBody n b).WK (tyKinds n ++ Γ) := by
+  refine ⟨⟨(STy.small_rename _ _).trans hm, ?_⟩, curryArgs_length n, varArgs_small _, curryArgs_wk n _⟩
+  have := STy.wk_rename b (liftR_kinds (muK n) (shift_kinds (tyKinds n) Γ)) hb
+  rwa [tyKinds_length] at this
+
+theorem recOk_iff {Γ : KCtx} {n : Nat} {b : STy} : recOk Γ n b = true ↔
+    b.small = true ∧ b.canon = b ∧ b.fine (muK n ++ Γ) = true := by
+  simp only [recOk, Bool.and_eq_true, beq_iff_eq, and_assoc]
+
+theorem recTy_wk {Γ : KCtx} {n : Nat} {b : STy} (h : recOk Γ n b = true) : (recTy n b).WK Γ := by
+  obtain ⟨hm, -, hf⟩ := recOk_iff.mp h
+  exact curry_wk n (recBody_wk hm (STy.wk_of_fine b hf))
+
+theorem curry_typed : ∀ (n : Nat) {e : Tm} {s : STy}, (∀ G, Tm.infer G e = some s.tr) →
+    ∀ G, Tm.infer G (curryTm n e) = some (curry n s).tr
+  | 0, _, _, h => h
+  | n + 1, _, s, h => curry_typed n (s := .pfn [.ty 0] (tyVal 0) s) fun _ => Tm.infer_tlam (Tm.infer_lam (h _))
+
+theorem Ctx.params_kinds : ∀ (C : Ctx) (i : Nat) (ps : List String), (C.params i ps).kinds = C.kinds
+  | _, _, [] => rfl
+  | C, i, p :: ps => Ctx.params_kinds (C.push (some p) (tyVal i)) (i + 1) ps
+
+/-- What holds of the parameters, and of the context without them, holds of the whole context. -/
+theorem Ctx.params_all {P : STy → Prop} : ∀ {C : Ctx} (i : Nat) (ps : List String), (∀ e ∈ C.env, P e.sig) →
+    (∀ j, i ≤ j → j < i + ps.length → P (tyVal j)) → ∀ e ∈ (C.params i ps).env, P e.sig
+  | _, _, [], h, _ => h
+  | C, i, p :: ps, h, hp => by
+      refine Ctx.params_all (C := C.push (some p) (tyVal i)) (i + 1) ps (fun e he => ?_) (fun j h₁ h₂ =>
+        hp j (by omega) (by simp only [List.length_cons]; omega))
+      simp only [Ctx.push, List.mem_cons] at he
+      rcases he with rfl | he
+      · exact hp i (Nat.le_refl _) (by simp)
+      · exact h e he
+
+theorem Ctx.recCtx_kinds (C : Ctx) (t : String) (ps : List String) :
+    (C.recCtx t ps).kinds = muK ps.length ++ C.kinds := Ctx.params_kinds _ _ _
+
+theorem Ctx.recCtx_all {P : STy → Prop} {C : Ctx} {t : String} {ps : List String}
+    (h : ∀ e ∈ (C.bind (muK ps.length)).env, P e.sig) (hs : P (recSelf ps.length))
+    (hp : ∀ j, j < ps.length → P (tyVal j)) : ∀ e ∈ (C.recCtx t ps).env, P e.sig := by
+  refine Ctx.params_all 0 ps (fun e he => ?_) (fun j _ hj => hp j (by omega))
+  simp only [Ctx.push, List.mem_cons] at he
+  rcases he with rfl | he
+  · exact hs
+  · exact h e he
+
+theorem tyVal_wk {n i : Nat} (h : i < n) (Γ : KCtx) : (tyVal i).WK (muK n ++ Γ) := ⟨muK_param h Γ, rfl, trivial⟩
+
+theorem Ctx.WK.recCtx {C : Ctx} (h : C.WK) (t : String) (ps : List String) : (C.recCtx t ps).WK := by
+  unfold Ctx.WK; rw [Ctx.recCtx_kinds]
+  exact Ctx.recCtx_all (h.bind (muK ps.length)) (recSelf_wk _ _) fun j hj => tyVal_wk hj _
+
+theorem muW_wk {Γ : KCtx} {n : Nat} {b : STy} {as : STys} (h : (STy.mu n b as).WK Γ) : (muW n b as).WK Γ (muK n) := by
+  obtain ⟨⟨hm, hb⟩, hl, hs, ha⟩ := h
+  intro i k hi
+  by_cases hlt : i < n
+  · have := muK_param hlt []
+    rw [List.append_nil, hi] at this; cases this
+    simp only [muW, hlt, ite_true]
+    exact ⟨trivial, STys.get_small i hs, STys.get_wk i ha⟩
+  · have hle := (List.getElem?_eq_some_iff.mp hi).1
+    rw [muK_length] at hle
+    obtain rfl : i = n := by omega
+    have := muK_self i []
+    rw [List.append_nil, hi] at this; cases this
+    simp only [muW, Nat.lt_irrefl, ite_false]
+    refine ⟨trivial, by simp only [STy.small, STy.small_rename, hm, varArgs_small, Bool.and_self],
+      ⟨(STy.small_rename _ _).trans hm, ?_⟩, by simp [varArgs_length], varArgs_small _,
+      varArgs_wk fun j hj => tyKinds_lt _ (List.mem_range.mp hj)⟩
+    have := STy.wk_rename b (liftR_kinds (muK i) (shift_kinds (tyKinds i) Γ)) hb
+    rwa [tyKinds_length] at this
+
+theorem unfold_wk {Γ : KCtx} {n : Nat} {b : STy} {as : STys} (h : (STy.mu n b as).WK Γ) : (STy.unfold n b as).WK Γ :=
+  STy.wk_subst b ((muW_wk h).inst (Γ := Γ) []) h.1.2
+
+theorem unfold_small {Γ : KCtx} {n : Nat} {b : STy} {as : STys} (h : (STy.mu n b as).WK Γ) :
+    (STy.unfold n b as).small = true := STy.small_subst b ((muW_wk h).inst (Γ := Γ) []) h.1.2 h.1.1
+
+theorem varArgs_tr_vars : ∀ (n k : Nat), (varArgs (List.range' k n)).tr = FTys.vars k n
+  | 0, _ => rfl
+  | n + 1, k => by
+      rw [List.range'_succ]
+      show FTys.cons (.var k .nil) (varArgs (List.range' (k + 1) n)).tr = _
+      rw [varArgs_tr_vars n (k + 1)]; rfl
+
+theorem muW_trs (n : Nat) (b : STy) (as : STys) : (muW n b as).trs (muK n) = Fw.muCons n b.tr as.tr := by
+  simp only [Wits.trs, Fw.muCons, muK_length, List.range_succ, List.map_append, List.map_cons, List.map_nil]
+  congr 1
+  · refine List.map_congr_left fun i hi => ?_
+    have hlt := List.mem_range.mp hi
+    have := muK_param hlt []
+    rw [List.append_nil] at this
+    simp only [this, muW, hlt, ite_true, Con.tr, STys.tr_get]
+  · have := muK_self n []
+    rw [List.append_nil] at this
+    simp only [this, muW, Nat.lt_irrefl, ite_false, Con.tr, STy.tr, STy.tr_rename, Fw.muCon, muK_length,
+      List.range_eq_range', varArgs_tr_vars]
+    rfl
+
+theorem unfold_tr {Γ : KCtx} {n : Nat} {b : STy} {as : STys} (h : (STy.mu n b as).WK Γ) :
+    (STy.unfold n b as).tr = .unfold n b.tr as.tr := by
+  have := STy.inst_tr (ks' := []) (Γ := Γ) (muW_wk h) h.1.2
+  rw [muW_trs, muK_length] at this
+  rw [show b.tr.rename (Fw.liftR (n + 1) (· + ([] : List Kind).length)) = b.tr from
+    (FTy.rename_ext (g := id) (fun i => by simp only [Fw.liftR, List.length_nil, id]; split <;> omega) _).trans
+      (FTy.rename_id _)] at this
+  rw [STy.unfold, FTy.unfold, this, muK_length]; rfl
+
 theorem buildRow_typed {G : List FTy} {srcs : List (Tm × Row)}
     (hs : ∀ p ∈ srcs, Tm.infer G p.1 = some p.2.tr) : ∀ (r : Row) (e : Tm),
       buildRow srcs r = some e → Tm.infer G e = some r.tr
@@ -492,6 +625,35 @@ mutual
           obtain ⟨wy, tyy⟩ := find_typed hC hy
           have hz := elabT_wk C T _ hC hT
           exact ⟨hz, Tm.infer_app (subA_typed _ (.ex [] s) _ _ _ wy hz hc) (pack0_typed wy tyy)⟩
+        · cases h
+    | C, .rec_ t ps T, x, hC, h => by
+        simp only [elabE] at h
+        split at h
+        · split at h
+          · rename_i hok
+            cases h
+            exact ret_good (recTy_wk hok) (curry_typed _ (s := .typ (.ex [] (recBody _ _))) (fun _ => rfl) _)
+          · cases h
+        · cases h
+    | C, .roll y T, x, hC, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i s t n b as hy hT
+          obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+          obtain ⟨wy, tyy⟩ := find_typed hC hy
+          have hz : (STy.mu n b as).WK C.kinds := elabT_wk C T _ hC hT
+          refine ret_good hz (Tm.infer_roll ?_)
+          rw [← unfold_tr hz]
+          exact Tm.infer_app (sub_typed _ _ _ _ _ wy (unfold_wk hz) hc) tyy
+        · cases h
+    | C, .unroll y, x, hC, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i n b as t hy
+          cases h
+          obtain ⟨wy, tyy⟩ := find_typed hC hy
+          refine ret_good (unfold_wk wy) ?_
+          rw [unfold_tr wy]; exact Tm.infer_unroll tyy
         · cases h
   theorem elabBs_typed : ∀ (C : Ctx) (Bs : Binds) (x : Res), C.WK → elabBs C Bs = some x → Good C x
     | C, .nil, x, _, h => by

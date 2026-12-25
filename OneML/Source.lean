@@ -55,6 +55,11 @@ mutual
     | fn : String → Ty → Exp → Exp
     | app : String → String → Exp
     | seal : String → Ty → Exp
+    /-- `rec t a₁ … aₙ. T`: the recursive type constructor `t` with these parameters. -/
+    | rec_ : String → List String → Ty → Exp
+    /-- `roll x : T`, where `T` is a recursive type and `x` fits its unfolding. -/
+    | roll : String → Ty → Exp
+    | unroll : String → Exp
   inductive Binds where
     | nil : Binds
     | field : Label → Exp → Binds → Binds
@@ -72,6 +77,8 @@ def Exp.let_ (b : Binds) (e : Exp) : Exp := .dot (.rcd (b.append (.field "$" e .
 def Exp.app' (f a : Exp) : Exp := .let_ (.field "$f" f (.field "$x" a .nil)) (.app "$f" "$x")
 def Exp.seal' (e : Exp) (T : Ty) : Exp := .let_ (.field "$x" e .nil) (.seal "$x" T)
 def Exp.annot (e : Exp) (T : Ty) : Exp := .app' (.fn "$y" T (.var "$y")) e
+def Exp.roll' (e : Exp) (T : Ty) : Exp := .let_ (.field "$x" e .nil) (.roll "$x" T)
+def Exp.unroll' (e : Exp) : Exp := .let_ (.field "$x" e .nil) (.unroll "$x")
 def Exp.ite' (c a b : Exp) (T : Ty) : Exp := .let_ (.field "$c" c .nil) (.ite "$c" a b T)
 
 /-! ## Contexts -/
@@ -104,6 +111,54 @@ def findVar (x : String) : List Entry → Nat → Option (STy × Tm)
         | some (p, s) => some (s, projs (.var k) p)
         | none => findVar x E (k + 1)
       | _ => findVar x E (k + 1)
+
+/-! ## Recursive types -/
+
+/-- `[= α_i]`. -/
+abbrev tyVal (i : Nat) : STy := .typ (.ex [] (.var i .nil))
+
+/-- `∀α₁. [= α₁] ⇒ … ∀αₙ. [= αₙ] ⇒ Σ`; in `Σ` the last parameter is `0`. -/
+def curry : Nat → STy → STy
+  | 0, s => s
+  | n + 1, s => curry n (.pfn [.ty 0] (tyVal 0) s)
+
+/-- A value of such a type, from one of `Σ`. -/
+def curryTm : Nat → Tm → Tm
+  | 0, e => e
+  | n + 1, e => curryTm n (.tlam 1 (.lam (tyVal 0).tr e))
+
+/-- The parameters of `curry n`, the first one first. -/
+def curryArgs (n : Nat) : STys := varArgs (List.range n).reverse
+
+/-- The type of `t` inside its definition: `β`, as a function on types. -/
+def recSelf (n : Nat) : STy := curry n (.typ (.ex [] (.var (n + n) (curryArgs n))))
+
+/-- `μβ. λᾱ. b`, applied to the parameters of `curry n`. -/
+def recBody (n : Nat) (b : STy) : STy := .mu n (b.rename (liftR (muK n).length (· + n))) (curryArgs n)
+
+/-- The type of `rec t ᾱ. b`. -/
+def recTy (n : Nat) (b : STy) : STy := curry n (.typ (.ex [] (recBody n b)))
+
+/-- Parameters `p₁ … pₙ` with types `0, 1, …`. -/
+def Ctx.params (C : Ctx) : Nat → List String → Ctx
+  | _, [] => C
+  | i, p :: ps => (C.push (some p) (tyVal i)).params (i + 1) ps
+
+/-- Where the body of `rec t p₁ … pₙ. T` is checked. -/
+def Ctx.recCtx (C : Ctx) (t : String) (ps : List String) : Ctx :=
+  ((C.bind (muK ps.length)).push (some t) (recSelf ps.length)).params 0 ps
+
+/-- A body of a recursive type: small, canonical and well-formed. -/
+def recOk (Γ : KCtx) (n : Nat) (b : STy) : Bool := b.small && b.canon == b && b.fine (muK n ++ Γ)
+
+/-- What the variables of `(μβ. λᾱ. b) σ̄` stand for in its unfolding. -/
+def muW (n : Nat) (b : STy) (as : STys) : Wits where
+  ty i := if i < n then ⟨0, as.get i⟩
+    else ⟨n, .mu n (b.rename (liftR (muK n).length (· + n))) (varArgs (List.range n))⟩
+  row _ := .nest .nil
+
+/-- The unfolding `b[σ̄/ᾱ, μβ. λᾱ. b/β]`. -/
+def STy.unfold (n : Nat) (b : STy) (as : STys) : STy := b.subst ((muW n b as).inst (muK n).length 0)
 
 /-! ## Helpers -/
 
@@ -310,6 +365,23 @@ mutual
         | some (s, t), some y => (subA C.kinds (.ex [] s) y).map fun c =>
             ⟨y.eff, y, .app c (packVars [] t s)⟩
         | _, _ => none
+    | .rec_ t ps T =>
+        match elabT (C.recCtx t ps) T with
+        | some (.ex [] b) =>
+            let b := b.canon
+            if recOk C.kinds ps.length b then
+              some (ret (recTy ps.length b) (curryTm ps.length (.lam (ATy.ex [] (recBody ps.length b)).tr .rnil)))
+            else none
+        | _ => none
+    | .roll x T =>
+        match findVar x C.env 0, elabT C T with
+        | some (s, t), some (.ex [] (.mu n b as)) =>
+            (sub C.kinds s (.unfold n b as)).map fun c => ret (.mu n b as) (.roll n b.tr as.tr (.app c t))
+        | _, _ => none
+    | .unroll x =>
+        match findVar x C.env 0 with
+        | some (.mu n b as, t) => some (ret (.unfold n b as) (.unroll t))
+        | _ => none
   def elabBs (C : Ctx) : Binds → Option Res
     | .nil => some (ret (.str .nil) .rnil)
     | .field l e Bs =>

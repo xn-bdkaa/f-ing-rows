@@ -185,6 +185,53 @@ theorem liftSub_valid {Γ : KCtx} {ks ks₂ : List Kind} (t : STy) (hr : ks₂.a
       · rename_i hk; rw [ite_eq_left hk] at this; exact Tail.var_fits this
       · rename_i hk; rw [ite_eq_right hk] at this; exact Tail.var_fits this
 
+/-! ## Recursive types -/
+
+theorem curry_wf {Γ : KCtx} : ∀ (n : Nat) {s : STy}, s.WF (tyKinds n ++ Γ) → (curry n s).WF Γ
+  | 0, _, h => h
+  | n + 1, s, h => curry_wf n ⟨⟨rfl, trivial⟩, h⟩
+
+theorem recSelf_wf (n : Nat) (Γ : KCtx) : (recSelf n).WF Γ :=
+  curry_wf n (s := .typ (.ex [] _)) ⟨varArgs_canon _, varArgs_wf _ _⟩
+
+theorem recTy_wf {Γ : KCtx} {n : Nat} {b : STy} (h : recOk Γ n b = true) : (recTy n b).WF Γ := by
+  obtain ⟨hm, hc, hf⟩ := recOk_iff.mp h
+  have := STy.wf_rename b (liftR_kinds (muK n) (shift_kinds (tyKinds n) Γ)) ((STy.fine_iff b).mp hf).2
+  rw [tyKinds_length] at this
+  exact curry_wf n (s := .typ (.ex [] _)) ⟨by rw [STy.canon_rename, hc], this, varArgs_canon _, varArgs_wf _ _⟩
+
+theorem Ctx.Fine.recCtx {C : Ctx} (h : C.Fine) (t : String) (ps : List String) : (C.recCtx t ps).Fine := by
+  unfold Ctx.Fine; rw [Ctx.recCtx_kinds]
+  exact Ctx.recCtx_all (P := STy.Fine _) (h.bind (muK ps.length)) ⟨recSelf_wk _ _, recSelf_wf _ _⟩
+    fun j hj => ⟨tyVal_wk hj _, rfl, trivial⟩
+
+theorem muW_valid {Γ : KCtx} {n : Nat} {b : STy} {as : STys} (h : (STy.mu n b as).Fine Γ) :
+    (muW n b as).Valid Γ (muK n) := by
+  intro i k hi
+  have hk := muW_wk h.1 i k hi
+  obtain ⟨hcb, hwb, hca, hwa⟩ := h.2
+  by_cases hlt : i < n
+  · have := muK_param hlt []
+    rw [List.append_nil, hi] at this; cases this
+    obtain ⟨c, w⟩ := STys.get_wf i hca hwa
+    refine ⟨hk.1, hk.2, ?_⟩
+    simp only [muW, hlt, ite_true]
+    exact ⟨c, w⟩
+  · have hle := (List.getElem?_eq_some_iff.mp hi).1
+    rw [muK_length] at hle
+    obtain rfl : i = n := by omega
+    have := muK_self i []
+    rw [List.append_nil, hi] at this; cases this
+    refine ⟨hk.1, hk.2, ?_⟩
+    have := STy.wf_rename b (liftR_kinds (muK i) (shift_kinds (tyKinds i) Γ)) hwb
+    rw [tyKinds_length] at this
+    simp only [muW, Nat.lt_irrefl, ite_false]
+    exact ⟨by simp only [STy.canon, STy.canon_rename, hcb, varArgs_canon],
+      by rw [STy.canon_rename, hcb], this, varArgs_canon _, varArgs_wf _ _⟩
+
+theorem unfold_fine {Γ : KCtx} {n : Nat} {b : STy} {as : STys} (h : (STy.mu n b as).Fine Γ) :
+    (STy.unfold n b as).Fine Γ := STy.Fine.subst ((muW_valid h).inst (Γ := Γ) []) ⟨h.1.1.2, h.2.2.1⟩
+
 mutual
   theorem elabT_wf : ∀ (C : Ctx) (T : Ty) (x : ATy), C.Fine → elabT C T = some x → x.WF C.kinds
     | C, .path e, x, hC, h => by
@@ -401,6 +448,25 @@ mutual
         · rename_i hy hT
           obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
           exact elabT_wf C T _ hC hT
+        · cases h
+    | C, .rec_ t ps T, x, hC, h => by
+        simp only [elabE] at h
+        split at h
+        · split at h
+          · rename_i hok; cases h; exact recTy_wf hok
+          · cases h
+        · cases h
+    | C, .roll y T, x, hC, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i hy hT
+          obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+          exact elabT_wf C T _ hC hT
+        · cases h
+    | C, .unroll y, x, hC, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i hy; cases h; exact (unfold_fine (find_fine hC hy)).2
         · cases h
   theorem elabBs_wf : ∀ (C : Ctx) (Bs : Binds) (x : Res), C.Fine → elabBs C Bs = some x → x.ty.WF C.kinds
     | C, .nil, x, _, h => by simp only [elabBs] at h; cases h; exact Row.nil_wf _

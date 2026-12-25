@@ -20,6 +20,8 @@ What is left out or changed, and why:
 * **Records are finite maps** in the paper. Here a record is a list of fields, and rule S-Path compares arguments of
   constructors by equality. So what is chosen is taken in canonical form, with its fields sorted.
 * **`int` is added**, treated as `bool`.
+* **Recursive types** are added. The paper only sketches them; its prototype has them, equal only to themselves, with
+  `roll` and `unroll`.
 * **Labels** are any string but `•`, as the paper reserves labels of its own.
 * `(= E)` is allowed for `type T` and `E : T`. The paper also allows `E :> T`, but only when `T` hides nothing,
   and then it means `T`.
@@ -141,6 +143,13 @@ mutual
     | appP {C f x ks s t s'} (δ : Nat → Con) : C.Has f (.pfn ks s t) → C.Has x s' → Pick C.kinds ks δ →
         S C.kinds s' (s.subst (fill δ ks.length 0)) → E C (.app f x) true (.ex [] (t.subst (fill δ ks.length 0)))
     | seal {C x U s y} : C.Has x s → T C U y → SA C.kinds (.ex [] s) y → E C (.seal x U) y.eff y
+    /-- Recursive types, as in the prototype, where `rec (X : type => type) => fun (a : type) => type T` defines one.
+    Here they are a form of their own, their body is small, and `T` is taken in canonical form. -/
+    | rec_ {C t ps U b} : T (C.recCtx t ps) U (.ex [] b) → recOk C.kinds ps.length b.canon = Bool.true →
+        E C (.rec_ t ps U) Bool.true (.ex [] (recTy ps.length b.canon))
+    | roll {C x U s n b as} : C.Has x s → T C U (.ex [] (.mu n b as)) → S C.kinds s (.unfold n b as) →
+        E C (.roll x U) Bool.true (.ex [] (.mu n b as))
+    | unroll {C x n b as} : C.Has x (.mu n b as) → E C (.unroll x) Bool.true (.ex [] (.unfold n b as))
   /-- `Γ ⊢ B :η Ξ`: rules B-Var, B-Incl, B-Empty, each combined with B-Seq. -/
   inductive B : Ctx → Binds → Bool → ATy → Prop
     | empty {C} : B C .nil true (.ex [] (.str .nil))

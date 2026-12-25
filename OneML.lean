@@ -23,3 +23,4 @@ import OneML.FwTerms
 import OneML.Budget
 import OneML.Declared
 import OneML.ExamplesPure
+import OneML.ExamplesRec

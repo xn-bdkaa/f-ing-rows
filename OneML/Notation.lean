@@ -47,6 +47,8 @@ scoped syntax:70 oexp:70 oexp:71 : oexp
 scoped syntax:50 oexp:50 ":>" oty : oexp
 scoped syntax:50 oexp:50 ":" oty : oexp
 scoped syntax:10 "type" oty : oexp
+scoped syntax:10 "roll" oexp:71 ":" oty : oexp
+scoped syntax:70 "unroll" oexp:71 : oexp
 scoped syntax:10 "fun" "(" ident ":" oty ")" "=>" oexp:10 : oexp
 scoped syntax:10 "if" oexp "then" oexp "else" oexp:51 ":" oty : oexp
 scoped syntax:10 "let" sepBy(obind, ";", "; ", allowTrailingSep) "in" oexp:10 : oexp
@@ -55,6 +57,7 @@ scoped syntax ident "=" oexp : obind
 scoped syntax ident ":" oty "=" oexp : obind
 scoped syntax ident ":>" oty "=" oexp : obind
 scoped syntax "type" ident ident* "=" oty : obind
+scoped syntax "type" "rec" ident ident* "=" oty : obind
 scoped syntax "include" oexp : obind
 
 syntax "onemlE!{" oexp "}" : term
@@ -143,6 +146,8 @@ macro_rules
   | `(onemlE!{ $e:oexp :> $T }) => `(Exp.seal' onemlE!{ $e } onemlT!{ $T })
   | `(onemlE!{ $e:oexp : $T }) => `(Exp.annot onemlE!{ $e } onemlT!{ $T })
   | `(onemlE!{ type $T }) => `(Exp.ty onemlT!{ $T })
+  | `(onemlE!{ roll $e : $T }) => `(Exp.roll' onemlE!{ $e } onemlT!{ $T })
+  | `(onemlE!{ unroll $e }) => `(Exp.unroll' onemlE!{ $e })
   | `(onemlE!{ fun ($x:ident : $T) => $e }) => `(Exp.fn $(str x) onemlT!{ $T } onemlE!{ $e })
   | `(onemlE!{ if $c then $a else $b : $T }) =>
       `(Exp.ite' onemlE!{ $c } onemlE!{ $a } onemlE!{ $b } onemlT!{ $T })
@@ -158,6 +163,8 @@ macro_rules
           | `(obind| $x:ident :> $T = $e) => `(Binds.field $(str x) onemlE!{ $e :> $T } $r)
           | `(obind| type $x:ident $as:ident* = $T) => do
               `(Binds.field $(str x) $(← conE as (← `(Exp.ty onemlT!{ $T }))) $r)
+          | `(obind| type rec $x:ident $as:ident* = $T) =>
+              `(Binds.field $(str x) (Exp.rec_ $(str x) [$(as.map str),*] onemlT!{ $T }) $r)
           | `(obind| include $e) => `(Binds.incl onemlE!{ $e } $r)
           | _ => Macro.throwUnsupported
       return r

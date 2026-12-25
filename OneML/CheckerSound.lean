@@ -344,6 +344,26 @@ mutual
           obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
           exact .seal ⟨_, hy⟩ (elabT_sound C T _ hT) (subA_sound _ (.ex [] _) _ _ hc)
         · cases h
+    | C, .rec_ t ps T, x, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i hT
+          split at h
+          · rename_i hok; cases h; exact .rec_ (elabT_sound _ T _ hT) hok
+          · cases h
+        · cases h
+    | C, .roll y T, x, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i hy hT
+          obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+          exact .roll ⟨_, hy⟩ (elabT_sound C T _ hT) (sub_sound _ _ _ _ hc)
+        · cases h
+    | C, .unroll y, x, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i hy; cases h; exact .unroll ⟨_, hy⟩
+        · cases h
   theorem elabBs_sound : ∀ (C : Ctx) (Bs : Binds) (x : Res), elabBs C Bs = some x → ElabBs C Bs x.pure x.ty
     | C, .nil, x, h => by simp only [elabBs] at h; cases h; exact .nil
     | C, .field l E Bs, x, h => by

@@ -645,6 +645,22 @@ theorem seqBs_decl {C : Ctx} {η : Bool} {ks : List Kind} {r : Row} {mk : Tm →
     · cases h
   · cases h
 
+theorem tyVal_declared : Declared [.ty 0] (tyVal 0) := fun i n hi => by
+  cases i with
+  | zero => exact .here (ps := [])
+  | succ i => simp at hi
+
+theorem curry_decl : ∀ (n : Nat) {s : STy}, s.Decl → (curry n s).Decl
+  | 0, _, h => h
+  | n + 1, s, h => curry_decl n (s := .pfn [.ty 0] (tyVal 0) s) ⟨tyVal_declared, ⟨.nil _, trivial⟩, h⟩
+
+theorem recTy_decl (n : Nat) (b : STy) : (recTy n b).Decl :=
+  curry_decl n (s := .typ (.ex [] (recBody n b))) ⟨.nil _, trivial⟩
+
+theorem Ctx.Decl.recCtx {C : Ctx} (h : C.Decl) (t : String) (ps : List String) : (C.recCtx t ps).Decl :=
+  Ctx.recCtx_all (P := STy.Decl) (h.bind (muK ps.length)) (curry_decl _ (s := .typ (.ex [] _)) ⟨.nil _, trivial⟩)
+    fun _ _ => ⟨.nil _, trivial⟩
+
 mutual
   /-- **Signatures declare their hidden types before use.** -/
   theorem elabT_sig : ∀ (C : Ctx) (T : Ty) (x : ATy), C.Fine → C.Decl → elabT C T = some x → x.Sig
@@ -872,6 +888,24 @@ mutual
         · rename_i hy hT
           obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
           exact (elabT_sig C T _ hC hD hT).decl
+        · cases h
+    | C, .rec_ t ps T, x, _, _, h => by
+        simp only [elabE] at h
+        split at h
+        · split at h
+          · cases h; exact recTy_decl _ _
+          · cases h
+        · cases h
+    | C, .roll y T, x, _, _, h => by
+        simp only [elabE] at h
+        split at h
+        · obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h; trivial
+        · cases h
+    | C, .unroll y, x, hC, hD, h => by
+        simp only [elabE] at h
+        split at h
+        · rename_i hy; cases h
+          exact STy.decl_of_small _ (unfold_small (find_fine hC hy).1)
         · cases h
   theorem elabBs_decl : ∀ (C : Ctx) (Bs : Binds) (x : Res), C.Fine → C.Decl → elabBs C Bs = some x → x.ty.Decl
     | C, .nil, x, _, _, h => by simp only [elabBs] at h; cases h; trivial

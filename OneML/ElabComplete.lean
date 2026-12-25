@@ -35,6 +35,9 @@ mutual
     | .dot e _ => e.Plain
     | .fn _ T e => T.Plain ∧ e.Plain
     | .seal _ T => T.Plain
+    | .rec_ _ _ T => T.Plain
+    | .roll _ T => T.Plain
+    | .unroll _ => True
   def Binds.Plain : Binds → Prop
     | .nil => True
     | .field _ e Bs => e.Plain ∧ Bs.Plain
@@ -271,6 +274,21 @@ theorem app_some {Γ : KCtx} {ks : List Kind} {s s' : STy} {w : Wits} (hw : w.ok
 
 /-! ## Completeness -/
 
+theorem curry_expl : ∀ (n : Nat) {s : STy}, s.Expl → (curry n s).Expl
+  | 0, _, h => h
+  | n + 1, s, h => curry_expl n (s := .pfn [.ty 0] (tyVal 0) s)
+      ⟨fun k hk => by cases List.mem_singleton.mp hk; rfl, tyVal_declared, ⟨.nil, .nil _, trivial⟩, h⟩
+
+theorem recTy_expl (n : Nat) (b : STy) : (recTy n b).Expl :=
+  curry_expl n (s := .typ (.ex [] (recBody n b))) ⟨.nil, .nil _, trivial⟩
+
+theorem Ctx.Good.recCtx {C : Ctx} (h : C.Good) (t : String) (ps : List String) : (C.recCtx t ps).Good := by
+  have hg : ∀ e ∈ (C.recCtx t ps).env, e.sig.Given := Ctx.recCtx_all (P := STy.Given)
+    (fun e he => (h.bind (muK ps.length) e he).2) (curry_expl ps.length
+      (s := .typ (.ex [] (.var (ps.length + ps.length) (curryArgs ps.length)))) ⟨.nil, .nil _, trivial⟩).given
+    fun _ _ => ⟨.nil, .nil _, trivial⟩
+  exact fun e he => ⟨h.fine.recCtx t ps e he, hg e he⟩
+
 theorem liftPure_allTy {ks ks₂ : List Kind} {t : STy} (h : AllTy ks₂) : AllTy (liftPure ks ks₂ t).1 := by
   intro k hk
   simp only [liftPure, List.mem_map] at hk
@@ -414,6 +432,20 @@ mutual
         obtain ⟨c, hc⟩ := (subA_iff_restFree (x := .ex [] _) fx (elabT_fine hC.fine kT) ⟨.nil, gx⟩ eT).mpr hs
         obtain ⟨tx, hx⟩ := hx
         exact ⟨⟨_, by simp only [elabE, hx, kT, hc, Option.map_some]; rfl⟩, eT.given⟩
+    | C, _, _, _, .rec_ (t := t) (ps := ps) hT hok, hp, hC => by
+        obtain ⟨k, -⟩ := elabT_complete hT hp (hC.recCtx t ps)
+        exact ⟨⟨_, by simp only [elabE, k, hok, ite_true]; rfl⟩, .nil, (recTy_expl _ _).given⟩
+    | C, _, _, _, .roll hx hT hs, hp, hC => by
+        obtain ⟨fx, gx⟩ := find_good hC hx
+        obtain ⟨kT, eT⟩ := elabT_complete hT hp hC
+        have fT : (STy.mu _ _ _).Fine C.kinds := elabT_fine hC.fine kT
+        obtain ⟨c, hc⟩ := (sub_iff_restFree fx (unfold_fine fT) gx (STy.expl_of_small _ (unfold_small fT.1))).mpr hs
+        obtain ⟨tx, hx⟩ := hx
+        exact ⟨⟨_, by simp only [elabE, hx, kT, hc, Option.map_some]; rfl⟩, .nil, trivial⟩
+    | C, _, _, _, .unroll hx, _, hC => by
+        obtain ⟨fx, gx⟩ := find_good hC hx
+        obtain ⟨tx, hx⟩ := hx
+        exact ⟨⟨_, by simp only [elabE, hx]; rfl⟩, .nil, (STy.expl_of_small _ (unfold_small fx.1)).given⟩
   theorem elabBs_complete : ∀ {C : Ctx} {Bs : Binds} {η : Bool} {x : ATy}, ElabBs C Bs η x → Bs.Plain → C.Good →
       (∃ t, elabBs C Bs = some ⟨η, x, t⟩) ∧ x.Given
     | _, _, _, _, .nil, _, _ => ⟨⟨_, by simp only [elabBs]; rfl⟩, .nil, trivial⟩

@@ -120,6 +120,12 @@ mutual
         Sub C.kinds s' (s.subst (w.inst ks.length 0)) →
         ElabE C (.app f x) true (.ex [] (t.subst (w.inst ks.length 0)))
     | seal {C x T s y} : C.Has x s → ElabT C T y → SubA C.kinds (.ex [] s) y → ElabE C (.seal x T) y.eff y
+    /-- The body is a small type; it is taken in canonical form. -/
+    | rec_ {C t ps T b} : ElabT (C.recCtx t ps) T (.ex [] b) → recOk C.kinds ps.length b.canon = true →
+        ElabE C (.rec_ t ps T) true (.ex [] (recTy ps.length b.canon))
+    | roll {C x T s n b as} : C.Has x s → ElabT C T (.ex [] (.mu n b as)) → Sub C.kinds s (.unfold n b as) →
+        ElabE C (.roll x T) true (.ex [] (.mu n b as))
+    | unroll {C x n b as} : C.Has x (.mu n b as) → ElabE C (.unroll x) true (.ex [] (.unfold n b as))
   inductive ElabBs : Ctx → Binds → Bool → ATy → Prop
     | nil {C} : ElabBs C .nil true (.ex [] (.str .nil))
     | field {C l e Bs η ks s η₂ ks₂ r₂ r'} : ElabE C e η (.ex ks s) →

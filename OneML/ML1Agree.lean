@@ -116,6 +116,13 @@ theorem Ctx.Le.pushR {C C' : Ctx} (h : C.Le C') (r : Row) :
   kinds := h.kinds
   has _ _ ht := Ctx.has_push_str.mpr ((Ctx.has_push_str.mp ht).imp id fun g => ⟨g.1, h.has _ _ g.2⟩)
 
+theorem Ctx.Le.params : ∀ {C C' : Ctx} (_ : C.Le C') (i : Nat) (ps : List String), (C.params i ps).Le (C'.params i ps)
+  | _, _, h, _, [] => h
+  | _, _, h, i, p :: ps => (h.push p (tyVal i)).params (i + 1) ps
+
+theorem Ctx.Le.recCtx {C C' : Ctx} (h : C.Le C') (t : String) (ps : List String) :
+    (C.recCtx t ps).Le (C'.recCtx t ps) := ((h.bind _).push _ _).params 0 ps
+
 mutual
   theorem ElabT.weaken : ∀ {C C' : Ctx} {T : Ty} {x : ATy}, ElabT C T x → C.Le C' → ElabT C' T x
     | _, _, _, _, .path h, hc => .path (h.weaken hc)
@@ -155,6 +162,9 @@ mutual
     | _, _, _, _, _, .appP w hf hx hw hs, hc =>
         .appP w (hc.has _ _ hf) (hc.has _ _ hx) (hc.kinds ▸ hw) (hc.kinds ▸ hs)
     | _, _, _, _, _, .seal hx hT hs, hc => .seal (hc.has _ _ hx) (hT.weaken hc) (hc.kinds ▸ hs)
+    | _, _, _, _, _, .rec_ hT hok, hc => .rec_ (hT.weaken (hc.recCtx _ _)) (hc.kinds ▸ hok)
+    | _, _, _, _, _, .roll hx hT hs, hc => .roll (hc.has _ _ hx) (hT.weaken hc) (hc.kinds ▸ hs)
+    | _, _, _, _, _, .unroll hx, hc => .unroll (hc.has _ _ hx)
   theorem ElabBs.weaken : ∀ {C C' : Ctx} {Bs : Binds} {η : Bool} {x : ATy}, ElabBs C Bs η x → C.Le C' →
       ElabBs C' Bs η x
     | _, _, _, _, _, .nil, _ => .nil
@@ -200,6 +210,9 @@ mutual
     | _, _, _, _, _, .appP δ hf hx hw hs, hc =>
         .appP δ (hc.has _ _ hf) (hc.has _ _ hx) (hc.kinds ▸ hw) (hc.kinds ▸ hs)
     | _, _, _, _, _, .seal hx hT hs, hc => .seal (hc.has _ _ hx) (hT.weaken hc) (hc.kinds ▸ hs)
+    | _, _, _, _, _, .rec_ hT hok, hc => .rec_ (hT.weaken (hc.recCtx _ _)) (hc.kinds ▸ hok)
+    | _, _, _, _, _, .roll hx hT hs, hc => .roll (hc.has _ _ hx) (hT.weaken hc) (hc.kinds ▸ hs)
+    | _, _, _, _, _, .unroll hx, hc => .unroll (hc.has _ _ hx)
   theorem ML.B.weaken : ∀ {C C' : Ctx} {Bs : Binds} {η : Bool} {x : ATy}, ML.B A C Bs η x → C.Le C' →
       ML.B A C' Bs η x
     | _, _, _, _, _, .empty, _ => .empty
@@ -639,6 +652,12 @@ mutual
     | _, _, _, _, .seal hx hT hs, hp, hC => by
         have dT := hT.elab hp hC
         exact .seal hx dT (hs.sub (find_good hC hx).1 (elabT_ok dT hp hC).1)
+    | _, _, _, _, .rec_ hT hok, hp, hC => .rec_ (hT.elab hp (hC.recCtx _ _)) hok
+    | C, _, _, _, .roll hx hT hs, hp, hC => by
+        have dT := hT.elab hp hC
+        have fT : (STy.mu _ _ _).Fine C.kinds := (elabT_ok dT hp hC).1
+        exact .roll hx dT (hs.sub (find_good hC hx).1 (unfold_fine fT))
+    | _, _, _, _, .unroll hx, _, _ => .unroll hx
   theorem ML.B.elab : ∀ {C : Ctx} {Bs : Binds} {η : Bool} {x : ATy}, ML.B A C Bs η x → Bs.Plain → C.Good →
       ElabBs C Bs η x
     | _, _, _, _, .empty, _, _ => .nil
@@ -680,6 +699,9 @@ mutual
     | _, _, _, _, .app .., h => by cases h
     | _, _, _, _, .appP .., _ => rfl
     | _, _, _, _, .seal .., h => h
+    | _, _, _, _, .rec_ .., _ => rfl
+    | _, _, _, _, .roll .., _ => rfl
+    | _, _, _, _, .unroll .., _ => rfl
   theorem ElabBs.pure : ∀ {C : Ctx} {Bs : Binds} {η : Bool} {x : ATy}, ElabBs C Bs η x → η = true → x.eff = true
     | _, _, _, _, .nil, _ => rfl
     | _, _, _, _, .field h h' _, e => by
@@ -860,6 +882,12 @@ mutual
         obtain ⟨fx, gx⟩ := find_good hC hx
         have gT := elabT_ok hT hp hC
         exact .seal hx (hT.ml hp hC) (hs.ml ⟨.nil, gx⟩ gT.2 fx gT.1)
+    | _, _, _, _, .rec_ hT hok, hp, hC => .rec_ (hT.ml hp (hC.recCtx _ _)) hok
+    | C, _, _, _, .roll hx hT hs, hp, hC => by
+        obtain ⟨fx, gx⟩ := find_good hC hx
+        have fT : (STy.mu _ _ _).Fine C.kinds := (elabT_ok hT hp hC).1
+        exact .roll hx (hT.ml hp hC) (hs.ml gx (STy.expl_of_small _ (unfold_small fT.1)) fx (unfold_fine fT))
+    | _, _, _, _, .unroll hx, _, _ => .unroll hx
   theorem ElabBs.ml : ∀ {C : Ctx} {Bs : Binds} {η : Bool} {x : ATy}, ElabBs C Bs η x → Bs.Plain → C.Good →
       ML.B Any C Bs η x
     | _, _, _, _, .nil, _, _ => .empty
