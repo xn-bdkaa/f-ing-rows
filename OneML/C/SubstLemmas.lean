@@ -515,7 +515,7 @@ theorem GSub.lift_thenSubst (g : GSub) (τ : Subst) (n : Nat) :
     cases g.ty (i - n) with
     | ren j => simp only [GImg.rename, GImg.subst, Subst.lift_add]
     | gnd t =>
-      simp only [GImg.rename, GImg.subst, Con.rename, STy.shift_subst]
+      simp only [GImg.rename, GImg.subst, Img.rename, Con.rename, STy.shift_subst]
       rw [STy.rename_ext (liftR_zero _)]
   · simp [GSub.thenSubst, GSub.lift, Subst.lift, h, rowImg]
   · rw [show i = (i - n) + n by omega, Subst.lift_addR]
@@ -573,7 +573,7 @@ theorem Img.shift_gs (h : GSub) (n : Nat) (t : Img) :
     simp only [Img.rename, Img.gs, GSub.lift_add]
     cases h.ty j with
     | ren k => rfl
-    | gnd t => simp only [GImg.rename, Img.rename, Con.rename]; rw [STy.rename_ext (liftR_zero _)]
+    | gnd t => simp only [GImg.rename, Con.rename]; rw [STy.rename_ext (liftR_zero _)]
   | con c => simp only [Img.rename, Img.gs, Con.rename, GSub.lift_shift]
 
 theorem Subst.lift_thenGs (σ : Subst) (h : GSub) (n : Nat) :
