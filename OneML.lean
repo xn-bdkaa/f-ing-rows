@@ -21,3 +21,10 @@ import OneML.Notation
 import OneML.Examples
 import OneML.FwTypes
 import OneML.FwTerms
+import OneML.C.Syntax
+import OneML.C.SubstLemmas
+import OneML.C.Checker
+import OneML.C.Source
+import OneML.C.Notation
+import OneML.C.ExamplesOld
+import OneML.C.Examples

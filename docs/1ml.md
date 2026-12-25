@@ -201,9 +201,29 @@ What changes in the kernel:
 possible. Not possible: a *pure* functor that takes a constructor and hides a type, such as a monad transformer; it can still be written as an
 impure functor. This keeps filling in a constructor a single step, where full higher kinds would need repeated normalisation in every proof.
 
-**Done so far:** the target (`OneML/FwTypes.lean`, `OneML/FwTerms.lean`), System F with first-order constructors, with its safety proof
-(`Fw.type_safety`). A constructor is applied the moment it is filled in, so types hold nothing left to compute and are compared by plain equality.
-Next: semantic types with constructors, then the checker, then the five theorems again.
+### State
+A new version of the kernel is being built in `OneML/C/`, next to the current one, and will replace it once the five theorems hold for it too.
+
+| Step | State |
+|---|---|
+| Target: System F with first-order constructors, and its safety (`OneML/FwTypes.lean`, `OneML/FwTerms.lean`) | proved |
+| Semantic types with constructors and pure functions; their substitution theory (`C/Syntax.lean`, `C/SubstLemmas.lean`) | proved |
+| Checker and elaborator (`C/Checker.lean`, `C/Source.lean`) | written; terminate by construction; tested (`C/Examples.lean`, `C/ExamplesOld.lean`) |
+| The five theorems | to do |
+
+Until then, that generated code is well-typed is checked for each example by the target's type checker, not proved.
+
+How it works:
+
+* **A constructor is applied when it is filled in**, so types hold nothing left to compute and are compared by plain equality.
+* **Finding a constructor.** To match `{list : ∀α. [= α] ⇒ [= σ]}` with `∃β. {list : ∀α. [= α] ⇒ [= β α]}`, the checker enters both functions and
+  answers `β := λα. σ`. `σ` may mention the types those functions take, and nothing else they bind. That one test enforces both limits: no dependence on
+  a rest, and none on a constructor parameter.
+* **In order of declaration.** Hidden types are found one after the other, each with the earlier ones filled in.
+* **Canonical form.** What is found is stored flat with its fields sorted, so `box {a, b}` and `box {b, a}` are one type.
+* **Termination.** A step that fills in choices compares the weight of its new problem with the old one and goes on only if it is smaller. To be proved:
+  well-formed problems are never cut off this way.
+* **Purity** follows 1ML, and so does the rule that an expression used as a type must be pure.
 
 ## Decisions (2026-12-25)
 
