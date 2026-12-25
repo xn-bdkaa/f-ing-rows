@@ -113,6 +113,8 @@ val project_typ : lab list -> typ -> typ (* raise Not_found *)
 val is_small_typ : typ -> bool
 val is_small_extyp : extyp -> bool
 val binds_row_typ : typ -> bool
+val has_row_kind : kind -> bool
+val type_binds : (var * kind) list -> (var * kind) list
 val has_open_rest : typ -> bool
 
 

@@ -42,6 +42,15 @@ vendors it and pass the binary to `run.sh`.
 With `MW = (X : {serve : int -> int; ...}) => {serve : int -> int; ...X}`, `Compose` checks against
 `MW -> MW -> MW`, and unannotated middleware checks against `MW`. A functor that adds a field is not an `MW`.
 
+## Pure functions
+
+1ML makes a type hidden in the result of a pure function depend on the types of the argument. Doing the same for its rest rejected
+ordinary functors, put large types where only small ones belong, and crashed when the result hid a rest. So:
+
+* a hidden type depends on the argument's types only (`pure_hide`, `pure_set`). Nothing is lost: a type that mentions a declared rest
+  cannot be hidden anyway;
+* a pure function cannot hide a rest in its result (`bad_purer`); it can name one, `...X`.
+
 ## What does not work
 
 | Case | Why |

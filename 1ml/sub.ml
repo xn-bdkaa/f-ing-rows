@@ -116,7 +116,7 @@ let rec sub_typ env t1 t2 ps =
     | t1, FunT(aks21, t21, ExT(aks22, t22), Implicit) ->
       assert (aks22 = []);
       let ts, zs, f = sub_typ (add_typs aks21 env) t1 t22 ps in
-      List.map (fun t -> LamT(aks21, t)) ts, lift env zs,
+      List.map (fun t -> lamT(type_binds aks21, t)) ts, lift env zs,
       IL.genE(erase_bind aks21, (IL.LamE("y", erase_typ t21, IL.AppE(f, e1))))
 
     | FunT(aks11, t11, ExT(aks12, t12), Implicit), t2 ->
@@ -156,11 +156,11 @@ let rec sub_typ env t1 t2 ps =
       let ts1, zs1, f1 =
         try sub_typ env' t21 t11 (varTs aks1) with Sub e ->
           raise (Sub (FunParam e)) in
-      let ps' = List.map (fun p -> AppT(p, varTs aks2)) ps in
+      let ps' = List.map (fun p -> appT(p, varTs (type_binds aks2))) ps in
       let ts2, zs2, f2 =
         try sub_extyp env' (subst_extyp (subst aks1 ts1) s1) s2 ps'
         with Sub e -> raise (Sub (FunResult e)) in
-      List.map (fun t -> LamT(aks2, t)) ts2, lift env (zs1 @ zs2),
+      List.map (fun t -> lamT(type_binds aks2, t)) ts2, lift env (zs1 @ zs2),
       IL.genE(erase_bind aks2, (IL.LamE("y", erase_typ t21,
         IL.AppE(f2, IL.AppE(IL.instE(e1, List.map erase_typ ts1),
           IL.AppE(f1, IL.VarE("y")))))))

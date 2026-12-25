@@ -196,6 +196,10 @@ let rec has_row_kind = function
   | ProdK(kr) -> List.exists (fun (_, k) -> has_row_kind k) kr
   | FunK(_, k) -> has_row_kind k
 
+(* The variables a type hidden by a pure function depends on. Not the rests: a
+   type that mentions a declared rest cannot be hidden. *)
+let type_binds aks = List.filter (fun (_, k) -> not (has_row_kind k)) aks
+
 let rec binds_row_typ = function
   | VarT _ | PrimT _ | InferT {contents = Undet _} -> false
   | InferT {contents = Det t} -> binds_row_typ t

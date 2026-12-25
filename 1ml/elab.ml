@@ -250,11 +250,14 @@ let rec elab_typ env typ l =
       let t = FunT(aks1, t1, s2', Explicit Impure) in
       ExT([], t), lift_warn typ.at t env (zs1 @ zs2)
     | Pure, f ->
+      if List.exists (fun (_, k) -> has_row_kind k) aks2 then
+        error typ2.at "a pure function cannot hide a rest in its result; name it, as in `...X'";
+      let aks1' = type_binds aks1 in
       let aks2' =
         freshen_vars (add_typs aks1 env)
-          (List.map (fun (a2, k2) -> a2, funK(List.map snd aks1, k2)) aks2) in
+          (List.map (fun (a2, k2) -> a2, funK(List.map snd aks1', k2)) aks2) in
       let tas2' =
-        List.map (fun (a2', k2') -> appT(VarT(a2', k2'), varTs aks1)) aks2' in
+        List.map (fun (a2', k2') -> appT(VarT(a2', k2'), varTs aks1')) aks2' in
       let t2' = subst_typ (subst aks2 tas2') t2 in
       let t = FunT(aks1, t1, ExT([], t2'), f) in
       ExT(aks2', t), lift_warn typ.at t (add_typs aks2' env) (zs1 @ zs2)

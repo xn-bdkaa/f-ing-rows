@@ -51,3 +51,11 @@ two_rests  | P = fun (X : {a : int; ...}) => fun (Y : {b : int; ...}) => {l = X;
 sub_rests  | S = {A = {v = 1; w = 2}; B = {v = 3; z = 4}}; F (X : {A : {v : int; ...}; B : {v : int; ...}; ...}) = {include X; A = X.B}; m = F S; n = m.A.z;
 bad_hide   | F (X : {v : int; ...}) = {type u = {v : int; ...X}} :> {type u};
 hide_small | F (X : {type t; v : t; ...}) = {type u = X.t; x = X.v} :> {type u; x : u}; M = F {type t = int; v = 1; w = 2};
+# pure functions and rests
+pure_con   | L = {type list a = (int, a); mk = fun (a : type) (x : a) => (1, x)} :> {type list a; mk : (a : type) => a => list a}; x : L.list int = L.mk int 3;
+pure_hide  | F = (fun (X : {type t; v : t; ...}) => {type u = X.t; w = X.v}) :> ((X : {type t; v : t; ...}) => {type u; w : u}); M1 = {type t = int; v = 1; x = 1}; M2 = {type t = int; v = 1; y = true}; A = F M1; B = F M2; c : A.u = B.w;
+pure_large | F = (fun (X : {type t; v : t; ...}) => {type u = X.t; w = X.v}) :> ((X : {type t; v : t; ...}) => {type u; w : u}); M1 = {type t = int; v = 1; f = fun (a : type) (y : a) => y}; A = F M1; H = {type u = A.u} :> {type u};
+pure_set   | type SET = (E : {type t; eq : t -> t -> bool; ... \ set, empty, add}) => {type set; empty : set; add : E.t -> set -> set; ...E}; Set = (fun (E : {type t; eq : t -> t -> bool; ... \ set, empty, add}) => {include E; type set = (E.t -> bool); empty = fun (x : E.t) => false; add = fun (x : E.t) (s : set) (y : E.t) => E.eq x y or s y}) :> SET; I = {type t = int; eq = fun (x : int) (y : int) => x == y; show = 7}; A = Set I; B = Set {include I; more = true}; e = A.empty; s : A.set = B.add 3 e; n = A.show; b = B.more;
+bad_puret  | F = (fun (X : {type t; v : t; ...}) => {type u = X.t; w = X.v}) :> ((X : {type t; v : t; ...}) => {type u; w : u}); M1 = {type t = int; v = 1}; M2 = {type t = bool; v = true}; A = F M1; B = F M2; c : A.u = B.w;
+bad_purel  | F = (fun (X : {v : int; ...}) => {type u = {v : int; ...X}; w = X}) :> ((X : {v : int; ...}) => {type u; w : u});
+bad_purer  | type P = (X : {v : int; ...}) => {v : int; ...};
