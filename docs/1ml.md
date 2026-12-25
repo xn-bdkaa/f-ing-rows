@@ -1,7 +1,7 @@
 # 1ML with rows: design note
 
 Status: design settled 2026-12-25; the kernel is written in Lean (`OneML/`, build with `lake build OneML`) and accepts or rejects the
-examples of this note as intended. **Theorems 1 to 4 below are proved; 5 is not.** An experiment in the 1ML prototype came first
+examples of this note as intended. **All five theorems below are proved.** An experiment in the 1ML prototype came first
 (`1ml/rows/NOTES.md`).
 
 ## Why 1ML
@@ -115,11 +115,13 @@ Theorems wanted, in order:
 3. The checker is sound for the declarative rules, and complete when each rest is exactly what is left over. *Proved:* `sub_sound`, `elab_sound`,
    `sub_complete`. *Exact* is defined without mentioning the checker (`Exact`): wherever a variable occurs, its choice is what the other type has there.
    Without rests every choice is exact, so there the checker and the rules agree (`sub_complete_restFree`), if the type on the right is explicit: each
-   abstract type it binds is one of its `type` components. That holds for signatures as written, but `(= F)` can break it.
+   abstract type it binds is one of its `type` components. That holds for signatures as written, but `(= F)` can break it (1ML does not allow it, see below).
 4. Checks survive filling in types and rows. *Proved* for subtyping in the rules: `Sub.subst`. Rule 3 exists for this: the proof needs that a small type
    mentions no declared rest. It is not a statement about the checker, which always takes exactly the fields left over and may choose differently once
    more is known.
-5. On programs without rests, the system agrees with 1ML without its pure functions.
+5. On programs without rests, the system agrees with 1ML without its pure functions. *Proved* against 1ML's rules, transcribed from the figures of the
+   paper (`OneML/ML1.lean` lists what is left out). `ml_accepted`: whatever 1ML accepts, we accept, with the same type up to the order of fields.
+   `agrees_ml`: on simple programs we accept exactly what 1ML does.
 
 ## What we already have
 The theorems hold for our module calculus, not for this kernel. Its values have core types `τ`, separate from signatures; here the two are one syntax.
@@ -152,6 +154,8 @@ for core types compared by equality.
 | `OneML/CheckerSound.lean` | theorem 3 |
 | `OneML/Look.lean`, `OneML/Exact.lean` | types equal up to field order; exact choices, and completeness for them |
 | `OneML/RestFree.lean` | without rests, the checker misses nothing |
+| `OneML/ElabComplete.lean` | without rests, the elaborator accepts whatever the rules allow |
+| `OneML/ML1.lean`, `OneML/ML1Agree.lean` | 1ML's rules, and theorem 5 |
 | `OneML/Stable.lean` | reflexivity (`Sub.refl`) and theorem 4 |
 | `OneML/Notation.lean`, `OneML/Examples.lean` | concrete syntax, and the examples as build-time checks |
 
@@ -161,6 +165,17 @@ Two choices made while writing it:
 
 * System F's terms, types and safety proof are imported from `RowModules`. The types of the source language are new, because values and modules share them.
 * Booleans are Church-encoded, so choosing between modules needs nothing new in System F.
+
+## Where we differ from 1ML
+Besides rests, and leaving pure functions out:
+
+| | 1ML | Here |
+|---|---|---|
+| An expression used as a type, `E.t` | must be pure: no call, no hidden type | may be any expression, if no hidden type escapes |
+| `(= E)` | only `(= E : T)`, `(= E :> T)`, `(= type T)`, to help inference | any `E` |
+
+Both make us accept more. The second also lets in the only programs without rests on which our checker falls short of our rules
+(theorem 3), and inference will want the restriction. Whether to adopt 1ML's rules here is open.
 
 ## Decisions (2026-12-25)
 

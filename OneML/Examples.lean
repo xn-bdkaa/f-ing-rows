@@ -1,4 +1,5 @@
 import OneML.Notation
+import OneML.ML1Agree
 
 /-! # OneML: the examples of `docs/1ml.md`, run through the checker
 
@@ -160,6 +161,26 @@ def hidden := onemlB!{ F = fun (x : {}) => let M = {type t = int; v = 1} :> {typ
 #guard Exp.ok (.rcd (hidden.append onemlB!{ G : {} -> int = fun (x : {}) => 1 }))
 #guard Exp.bad (.rcd (hidden.append onemlB!{ G : (= F) = F }))
 #guard Exp.ok oneml!{ F = fun (x : {}) => {type t = int; v = 1} :> {type t; v : int}; G : (= F) = F }
+
+/-! ## 1ML
+
+`agrees_ml` applies to ordinary programs without rests: here, choosing a module at run time and passing
+functors around. -/
+
+example : (Exp.rcd (choice.append onemlB!{ M = if true then A else B : S; n : int = M.out M.v })).Simple := by
+  simp [choice, Binds.append, Exp.let_, Exp.annot, Exp.app', Exp.ite', Exp.Simple, Binds.Simple, Ty.Simple,
+    Decs.Simple, Exp.Static]
+example : (Exp.rcd higher).Simple := by
+  simp [higher, Binds.append, Exp.let_, Exp.app', Exp.Simple, Binds.Simple, Ty.Simple, Decs.Simple, Exp.Static]
+
+/-- Not 1ML, but accepted here: a type taken from the result of a call. 1ML wants a pure expression. -/
+def callType := onemlB!{ F = fun (x : int) => {type t = int}; one = 1 }
+#guard Exp.ok (.rcd (callType.append
+  (.field "y" (.annot (.lit 2) (.path (.dot (.app "F" "one") "t"))) .nil)))
+
+/-- Not 1ML, but accepted here: `(= E)` for any expression. -/
+def sameAs := oneml!{ x = 1; y : (= x) = 2 }
+#guard sameAs.ok
 
 /-! ## Why rests are plain
 

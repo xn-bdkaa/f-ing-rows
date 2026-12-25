@@ -519,5 +519,7 @@ theorem elabT_fine {C : Ctx} {T : Ty} {x : ATy} (hC : C.Fine) (h : elabT C T = s
   ⟨elabT_wk C T x hC.wk h, elabT_wf C T x hC h⟩
 theorem elabE_fine {C : Ctx} {E : Exp} {x : ATy} {e : Tm} (hC : C.Fine) (h : elabE C E = some (x, e)) :
     x.Fine C.kinds := ⟨(elabE_typed C E x e hC.wk h).1, elabE_wf C E x e hC h⟩
+theorem elabBs_fine {C : Ctx} {Bs : Binds} {x : ATy} {e : Tm} (hC : C.Fine) (h : elabBs C Bs = some (x, e)) :
+    x.Fine C.kinds := ⟨(elabBs_typed C Bs x e hC.wk h).1, elabBs_wf C Bs x e hC h⟩
 
 end OneML

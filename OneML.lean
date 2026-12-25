@@ -14,5 +14,8 @@ import OneML.Stable
 import OneML.Look
 import OneML.Exact
 import OneML.RestFree
+import OneML.ElabComplete
+import OneML.ML1
+import OneML.ML1Agree
 import OneML.Notation
 import OneML.Examples
