@@ -114,9 +114,6 @@ theorem varArgs_gs {n : Nat} (bs : STys) : ∀ (as : STys) (k : Nat), k + as.len
       have h0 : bs.get k = a := h 0 (by omega)
       simp only [STy.gs, argG, show k < n by omega, ite_true, h0]
 
-/-- `λᾱ. β_i ᾱ`, with `n` parameters. -/
-def Con.eta (i n : Nat) : Con := ⟨n, .var (i + n) (varArgs (List.range n))⟩
-
 theorem Con.eta_app (f : Nat → Nat) (i : Nat) (as : STys) :
     (Img.rename f (.con (Con.eta i as.length))).app as = .var (f i) as := by
   simp only [Con.eta, Img.rename, Con.rename, Img.app, STy.rename, liftR_add, varArgs_rename]
@@ -134,13 +131,6 @@ theorem Con.eta_ok {Γ : KCtx} {i n : Nat} (h : Γ[i]? = some (.ty n)) : (Con.et
     rw [tyKinds_ge _ (by omega), Nat.add_sub_cancel, varArgs_length, List.length_range]; exact h
   · show STy.var _ (varArgs _).canon = _
     rw [varArgs_canon]; rfl
-
-/-- The variables `ks`, as choices for themselves. -/
-def Wits.self (ks : List Kind) : Wits where
-  ty i := match ks[i]? with
-    | some (.ty n) => .eta i n
-    | _ => ⟨0, .int⟩
-  row i := .var i
 
 theorem Wits.self_valid (Γ : KCtx) (ks : List Kind) : (Wits.self ks).Valid (ks ++ Γ) ks := by
   intro i k hi

@@ -131,12 +131,17 @@ def ret (s : STy) (e : Tm) : Res := ⟨Bool.true, .ex [] s, packVars [] e s⟩
 def ATy.eff : ATy → Bool
   | .ex ks _ => ks.isEmpty
 
+/-- The number of parameters of variable `i`. -/
+def arityAt (ks : List Kind) (i : Nat) : Nat := match ks[i]? with
+  | some (.ty a) => a
+  | _ => 0
+
 /-- Each hidden type `ks₂` of a pure function of `ks` becomes a constructor, outside the function, over the type
 parameters of the function followed by its own. -/
 def liftSub (ks ks₂ : List Kind) : Subst where
   ty i :=
     if i < ks₂.length then
-      let a := match ks₂[i]? with | some (.ty a) => a | _ => 0
+      let a := arityAt ks₂ i
       .con ⟨a, .var (i + ks.length + a) (varArgs ((params ks).map (· + a) ++ List.range a))⟩
     else if i < ks₂.length + ks.length then .ren (i - ks₂.length) else .ren i
   row i := if i < ks₂.length then .nest .nil else if i < ks₂.length + ks.length then .var (i - ks₂.length) else .var i

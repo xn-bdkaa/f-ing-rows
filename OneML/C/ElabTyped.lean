@@ -131,7 +131,7 @@ theorem liftSub_wk {Γ : KCtx} {ks ks₂ : List Kind} (t : STy) (hr : ks₂.any 
   · intro i n hi
     by_cases hm : i < ks₂.length
     · rw [List.getElem?_append_left hm] at hi
-      simp only [liftSub, hm, ite_true, hi]
+      simp only [liftSub, arityAt, hm, ite_true, hi]
       refine ⟨rfl, varArgs_small _, show STy.WK (tyKinds n ++ _) (.var _ (varArgs _)) from
         ⟨?_, varArgs_small _, varArgs_wk ?_⟩⟩
       · rw [varArgs_length, List.length_append, List.length_map, List.length_range,

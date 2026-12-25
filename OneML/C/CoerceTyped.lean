@@ -225,6 +225,18 @@ theorem call_typed {G : List FTy} {Γ : KCtx} {ks ks' : List Kind} {w : Wits} {s
   rw [STy.inst_tr hw hs] at hv
   exact Tm.infer_app hv (Tm.infer_app h1 rfl)
 
+theorem packA_typed {Γ : KCtx} {G : List FTy} {ks ks' : List Kind} {s s' : STy} {w : Wits} {c : Tm}
+    (hσ : w.WK (ks ++ Γ) ks') (hy : s'.WK (ks' ++ Γ))
+    (h : Tm.infer (s.tr :: shift ks.length ((ATy.ex ks s).tr :: G)) c =
+      some (.arr s.tr (s'.subst (w.inst ks'.length ks.length)).tr)) :
+    Tm.infer G (packA ks s ks' s' w c) = some (.arr (ATy.ex ks s).tr (ATy.ex ks' s').tr) := by
+  have hp := Tm.infer_pack (ts := w.trs ks')
+    (B := s'.tr.rename (Fw.liftR ks'.length (· + ks.length)))
+    (Tm.infer_app h (rfl : Tm.infer _ (.var 0) = some s.tr))
+    (by rw [Wits.trs_length]; exact (STy.inst_tr hσ hy).symm)
+  rw [Wits.trs_length] at hp
+  exact Tm.infer_lam (Tm.infer_unpack (C := (ATy.ex ks' s').tr) (B := s.tr) rfl hp)
+
 mutual
   theorem sub_typed (Γ : KCtx) (s t : STy) (e : Tm) (G : List FTy) (hs : s.WK Γ) (ht : t.WK Γ)
       (h : sub Γ s t = some e) : Tm.infer G e = some (.arr s.tr t.tr) := by
@@ -368,28 +380,27 @@ mutual
     match x, y with
     | .ex ks s, .ex ks' s' =>
         rw [subA] at h
-        split at h
-        · cases h
-        · rename_i w hw
-          dsimp only at h
-          split at h
-          · rename_i hlt
+        rcases orElse_some h with h | h
+        · split at h
+          · cases h
+          · rename_i w hw
+            dsimp only at h
             split at h
-            · rename_i c hc
-              cases h
+            · obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
               have hσ := choose_wk hw
-              have h1 := sub_typed _ _ _ c (s.tr :: shift ks.length ((ATy.ex ks s).tr :: G)) hx
-                (STy.wk_subst s' (hσ.inst ks) hy) hc
-              have hp := Tm.infer_pack (ts := w.trs ks')
-                (B := s'.tr.rename (Fw.liftR ks'.length (· + ks.length)))
-                (Tm.infer_app h1 (rfl : Tm.infer _ (.var 0) = some s.tr))
-                (by rw [Wits.trs_length]; exact (STy.inst_tr hσ hy).symm)
-              rw [Wits.trs_length] at hp
-              exact Tm.infer_lam (Tm.infer_unpack (C := (ATy.ex ks' s').tr) (B := s.tr) rfl hp)
+              exact packA_typed hσ hy (sub_typed _ _ _ c _ hx (STy.wk_subst s' (hσ.inst ks) hy) hc)
+            · cases h
+        · split at h
+          · rename_i he
+            dsimp only at h
+            split at h
+            · obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+              have hσ := Wits.wk_of_ok he.2.2
+              exact packA_typed hσ hy (sub_typed _ _ _ c _ hx (STy.wk_subst s' (hσ.inst ks) hy) hc)
             · cases h
           · cases h
   termination_by add3 x.w3 y.w3
-  decreasing_by exact (‹Lt3 _ _› : Lt3 _ _).lex
+  decreasing_by all_goals exact (‹Lt3 _ _› : Lt3 _ _).lex
 end
 
 end OneML.C

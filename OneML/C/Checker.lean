@@ -249,6 +249,17 @@ def choose (Γ : KCtx) (ks : List Kind) (s s' : STy) : Option Wits :=
 
 /-! ## The checker -/
 
+/-- `λᾱ. β_i ᾱ`, with `n` parameters. -/
+def Con.eta (i n : Nat) : Con := ⟨n, .var (i + n) (varArgs (List.range n))⟩
+
+/-- The variables `ks`, as choices for themselves. -/
+def Wits.self (ks : List Kind) : Wits where
+  ty i := match ks[i]? with
+    | some (.ty n) => .eta i n
+    | _ => ⟨0, .int⟩
+  row i := .var i
+
+
 def projs (e : Tm) : List Label → Tm
   | [] => e
   | l :: p => projs (.proj e l) p
@@ -277,6 +288,11 @@ mutual
         have := Row.access_size (b := b) (u := u) hq
         simp only [Tail.wt]; omega
 end
+
+/-- From `∃ks. s` to `∃ks'. s'`, with the choices `w` and the coercion `c` from `s`. -/
+def packA (ks : List Kind) (s : STy) (ks' : List Kind) (s' : STy) (w : Wits) (c : Tm) : Tm :=
+  .lam (ATy.ex ks s).tr (.unpack ks.length (.var 0)
+    (.pack (w.trs ks') (.app c (.var 0)) (s'.tr.rename (Fw.liftR ks'.length (· + ks.length)))))
 
 mutual
   def sub (Γ : KCtx) (s t : STy) : Option Tm :=
@@ -365,21 +381,27 @@ mutual
       exact Lt3.lex (by simp only [Lt3, add3, STy.w3, Row.w3, Row.wt]; omega)
     · exact Lt3.lex (by simp only [Lt3, add3, Row.w3, Row.wt]; omega)
     · exact Lt3.lex (by simp only [Lt3, add3, Row.w3, Row.wt, Tail.wt]; omega)
+  /-- If the hidden types cannot be read off, but both sides are the same type up to the order of fields, each hidden
+  type stands for itself. This is needed for functions whose result hides a type that nothing names: such a type is
+  not in any signature, but can be part of a rest. -/
   def subA (Γ : KCtx) (x y : ATy) : Option Tm :=
     match x, y with
     | .ex ks s, .ex ks' s' =>
-      match choose (ks ++ Γ) ks' s (s'.under ks' ks) with
+      (match choose (ks ++ Γ) ks' s (s'.under ks' ks) with
       | none => none
       | some w =>
         let t := s'.subst (w.inst ks'.length ks.length)
         if _h : Lt3 (add3 s.w3 t.w3) (add3 (ATy.ex ks s).w3 (ATy.ex ks' s').w3) then
-          match sub (ks ++ Γ) s t with
-          | some c => some (.lam (ATy.ex ks s).tr (.unpack ks.length (.var 0)
-              (.pack (w.trs ks') (.app c (.var 0)) (s'.tr.rename (Fw.liftR ks'.length (· + ks.length))))))
-          | none => none
+          (sub (ks ++ Γ) s t).map (packA ks s ks' s' w)
+        else none) <|>
+      (if ks = ks' ∧ s.canon = s'.canon ∧ (Wits.self ks').ok (ks ++ Γ) ks' then
+        let t := s'.subst ((Wits.self ks').inst ks'.length ks.length)
+        if _h : Lt3 (add3 s.w3 t.w3) (add3 (ATy.ex ks s).w3 (ATy.ex ks' s').w3) then
+          (sub (ks ++ Γ) s t).map (packA ks s ks' s' (.self ks'))
         else none
+      else none)
   termination_by add3 x.w3 y.w3
-  decreasing_by exact _h.lex
+  decreasing_by all_goals exact _h.lex
 end
 
 end OneML.C

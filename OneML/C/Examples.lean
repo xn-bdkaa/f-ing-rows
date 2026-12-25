@@ -143,6 +143,13 @@ def freshSet := ocB!{
     g = fun (X : {F : (p : {type q = Z.z}) => {type t}}) => 1;
     h : ({type e; type d; F : (p : {type q}) => {type t = {k : p.q}}}) -> int = g } }
 
+/-- `f`'s result has a hidden type that nothing names. -/
+def unnamed := ocB!{
+  M = {v = 1; f = fun (x : {}) => let P = {type t = int; w = 2} :> {type t; w : t} in P.w} }
+-- it can still be part of a rest
+#guard Exp.ok (.rcd (unnamed.append ocB!{ F = fun (X : {v : int; ...}) => X.v; n = F M }))
+#guard Exp.ok (.rcd (unnamed.append ocB!{ N : {...M} = M }))
+
 /-! ## Types must be pure expressions, as in 1ML -/
 
 #guard Exp.ok oc!{ F = fun (a : type) => type {x : a}; y : F int = {x = 1} }

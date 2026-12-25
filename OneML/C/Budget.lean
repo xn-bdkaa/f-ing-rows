@@ -573,22 +573,25 @@ theorem sub_pfn_fn {Γ : KCtx} {ks ks' : List Kind} {s₀ s' t₀ : STy} {x' : A
 /-- **Abstract types, without the budget.** -/
 theorem subA_ex {Γ : KCtx} {ks ks' : List Kind} {s s' : STy} (h : (ATy.ex ks' s').WK Γ) :
     subA Γ (.ex ks s) (.ex ks' s') =
-      match choose (ks ++ Γ) ks' s (s'.under ks' ks) with
-      | none => none
-      | some w =>
-        match sub (ks ++ Γ) s (s'.subst (w.inst ks'.length ks.length)) with
-        | some c => some (.lam (ATy.ex ks s).tr (.unpack ks.length (.var 0)
-            (.pack (w.trs ks') (.app c (.var 0)) (s'.tr.rename (Fw.liftR ks'.length (· + ks.length))))))
-        | none => none := by
-  rw [subA]
-  cases hc : choose (ks ++ Γ) ks' s (s'.under ks' ks) with
-  | none => rfl
-  | some w =>
-    have hw := choose_wk hc
-    dsimp only
-    rw [dite_eq_left]
-    · rfl
+      ((match choose (ks ++ Γ) ks' s (s'.under ks' ks) with
+        | none => none
+        | some w => (sub (ks ++ Γ) s (s'.subst (w.inst ks'.length ks.length))).map (packA ks s ks' s' w)) <|>
+      (if ks = ks' ∧ s.canon = s'.canon ∧ (Wits.self ks').ok (ks ++ Γ) ks' then
+        (sub (ks ++ Γ) s (s'.subst ((Wits.self ks').inst ks'.length ks.length))).map (packA ks s ks' s' (.self ks'))
+      else none)) := by
+  have key : ∀ {w : Wits}, w.WK (ks ++ Γ) ks' →
+      Lt3 (add3 s.w3 (s'.subst (w.inst ks'.length ks.length)).w3) (add3 (ATy.ex ks s).w3 (ATy.ex ks' s').w3) := by
+    intro w hw
     refine fill_dec (a := s.w3) (hw.filled ks h) rfl ?_ ?_ ?_ <;>
       simp only [add3, STy.w3, ATy.w3, ATy.wt] <;> omega
+  rw [subA]
+  congr 1
+  · cases hc : choose (ks ++ Γ) ks' s (s'.under ks' ks) with
+    | none => rfl
+    | some w => dsimp only; rw [dite_eq_left (key (choose_wk hc))]
+  · by_cases he : ks = ks' ∧ s.canon = s'.canon ∧ (Wits.self ks').ok (ks ++ Γ) ks'
+    · rw [ite_eq_left he, ite_eq_left he]
+      dsimp only; rw [dite_eq_left (key (Wits.wk_of_ok he.2.2))]
+    · rw [ite_eq_right he, ite_eq_right he]
 
 end OneML.C

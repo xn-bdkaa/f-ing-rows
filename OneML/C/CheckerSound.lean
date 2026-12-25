@@ -145,18 +145,25 @@ mutual
     match x, y with
     | .ex ks s, .ex ks' s' =>
         rw [subA] at h
-        split at h
-        · cases h
-        · rename_i w hw
-          dsimp only at h
-          split at h
-          · split at h
-            · rename_i c hc
+        rcases orElse_some h with h | h
+        · split at h
+          · cases h
+          · rename_i w hw
+            dsimp only at h
+            split at h
+            · obtain ⟨c, hc, -⟩ := Option.map_eq_some_iff.mp h
               exact .ex w (choose_ok hw) (sub_sound _ _ _ c hc)
+            · cases h
+        · split at h
+          · rename_i he
+            dsimp only at h
+            split at h
+            · obtain ⟨c, hc, -⟩ := Option.map_eq_some_iff.mp h
+              exact .ex _ he.2.2 (sub_sound _ _ _ c hc)
             · cases h
           · cases h
   termination_by add3 x.w3 y.w3
-  decreasing_by exact (‹Lt3 _ _› : Lt3 _ _).lex
+  decreasing_by all_goals exact (‹Lt3 _ _› : Lt3 _ _).lex
 end
 
 /-! ## Programs -/

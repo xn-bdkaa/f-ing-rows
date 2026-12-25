@@ -11,6 +11,7 @@ import OneML.C.Look
   there, in canonical form.
 * **Hidden types are declared before use** (`Exact.types`, `Root`): each hidden type is a `type` component, possibly
   of a pure functor's result, and what that functor takes mentions no hidden type declared later.
+* A hidden type that no component names must stand for itself (rule `same`).
 * **Small types stand opposite small types** (rule `typ`). `{l : int; ...}` and `{l : int}` are subtypes of each other,
   if the rest is empty; but only the second is small, and can be hidden.
 
@@ -74,6 +75,9 @@ mutual
   inductive SubXA : KCtx → ATy → ATy → Prop
     | ex {Γ ks s ks' s'} (w : Wits) : w.Valid (ks ++ Γ) ks' → Exact ks' s (s'.under ks' ks) w →
         SubX (ks ++ Γ) s (s'.subst (w.inst ks'.length ks.length)) → SubXA Γ (.ex ks s) (.ex ks' s')
+    /-- The same type, up to the order of fields: each hidden type stands for itself, declared or not. -/
+    | same {Γ ks s s'} : s.canon = s'.canon →
+        SubX (ks ++ Γ) s (s'.subst ((Wits.self ks).inst ks.length ks.length)) → SubXA Γ (.ex ks s) (.ex ks s')
 end
 
 /-! ## Exact derivations are derivations -/
@@ -115,6 +119,8 @@ mutual
   theorem SubXA.sub : ∀ {Γ : KCtx} {x y : ATy}, SubXA Γ x y → y.Fine Γ → x.Fine Γ → SubA Γ x y
     | _, _, _, .ex w hw _ h, hy, hx => .ex w (Wits.ok_iff.mpr hw)
         (SubX.sub h (STy.Fine.subst (hw.inst _) hy) hx)
+    | Γ, _, _, .same (ks := ks) _ h, hy, hx => .ex _ (Wits.ok_iff.mpr (Wits.self_valid Γ ks))
+        (SubX.sub h (STy.Fine.subst ((Wits.self_valid Γ ks).inst ks) hy) hx)
 end
 
 mutual
@@ -185,6 +191,8 @@ mutual
     | _, _, _, .pfnFn .., _, ma, _, _, _ => by cases ma
   theorem SubXA.canon_eq : ∀ {Γ : KCtx} {a b : ATy}, SubXA Γ a b → SubXA Γ b a → a.small = true → b.small = true →
       a.Fine Γ → b.Fine Γ → a.canon = b.canon
+    | _, _, _, .same e _, _, _, _, _, _ => by simp only [ATy.canon, e]
+    | _, _, _, .ex .., .same e _, _, _, _, _ => by simp only [ATy.canon, e]
     | Γ, _, _, .ex (ks := ks) (s := s) (ks' := ks') (s' := s') w _ _ h, .ex w' _ _ k, ma, mb, fa, fb => by
         simp only [ATy.small, Bool.and_eq_true, List.isEmpty_iff] at ma mb
         obtain ⟨hk, ms⟩ := ma
@@ -1212,6 +1220,13 @@ mutual
         dsimp only
         rw [STy.subst_same s' same ft.1, ha]
         exact ⟨_, rfl⟩
+    | Γ, _, _, .same (ks := ks) (s := s) (s' := s') e h, hs, ht => by
+        have fs : s.Fine (ks ++ Γ) := hs
+        have ft : s'.Fine (ks ++ Γ) := ht
+        have hv := Wits.self_valid Γ ks
+        obtain ⟨a, ha⟩ := SubX.complete h fs (STy.Fine.subst (hv.inst ks) ft)
+        rw [subA_ex ht.1, ite_eq_left ⟨rfl, e, Wits.ok_iff.mpr hv⟩, ha]
+        exact Option.isSome_iff_exists.mp (orElse_isSome (.inr rfl))
 end
 
 /-- **Whatever the rules allow with exact rests, the checker accepts.** -/

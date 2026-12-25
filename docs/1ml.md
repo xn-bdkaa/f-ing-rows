@@ -212,7 +212,7 @@ A new version of the kernel is being built in `OneML/C/`, next to the current on
 | 1. Elaborated programs are well-typed and never get stuck (`C/Kinding.lean`, `C/CoerceTyped.lean`, `C/ElabTyped.lean`) | proved (`elab_typed`, `Exp.safe`) |
 | 2. The checker always stops, and never cuts off a well-formed problem (`C/Budget.lean`) | proved |
 | 3a. What the checker accepts, the rules allow (`C/Rules.lean`, `C/CheckerSound.lean`) | proved (`sub_sound`, `elab_sound`) |
-| 3b. The checker accepts what the rules allow, for exact rests | to do |
+| 3b. The checker accepts what the rules allow, for exact rests (`C/Exact.lean`), and signatures declare hidden types before use (`C/Declared.lean`) | proved (`sub_complete`, `elabT_sig`) |
 | 4. Filling in keeps subtyping, and elaboration gives well-formed types (`C/WellFormed.lean`, `C/Stable.lean`, `C/ElabWF.lean`) | proved (`Sub.subst`, `elabE_fine`) |
 | 5. Without rests, it agrees with 1ML | to do |
 
@@ -233,6 +233,12 @@ How it works:
 * **Safety does not depend on the search.** Every choice is verified before it is used (`Wits.ok`), and the proof of theorem 1 uses only that.
 * **Repacking.** A package whose hidden constructor is `β` is repacked with `λᾱ. β ᾱ`. The two are different terms, so the translation is proved to
   respect filling in only up to applying a variable to its arguments (`Rel`).
+* **Hidden types that nothing names.** With `P : {type t; w : t}` made inside, `fun (x : {}) => … P.w` has a result type `∃α. α`: no component says what
+  `α` is, so it cannot be read off. Such a function can still be a field of a rest, and is then compared with itself. So when both sides are the same
+  type up to the order of fields, each hidden type stands for itself. Without this, a module with such a field could not be passed to a functor with a
+  rest. (The first kernel still has this gap.)
+* **What completeness assumes** (`SubX`): each rest is exactly the fields left over; and a small type stands opposite a small type. `{l : int; ...}`
+  and `{l : int}` are subtypes of each other when the rest is empty, but only the second can be hidden.
 * **Purity** follows 1ML, and so does the rule that an expression used as a type must be pure.
 
 ## Decisions (2026-12-25)

@@ -36,6 +36,7 @@ import OneML.C.Stable
 import OneML.C.ElabWF
 import OneML.C.Look
 import OneML.C.Exact
+import OneML.C.Declared
 import OneML.C.Notation
 import OneML.C.ExamplesOld
 import OneML.C.Examples
