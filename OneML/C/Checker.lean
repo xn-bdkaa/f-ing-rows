@@ -87,12 +87,12 @@ theorem Lt3.lex {a b : W3} (h : Lt3 a b) : Prod.Lex (· < ·) (Prod.Lex (· < ·
 
 /-! ## Reading off the choices -/
 
-/-- The fields of `r` that are neither in `r'` nor excluded by `L`. -/
+/-- The fields of `r` that are neither in `r'` nor excluded by `L`, in canonical form. -/
 def Row.leftover (r r' : Row) (L : List Label) : Tail :=
   let fs := r.fields.filter fun f => !(r'.labels.contains f.1) && !(L.contains f.1)
-  match fs, r.rest with
+  match (Row.ofFlat fs none).canon, r.rest with
   | [], some j => .var j
-  | _, t => .nest (Row.ofFlat fs t)
+  | fs, t => .nest (Row.ofFlat fs t)
 
 mutual
   /-- The fields left over where row variable `i` is the rest of the right side. Rests are never hidden by
@@ -119,27 +119,23 @@ def varArgs (is : List Nat) : STys := STys.ofList (is.map fun i => .var i .nil)
 /-- The type variables without parameters among `ks`: what a type hidden by a pure function depends on. -/
 def params (ks : List Kind) : List Nat := (List.range ks.length).filter fun i => ks[i]? == some (.ty 0)
 
-/-- `λ ps. a`, moved out of `d` binders; fails if `a` mentions another of these binders. -/
-def abstractOver (ps : List Nat) (d : Nat) (a : STy) : Option Con :=
-  let n := ps.length
-  let body := a.rename fun v => match ps.idxOf? v with
-    | some k => k
-    | none => v - d + n
-  if body.rename (fun k => if k < n then ps.getD k 0 else k - n + d) = a then some ⟨n, body.canon⟩ else none
+/-- Parameter `v` of a constructor `λ ps. …`, or a variable outside it, seen under the `d` binders of `ps`. -/
+def argR (ps : List Nat) (d v : Nat) : Nat := if v < ps.length then ps.getD v 0 else v - ps.length + d
 
-/-- Move out of `n` binders, if none of their variables is used. -/
-def STy.unshift (n : Nat) (s : STy) : Option STy :=
-  let s' := s.rename (· - n)
-  if s'.rename (· + n) = s then some s' else none
-def ATy.unshift (n : Nat) (x : ATy) : Option ATy :=
-  let x' := x.rename (· - n)
-  if x'.rename (· + n) = x then some x' else none
-def Tail.unshift (n : Nat) (t : Tail) : Option Tail :=
-  let t' := t.rename (· - n)
-  if t'.rename (· + n) = t then some t' else none
-def Con.unshift (n : Nat) (c : Con) : Option Con :=
-  let c' := c.rename (· - n)
-  if c'.rename (· + n) = c then some c' else none
+/-- The other way round. -/
+def unArg (ps : List Nat) (d v : Nat) : Nat := match ps.idxOf? v with
+  | some k => k
+  | none => v - d + ps.length
+
+/-- `λ ps. a`, moved out of `d` binders, in canonical form; fails if `a` mentions another of these binders. -/
+def abstractOver (ps : List Nat) (d : Nat) (a : STy) : Option Con :=
+  let body := a.canon.rename (unArg ps d)
+  if body.rename (argR ps d) = a.canon then some ⟨ps.length, body⟩ else none
+
+/-- Move out of the `u` binders that are outside `d` others, if none of their variables is used. -/
+def STy.drop (d u : Nat) (s : STy) : Option STy :=
+  let s' := s.rename (liftR d (· - u))
+  if s'.rename (liftR d (· + u)) = s then some s' else none
 
 /-- Move a type under `ks` under the binders `ks'` as well, outside `ks`. -/
 def STy.under (ks ks' : List Kind) (s : STy) : STy := s.rename (liftR ks.length (· + ks'.length))
@@ -160,9 +156,10 @@ def Wits.ofList (cs : List Choice) : Wits where
 
 mutual
   /-- The constructor for variable `i` of the right side: what stands opposite `[= i ps]`. Here `ps` are the
-  type parameters of the pure functions entered so far, outermost first, and `d` counts their binders. The
-  budget `b` bounds the weight of what is still to be compared. -/
-  def find (b : W3) (Γ : KCtx) (i : Nat) (ps : List Nat) (d : Nat) (s s' : STy) : Option Con :=
+  type parameters of the pure functions entered so far, outermost first, and `d` counts their binders. The right side
+  is also under `u` variables that are not yet found, outside these binders; `s : Γ` is not. What a function takes may
+  not mention them. The budget `b` bounds the weight of what is still to be compared. -/
+  def find (b : W3) (Γ : KCtx) (i u d : Nat) (ps : List Nat) (s s' : STy) : Option Con :=
     match s' with
     | .typ (.ex [] (.var j as)) =>
         match s with
@@ -170,22 +167,25 @@ mutual
         | _ => none
     | .str r' =>
         match s with
-        | .str r => findR b Γ i ps d r r'
+        | .str r => findR b Γ i u d ps r r'
         | _ => none
-    | .pfn ks' s₂ t₂ =>
+    | .pfn ks' s₂' t₂ =>
         match s with
         | .pfn ks s₁ t₁ =>
-            let s₁' := s₁.under ks ks'
-            if _h : Lt3 (pw ks s₂ s₁') b then
-              match witsAt (pw ks s₂ s₁') (ks' ++ Γ) ks s₂ ks.length s₁' with
-              | some cs =>
-                let t := t₁.subst ((Wits.ofList cs).inst ks.length ks'.length)
-                let n := ks'.length
-                if _h : Lt3 (add3 t.w3 t₂.w3) b then
-                  find (add3 t.w3 t₂.w3) (ks' ++ Γ) (i + n) (ps.map (· + n) ++ params ks') (d + n) t t₂
-                else none
-              | none => none
-            else none
+            let n := ks'.length
+            match s₂'.drop (n + d) u with
+            | none => none
+            | some s₂ =>
+              let s₁' := s₁.under ks ks'
+              if _h : Lt3 (pw ks s₂ s₁') b then
+                match witsAt (pw ks s₂ s₁') (ks' ++ Γ) ks s₂ ks.length s₁' with
+                | some cs =>
+                  let t := t₁.subst ((Wits.ofList cs).inst ks.length n)
+                  if _h : Lt3 (add3 t.w3 t₂.w3) b then
+                    find (add3 t.w3 t₂.w3) (ks' ++ Γ) (i + n) u (n + d) (ps.map (· + n) ++ params ks') t t₂
+                  else none
+                | none => none
+              else none
         | _ => none
     | _ => none
   termination_by (b, 0, sizeOf s')
@@ -193,15 +193,15 @@ mutual
     · exact .right _ (.right _ (by simp))
     · exact .left _ _ _h.lex
     · exact .left _ _ _h.lex
-  def findR (b : W3) (Γ : KCtx) (i : Nat) (ps : List Nat) (d : Nat) (r r' : Row) : Option Con :=
+  def findR (b : W3) (Γ : KCtx) (i u d : Nat) (ps : List Nat) (r r' : Row) : Option Con :=
     match r' with
     | .nil => none
     | .cons l s' rest =>
         (match r.access l with
-          | some (_, s) => find b Γ i ps d s s'
-          | none => none) <|> findR b Γ i ps d r rest
+          | some (_, s) => find b Γ i u d ps s s'
+          | none => none) <|> findR b Γ i u d ps r rest
     | .tail (.var _) => none
-    | .tail (.nest r'') => findR b Γ i ps d r r''
+    | .tail (.nest r'') => findR b Γ i u d ps r r''
   termination_by (b, 0, sizeOf r')
   decreasing_by
     · exact .right _ (.right _ (by simp; omega))
@@ -213,11 +213,9 @@ mutual
     match m with
     | 0 => some []
     | m + 1 =>
-      let Γ' := ks.take (m + 1) ++ Γ
-      let s₀ := s.rename (· + (m + 1))
       match ks[m]? with
       | some (.ty n) =>
-          match (find b Γ' m [] 0 s₀ s').bind (Con.unshift (m + 1)) with
+          match find b Γ m (m + 1) 0 [] s s' with
           | some c =>
             if c.okAt Γ n then
               let t := s'.subst (fillOne m (c.rename (· + m)) (.nest .nil))
@@ -227,7 +225,7 @@ mutual
             else none
           | none => none
       | some (.row L) =>
-          match (STy.findRow m L s₀ s').bind (Tail.unshift (m + 1)) with
+          match STy.findRow m L s s' with
           | some r =>
             if r.okAt Γ L then
               let t := s'.subst (fillOne m ⟨0, .int⟩ (r.rename (· + m)))

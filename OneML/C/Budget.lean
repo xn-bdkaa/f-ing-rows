@@ -250,34 +250,51 @@ def Le3 (a b : W3) : Prop := a.1 ≤ b.1 ∧ a.2.1 ≤ b.2.1 ∧ a.2.2 ≤ b.2.2
 
 theorem Le3.refl (a : W3) : Le3 a a := ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩
 
-/-- **The search under a pure function, without its budget**: choose the parameters, fill them in, go on. -/
-theorem find_pfn {b : W3} {Γ : KCtx} {i d : Nat} {ps : List Nat} {ks ks' : List Kind} {s₁ t₁ s₂ t₂ : STy}
-    (h : (STy.pfn ks s₁ t₁).WK Γ) (hb : Le3 (add3 (STy.pfn ks s₁ t₁).w3 (STy.pfn ks' s₂ t₂).w3) b) :
-    find b Γ i ps d (.pfn ks s₁ t₁) (.pfn ks' s₂ t₂) =
-      match choose (ks' ++ Γ) ks s₂ (s₁.under ks ks') with
-      | some w =>
-          let t := t₁.subst (w.inst ks.length ks'.length)
-          find (add3 t.w3 t₂.w3) (ks' ++ Γ) (i + ks'.length) (ps.map (· + ks'.length) ++ params ks')
-            (d + ks'.length) t t₂
-      | none => none := by
+theorem STy.eq_of_drop {d u : Nat} {s s' : STy} (h : s.drop d u = some s') : s = s'.rename (liftR d (· + u)) := by
+  simp only [STy.drop] at h
+  split at h
+  · rename_i e; cases h; exact e.symm
+  · cases h
+
+/-- **The search under a pure function, without its budget**: move the parameter past the variables not yet found,
+choose the parameters, fill them in, go on. -/
+theorem find_pfn {b : W3} {Γ : KCtx} {i u d : Nat} {ps : List Nat} {ks ks' : List Kind} {s₁ t₁ s₂' t₂ : STy}
+    (h : (STy.pfn ks s₁ t₁).WK Γ) (hb : Le3 (add3 (STy.pfn ks s₁ t₁).w3 (STy.pfn ks' s₂' t₂).w3) b) :
+    find b Γ i u d ps (.pfn ks s₁ t₁) (.pfn ks' s₂' t₂) =
+      match s₂'.drop (ks'.length + d) u with
+      | none => none
+      | some s₂ =>
+        match choose (ks' ++ Γ) ks s₂ (s₁.under ks ks') with
+        | some w =>
+            let t := t₁.subst (w.inst ks.length ks'.length)
+            find (add3 t.w3 t₂.w3) (ks' ++ Γ) (i + ks'.length) u (ks'.length + d)
+              (ps.map (· + ks'.length) ++ params ks') t t₂
+        | none => none := by
   obtain ⟨hb1, hb2, hb3⟩ := hb
   simp only [add3, STy.w3, STy.wt] at hb1 hb2 hb3
   rw [find]
   dsimp only
-  rw [dite_eq_left (by simp only [Lt3, pw, STy.under, STy.wt_rename]; omega)]
-  unfold choose
-  cases hc : witsAt (pw ks s₂ (s₁.under ks ks')) (ks' ++ Γ) ks s₂ ks.length (s₁.under ks ks') with
+  cases hd : s₂'.drop (ks'.length + d) u with
   | none => rfl
-  | some cs =>
-    simp only [Option.map_some]
-    have hw : (Wits.ofList cs).WK (ks' ++ Γ) ks := Wits.wk_of_ok (ofList_ok hc)
-    rw [dite_eq_left (fill_dec (a := t₂.w3) (hw.filled ks' h.2) (add3_comm _ _)
-      (by simp only [STy.w3]; omega) (by simp only [STy.w3]; omega) (by simp only [STy.w3]; omega))]
+  | some s₂ =>
+    have e := STy.w3_rename (liftR (ks'.length + d) (· + u)) s₂
+    rw [← STy.eq_of_drop hd] at e
+    simp only [STy.w3, Prod.mk.injEq] at e
+    dsimp only
+    rw [dite_eq_left (by simp only [Lt3, pw, STy.under, STy.wt_rename]; omega)]
+    unfold choose
+    cases hc : witsAt (pw ks s₂ (s₁.under ks ks')) (ks' ++ Γ) ks s₂ ks.length (s₁.under ks ks') with
+    | none => rfl
+    | some cs =>
+      simp only [Option.map_some]
+      have hw : (Wits.ofList cs).WK (ks' ++ Γ) ks := Wits.wk_of_ok (ofList_ok hc)
+      rw [dite_eq_left (fill_dec (a := t₂.w3) (hw.filled ks' h.2) (add3_comm _ _)
+        (by simp only [STy.w3]; omega) (by simp only [STy.w3]; omega) (by simp only [STy.w3]; omega))]
 
 mutual
   /-- The budget only has to be large enough. -/
-  theorem find_budget {b b' : W3} {Γ : KCtx} {i d : Nat} {ps : List Nat} : ∀ (s' s : STy), s.WK Γ →
-      Le3 (add3 s.w3 s'.w3) b → Le3 (add3 s.w3 s'.w3) b' → find b Γ i ps d s s' = find b' Γ i ps d s s'
+  theorem find_budget {b b' : W3} {Γ : KCtx} {i u d : Nat} {ps : List Nat} : ∀ (s' s : STy), s.WK Γ →
+      Le3 (add3 s.w3 s'.w3) b → Le3 (add3 s.w3 s'.w3) b' → find b Γ i u d ps s s' = find b' Γ i u d ps s s'
     | .pfn ks' s₂ t₂, s, hs, h, h' => by
         cases s with
         | pfn ks s₁ t₁ => rw [find_pfn hs h, find_pfn hs h']
@@ -298,8 +315,8 @@ mutual
     | .int, s, _, _, _ => by simp only [find]
     | .bool, s, _, _, _ => by simp only [find]
     | .fn _ _ _, s, _, _, _ => by simp only [find]
-  theorem findR_budget {b b' : W3} {Γ : KCtx} {i d : Nat} {ps : List Nat} : ∀ (r' r : Row), r.WK Γ →
-      Le3 (add3 r.w3 r'.w3) b → Le3 (add3 r.w3 r'.w3) b' → findR b Γ i ps d r r' = findR b' Γ i ps d r r'
+  theorem findR_budget {b b' : W3} {Γ : KCtx} {i u d : Nat} {ps : List Nat} : ∀ (r' r : Row), r.WK Γ →
+      Le3 (add3 r.w3 r'.w3) b → Le3 (add3 r.w3 r'.w3) b' → findR b Γ i u d ps r r' = findR b' Γ i u d ps r r'
     | .nil, r, _, _, _ => by simp only [findR]
     | .cons l s' rest, r, hr, h, h' => by
         simp only [findR]
@@ -328,7 +345,7 @@ end
 /-! ## The choices -/
 
 /-- The search with exactly the budget of its problem. -/
-def search (Γ : KCtx) (i : Nat) (s s' : STy) : Option Con := find (add3 s.w3 s'.w3) Γ i [] 0 s s'
+def search (Γ : KCtx) (m : Nat) (s s' : STy) : Option Con := find (add3 s.w3 s'.w3) Γ m (m + 1) 0 [] s s'
 
 /-- The choices for the first `m` variables of `ks`, with exactly the budget of the problem. -/
 def choices (Γ : KCtx) (ks : List Kind) (s : STy) (m : Nat) (s' : STy) : Option (List Choice) :=
@@ -393,31 +410,26 @@ theorem fillOne_wk {Γ : KCtx} {ks : List Kind} {m : Nat} {k : Kind} (hk : ks[m]
         rwa [hl] at this
       · rw [ite_eq_right h2]; exact ⟨L, high i _ h1 h2 hi⟩
 
-theorem search_budget {Γ : KCtx} {ks : List Kind} {m : Nat} {s s' : STy} (hs : s.WK Γ) (hm : m < ks.length) :
-    find (pw (ks.take (m + 1)) s s') (ks.take (m + 1) ++ Γ) m [] 0 (s.rename (· + (m + 1))) s' =
-      search (ks.take (m + 1) ++ Γ) m (s.rename (· + (m + 1))) s' := by
-  have hw := STy.wk_shift (ks.take (m + 1)) hs
-  rw [show (ks.take (m + 1)).length = m + 1 by simp; omega] at hw
-  refine find_budget s' _ hw ?_ (Le3.refl _)
-  simp only [Le3, add3, pw, STy.w3, STy.wt_rename]; omega
+theorem search_budget {Γ : KCtx} {ks : List Kind} {m : Nat} {s s' : STy} (hs : s.WK Γ) :
+    find (pw ks s s') Γ m (m + 1) 0 [] s s' = search Γ m s s' :=
+  find_budget s' s hs (by simp only [Le3, add3, pw, STy.w3]; omega) (Le3.refl _)
 
 /-- **Choosing a constructor, without the budget**: find it, check it, fill it in, go on with the others. -/
 theorem choices_ty {Γ : KCtx} {ks : List Kind} {s s' : STy} {m n : Nat} (hk : ks[m]? = some (.ty n))
     (hs : s.WK Γ) (hs' : s'.WK (ks.take (m + 1) ++ Γ)) :
     choices Γ ks s (m + 1) s' =
-      match (search (ks.take (m + 1) ++ Γ) m (s.rename (· + (m + 1))) s').bind (Con.unshift (m + 1)) with
+      match search Γ m s s' with
       | some c =>
           if c.okAt Γ n then
             (choices Γ ks s m (s'.subst (fillOne m (c.rename (· + m)) (.nest .nil)))).map (· ++ [⟨c, .nest .nil⟩])
           else none
       | none => none := by
-  have hm : m < ks.length := (List.getElem?_eq_some_iff.mp hk).1
   rw [choices, witsAt]
   dsimp only
   rw [hk]
   dsimp only
-  rw [search_budget hs hm]
-  cases (search (ks.take (m + 1) ++ Γ) m (s.rename (· + (m + 1))) s').bind (Con.unshift (m + 1)) with
+  rw [search_budget hs]
+  cases search Γ m s s' with
   | none => rfl
   | some c =>
     dsimp only
@@ -442,7 +454,7 @@ theorem choices_ty {Γ : KCtx} {ks : List Kind} {s s' : STy} {m n : Nat} (hk : k
 theorem choices_row {Γ : KCtx} {ks : List Kind} {s s' : STy} {m : Nat} {L : List Label}
     (hk : ks[m]? = some (.row L)) (hs' : s'.WK (ks.take (m + 1) ++ Γ)) :
     choices Γ ks s (m + 1) s' =
-      match (STy.findRow m L (s.rename (· + (m + 1))) s').bind (Tail.unshift (m + 1)) with
+      match STy.findRow m L s s' with
       | some r =>
           if r.okAt Γ L then
             (choices Γ ks s m (s'.subst (fillOne m ⟨0, .int⟩ (r.rename (· + m))))).map (· ++ [⟨⟨0, .int⟩, r⟩])
@@ -452,7 +464,7 @@ theorem choices_row {Γ : KCtx} {ks : List Kind} {s s' : STy} {m : Nat} {L : Lis
   dsimp only
   rw [hk]
   dsimp only
-  cases (STy.findRow m L (s.rename (· + (m + 1))) s').bind (Tail.unshift (m + 1)) with
+  cases STy.findRow m L s s' with
   | none => rfl
   | some r =>
     dsimp only
