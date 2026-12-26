@@ -2,7 +2,8 @@
 # Principal types for modules as records: rules and claim (`docs/inference.md`)
 
 A small language with an unannotated `fun x => e`, records as modules, type fields, signatures with abstract types and a rest, sealing, and named
-functors that may make new abstract types. This file has the rules without any algorithm, and the claim, `PrincipalTypes`. The claim is **not proved**.
+functors that may make new abstract types. This file has the rules without any algorithm, and the claim, `PrincipalTypes`. The proof is in
+`OneML/PrincipalProof.lean`.
 
 * All types are ground. Abstract types and rests are constants, numbered in the order in which they come into scope: with `K` in scope, the next one
   has number `K.length`. So no type ever has to be shifted.
@@ -25,6 +26,8 @@ inductive Ty where
   | int
   | bool
   | con (i : Nat)
+  /-- an unknown; only in schemes, never well-formed -/
+  | unk (i : Nat)
   | arr (a b : Ty)
   | typ (a : Ty)
   | rcd (r : Ty)
@@ -58,11 +61,33 @@ def subst (s : Nat → Ty) : Ty → Ty
   | int => int
   | bool => bool
   | con i => s i
+  | unk i => unk i
   | arr a b => arr (a.subst s) (b.subst s)
   | typ a => typ (a.subst s)
   | rcd r => rcd (r.subst s)
   | nil => nil
   | cons l a r => (r.subst s).insert l (a.subst s)
+
+/-- Fill in the unknowns. -/
+def fillIn (s : Nat → Ty) : Ty → Ty
+  | int => int
+  | bool => bool
+  | con i => con i
+  | unk i => s i
+  | arr a b => arr (a.fillIn s) (b.fillIn s)
+  | typ a => typ (a.fillIn s)
+  | rcd r => rcd (r.fillIn s)
+  | nil => nil
+  | cons l a r => insert (r.fillIn s) l (a.fillIn s)
+
+/-- Mentions only the first `n` constants. -/
+def Below (n : Nat) : Ty → Prop
+  | con i => i < n
+  | arr a b => a.Below n ∧ b.Below n
+  | typ a => a.Below n
+  | rcd r => r.Below n
+  | cons _ a r => a.Below n ∧ r.Below n
+  | _ => True
 
 /-- The labels are in order: `l` comes before the first one. -/
 def Above (l : String) : Ty → Prop
@@ -163,6 +188,11 @@ def WTy.Is (K : List Kind) (Γ : Env) (own : Nat → Ty) : WTy → Ty → Prop
   | nil, t => t = .nil
   | cons l a r, t => ∃ t₁ t₂, t = t₂.insert l t₁ ∧ a.Is K Γ own t₁ ∧ r.Is K Γ own t₂
 
+/-- The fields of a written type in front of a row. -/
+def WTy.Row (K : List Kind) (Γ : Env) (own : Nat → Ty) (tail : Ty) : WTy → Ty → Prop
+  | cons l a r, t => ∃ t₁ t₂, t = t₂.insert l t₁ ∧ a.Is K Γ own t₁ ∧ r.Row K Γ own tail t₂
+  | _, t => t = tail
+
 /-- A type fits a written type (rule A): fields may be dropped in records and in results, not in what a function takes, and not where the
 signature has a name for a type. For a row: it has the fields. -/
 def WTy.Fits (K : List Kind) (Γ : Env) (own : Nat → Ty) : WTy → Ty → Prop
@@ -185,13 +215,14 @@ def WF (s : Sig) : Prop := s.labels.Nodup
 
 instance (s : Sig) : Decidable s.WF := inferInstanceAs (Decidable s.labels.Nodup)
 
+/-- Type fields for the abstract types `i, i + 1, …`, in front of a row. -/
+def typeFields (own : Nat → Ty) : List String → Nat → Ty → Ty
+  | [], _, r => r
+  | l :: ls, i, r => (typeFields own ls (i + 1) r).insert l (.typ (own i))
+
 /-- The type of a module that has the signature. -/
 def Self (s : Sig) (K : List Kind) (Γ : Env) (own : Nat → Ty) (t : Ty) : Prop :=
-  ∃ r, s.fields.Is K Γ own r ∧
-    t = .rcd (s.types.zipIdx.foldr (fun (l, i) r => r.insert l (.typ (own i)))
-      (match s.rest with
-      | none => r
-      | some _ => s.fields.labels.foldr (fun l r' => match r.look l with | some a => r'.insert l a | none => r') (own s.types.length)))
+  ∃ r, s.fields.Row K Γ own (if s.rest.isSome then own s.types.length else .nil) r ∧ t = .rcd (typeFields own s.types 0 r)
 
 /-- A module type matches (rules A, D, F): each abstract type is given by its field, and the rest is exactly what is left over. It must not have the
 labels that the rest is said to lack. -/
@@ -230,7 +261,7 @@ def HasTy : Exp → List Kind → Env → List Kind → Ty → Prop
   | .appF f e, K, Γ, ns, t => ∃ arg body m, Γ[f]? = some (.fct arg body m) ∧ ∃ a own ms b, HasTy e K Γ ms a ∧ a.WF K .ty ∧ arg K a own ∧
       body K ns b ∧ t = b.subst (fill K.length m own)
 
-/-- A type with unknowns: the constants after those in scope. Unknown `i` has a kind, and may be filled in with the first `us[i].1` constants in scope. -/
+/-- A type with unknowns. Unknown `i` has a kind, `us[i].2`, and may mention the first `us[i].1` constants in scope. -/
 structure Scheme where
   news : List Kind
   us : List (Nat × Kind)
@@ -238,30 +269,42 @@ structure Scheme where
 deriving Repr
 
 def Scheme.Inst (σ : Scheme) (ns : List Kind) (t : Ty) : Prop :=
-  ns = σ.news ∧ ∃ s : Nat → Ty, (∀ i n k, σ.us[i]? = some (n, k) → (s i).WF (ns.take n) k) ∧
-    t = σ.ty.subst fun j => if j < ns.length then .con j else s (j - ns.length)
+  ns = σ.news ∧ ∃ s : Nat → Ty, (∀ i n k, σ.us[i]? = some (n, k) → (s i).WF ns k ∧ (s i).Below n) ∧ t = σ.ty.fillIn s
 
-/-- **The claim, not proved:** the types of a program are the instances of one scheme. -/
+/-- **The claim** (proved: `principalTypes`): the types of a program are the instances of one scheme. -/
 def PrincipalTypes : Prop :=
   ∀ e, (∃ ns t, HasTy e [] [] ns t) → ∃ σ : Scheme, ∀ ns t, HasTy e [] [] ns t ↔ σ.Inst ns t
 
 /-! ## The rules at work -/
 
+theorem below_of_WF {K : List Kind} : ∀ {t : Ty} {k : Kind}, t.WF K k → t.Below K.length
+  | .int, _, _ | .bool, _, _ | .nil, _, _ => trivial
+  | .con i, .ty, h => (List.getElem?_eq_some_iff.mp h).1
+  | .con i, .row _, ⟨_, h, _⟩ => (List.getElem?_eq_some_iff.mp h).1
+  | .arr _ _, .ty, h => ⟨below_of_WF h.1, below_of_WF h.2⟩
+  | .typ a, .ty, h => below_of_WF (t := a) h
+  | .rcd r, .ty, h => below_of_WF (t := r) h
+  | .cons _ _ _, .row _, h => ⟨below_of_WF h.2.1, below_of_WF h.2.2.1⟩
+
+theorem below_nil {t : Ty} {k : Kind} (h : t.WF [] k) : t.Below 0 := below_of_WF h
+
 /-- `fun x => x` has the scheme `α -> α`. -/
-example : ∀ ns t, HasTy (.lam (.var 0)) [] [] ns t ↔ (Scheme.mk [] [(0, .ty)] (.arr (.con 0) (.con 0))).Inst ns t := by
+example : ∀ ns t, HasTy (.lam (.var 0)) [] [] ns t ↔ (Scheme.mk [] [(0, .ty)] (.arr (.unk 0) (.unk 0))).Inst ns t := by
   intro ns t
   constructor
   · rintro ⟨rfl, a, b, ms, rfl, ha, ⟨-, S, hS, hb⟩, -⟩
     simp only [List.getElem?_cons_zero, Option.some.injEq, Entry.mono, Entry.val.injEq] at hS
     subst hS; subst hb
-    refine ⟨rfl, fun _ => b, ?_, by simp [Ty.subst]⟩
+    refine ⟨rfl, fun _ => b, ?_, rfl⟩
     intro i n k h
     cases i with
-    | zero => simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl⟩ := h; simpa using ha
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
+      exact ⟨ha, below_nil ha⟩
     | succ i => simp at h
   · rintro ⟨rfl, s, hs, rfl⟩
-    have h : (s 0).WF [] .ty := by simpa using hs 0 0 .ty rfl
-    exact ⟨rfl, s 0, s 0, [], by simp [Ty.subst], h, ⟨rfl, _, rfl, rfl⟩, h⟩
+    have h : (s 0).WF [] .ty := (hs 0 0 .ty rfl).1
+    exact ⟨rfl, s 0, s 0, [], rfl, h, ⟨rfl, _, rfl, rfl⟩, h⟩
 
 /-- `{type t; v : t}` -/
 def sigT : Sig := ⟨["t"], .cons "v" (.own 0) .nil, none⟩
@@ -303,7 +346,7 @@ private theorem bodyDB_ty {K : List Kind} {Γ : Env} {a : Ty} (h : a.WF (K ++ [.
       cases i with
       | zero => simp only [sigT, List.getElem?_cons_zero, Option.some.injEq] at h; subst h; simp [Ty.look]
       | succ i => simp [sigT] at h
-    · exact ⟨.cons "v" (.con K.length) .nil, ⟨_, .nil, rfl, rfl, rfl⟩, by simp [sigT, tyM, Ty.insert, lt_tv]⟩
+    · exact ⟨.cons "v" (.con K.length) .nil, ⟨_, .nil, rfl, rfl, rfl⟩, by simp [sigT, tyM, Ty.insert, Sig.typeFields, lt_tv]⟩
   · refine ⟨rfl, .cons "M" (tyM K.length) .nil, .arr a a, [], [], ?_, ?_, ⟨by decide, tyM_wf K, trivial, trivial⟩, idid_ty h, ⟨h, h⟩⟩
     · simp [Ty.insert, tyDB, fM]
     · exact ⟨rfl, .nil, tyM K.length, [], [], rfl, ⟨rfl, rfl⟩, trivial, ⟨rfl, _, rfl, rfl⟩, tyM_wf K⟩

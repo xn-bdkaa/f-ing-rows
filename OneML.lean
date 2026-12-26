@@ -27,3 +27,6 @@ import OneML.ExamplesRec
 import OneML.Inference
 import OneML.ExamplesInfer
 import OneML.Principal
+import OneML.PrincipalMerge
+import OneML.PrincipalFill
+import OneML.PrincipalProof

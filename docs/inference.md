@@ -1,7 +1,8 @@
 # Can rows make inference for 1ML complete?
 
-Started 2026-12-26. Status: counterexamples found; a language that avoids them is written down in Lean
-(`OneML/Principal.lean`). The claim about it survives a search by machine, and most of its rules cost little in the 1ML prototype. **Not proved.**
+Started 2026-12-26. Status (2026-12-27): with rests alone, no: counterexamples. With five rules about dropping, adding and including fields, every typable
+program has a principal type: **proved** in Lean (`principalTypes`, `OneML/PrincipalProof.lean`). Not proved: that the inference algorithm finds it, and
+that well-typed programs are safe. The rules cost little in the 1ML prototype.
 
 ## The question
 Rossberg's inference for 1ML is sound and incomplete. The paper (JFP, §7.2) names four causes: width subtyping, the scope of abstract types, the
@@ -72,13 +73,13 @@ fresh ordinary unknown `u`, which may mention `β`. When `u` is solved, `α = λ
 
 So program 5 has a best type, more programs are accepted, and no rule has a premise "has no other type". Of Dreyer and Blume's examples this
 covers (c), and (b) works as before; it does not cover an unknown that arises *before* an abstract type that it should mention (their (d)).
-Tested by machine on the model; `dreyerBlume_ty` proves that the program has a type. **The prototype does it** (`1ml -strict`), and its checker for the
+The theorem below includes this; `dreyerBlume_ty` proves that the program has a type. **The prototype does it** (`1ml -strict`), and its checker for the
 System Fω output accepts the results: (a), (b), (c), and variations (`rows/strict.txt`). The line of `paper.1ml` marked "error" for this reason now
 passes, and so does the one in `test.1ml`. Limits: a functor with several parameters, called with one at a time, still chooses too early (`lim_curried`), and
 so does a functor that is not bound to a name or a field.
 
-**Conjecture.** With A, B, C, D and F, every expression that has a type without further annotations has a most general one, and inference finds it. Abstract
-types, functors and rests are included.
+**Theorem** (below). With A, B, C, D and F, every program that has a type without further annotations has a most general one. Abstract types, functors and
+rests are included.
 
 ## What the rules cost
 The prototype has them behind a flag: `1ml -strict`, with `include x without l`. Without the flag it behaves as before. Rule E is gone.
@@ -116,22 +117,36 @@ Not in the model: functors as parameters or fields, abstract types and rests in 
 it says that names are resolved before typing, as the numbered variables of the model assume. Programs with too many types are skipped. A finite
 set of types can hide counterexamples, so a clean run is evidence and no proof.
 
-## The statement to prove
-One expression language, as in 1ML: records are modules, `{type t = int; v = 3}` is a record with a type field. An unannotated parameter has a small
-type: base types, functions, records with an optional rest, type fields. A written signature may add abstract types and a rest.
+## The theorem
+> **`principalTypes`.** Under rules A to D and F: if a program has a type, then there is one scheme whose instances are exactly the types of the program.
 
-> **Claim** (`PrincipalTypes`). Under rules A to D and F: if a program has a type, then there is one scheme whose instances are exactly the types of the
-> program. A second part, still to be stated, is that inference finds it.
+`OneML/Principal.lean` has the rules and the statement. All types there are ground, a name bound to a value stands for all types of the value, and typing is
+defined by recursion on the expression, without schemes or unknowns. The proof (about 1,700 lines, only the standard axioms) is in `PrincipalMerge`,
+`PrincipalFill` and `PrincipalProof`.
 
-`OneML/Principal.lean` has the rules and this statement. All types there are ground, a name bound to a value stands for all types of the value, and typing is
-defined by recursion on the expression, without schemes or unknowns.
+### How the proof works
+There is no unification in it. Take *all* typings of a program and overlay them: keep what is the same in all, and put an unknown where they differ
+(anti-unification; Plotkin, Reynolds 1970). The result is the scheme. Every typing is an instance of it by construction. To show: every instance is a typing.
+That follows from one statement, by one induction on the expression (`merges`):
 
-Points where the proof may fail:
+> Take any family of typings of `e`, and any valid answer for the places where they differ. Then the overlay is a typing of `e`.
 
-1. *Matching an inferred type against a signature* solves types, rests and abstract types at once, in the presence of unknowns.
-2. *Scopes:* unknowns made outside a functor must not be solved with its abstract types; those made inside may be, at each call.
-3. *Fields in order:* rows are kept sorted, so filling in a rest moves fields.
-4. *Functors defined under `fun x`:* their parameter signatures mention the unknown type of `x`.
+An answer is valid if it keeps what the members have in common: the kind, the scope, and the labels *of the program* that they all lack.
+
+* *Rules B, D and F* are used for labels: if all members lack `l`, so does the overlay, and adding, removing and leaving out fields commute with overlaying.
+* *Rule A* is used where a type is matched against a written one: what a function takes must be equal, so it can be overlaid.
+* *Functors* (`merge_subst`): the overlay of the results of calls must be the result of one call. The answer `u` for the results has to come from an answer
+  for the body, which may mention the parameters and new types: it is `λβ. u`, the same choice as in "Rule E is not needed".
+
+The scheme can be read off the overlay because it asks finitely many questions (`finite_questions`).
+
+We have not found this way to prove principal types elsewhere (one search, 2026-12-27; to be checked further).
+
+### What it does not say
+* *No algorithm.* The scheme exists; that inference computes it is tested (below), not proved. So decidability of typing is not proved either.
+* *No safety.* The rules are not connected in Lean to `OneML/`, or to System Fω. The prototype checks its own output.
+* *A smaller language than 1ML:* see "Not in the model" above. Functors have a name; they are not values yet.
+* *Rule C* is assumed: names are resolved before typing.
 
 ## Literature check (2026-12-26)
 Question: is the claim, or a stronger one, published? **Not found.** The parts are known; the combination is not.
@@ -147,7 +162,7 @@ Question: is the claim, or a stronger one, published? **Not found.** The parts a
 | Shields, Peyton Jones, 2002; Eisenberg et al., 2021 *(skimmed)* | first-class modules or existentials with inference, for Haskell | rows |
 | O'Brien, Rémy, Scherer, *Omnidirectional type inference*, 2026 *(introduction)* | principal types for fragile features, by delaying decisions | modules, existentials. A possible alternative to rules B and C |
 
-**What we may claim, if it is proved:** the first principal types result for a language where modules are ordinary records, a function on modules needs no
+**What we may claim**, as far as we found: the first principal types result for a language where modules are ordinary records, a function on modules needs no
 signature, and hidden types travel through inferred rests. Also: a proof, machine-checked, of a kind of statement that Russo and Vivien et al.
 leave as conjectures (for our language, not theirs).
 
@@ -157,14 +172,15 @@ leave as conjectures (for our language, not theirs).
 * That rows are not enough, as a phenomenon (Tang et al.). Ours is the instance for inference and for 1ML's suggestion.
 
 **Objection to expect:** "this is Hindley-Milner with rows, plus one constant type constructor for type fields". For the fragment without signatures it is.
-The answer has to come from points 1, 2 and 4 above, so the theorem must include signatures with abstract types and rests, and functors that make
-new types.
+The answer is in signatures with abstract types and rests, and functors that make new types; the theorem includes them.
 
 Not obtained: Russo, *First-class structures for Standard ML* (2000). Not searched: theses after 2020, other than Blaudeau's.
 
 ## Next
-1. Prove the claim: first without signatures (known, to set up the machinery), then matching, then functors.
-2. Add functors with several parameters, and functors as parameters and fields, to the rules and the model.
+1. Functors as ordinary values: as parameters, as fields, with several parameters. Without that, "modules are ordinary values" is only half true.
+2. Safety: translate the language to the target of `OneML/` (System Fω with rows), and prove the result well-typed.
+3. The algorithm: prove that inference computes the scheme.
+4. Look further for earlier uses of anti-unification to prove principal types.
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.
