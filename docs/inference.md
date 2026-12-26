@@ -1,6 +1,7 @@
 # Can rows make inference for 1ML complete?
 
-Started 2026-12-26. Status: counterexamples found; a language that avoids them is proposed, not yet tested or proved.
+Started 2026-12-26. Status: counterexamples found; a language that avoids them is proposed and survives a search by
+machine on a small model; not proved.
 
 ## The question
 Rossberg's inference for 1ML is sound and incomplete. The paper (JFP, §7.2) names four causes: width subtyping, the scope of abstract types, the
@@ -36,20 +37,44 @@ its result keeps the module's other components and the link to its abstract type
 
 | | Rule | Removes |
 |---|---|---|
-| A | Fields are dropped only where a type is written: small types are compared by equality, signatures by matching | 1 |
+| A | Fields are dropped only where a type is written, and there only in records and in what functions return, never in what they take | 1 |
 | B | Adding a field and replacing one are different: `l = e` needs a rest without `l`; `override l = e` needs `l` | 2 |
 | C | `include` brings names into scope only if the type is written | 3 |
 | D | Rests are exact (as now) | 4 |
-| E | A functor that makes abstract types must have a fully determined result | 5 |
+| E | A functor that makes abstract types must have a fully determined result: in its context the body has exactly one type | 5 |
+| F | A field that a rest must not contain is an error, not dropped silently | see below |
 
-**Conjecture.** With A to E, every expression that has a type without further annotations has a most general one, and inference finds it. Abstract
+The second half of A and rule F came out of preparing the search:
+
+* `fun x => {a = (x : {b : int} -> int); b = x}` has the problem of program 1 although the type is written.
+* Let `C : (X : {a : int; ... \ b}) -> {a : int; b : int; ...X}`. If `C` drops a `b` silently, then `fun x => {a = C x; b = x}` does not tell
+  whether `x` had one.
+
+**Conjecture.** With A to F, every expression that has a type without further annotations has a most general one, and inference finds it. Abstract
 types, functors and rests are included.
 
-Open: is A bearable in practice? Can E be stated without mentioning the algorithm? Are there more counterexamples?
+Open: are A and F bearable in practice?
+
+## Search for more counterexamples
+`inference/search.py` (run it with `inference/run.sh`, which limits its memory) has two implementations of a small model: one finds all types of a
+program by brute force over a finite set of parameter types, the other infers one type scheme. A type that is not an instance of the scheme is a
+counterexample.
+
+* **All rules on: no counterexample** in about 50,000 typable random programs, of about 3.7 million generated (2026-12-26). About 19,000 have a rest
+  in their type; about 17,500 others use a hidden type.
+* **The search finds what it should.** With rule A, B, D or F off, it finds counterexamples within seconds. For E it recognises program 5
+  (`--known`), but never found such a program by itself; the evidence for E is weaker.
+* It also tests soundness, for programs without `let` and functors called twice. This found a bug in the model's inference, now fixed; the numbers
+  are from after the fix.
+
+Not in the model: rule C (`include` always takes names from outside), functors as parameters of functors, sealing by the program itself (hidden types
+come from a fixed module), recursive types, sums. Programs with too many typings are skipped (`skipped` in the output): about 10 to
+12 of every 100 generated in the general runs. A
+finite set of types can hide counterexamples, so a clean run is evidence and no proof.
 
 ## Next
-1. Put A to E into the prototype; run its programs, to see what the rules cost.
-2. Search by machine for more counterexamples: enumerate small programs, and compare all their typings with the inferred one.
+1. Put A to F into the prototype; run its programs, to see what the rules cost.
+2. Add functors as parameters and sealing to the model.
 3. If the conjecture survives: state it precisely, check the literature for that statement, then prove it.
 
 ## Related
