@@ -43,3 +43,6 @@ import OneML.InferMatch
 import OneML.InferSelf
 import OneML.InferCall
 import OneML.Infer
+import OneML.InferSteps
+import OneML.InferStops
+import OneML.ExamplesPrincipal

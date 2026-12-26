@@ -491,6 +491,18 @@ def dropA (A : Algo) (e : ExpF) (l : String) (Γ : Den) (hΓ : Γ.PW U K) (hΓl 
     .pure (mkMod r' (b.fillIn S₃)) (mkMod_PW (by rw [Den.fillIn_labels]; exact hr'.mono_row fun _ h => List.mem_cons_of_mem _ h) (Den.sub_PW hS₃ hm₂ hml₂)) (mkMod_low hrl' (Den.sub_low hS₃ hml₂))
       fun θ g _ => by rw [mkMod_fill, Den.fill_after hS₃ θ hm₂ hml₂]
 
+/-- The field `l`, small or not -/
+def pickA (l : String) (b : Den) (r : Ty) (o : Option Den) (ho : b.look l = o) (hb : b.PW U K) (hbl : b.Low n) (hr : PWF U K r (.row b.labels)) (hrl : ∀ i ∈ r.unks, i < n) :
+    Ask n U (DenShape K) fun θ d => (∃ t, (r.fillIn θ).look l = some t ∧ d = .sm t) ∨ o.map (Den.fillIn θ) = some d :=
+  match o, ho with
+  | some F, hF => .pure F (look_PWD hb hF) (look_lowD hbl hF) fun θ g hθ => by
+      refine ⟨fun h => h.elim (fun ⟨t, e, _⟩ => ?_) fun h => (Option.some.inj h).symm, fun h => .inr (by rw [h]; rfl)⟩
+      rw [look_of_WF (fillIn_WF hθ hr) (Den.mem_labels.mp (by rw [hF]; rfl))] at e; cases e
+  | none, _ =>
+    Ask.congr (P := fun θ d => ∃ t : Ty, t.WF K .ty ∧ (r.fillIn θ).look l = some (wrap false t) ∧ d = .sm t)
+      (fun θ g hθ => ⟨fun ⟨t, _, e, h⟩ => .inl ⟨t, e, h⟩, fun h => h.elim (fun ⟨t, e, h⟩ => ⟨t, (WF_look (fillIn_WF hθ hr) e).2.1, e, h⟩) fun h => by cases h⟩) <|
+    .look (P₂ := fun _ t d => d = .sm t) false l r hr hrl (fun _ _ _ _ _ h => h) fun n₃ U₃ S₃ t _ _ ht htl => .pure (.sm t) ht htl fun _ _ _ => Iff.rfl
+
 def dotA (A : Algo) (e : ExpF) (l : String) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) : AskR n U (HasShape K) fun θ ns d => Typing.has (.dot e l) K (Γ.fillIn θ) ns d :=
   AskR.congr (Q := fun θ ns d => ns = [] ∧ ∃ ms m, Typing.has e K (Γ.fillIn θ) ms m ∧ m.WF K ∧ ∃ r : Ty, r.WF K (.row m.bigOf.labels) ∧ m.IsMod r m.bigOf ∧
       ((∃ t, r.look l = some t ∧ d = .sm t) ∨ m.bigOf.look l = some d))
@@ -511,14 +523,7 @@ def dotA (A : Algo) (e : ExpF) (l : String) (Γ : Den) (hΓ : Γ.PW U K) (hΓl :
   have eb : b.labels = m.bigOf.labels := bigOf_labels S₂ m
   Ask.congr (P := fun θ d => (∃ t, (r.fillIn θ).look l = some t ∧ d = .sm t) ∨ (b.look l).map (Den.fillIn θ) = some d)
     (fun θ g _ => by rw [← Den.fill_after hS₂ θ hm hml, bigOf_fill, look_fillD]) <|
-  match hF : b.look l with
-  | some F => .pure F (look_PWD hm₂ hF) (look_lowD hml₂ hF) fun θ g hθ => by
-      refine ⟨fun h => h.elim (fun ⟨t, e, _⟩ => ?_) fun h => (Option.some.inj h).symm, fun h => .inr (by rw [h]; rfl)⟩
-      rw [look_of_WF (fillIn_WF hθ hr) (by rw [← eb]; exact Den.mem_labels.mp (by rw [hF]; rfl))] at e; cases e
-  | none =>
-    Ask.congr (P := fun θ d => ∃ t : Ty, t.WF K .ty ∧ (r.fillIn θ).look l = some (wrap false t) ∧ d = .sm t)
-      (fun θ g hθ => ⟨fun ⟨t, _, e, h⟩ => .inl ⟨t, e, h⟩, fun h => h.elim (fun ⟨t, e, h⟩ => ⟨t, (WF_look (fillIn_WF hθ hr) e).2.1, e, h⟩) fun h => by cases h⟩) <|
-    .look (P₂ := fun _ t d => d = .sm t) false l r hr hrl (fun _ _ _ _ _ h => h) fun n₃ U₃ S₃ t _ _ ht htl => .pure (.sm t) ht htl fun _ _ _ => Iff.rfl
+  pickA l b r _ rfl hm₂ hml₂ (by rw [eb]; exact hr) hrl
 
 def typA (w : WTy) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) : AskR n U (HasShape K) fun θ ns d => Typing.has (.typ w) K (Γ.fillIn θ) ns d :=
   AskR.congr (Q := fun θ ns d => ns = [] ∧ ∃ a : Ty, a.WF K .ty ∧ Means K Γ (fun _ => .nil) w θ a ∧ d = .sm (.typ a))
@@ -603,15 +608,25 @@ def letA (A : Algo) (e e' : ExpF) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n)
 
 end
 
+theorem int_iff {K : List Kind} (Γ : Den) (ns : List Kind) (d : Den) : (ns = [] ∧ d = .sm (.int)) ↔ Typing.has .int K Γ ns d := (@has_iff .int K Γ ns d).symm
+theorem bool_iff {K : List Kind} (Γ : Den) (ns : List Kind) (d : Den) : (ns = [] ∧ d = .sm (.bool)) ↔ Typing.has .bool K Γ ns d := (@has_iff .bool K Γ ns d).symm
+theorem emp_iff {K : List Kind} (Γ : Den) (ns : List Kind) (d : Den) : (ns = [] ∧ d = .sm (.rcd .nil)) ↔ Typing.has .emp K Γ ns d := (@has_iff .emp K Γ ns d).symm
+
+/-- An expression with one type -/
+def constA {n : Nat} {U : Unks} {K : List Kind} (e : ExpF) (t : Ty) (Γ : Den) (ht : PWF U K t .ty) (hl : t.unks = []) (hf : ∀ θ, t.fillIn θ = t) (h : ∀ Γ ns d, (ns = [] ∧ d = .sm t) ↔ Typing.has e K Γ ns d) :
+    AskR n U (HasShape K) fun θ ns d => Typing.has e K (Γ.fillIn θ) ns d :=
+  .congr (Q := fun _ ns d => ns = [] ∧ d = .sm t) (fun _ _ _ _ => h _ _ _) <|
+  .plain <| .pure (.sm t) ht (fun i hi => by rw [hl] at hi; cases hi) fun θ g _ => by rw [Den.fillIn, hf]
+
 /-! ## The algorithm -/
 
 def Algo.next (A : Algo) : Algo where
   has e K _ _ Γ hΓ hΓl :=
     match e with
     | .var x => varA A x Γ hΓ hΓl
-    | .int => .congr (Q := fun _ ns d => ns = [] ∧ d = .sm .int) (fun θ ns d _ => (@has_iff .int K (Γ.fillIn θ) ns d).symm) (.plain (.pure (.sm .int) trivial (by simp [Den.Low, Ty.unks]) fun _ _ _ => Iff.rfl))
-    | .bool => .congr (Q := fun _ ns d => ns = [] ∧ d = .sm .bool) (fun θ ns d _ => (@has_iff .bool K (Γ.fillIn θ) ns d).symm) (.plain (.pure (.sm .bool) trivial (by simp [Den.Low, Ty.unks]) fun _ _ _ => Iff.rfl))
-    | .emp => .congr (Q := fun _ ns d => ns = [] ∧ d = .sm (.rcd .nil)) (fun θ ns d _ => (@has_iff .emp K (Γ.fillIn θ) ns d).symm) (.plain (.pure (.sm (.rcd .nil)) trivial (by simp [Den.Low, Ty.unks]) fun _ _ _ => Iff.rfl))
+    | .int => constA .int (.int) Γ trivial rfl (fun _ => rfl) int_iff
+    | .bool => constA .bool (.bool) Γ trivial rfl (fun _ => rfl) bool_iff
+    | .emp => constA .emp (.rcd .nil) Γ trivial rfl (fun _ => rfl) emp_iff
     | .lam e => lamA A e Γ hΓ hΓl
     | .app f e => appA A f e Γ hΓ hΓl
     | .ext e l e' => extA A e l e' Γ hΓ hΓl
