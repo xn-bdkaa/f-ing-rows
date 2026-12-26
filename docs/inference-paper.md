@@ -363,12 +363,37 @@ types or functors. Tang et al. [2023] show how far rows and presence can replace
 and C, where we ask the programmer to decide.
 
 **Principal types without unification.** Hindley's proof [1969] rests on Robinson's unification: the principal type of an application is found from the most general common *instance* of two types. We take the least general *generalisation* of all types. Both notions are
-old, and dual. We have looked for proofs of principality by generalisation, and found none. Anti-unification has been used *in* type inference, for the branches of case expressions with GADTs.
+old, and dual. We have looked for proofs of principality by generalisation, and found none. Anti-unification has been used *in* type inference: Gelain et al. [2015] compute the type of an overloaded symbol from the types of its definitions in this way, and use it for GADTs. There, the family is a finite set of given types. Here, it is the set of all typings of a program.
+
+**Principal signatures.** Tofte [1994] proves that signatures have principal signatures, in a language with higher-order functors that follows Standard ML. There, the question is which structures a *written* signature stands for, when parts of it are shared. Ours is about the signature of a functor *definition*, which is found, not written.
 
 ## 10. Conclusion
 
 Rows are the right remedy for 1ML's inference, but they need help: a language that has them must say when a field is dropped, whether a field is added or replaced, and where names come from. With that, modules can be records, functions on them need
 no signatures, abstract types pass through, and every program has a best type.
+
+## References
+
+* S. Dolan, A. Mycroft. *Polymorphism, subtyping, and type inference in MLsub.* POPL 2017, 60–72.
+* D. Dreyer, M. Blume. *Principal type schemes for modular programs.* ESOP 2007, LNCS 4421, 441–457.
+* F. Emrich, S. Lindley, J. Stolarek, J. Cheney, J. Coates. *FreezeML: complete and easy type inference for first-class polymorphism.* PLDI 2020, 423–437.
+* J. Garrigue. *A certified implementation of ML with structural polymorphism.* APLAS 2010, LNCS 6461.
+* J. Garrigue. *A certified implementation of ML with structural polymorphism and recursive types.* Mathematical Structures in Computer Science 25(4), 2015, 867–891.
+* B. Gaster, M. Jones. *A polymorphic type system for extensible records and variants.* Technical report, University of Nottingham, 1996.
+* A. Gelain, C. Vasconcellos, C. Camarão, R. Ribeiro. A type inference algorithm for GADTs with anti-unification. SBLP 2015.
+* R. Harper, B. Pierce. *A record calculus based on symmetric concatenation.* POPL 1991, 131–142.
+* R. Hindley. *The principal type-scheme of an object in combinatory logic.* Transactions of the AMS 146, 1969, 29–60.
+* H. Makholm, J. Wells. *Type inference, principal typings, and let-polymorphism for first-class mixin modules.* ICFP 2005, 156–167.
+* A. O'Brien, D. Rémy, G. Scherer. *Omnidirectional type inference for ML: principality any way.* arXiv 2511.10343, 2025.
+* L. Parreaux, C. Y. Chau. *MLstruct: principal type inference in a Boolean algebra of structural types.* OOPSLA 2022, article 141.
+* G. Plotkin. *A note on inductive generalization.* Machine Intelligence 5, 1970, 153 ff.
+* J. Reynolds. *Transformational systems and the algebraic structure of atomic formulas.* Machine Intelligence 5, 1970, 135 ff.
+* A. Rossberg. *1ML – core and modules united (F-ing first-class modules).* ICFP 2015.
+* A. Rossberg. *1ML – core and modules united.* Journal of Functional Programming 28, e22, 2018.
+* C. Russo. *Types for modules.* PhD thesis, University of Edinburgh, 1998. (ECS-LFCS-98-389)
+* W. Tang, D. Hillerström, J. McKinna, M. Steuwer, O. Dardha, R. Fu, S. Lindley. *Structural subtyping as parametric polymorphism.* OOPSLA 2023, article 260.
+* M. Tofte. *Principal signatures for higher-order program modules.* Journal of Functional Programming 4(3), 1994, 285–335.
+* S. Vivien, D. Rémy, T. Refis, G. Scherer. *On the design and implementation of modular explicits.* OCaml workshop, 2024.
 
 ---
 
@@ -380,7 +405,7 @@ no signatures, abstract types pass through, and every program has a best type.
 * **The original prototype** (commit 96d694b, built and run 2026-12-27) rejects `withTotal`: by its published rules a type with fixed fields exists, but selection from an unknown record fails in it because of a bug
   (`rows/NOTES.md`), and an included unknown record is `{}` (`elab.ml`, `InclB`).
 * **Before others read it, check:** (a) that the paper's declarative rules do give `withTotal` a type with fixed fields (read off, not derived);
-  (b) the years and page numbers of all references; (c) read in full: Garrigue 2015, MLsub, MLstruct, FreezeML, O'Brien et al. (so far abstracts and introductions, or a search in the text); (d) the GADT paper on anti-unification (abstract only); (e) Hindley's proof beyond §3;
+  (b) references: checked by a search on 2026-12-27, except the 2010 paper by Garrigue, Gaster and Jones, Rossberg 2015 and Russo (from memory or from earlier notes), the exact title of Gelain et al., and last pages of Plotkin and Reynolds; Wand and Rémy are named without a reference; (c) read in full: Garrigue 2015, MLsub, MLstruct, FreezeML, O'Brien et al. (so far abstracts and introductions, or a search in the text); (d) Gelain et al. and Tofte (from a search summary only); (e) Hindley's proof beyond §3;
   (f) the sentence on what a method like §5 needs in general is an expectation.
 * **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 11,900 lines include the version with named functors that the final one builds on; the algorithm is `OneML/Unify.lean`, `Answers.lean`, `Infer*.lean`.
 * **Cost in §5.4** (measured 2026-12-27): unknowns for depth 1 to 4 with one call per body: 8, 22, 52, 114; with two: 14, 66, 278, 1130, where depth 4 takes minutes in Lean's interpreter. That signatures avoid the repetition is an expectation.

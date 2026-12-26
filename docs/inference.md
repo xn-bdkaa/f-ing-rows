@@ -143,7 +143,7 @@ An answer is valid if it keeps what the members have in common: the kind, the sc
 The scheme can be read off the overlay because it asks finitely many questions (`finite_questions`).
 
 We have not found this way to prove principal types elsewhere (five searches and Hindley's proof, 2026-12-27). Hindley [1969] goes through Robinson's unification, the dual notion. The survey of
-anti-unification by Cerna and Kutsia [2023] does not mention types of programs as an application.
+anti-unification by Cerna and Kutsia [2023] does not mention types of programs as an application. The nearest use found: Gelain, Vasconcellos, Camarão, Ribeiro [2015] compute types of overloaded symbols by anti-unification of their definitions' types (search summary only).
 
 ### Functors as values
 `principalTypesF` (`OneML/Functors.lean`, `FunctorsOver`, `FunctorsProof`; about 1,400 more lines) says the same for a language where functors are values: fields
@@ -221,7 +221,7 @@ Question: is the claim, or a stronger one, published? **Not found.** The parts a
 | Vivien, Rémy, Refis, Scherer, 2024 *(read in part)* | functions on first-class modules in OCaml; principality "just a conjecture for the moment" | proofs; rows; the signature is always written |
 | Garrigue, 2010/2014 *(abstract)* | inference for ML with structural polymorphism (objects, variants), sound and principal, in Coq | modules, abstract types |
 | Shields, Peyton Jones, 2002; Eisenberg et al., 2021 *(skimmed)* | first-class modules or existentials with inference, for Haskell | rows |
-| O'Brien, Rémy, Scherer, *Omnidirectional type inference*, 2026 *(introduction)* | principal types for fragile features, by delaying decisions | modules, existentials. A possible alternative to rules B and C |
+| O'Brien, Rémy, Scherer, *Omnidirectional type inference for ML*, 2025 *(introduction)* | principal types for fragile features, by delaying decisions | modules, existentials. A possible alternative to rules B and C |
 
 **What we may claim**, as far as we found: the first principal types result for a language where modules are ordinary records, a function on modules needs no
 signature, and hidden types travel through inferred rests. Also: a proof, machine-checked, of a kind of statement that Russo and Vivien et al.
@@ -240,7 +240,7 @@ Not obtained: Russo, *First-class structures for Standard ML* (2000). Not search
 ## Next
 1. A type system with signatures only, for whole programs; signatures with functor fields.
 2. Effects: references, and the value restriction.
-3. Look further for earlier uses of anti-unification to prove principal types.
+3. Read Tofte 1994 (*principal signatures*, another notion) and Gelain et al. 2015 in full.
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.
