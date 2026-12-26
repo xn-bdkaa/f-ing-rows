@@ -8,8 +8,8 @@ In 1ML, modules are records, functors are functions, and one language replaces t
 programs have several types and no best one. The main cause named by its author is that fields of a record may be dropped silently, and the suggested remedy is row
 polymorphism, where a function on records says "and other fields". We ask whether the remedy works. Alone it does not: a function of two lines has two types, and no
 type with rows covers both. We then give a few rules on where fields may be dropped, added, replaced and included, under which every typable
-program has a principal type, also with abstract types, signatures with an unknown rest, and functors that make new types. The proof uses no unification. It takes all typings of
-a program, overlays them, and shows that every instance of the overlay is a typing. In the same way, every functor gets a principal signature. Typable programs are also shown not to go wrong. All results are mechanized in Lean 4.
+program has a principal type, also with abstract types, signatures with an unknown rest, and functors that make new types. The proof that it exists uses no unification. It takes all typings of
+a program, overlays them, and shows that every instance of the overlay is a typing. In the same way, every functor gets a principal signature. An algorithm with first-order unification computes the principal type, and always stops, so typing is decidable. Typable programs are also shown not to go wrong. All results are mechanized in Lean 4.
 A prototype, a modification of Rossberg's, runs his prelude and examples unchanged under these rules, and accepts two programs whose failure he had marked as a known limit.
 
 ## 1. Introduction
@@ -52,15 +52,16 @@ affect programs that write their signatures, and most of what they cost is one w
 
 * Five small programs without a principal type, in a language with rows. For the first we prove that rows do not help (§2).
 * A language with modules as records, abstract types, signatures with a rest, and functors as values, and rules under which every typable program has a **principal type** (§3, §4).
-* A proof of this by *overlaying* all typings of a program (§5). It has no unification and no algorithm in it. One induction covers rows, abstract types and functors. We have not found this way to
+* A proof of this by *overlaying* all typings of a program (§5). It has no unification in it. One induction covers rows, abstract types and functors. We have not found this way to
   prove principal types elsewhere.
 * An answer to a problem of Dreyer and Blume [2007]: a functor that hides a type and leaves another open has no principal type in ML. They considered letting the open type be a
   function of the hidden one, and gave it up since it seemed to need higher-order unification. We show that it does not (§4.3).
 * Principal signatures for functors: a definition can be replaced by a signature, once, for all later calls (§5.3).
+* An algorithm that computes the principal type, or tells that there is none, and always stops; so typing is decidable (§5.4).
 * A proof that typable programs do not go wrong, where an abstract type may mean any set of values (§6).
 * A prototype, and what the rules cost in it (§7).
 
-The theorems are mechanized in Lean 4. What is not proved is that the prototype's inference finds the principal type; it has been tested (§7).
+The theorems are mechanized in Lean 4, and the algorithm of §5.4 runs there. The prototype has its own inference, for a larger language. That one has been tested, not verified (§7).
 
 ## 2. Five programs without a best type
 
@@ -258,7 +259,7 @@ The proof of Lemma 3 is by induction over the typing rules, for whole families o
   in the scope of the body. It is `λβ. u` again. That this answer is valid, and that filling in the parameters gives back `φ⟨dᵢ⟩`, is the main lemma (`merge_subst`).
 
 The induction needs no case for unknowns, substitutions or their composition, since there are none in the rules. We think the method may be of use elsewhere. It applies when types are first-order terms with a well-behaved theory of equality, and when the typing rules use *equality* between guessed types, not an
-order. What it does not give is an algorithm.
+order. What it does not give is an algorithm; that is §5.4.
 
 ### 5.3 Principal signatures
 
@@ -274,11 +275,32 @@ such replacements, so every `d[t]` is a type of the body in the old scope, and a
 This is what a separate check of a functor needs. Two things are missing. If the result of a functor contains another functor, the signature contains the definition of that one, for which there is again a signature; we have not combined them. And we have not formalized that whole programs are typable with
 signatures exactly if they are with definitions, although the rules use a functor only by calling it.
 
+### 5.4 Computing it
+
+> **Theorem 5** (`infer_stops`, `principal_some`, `principal_none`, `typable`). There is an algorithm that stops for every program. If the program has a type, the result is a scheme whose instances are exactly its types; if not, the algorithm says so. So it is decidable whether a program has a type.
+
+The condition is that a signature mentions only abstract types that it declares, which holds for every program written with names.
+
+The algorithm is the usual kind: it walks through the program, makes unknowns, and solves equations between them. The equations are first-order, between types with rests, where an unknown has a scope and a rest has labels that it lacks. Three points are specific.
+
+* **Names bound to values** are not generalized. As in the rules, the value is inferred again at every use, with new unknowns.
+* **Calls.** For a call of a functor with a parameter `X : S`, infer the type of the body with the abstract parameter, whose abstract types are constants. An unknown `u` in the result may mention these constants and the new types `β`. Then the constants are replaced by what the
+  argument gives, and `u` becomes an unknown `u′` that may mention `β` and what the caller may mention. Nothing is lost: every type `t′` for `u′` comes from a type for `u`, namely `t′` itself. This is `α = λβ. u` once more, and it is why first-order unification is enough.
+* **Stopping.** Inferring the body again at every call could go on forever, and in a language where functors are functions one expects to need a normalization argument. Here, a small one is enough. The body is always inferred with its *abstract* parameter, never with the argument, so which steps
+  are taken does not depend on types, nor on arguments. It depends on the *skeleton* of what the names stand for: which are functors, and with which definitions. Call a functor *good* if inferring its body stops, with a good result. Then, by induction, every expression stops in a good environment, with a good result.
+  For matching a functor against a functor type, both signatures get smaller.
+
+In the formalization, every step of the algorithm returns its result together with a proof that it describes *all* solutions. The steps are composed by one lemma, so that correctness is not a separate proof about a finished program. The first version gives up after a number of rounds, and is right whenever it answers; that it answers after
+some number of rounds is proved afterwards.
+
+This is an algorithm for a proof, not for a compiler. Bodies are inferred again at every use and every call, so its cost is exponential in the depth of functors that call functors, like expanding their definitions. In a chain of functors where each calls the one before once, the number of unknowns about doubles with every functor;
+with two calls it grows fourfold. The running time grows faster, since the formalization represents substitutions by functions. Signatures (§5.3) should avoid the repetition, but the algorithm does not use them.
+
 ## 6. Typable programs do not go wrong
 
 Programs run without types. Sealing does nothing at run time, and a dropped field is still there. A run goes wrong if it calls something that is not a function, or takes a field that is not there.
 
-> **Theorem 5** (`safe`, `safe_int`). A typable program does not go wrong. If it has type `int` and ends, the result is an integer.
+> **Theorem 6** (`safe`, `safe_int`). A typable program does not go wrong. If it has type `int` and ends, the result is an integer.
 
 The proof gives every type a set of values. A record type is the set of records that have at least its fields, so that dropping a field needs no work. An *abstract type may be any set*, and a *rest any condition* on the fields that it
 does not lack. For a functor type `(X : S) → S′`: for every choice for the abstract types of `S`, and every module of that kind, a call gives a module of signature `S′` for some choice for its abstract types. This justifies the reading of
@@ -304,11 +326,11 @@ is small.
 instance of its scheme. (Functors were not yet values in these rules.) To see what such a test is worth, we put in five mistakes, one at a time. Four were noticed at once by random programs or after a small change to how programs are generated, and one, the early choice
 of open types in program 5, only by programs generated for that purpose. Two real mistakes in our inference were found in this way, and one in the formal rules by typing an example in Lean.
 
-**Mechanization.** The definitions and proofs for §4 to §6 are about 5,900 lines of Lean 4, without a library of mathematics. They use Lean's standard axioms.
+**Mechanization.** The definitions and proofs for §4 to §6 are about 10,700 lines of Lean 4, of which 4,800 are for the algorithm, without a library of mathematics. They use Lean's standard axioms.
 
 ## 8. Limits
 
-* **No algorithm.** Theorem 2 does not say that the scheme can be computed. The prototype's inference has been tested, not verified, and its language is larger than the formal one.
+* **The prototype is not the algorithm of §5.4.** Its inference has been tested, not verified, and its language is larger than the formal one. The verified algorithm is slow, by design (§5.4).
 * **Functors that return functors.** Their signatures still contain definitions, and the equivalence of signatures and definitions is proved for calls, not for whole programs (§5.3). Dreyer and Blume give generalized functor signatures, though not in System Fω.
 * **A smaller language than 1ML.** There are no pure functors, whose hidden types are functions of the argument's types; no type constructors; no recursive types, sums or effects. A functor's parameter is a module. Abstract types are declared at the top of a signature, not in its submodules.
   A rest cannot stand for functors. An earlier formalization of ours has rests that can, and all of the features just listed except effects, but no inference.
@@ -348,5 +370,6 @@ no signatures, abstract types pass through, and every program has a best type.
 * **Before others read it, check:** (a) that the paper's declarative rules do give `withTotal` a type with fixed fields (read off, not derived);
   (b) the years and page numbers of all references; (c) read in full: Garrigue 2015, MLsub, MLstruct, FreezeML, O'Brien et al. (so far abstracts and introductions, or a search in the text); (d) the GADT paper on anti-unification (abstract only); (e) Hindley's proof beyond §3;
   (f) the sentence on what a method like §5 needs in general is an expectation.
-* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 5,900 lines include the version with named functors that the final one builds on.
-* **What a reviewer will ask first:** the algorithm, then signatures for functors that return functors (§5.3), then effects.
+* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 10,700 lines include the version with named functors that the final one builds on; the algorithm is `OneML/Unify.lean`, `Answers.lean`, `Infer*.lean`.
+* **Cost in §5.4** (measured 2026-12-27): unknowns for depth 1 to 4 with one call per body: 8, 22, 52, 114; with two: 14, 66, 278, 1130, where depth 4 takes minutes in Lean's interpreter. That signatures avoid the repetition is an expectation.
+* **What a reviewer will ask first:** signatures for functors that return functors (§5.3), then effects, then the cost of inference (§5.4).

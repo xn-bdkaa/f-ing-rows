@@ -127,6 +127,11 @@ theorem inside_flat (U : Unks) (K : List Kind) (i : Nat) : (inside U K i).1 <+: 
   · assumption
   · exact List.nil_prefix
 
+/-- The unknowns below `n` with other scopes -/
+def outside (n : Nat) (U : Unks) (K : List Kind) : List Nat := (List.range n).filter fun i => ¬ (U i).1 <+: K
+
+theorem mem_outside {K : List Kind} {i : Nat} : i ∈ outside n U K ↔ i < n ∧ ¬ (U i).1 <+: K := by simp [outside]
+
 /-- A question about unknowns with a scope inside `K` can be answered without knowing about the others. -/
 def focus {O : Shape} (K : List Kind) {P : (Nat → Ty) → Den → Prop} (hO : ∀ U U' n n' d, n ≤ n' → O U n d → d.Low n → (∀ i, i < n → U' i = U i) → O U' n' d)
     (hP : ∀ θ θ₂ g, (∀ i, i < n → (U i).1 <+: K → θ i = θ₂ i) → P θ g → P θ₂ g) : Ans n (inside U K) O P → Ans n U O P
@@ -135,19 +140,28 @@ def focus {O : Shape} (K : List Kind) {P : (Nat → Ty) → Den → Prop} (hO : 
       · simp only [h, ite_true]; exact hθ i
       · simp only [h, ite_false]; trivial) (hP θ _ g (fun i _ h => by simp [h]) h)
   | .ok n' U' S d a =>
-    let V : Unks := fun i => if i < n' then U' i else U (i - n')
-    let T : Nat → Ty := fun i => if (U i).1 <+: K then S i else .unk (n' + i)
+    -- the others get new numbers
+    let B := outside n U K
+    let at_ : Nat → Nat := fun j => B[j]?.getD 0
+    let V : Unks := fun i => if i < n' then U' i else U (at_ (i - n'))
+    let T : Nat → Ty := fun i => if (U i).1 <+: K then S i else .unk (n' + B.idxOf i)
+    have hB : ∀ i, i < n → ¬ (U i).1 <+: K → B.idxOf i < B.length ∧ at_ (B.idxOf i) = i := fun i hi h => by
+      have hm : i ∈ B := mem_outside.mpr ⟨hi, h⟩
+      have hl := List.idxOf_lt_length_of_mem hm
+      exact ⟨hl, by simp only [at_]; rw [List.getElem?_eq_getElem hl, List.getElem_idxOf]; rfl⟩
     have hV : ∀ i, i < n' → V i = U' i := fun i h => by simp [V, h]
-    have hV' : ∀ i, V (n' + i) = U i := fun i => by simp only [V, show ¬ n' + i < n' by omega, ite_false]; congr 1; omega
+    have hV' : ∀ i, i < n → ¬ (U i).1 <+: K → V (n' + B.idxOf i) = U i := fun i hi h => by
+      simp only [V, show ¬ n' + B.idxOf i < n' by omega, ite_false, Nat.add_sub_cancel_left]; rw [(hB i hi h).2]
     have hin : ∀ i, (U i).1 <+: K → inside U K i = U i := fun i h => by simp [inside, h]
-    .ok (n' + n) V T d ⟨Nat.le_add_left _ _, fun i hi => by
+    .ok (n' + B.length) V T d ⟨Nat.le_trans a.le (Nat.le_add_right _ _), fun i hi => by
         by_cases h : (U i).1 <+: K
         · simp only [T, h, ite_true]
           have := a.sub i hi
           rw [hin i h] at this
           exact ⟨this.1.change fun k hk => hV k (this.2 k hk), fun k hk => Nat.lt_of_lt_of_le (this.2 k hk) (Nat.le_add_right _ _)⟩
         · simp only [T, h, ite_false]
-          exact ⟨by show (V (n' + i)).1 <+: _ ∧ Kind.Le _ (V (n' + i)).2; rw [hV']; exact ⟨List.prefix_refl _, Le_refl _⟩, fun k hk => by rw [List.mem_singleton.mp hk]; omega⟩,
+          exact ⟨by show (V (n' + B.idxOf i)).1 <+: _ ∧ Kind.Le _ (V (n' + B.idxOf i)).2; rw [hV' i hi h]; exact ⟨List.prefix_refl _, Le_refl _⟩, fun k hk => by
+            rw [List.mem_singleton.mp hk]; have := (hB i hi h).1; omega⟩,
       hO U' V n' _ d (Nat.le_add_right _ _) a.out a.low hV, Den.low_iff.mpr fun i hi => Nat.lt_of_lt_of_le (Den.low_iff.mp a.low i hi) (Nat.le_add_right _ _),
       fun θ θ' hθ hθ' he => by
         -- below `n'`, `θ'` solves the answer; above, anything
@@ -171,7 +185,7 @@ def focus {O : Shape} (K : List Kind) {P : (Nat → Ty) → Den → Prop} (hO : 
           unfold inside; by_cases h : (U i).1 <+: K
           · simp only [h, ite_true]; exact hθ i
           · simp only [h, ite_false]; trivial) (hP θ _ g (fun i _ h => by simp [h]) h)
-        let θ'' : Nat → Ty := fun i => if i < n' then θ' i else θ (i - n')
+        let θ'' : Nat → Ty := fun i => if i < n' then θ' i else θ (at_ (i - n'))
         have hlow : ∀ i, i < n' → θ' i = θ'' i := fun i h => by simp [θ'', h]
         refine ⟨θ'', fun i => ?_, fun i hi => ?_, by rw [h₃]; exact Den.fill_low hlow a.low⟩
         · by_cases h : i < n'
@@ -180,7 +194,7 @@ def focus {O : Shape} (K : List Kind) {P : (Nat → Ty) → Den → Prop} (hO : 
         · by_cases h : (U i).1 <+: K
           · have := h₂ i hi; simp only [h, ite_true] at this
             simp only [T, h, ite_true]; rw [this]; exact fill_low (a.sub i hi).2 hlow
-          · simp only [T, h, ite_false, Ty.fillIn, θ'', show ¬ n' + i < n' by omega]; congr 1; omega⟩
+          · simp only [T, h, ite_false, Ty.fillIn, θ'', show ¬ n' + B.idxOf i < n' by omega, Nat.add_sub_cancel_left]; rw [(hB i hi h).2]⟩
 
 end
 

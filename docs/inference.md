@@ -4,7 +4,7 @@
 
 Started 2026-12-26. Status (2026-12-27): with rests alone, no: counterexamples. With five rules about dropping, adding and including fields, every typable
 program has a principal type, also with functors as values, and does not go wrong: **proved** in Lean (`principalTypesF`, `OneML/FunctorsProof.lean`; `safe`,
-`OneML/FunctorsSafe.lean`). Not proved: that the inference algorithm finds the principal type. The rules cost little in the 1ML prototype.
+`OneML/FunctorsSafe.lean`). An algorithm that computes the principal type and always stops is **proved** as well (`OneML/InferStops.lean`), so typing is decidable. The rules cost little in the 1ML prototype.
 
 ## The question
 Rossberg's inference for 1ML is sound and incomplete. The paper (JFP, §7.2) names four causes: width subtyping, the scope of abstract types, the
@@ -173,6 +173,18 @@ What is still missing:
   of definitions.
 * That a whole program is typable with signatures if and only if it is with definitions is not stated in Lean. It should follow, since the rules use a functor in no other way than by calling it.
 
+### The algorithm
+`principal` computes the scheme or says that there is none (`principal_some`, `principal_none`); `typable` decides typing. About 4,800 lines: `OneML/Unify.lean` (equations), `Answers.lean`, `InferTools`, `InferMatch`, `InferSelf`, `InferCall`,
+`Infer` (the rules), `InferSteps`, `InferStops`. `OneML/ExamplesPrincipal.lean` runs it on small programs at build time.
+
+* *Certified steps.* A step returns its answer with the proof that it describes all solutions (`Ans`); steps are composed by one lemma (`Ans.combine`).
+* *A functor call* (`callA`): `focus` solves it apart from unknowns it does not mention; `rescope` turns unknowns that may mention the parameters into unknowns that may not. This is `α = λβ. u`.
+* *It stops* (`infer_stops`), also with functors as values. We expected to need normalization. But a body is inferred with its abstract parameter, never with an argument, so the steps depend only on the skeleton of the environment, and an induction on the program is enough (`stops`), with "good" functors (`Fine`).
+  Matching two abstract modules stops since both signatures get smaller (`self_match`).
+* *Condition:* signatures mention only abstract types that they declare (`ExpF.Deep`). Programs with names always do.
+* *Cost:* exponential in the depth of functors that call functors, since bodies are inferred again at every use and call. In a chain with one call per body the number of unknowns is 8, 22, 52, 114 for depths 1 to 4; with two calls 14, 66, 278, 1130.
+  The running time grows faster (substitutions are functions). It is meant for the proof; signatures should avoid the repetition.
+
 ### Safety
 `safe`: a program with a type does not go wrong when it runs, that is, it never calls something that is not a function and never takes a field that is not there.
 `safe_int`: if it has type `int` and ends, it gives an integer. Programs run without types (`eval`); sealing and dropping fields do nothing at run time.
@@ -186,7 +198,7 @@ the other fields. A module that matches a signature is in the meaning of the sig
 * The runs are of untyped programs. That programs have a translation to System Fω is shown by the prototype for its examples only.
 
 ### What it does not say
-* *No algorithm.* The scheme exists; that inference computes it is tested (below), not proved. So decidability of typing is not proved either.
+* *The prototype* (`1ml/`) has its own inference, for a larger language; it is tested, not verified.
 * *A smaller language than 1ML.* The parameter of a functor is a module, not another functor directly (wrap it in a module). An unannotated parameter cannot be, or
   contain, a functor (as in 1ML). A rest cannot stand for functors, though `OneML/` allows it for declared rests. Abstract types of a signature are declared at its top,
   not in nested signatures. No pure functions, type constructors, recursive types or sums.
@@ -222,8 +234,7 @@ Not obtained: Russo, *First-class structures for Standard ML* (2000). Not search
 
 ## Next
 1. Signatures for functors that return functors, free of definitions; and the equivalence for whole programs.
-2. The algorithm: prove that inference computes the scheme.
-3. Look further for earlier uses of anti-unification to prove principal types.
+2. Look further for earlier uses of anti-unification to prove principal types.
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.
