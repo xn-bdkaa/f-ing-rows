@@ -1,7 +1,7 @@
 # Can rows make inference for 1ML complete?
 
-Started 2026-12-26. Status: counterexamples found; a language that avoids them is proposed and survives a search by
-machine on a small model; not proved.
+Started 2026-12-26. Status: counterexamples found; a language that avoids them is proposed. It survives a search by
+machine on a small model and costs little in the 1ML prototype. Not proved.
 
 ## The question
 Rossberg's inference for 1ML is sound and incomplete. The paper (JFP, §7.2) names four causes: width subtyping, the scope of abstract types, the
@@ -38,8 +38,8 @@ its result keeps the module's other components and the link to its abstract type
 | | Rule | Removes |
 |---|---|---|
 | A | Fields are dropped only where a type is written, and there only in records and in what functions return, never in what they take | 1 |
-| B | Adding a field and replacing one are different: `l = e` needs a rest without `l`; `override l = e` needs `l` | 2 |
-| C | `include` brings names into scope only if the type is written | 3 |
+| B | Adding a field and replacing one are different: `{include x; l = e}` needs an `x` without `l`; `{include x without l; l = e}` needs one with `l` | 2 |
+| C | `include` brings names into scope only if the type is stated, not found by inference | 3 |
 | D | Rests are exact (as now) | 4 |
 | E | A functor that makes abstract types must have a fully determined result: in its context the body has exactly one type | 5 |
 | F | A field that a rest must not contain is an error, not dropped silently | see below |
@@ -53,7 +53,28 @@ The second half of A and rule F came out of preparing the search:
 **Conjecture.** With A to F, every expression that has a type without further annotations has a most general one, and inference finds it. Abstract
 types, functors and rests are included.
 
-Open: are A and F bearable in practice?
+## What the rules cost
+The prototype has them behind a flag: `1ml -strict`, with `include x without l`. Without the flag it behaves as before.
+
+| Programs | With the rules |
+|---|---|
+| Rossberg's prelude (249 lines), `talk.1ml`, `russo.1ml` | unchanged |
+| `paper.1ml` | two annotations, both in the paper's own examples of missing principal types; one line that needs two types for `f` is lost |
+| `test.1ml` | one annotation, in a test of undetermined types |
+| Our 46 cases that should pass (`rows/cases.txt`), 41 of which did | 33 as they are: 32 of the 41, and `incl_names`, which failed before |
+| The 9 lost, and 2 that never worked (`later_use`, `lost`) | all 11 pass when rewritten (`rows/strict.txt`): 10 with `without`, one with an annotation |
+
+Nearly all of the cost is the word `without` where a field is replaced. Unannotated middleware still works:
+`Log : MW = fun X => {include X without serve; serve = fun r => r + X.serve r}`.
+
+* Real loss: selecting from an unannotated `x` (`fun x => x.v`) no longer accepts a module that also has a functor, since inferred rests hold small
+  types only. Before, a rest that is not returned was dropped.
+* Branches and repeated uses of an unknown function need records with equal fields, or an annotation. No existing program needed one.
+* Rule C, which is not in the model, was tried here only: all three variants of program 3 now mean the same.
+* These programs come from the author of 1ML and from us. The cost for programs by others is unknown.
+
+Mixed cases are decided so in the prototype, and are not in the model: "written" means "not found by inference", so the declared type of a function
+with a name counts; contravariant dropping stays allowed between functors, whose types are never inferred.
 
 ## Search for more counterexamples
 `inference/search.py` (run it with `inference/run.sh`, which limits its memory) has two implementations of a small model: one finds all types of a
@@ -73,9 +94,9 @@ come from a fixed module), recursive types, sums. Programs with too many typings
 finite set of types can hide counterexamples, so a clean run is evidence and no proof.
 
 ## Next
-1. Put A to F into the prototype; run its programs, to see what the rules cost.
-2. Add functors as parameters and sealing to the model.
-3. If the conjecture survives: state it precisely, check the literature for that statement, then prove it.
+1. Check the literature for this statement.
+2. Add rule C, functors as parameters and sealing to the model, and the prototype's reading of "written".
+3. If the conjecture survives: state it precisely, then prove it.
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.

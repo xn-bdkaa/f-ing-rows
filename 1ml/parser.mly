@@ -27,7 +27,7 @@ let parse_error s = raise (Source.Error (Source.nowhere_region, s))
 %}
 
 %token TRUE FALSE HOLE PRIMITIVE
-%token FUN REC LET LOCAL IN DO WRAP UNWRAP TYPE INCLUDE END
+%token FUN REC LET LOCAL IN DO WRAP UNWRAP TYPE INCLUDE WITHOUT END
 %token IF THEN ELSE OR AND AS
 %token EQUAL COLON SEAL ARROW DARROW
 %token WITH
@@ -373,6 +373,8 @@ atbind :
     { VarB($2, funE($3, TypE($5)@@ati 5)@@span[ati 3; ati 5])@@at() }
   | INCLUDE exp
     { InclB($2)@@at() }
+  | INCLUDE exp WITHOUT labellist
+    { DropB($2, $4)@@at() }
   | LOCAL bind IN bind END
     { letB($2, $4)@@at() }
   | DO exp

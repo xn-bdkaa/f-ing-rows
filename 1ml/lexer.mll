@@ -78,6 +78,7 @@ rule token = parse
   | "if" { IF }
   | "in" { IN }
   | "include" { INCLUDE }
+  | "without" { WITHOUT }
   | "let" { LET }
   | "local" { LOCAL }
   | "or" { OR }

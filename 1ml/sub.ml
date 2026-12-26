@@ -12,6 +12,8 @@ open Erase
 
 type error =
   | Missing
+  | Extra
+  | MustLack
   | RowInRow
   | Mismatch of typ * typ
   | Struct of lab * error
@@ -29,6 +31,8 @@ let quote x = "`" ^ x ^ "'"
 
 let rec string_of_error = function
   | Missing -> "missing"
+  | Extra -> "may only be dropped where a type is written, and not from what a function takes"
+  | MustLack -> "must not be there, since it is added later"
   | RowInRow -> "has a rest of its own, so it cannot be part of a rest"
   | Mismatch(t1, t2) ->
     "mismatch (" ^ string_of_typ_sort t1 ^ " vs " ^ string_of_typ_sort t2 ^ ")"
@@ -105,14 +109,28 @@ let unify_typ t1 t2 =
   unify_typ t1 t2
 
 
+(* Strict: no field may be dropped, since the expected type was inferred or is
+   the parameter of a small function. *)
+let exact = ref false
+let with_exact b f =
+  let old = !exact in
+  exact := old || b;
+  match f () with
+  | x -> exact := old; x
+  | exception e -> exact := old; raise e
+
 let rec sub_typ env t1 t2 ps =
+  with_exact (!strict_flag && is_inferred t2) (fun () -> sub_typ' env t1 t2 ps)
+
+and sub_typ' env t1 t2 ps =
   Trace.sub (lazy ("[sub_typ] t1 = " ^ string_of_norm_typ t1));
   Trace.sub (lazy ("[sub_typ] t2 = " ^ string_of_norm_typ t2));
   Trace.sub (lazy ("[sub_typ] ps = " ^
     String.concat ", " (List.map string_of_norm_typ ps)));
   let e1 = IL.VarE("x") in
   let ts, zs, e =
-    match norm_typ t1, freshen_typ env (norm_typ t2) with
+    match norm_typ t1,
+      freshen_typ env (if !strict_flag then head_typ t2 else norm_typ t2) with
     | t1, FunT(aks21, t21, ExT(aks22, t22), Implicit) ->
       assert (aks22 = []);
       let ts, zs, f = sub_typ (add_typs aks21 env) t1 t22 ps in
@@ -154,7 +172,8 @@ let rec sub_typ env t1 t2 ps =
       if p1 = Impure && p2 = Pure then raise (Sub (FunEffect(p1, p2)));
       let env' = add_typs aks2 env in
       let ts1, zs1, f1 =
-        try sub_typ env' t21 t11 (varTs aks1) with Sub e ->
+        try with_exact (!strict_flag && is_small_typ t1) (fun () ->
+          sub_typ env' t21 t11 (varTs aks1)) with Sub e ->
           raise (Sub (FunParam e)) in
       let ps' = List.map (fun p -> appT(p, varTs (type_binds aks2))) ps in
       let ts2, zs2, f2 =
@@ -303,7 +322,23 @@ and sub_str env tr1 tr2 ps e1 =
   in
   let ts, zs, fs = sub_row env r1 r2 ps in
   let er = List.map2 (fun (l, _) f -> l, IL.AppE(f, IL.DotE(e1, l))) r2 fs in
+  let clash ls r =
+    if !strict_flag then
+      List.iter (fun (l, _) ->
+        if List.mem l ls && not (List.mem_assoc l r2) then
+          raise (Sub (Struct(l, MustLack)))) r in
   match tl2 with
+  | None when !exact || !strict_flag && List.exists is_tail tr2 ->
+    (match diff_row r1 r2 with
+    | (l, _)::_ -> raise (Sub (Struct(l, Extra)))
+    | [] -> ());
+    (match tl1 with
+    | None -> ()
+    | Some t ->
+      match norm_typ t with
+      | InferT(z) when resolve_typ z (StrT[]) -> ()
+      | _ -> raise (Sub (Mismatch(StrT tr1, StrT tr2))));
+    ts, zs0 @ zs, IL.TupE(er)
   | None -> ts, zs0 @ zs, IL.TupE(er)
   | Some t2 ->
     let t2 = norm_typ t2 in
@@ -316,6 +351,7 @@ and sub_str env tr1 tr2 ps e1 =
     | t2, p::_ when t2 = p ->
       (* An abstract rest: exactly the fields left over, small or large. *)
       let ls = match kind_of_typ t2 with RowK(ls) -> ls | _ -> assert false in
+      clash ls r1;
       let rest = List.filter (fun (l, _) -> not (List.mem l ls)) r1 in
       List.iter (fun (l, t) ->
         if not !undecidable_flag && binds_row_typ t then
@@ -329,6 +365,7 @@ and sub_str env tr1 tr2 ps e1 =
       if tl1 = None then IL.TupE(er') else IL.ExtE(e1, List.map fst r1, er')
     | InferT(z2), _ when not same ->
       let ls = match kind_of_typ t2 with RowK(ls) -> ls | _ -> assert false in
+      clash ls r1;
       let rest = List.filter (fun (l, _) -> not (List.mem l ls)) r1 in
       let subs = List.map (fun (l, t) ->
           let t', zs1 = guess_typ (Env.domain_typ env) BaseK in

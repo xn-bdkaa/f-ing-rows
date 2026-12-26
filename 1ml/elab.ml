@@ -147,6 +147,34 @@ let join_rests at tr1 tr2 =
   | _ -> ());
   match tl1 with Some _ -> tl1 | None -> tl2
 
+(* Strict: the fields of an inferred type that is included are a rest, even if
+   some are known by now. They are not in scope by name, and neither replace
+   other fields nor are replaced. *)
+let join_stated at tr1 tr2 =
+  let found tr = diff_row (known_row tr) (stated_row tr) in
+  let clash r r' =
+    match intersect_row r r' with
+    | [] -> ()
+    | (l, _)::_ ->
+      error at ("the included structure already has a field " ^ quote l ^
+        "; to replace it, write `include ... without " ^ l ^ "'") in
+  clash (found tr1) (known_row tr2);
+  clash (found tr2) (known_row tr1);
+  (match snd (split_row tr1), snd (split_row tr2) with
+  | Some _, Some _ -> error at "two included structures with unknown fields"
+  | Some t, None when not (lack (List.map fst (known_row tr2)) t) ->
+    error at "included structure may already have some of the fields added"
+  | None, Some t when not (lack (List.map fst (known_row tr1)) t) ->
+    error at "included structure may already have some of the fields added"
+  | _ -> ());
+  let r = diff_row (stated_row tr1) (stated_row tr2) @ stated_row tr2 in
+  match List.filter is_tail (tr1 @ tr2) with
+  | [] | [_] as tails -> r @ tails
+  | tails ->  (* at most one is still open *)
+    let rs, tls = List.split (List.map (fun lt -> split_row [lt]) tails) in
+    let tl = try List.find ((<>) None) tls with Not_found -> None in
+    r @ [tail_lab, StrT(join_row (List.concat rs) tl)]
+
 let rec instantiate env t e =
   match follow_typ t with
   | FunT(aks1, t1, ExT(aks2, t2), Implicit) ->
@@ -415,12 +443,22 @@ Trace.debug (lazy ("[VarE] s = " ^ string_of_norm_extyp (ExT([], lookup_var env 
   | EL.FunE(var, typ, exp2, impl) ->
 Trace.debug (lazy ("[FunE] " ^ string_of_region exp.at));
     let ExT(aks, t) as s1, zs1 = elab_typ env typ var.it in
+    let inner = level () in
     let s, p, zs2, e2 =
       elab_exp (add_val var.it t (add_typs aks env)) exp2 "" in
 Trace.debug (lazy ("[FunE] s1 = " ^ string_of_norm_extyp s1));
 Trace.debug (lazy ("[FunE] s2 = " ^ string_of_norm_extyp s));
 Trace.debug (lazy ("[FunE] env =" ^ VarSet.fold (fun a s -> s ^ " " ^ a) (domain_typ env) ""));
     assert (let ExT(aks, _) = s in p = Impure || aks = []);
+    (match s with
+    | ExT(_::_, t) when !strict_flag ->
+      List.iter (fun z ->
+        match !z with
+        | Undet u when u.level >= inner && occurs_typ u t ->
+          error exp2.at ("the function makes new abstract types, so its result \
+            must not have undetermined types: " ^ string_of_norm_typ t)
+        | _ -> ()) zs2
+    | _ -> ());
     let p' =
       match p, elab_impl env impl with
       | Impure, Explicit _ -> Explicit Impure
@@ -633,7 +671,7 @@ and elab_bind env bind l =
       IL.packE(List.map erase_typ (varTs aks), IL.TupE[l', IL.VarE(var.it)],
         erase_extyp s))
 
-  | EL.InclB(exp) ->
+  | EL.InclB(exp) when not !strict_flag ->
     let ExT(aks, t) as s, p, zs, e = elab_instexp env exp l in
     (match t with
     | StrT(tr) -> s, p, zs, e
@@ -643,19 +681,85 @@ and elab_bind env bind l =
     | _ -> error bind.at "included expression is not a structure"
     )
 
+  | EL.InclB(exp) ->
+    let ExT(aks, t0), p, zs0, e0 = elab_exp env exp l in
+    let t, zs1, e = instantiate (add_typs aks env) t0 e0 in
+    let zs = zs0 @ zs1 in
+    (match t with
+    | StrT(tr) when not (is_inferred t0) -> ExT(aks, StrT(
+        match t0 with StrT(tr0) -> tr0 | _ -> tr)), p, zs, e
+    | StrT(tr) ->
+      let tr', zs' = guess_rest (add_typs aks env) [] in
+      (match tr' with
+      | [_, InferT(z)] when resolve_typ z (StrT(tr)) -> ()
+      | _ -> error bind.at "included structure is too large to infer");
+      ExT(aks, StrT(tr')), p, zs' @ zs, e
+    | InferT(z) ->
+      let tr, zs' = guess_rest (add_typs aks env) [] in
+      resolve_always z (StrT(tr)); ExT(aks, StrT(tr)), p, zs' @ zs, e
+    | _ -> error bind.at "included expression is not a structure"
+    )
+
+  | EL.DropB(exp, vars) ->
+    let ls = List.sort_uniq compare (List.map (fun var -> var.it) vars) in
+    let ExT(aks, t0), p, zs0, e0 = elab_exp env exp l in
+    let env' = add_typs aks env in
+    let t, zs1, e = instantiate env' t0 e0 in
+    let tr, zs2 =
+      match t with
+      | StrT(tr) -> tr, []
+      | InferT(z) ->
+        let tr, zs = guess_rest env' [] in
+        resolve_always z (StrT(tr)); tr, zs
+      | _ -> error bind.at "included expression is not a structure" in
+    let r, tl = split_row tr in
+    let missing = List.filter (fun l -> not (List.mem_assoc l r)) ls in
+    let r, tl, zs3 =
+      match missing, tl with
+      | [], _ -> r, tl, []
+      | l::_, None -> error bind.at ("no field " ^ quote l ^ " to leave out")
+      | l::_, Some tl ->
+        match extend_tail tl missing with
+        | Some(r', tl', zs) -> r @ r', Some tl', zs
+        | None -> error bind.at ("no field " ^ quote l ^ " to leave out") in
+    let rest = List.filter (fun (l, _) -> not (List.mem l ls)) r in
+    let zs = zs0 @ zs1 @ zs2 @ zs3 in
+    let tr', zs4 =
+      if not (is_inferred t0) then join_row rest tl, [] else
+      match guess_rest env' ls with
+      | [_, InferT(z)] as tr', zs when resolve_typ z (StrT(join_row rest tl)) ->
+        tr', zs
+      | _ -> error bind.at "included structure is too large to infer" in
+    let s = ExT(aks, StrT(tr')) in
+    let x = IL.rename "x" in
+    s, p, zs4 @ zs,
+    IL.openE(e, List.map fst aks, x,
+      IL.packE(List.map erase_typ (varTs aks),
+        (let er = IL.eta_exprow x rest in
+        match tl with
+        | None -> IL.TupE(er)
+        | Some _ -> IL.ExtE(IL.VarE(x), List.map fst r, er)),
+        erase_extyp s))
+
   | EL.EmptyB ->
     ExT([], StrT[]), Pure, [], IL.TupE[]
 
   | EL.SeqB(bind1, bind2) ->
     (match elab_bind env bind1 l with
     | ExT(aks1, StrT(tr1)), p1, zs1, e1 ->
-      (match elab_bind (add_row tr1 (add_typs aks1 env)) bind2 l with
+      (* Now: more fields may become known while elaborating bind2. *)
+      let scope = if !strict_flag then stated_row tr1 else known_row tr1 in
+      (match elab_bind (add_row scope (add_typs aks1 env)) bind2 l with
       | ExT(aks2, StrT(tr2)), p2, zs2, e2 ->
         let tl1 = snd (split_row tr1) in
-        let tl = join_rests bind.at tr1 tr2 in
+        let joined = if !strict_flag then join_stated bind.at tr1 tr2 else
+          let tl = join_rests bind.at tr1 tr2 in
+          let tr1 = known_row tr1 and tr2 = known_row tr2 in
+          join_row (diff_row tr1 tr2 @ tr2) tl in
+        let tl = snd (split_row joined) in
         let tr1 = known_row tr1 and tr2 = known_row tr2 in
         let tr1' = diff_row tr1 tr2 in
-        let s = ExT(aks1 @ aks2, StrT(join_row (tr1' @ tr2) tl)) in
+        let s = ExT(aks1 @ aks2, StrT(joined)) in
         let x1 = IL.rename "x1" and x2 = IL.rename "x2" in
 Trace.debug (lazy ("[SeqB] x1 : t1 = " ^ x1 ^ " : " ^ string_of_norm_typ (StrT(tr1))));
 Trace.debug (lazy ("[SeqB] x2 : t2 = " ^ x2 ^ " : " ^ string_of_norm_typ (StrT(tr2))));
@@ -664,7 +768,7 @@ Trace.debug (lazy ("[SeqB] s = " ^ string_of_norm_extyp s));
         lift_warn bind.at (unexT s) env (zs1 @ zs2),  (* TODO: over-strict! *)
         IL.openE(e1, List.map fst aks1, x1,
           List.fold_right (fun (x, e1) e2 -> IL.LetE(e1, x, e2))
-            (IL.eta_exprow x1 tr1)
+            (IL.eta_exprow x1 scope)
             (IL.openE(e2, List.map fst aks2, x2,
               IL.packE(
                 List.map erase_typ (varTs aks1 @ varTs aks2),
@@ -699,7 +803,7 @@ Trace.debug (lazy ("[GenE] a1 = " ^ string_of_typ (VarT(a1, BaseK))));
     ) (lift (add_typs aks env) zs) in
   (* A rest that is only accepted, never returned, need not be a parameter:
      subtyping drops it. *)
-  let zs1 = if p = Impure then zs1 else List.filter (fun z ->
+  let zs1 = if p = Impure || !strict_flag then zs1 else List.filter (fun z ->
       match !z with
       | Undet({lacks = Some _} as u) when not (returns_typ u true t) ->
         resolve_always z (StrT[]); false

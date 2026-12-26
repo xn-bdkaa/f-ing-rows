@@ -148,6 +148,10 @@ let rec project_typ ls t =
 
 let undecidable_flag = ref false
 
+(* The rules A to F of docs/inference.md. A type that inference has found is
+   known by its InferT(Det _): with this flag, substitution keeps that mark. *)
+let strict_flag = ref false
+
 let rec is_small_typ = function
   | VarT(a, k) -> true
   | PrimT(t) -> true
@@ -380,7 +384,10 @@ let rec subst_typ su = function
   | InferT(z) ->
     match !z with
     | Undet _ -> InferT(z)
-    | Det t -> subst_typ su t
+    | Det t ->
+      match subst_typ su t with
+      | (StrT _ | FunT _) as t' when !strict_flag -> InferT(ref (Det t'))
+      | t' -> t'
 
 and subst_extyp su = function
   | ExT(aks, t) ->
@@ -541,6 +548,17 @@ let rec follow_typ = function
     )
   | StrT(r) -> StrT(flat_row r)
   | t -> t
+
+(* Normalise the head only, and keep the marks of inferred types below. *)
+let rec head_typ = function
+  | InferT({contents = Det t}) -> head_typ t
+  | (StrT _ | FunT _ | WrapT _) as t -> t
+  | t -> norm_typ t
+
+let is_inferred = function InferT _ -> true | _ -> false
+
+(* The fields a record type states, without those found by inference. *)
+let stated_row r = List.filter (fun lt -> not (is_tail lt)) r
 
 let rec extrude_typ u vs = function
   | VarT(a, k) -> mem a u.vars || mem a vs

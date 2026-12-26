@@ -155,6 +155,7 @@ let argspec = Arg.align
   "-ts", Arg.Set Trace.sub_flag, " trace subtyping";
   "-td", Arg.Set Trace.debug_flag, " debug output";
   "-vt", Arg.Unit Types.verbosest_on, " verbose types";
+  "-strict", Arg.Set Types.strict_flag, " rules for complete inference";
   "-ut", Arg.Set Types.undecidable_flag, " allow undecidable subtyping"
 ]
 

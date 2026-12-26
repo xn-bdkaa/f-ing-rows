@@ -63,6 +63,15 @@ ordinary functors, put large types where only small ones belong, and crashed whe
 | `bad_nested` | A functor whose signature has a rest cannot itself be part of a rest (plain rows). |
 | `bad_types2` | One rest cannot stand for modules with different abstract types. |
 
+## Rules for complete inference (`-strict`)
+
+`docs/inference.md` proposes rules under which every program should have a most general type. `1ml -strict` applies them:
+
+    CASES=rows/strict.txt rows/run.sh ./1ml -c -strict
+    FLAGS=-strict VALUES=rows/strict-values.txt rows/values.sh ./1ml
+
+`{include x without l; ...}` leaves out a field that `x` must have. It also works without the flag.
+
 ## Bugs found in the original
 
 * `elab.ml`, selection from an unknown record: the field was named `l` (the path) instead of `var.it`,

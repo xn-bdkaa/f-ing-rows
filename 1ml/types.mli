@@ -97,6 +97,7 @@ val map_row : ('a -> 'b) -> 'a row -> 'b row
 val map_rowi : (lab -> 'a -> 'b) -> 'a row -> 'b row
 
 val tail_lab : lab
+val is_tail : lab * 'a -> bool
 val flat_row : typ row -> typ row
 val split_row : typ row -> typ row * typ option
 val join_row : typ row -> typ option -> typ row
@@ -152,6 +153,9 @@ val subst_infer : subst -> infer ref -> unit
 (* Normalisation *)
 
 val follow_typ : typ -> typ
+val head_typ : typ -> typ
+val is_inferred : typ -> bool
+val stated_row : typ row -> typ row
 
 val norm_typ : typ -> typ
 val norm_extyp : extyp -> extyp
@@ -182,6 +186,7 @@ val close_typ : infer ref -> typ -> unit
 val unify_typ : typ -> typ -> bool
 
 val undecidable_flag : bool ref
+val strict_flag : bool ref
 
 
 (* String conversion *)
