@@ -47,3 +47,4 @@ import OneML.InferSteps
 import OneML.InferStops
 import OneML.ExamplesPrincipal
 import OneML.FunctorsStable
+import OneML.FunctorsFree

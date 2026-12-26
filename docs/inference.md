@@ -167,11 +167,16 @@ lines) show that a signature can take the place of the definition:
   ways* by older types. Each result is a type of the body in the old scope (`typing_subst`), so an instance of the signature. Their overlay is the type we started from (`over_decode`), and an overlay of instances is
   an instance (`over_fillIn`).
 
+**Functors that return functors** (`OneML/FunctorsStable.lean`, `FunctorsFree.lean`; about 1,200 lines). The environment of an inner functor changes with each call of the outer one, so its signature has to stay right when hidden types become known.
+
+* `stable_signature`: one signature is right under *every replacement* of the types in scope. The overlay is over all pairs of a replacement by closed types and a type of the body. (Overlaying with one fresh type for each difference is not enough: it forgets which of the new types an open type may mention.)
+* `free_signature`: everything that a program stands for has a description without programs in it (`DenS`, `Rep`), if its functors can be called (`Live`). `program_signature`: this is so for programs whose signatures have no functor fields.
+* `Rep.call`: calls by such a signature give what typing the body again gives, described in the same way. `Rep.subst`: descriptions stay right under replacements.
+
 What is still missing:
 
-* If the *result* of a functor contains a functor, the signature contains the definition of that one. It has a signature as well, by the same theorem, but the two have not been combined into one that is free
-  of definitions.
-* That a whole program is typable with signatures if and only if it is with definitions is not stated in Lean. It should follow, since the rules use a functor in no other way than by calling it.
+* Signatures with functor fields. A functor type `(X : S) -> T` where `T` mentions a type that does not exist cannot be called, and may become callable when a rest becomes known. `Live` excludes this; which programs have it is not settled.
+* A type system that uses descriptions throughout, with a proof that it accepts the same programs. The rules use a functor only by calling it.
 
 ### The algorithm
 `principal` computes the scheme or says that there is none (`principal_some`, `principal_none`); `typable` decides typing. About 4,800 lines: `OneML/Unify.lean` (equations), `Answers.lean`, `InferTools`, `InferMatch`, `InferSelf`, `InferCall`,
@@ -233,8 +238,9 @@ The answer is in signatures with abstract types and rests, and functors that mak
 Not obtained: Russo, *First-class structures for Standard ML* (2000). Not searched: theses after 2020, other than Blaudeau's.
 
 ## Next
-1. Signatures for functors that return functors, free of definitions; and the equivalence for whole programs.
-2. Look further for earlier uses of anti-unification to prove principal types.
+1. A type system with signatures only, for whole programs; signatures with functor fields.
+2. Effects: references, and the value restriction.
+3. Look further for earlier uses of anti-unification to prove principal types.
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.
