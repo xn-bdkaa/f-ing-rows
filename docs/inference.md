@@ -1,8 +1,8 @@
 # Can rows make inference for 1ML complete?
 
 Started 2026-12-26. Status (2026-12-27): with rests alone, no: counterexamples. With five rules about dropping, adding and including fields, every typable
-program has a principal type: **proved** in Lean, also with functors as values (`principalTypesF`, `OneML/FunctorsProof.lean`). Not proved: that the inference algorithm finds it, and
-that well-typed programs are safe. The rules cost little in the 1ML prototype.
+program has a principal type, also with functors as values, and does not go wrong: **proved** in Lean (`principalTypesF`, `OneML/FunctorsProof.lean`; `safe`,
+`OneML/FunctorsSafe.lean`). Not proved: that the inference algorithm finds the principal type. The rules cost little in the 1ML prototype.
 
 ## The question
 Rossberg's inference for 1ML is sound and incomplete. The paper (JFP, §7.2) names four causes: width subtyping, the scope of abstract types, the
@@ -156,9 +156,20 @@ functor in a module, passed to a functor and called there.
 programs have a type, and the types of everything small; it is not a type to print or to compile against. A version with functor signatures
 `∀α. S → ∃β. T` instead, and a proof that both accept the same programs, is open.
 
+### Safety
+`safe`: a program with a type does not go wrong when it runs, that is, it never calls something that is not a function and never takes a field that is not there.
+`safe_int`: if it has type `int` and ends, it gives an integer. Programs run without types (`eval`); sealing and dropping fields do nothing at run time.
+
+The proof (`OneML/FunctorsSafe.lean`, about 900 lines) gives every type a set of values as its meaning. An abstract type may mean *any* set, and a rest any condition on
+the other fields. A module that matches a signature is in the meaning of the signature, for the meaning that its own types have; this is where a functor type
+`(X : S) -> T`, defined as "some module of signature `T`", is justified: what is known about a functor passed as an argument is exactly that its calls give modules of `T`.
+
+* The language has no effects and no recursion. With references, open types of functors are safe only because functors are values (the value restriction); that is
+  argued, not proved.
+* The runs are of untyped programs. That programs have a translation to System Fω is shown by the prototype for its examples only.
+
 ### What it does not say
 * *No algorithm.* The scheme exists; that inference computes it is tested (below), not proved. So decidability of typing is not proved either.
-* *No safety.* The rules are not connected in Lean to `OneML/`, or to System Fω. The prototype checks its own output.
 * *A smaller language than 1ML.* The parameter of a functor is a module, not another functor directly (wrap it in a module). An unannotated parameter cannot be, or
   contain, a functor (as in 1ML). A rest cannot stand for functors, though `OneML/` allows it for declared rests. Abstract types of a signature are declared at its top,
   not in nested signatures. No pure functions, type constructors, recursive types or sums.
@@ -194,9 +205,8 @@ Not obtained: Russo, *First-class structures for Standard ML* (2000). Not search
 
 ## Next
 1. Functor signatures instead of definitions in the scheme (see "The price").
-2. Safety: translate the language to the target of `OneML/` (System Fω with rows), and prove the result well-typed.
-3. The algorithm: prove that inference computes the scheme.
-4. Look further for earlier uses of anti-unification to prove principal types.
+2. The algorithm: prove that inference computes the scheme.
+3. Look further for earlier uses of anti-unification to prove principal types.
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.

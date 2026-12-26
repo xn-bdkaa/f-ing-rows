@@ -34,7 +34,7 @@ inductive Over : (I → Den) → Den → Prop where
   | sm {f} (t : I → Ty) (h : ∀ i, f i = .sm (t i)) : Over f (.sm (merge L φ t))
   | mod {f} (r : I → Ty) (b : I → Den) {b' : Den} (h : ∀ i, f i = .mod (r i) (b i)) (hb : Over b b') : Over f (.mod (merge L φ r) b')
   | fct {f} (s : SigF) (e : ExpF) (Γ : I → Den) {Γ' : Den} (hs : s.All L) (he : e.All L) (h : ∀ i, f i = .fct s e (Γ i)) (hΓ : Over Γ Γ') : Over f (.fct s e Γ')
-  | poly {f} (e : ExpF) (Γ : I → Den) {Γ' : Den} (he : e.All L) (h : ∀ i, f i = .poly e (Γ i)) (hΓ : Over Γ Γ') : Over f (.poly e Γ')
+  | poly {f} (e : ExpF) (Γ a : I → Den) {Γ' a' : Den} (he : e.All L) (h : ∀ i, f i = .poly e (Γ i) (a i)) (hΓ : Over Γ Γ') (ha : Over a a') : Over f (.poly e Γ' a')
   | nil {f} (h : ∀ i, f i = .nil) : Over f .nil
   | bind {f} (d Γ : I → Den) {d' Γ' : Den} (h : ∀ i, f i = .bind (d i) (Γ i)) (hd : Over d d') (hΓ : Over Γ Γ') : Over f (.bind d' Γ')
   | field {f} (l : String) (d b : I → Den) {d' b' : Den} (hl : l ∈ L) (h : ∀ i, f i = .field l (d i) (b i)) (hd : Over d d') (hb : Over b b') :
@@ -47,7 +47,7 @@ theorem Over.labels {f : I → Den} {d : Den} (h : Over L φ f d) : (∀ i, (f i
     rcases List.mem_cons.mp h' with rfl | h'
     · exact hl
     · exact ihb.2 l' h'
-  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ h _ | nil h | bind _ _ h _ _ => exact ⟨fun i => by simp [h i, Den.labels], fun l h' => by simp [Den.labels] at h'⟩
+  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | bind _ _ h _ _ => exact ⟨fun i => by simp [h i, Den.labels], fun l h' => by simp [Den.labels] at h'⟩
 
 theorem Over.wf {K : List Kind} (hv : Valid L φ K) {f : I → Den} {d : Den} (h : Over L φ f d) : (∀ i, (f i).WF K) → d.WF K := by
   induction h with
@@ -58,7 +58,9 @@ theorem Over.wf {K : List Kind} (hv : Valid L φ K) {f : I → Den} {d : Den} (h
     exact ⟨merge_WF hv r _ hb.labels.2 fun i => by have := (hw i).1; rwa [hb.labels.1 i] at this, ih fun i => (hw i).2⟩
   | fct s e Γ hs he h _ ih => intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
                               exact ⟨(hw pick).1, ih fun i => (hw i).2⟩
-  | poly e Γ he h _ ih => intro hw; exact ih fun i => by have := hw i; rwa [h i] at this
+  | poly e Γ a he h _ _ ih iha =>
+    intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
+    exact ⟨ih fun i => (hw i).1, iha fun i => (hw i).2⟩
   | nil h => exact fun _ => trivial
   | bind d Γ h _ _ ihd ihΓ =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
@@ -75,7 +77,9 @@ theorem Over.agree {K : List Kind} {φ' : (I → Ty) → Ty} (ha : Agree L K φ 
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
     rw [← ha r (.row _) hb.labels.2 fun i => by have := (hw i).1; rwa [hb.labels.1 i] at this]; exact .mod r b h (ih fun i => (hw i).2)
   | fct s e Γ hs he h _ ih => intro hw; exact .fct s e Γ hs he h (ih fun i => by have := hw i; rw [h i] at this; exact this.2)
-  | poly e Γ he h _ ih => intro hw; exact .poly e Γ he h (ih fun i => by have := hw i; rwa [h i] at this)
+  | poly e Γ a he h _ _ ih iha =>
+    intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
+    exact .poly e Γ a he h (ih fun i => (hw i).1) (iha fun i => (hw i).2)
   | nil h => intro _; exact .nil h
   | bind d Γ h _ _ ihd ihΓ =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
@@ -90,7 +94,7 @@ theorem Over.change (φ' : (I → Ty) → Ty) {f : I → Den} {d : Den} (h : Ove
   | sm t h => exact ⟨_, .sm t h⟩
   | mod r b h _ ih => obtain ⟨_, h'⟩ := ih; exact ⟨_, .mod r b h h'⟩
   | fct s e Γ hs he h _ ih => obtain ⟨_, h'⟩ := ih; exact ⟨_, .fct s e Γ hs he h h'⟩
-  | poly e Γ he h _ ih => obtain ⟨_, h'⟩ := ih; exact ⟨_, .poly e Γ he h h'⟩
+  | poly e Γ a he h _ _ ih iha => obtain ⟨_, h₁⟩ := ih; obtain ⟨_, h₂⟩ := iha; exact ⟨_, .poly e Γ a he h h₁ h₂⟩
   | nil h => exact ⟨_, .nil h⟩
   | bind d Γ h _ _ ihd ihΓ => obtain ⟨_, h₁⟩ := ihd; obtain ⟨_, h₂⟩ := ihΓ; exact ⟨_, .bind d Γ h h₁ h₂⟩
   | field l d b hl h _ _ ihd ihb => obtain ⟨_, h₁⟩ := ihd; obtain ⟨_, h₂⟩ := ihb; exact ⟨_, .field l d b hl h h₁ h₂⟩
@@ -101,7 +105,7 @@ theorem Over.eq {f : I → Den} {d : Den} (h : Over L φ f d) : ∀ {d' : Den}, 
     intro d' h'
     cases h' with
     | sm t' h' => rw [show t = t' from funext fun i => Den.sm.inj ((h i).symm.trans (h' i))]
-    | mod _ _ h' _ | fct _ _ _ _ _ h' _ | poly _ _ _ h' _ | nil h' | bind _ _ h' _ _ | field _ _ _ _ h' _ _ => have := (h pick).symm.trans (h' pick); cases this
+    | mod _ _ h' _ | fct _ _ _ _ _ h' _ | poly _ _ _ _ h' _ _ | nil h' | bind _ _ h' _ _ | field _ _ _ _ h' _ _ => have := (h pick).symm.trans (h' pick); cases this
   | mod r b h _ ih =>
     intro d' h'
     cases h' with
@@ -110,7 +114,7 @@ theorem Over.eq {f : I → Den} {d : Den} (h : Over L φ f d) : ∀ {d' : Den}, 
       obtain rfl : r = r₂ := funext fun i => (e i).1
       obtain rfl : b = b₂ := funext fun i => (e i).2
       rw [ih hb]
-    | sm _ h' | fct _ _ _ _ _ h' _ | poly _ _ _ h' _ | nil h' | bind _ _ h' _ _ | field _ _ _ _ h' _ _ => have := (h pick).symm.trans (h' pick); cases this
+    | sm _ h' | fct _ _ _ _ _ h' _ | poly _ _ _ _ h' _ _ | nil h' | bind _ _ h' _ _ | field _ _ _ _ h' _ _ => have := (h pick).symm.trans (h' pick); cases this
   | fct s e Γ _ _ h _ ih =>
     intro d' h'
     cases h' with
@@ -119,21 +123,22 @@ theorem Over.eq {f : I → Den} {d : Den} (h : Over L φ f d) : ∀ {d' : Den}, 
       obtain rfl : Γ = Γ₂ := funext fun i => (e i).2.2
       obtain ⟨rfl, rfl, _⟩ := e pick
       rw [ih hb]
-    | sm _ h' | mod _ _ h' _ | poly _ _ _ h' _ | nil h' | bind _ _ h' _ _ | field _ _ _ _ h' _ _ => have := (h pick).symm.trans (h' pick); cases this
-  | poly e Γ _ h _ ih =>
+    | sm _ h' | mod _ _ h' _ | poly _ _ _ _ h' _ _ | nil h' | bind _ _ h' _ _ | field _ _ _ _ h' _ _ => have := (h pick).symm.trans (h' pick); cases this
+  | poly e Γ a _ h _ _ ih iha =>
     intro d' h'
     cases h' with
-    | poly e₂ Γ₂ _ h' hb =>
-      have e : ∀ i, e = e₂ ∧ Γ i = Γ₂ i := fun i => Den.poly.inj ((h i).symm.trans (h' i))
-      obtain rfl : Γ = Γ₂ := funext fun i => (e i).2
+    | poly e₂ Γ₂ a₂ _ h' hb hc =>
+      have e : ∀ i, e = e₂ ∧ Γ i = Γ₂ i ∧ a i = a₂ i := fun i => Den.poly.inj ((h i).symm.trans (h' i))
+      obtain rfl : Γ = Γ₂ := funext fun i => (e i).2.1
+      obtain rfl : a = a₂ := funext fun i => (e i).2.2
       obtain ⟨rfl, _⟩ := e pick
-      rw [ih hb]
+      rw [ih hb, iha hc]
     | sm _ h' | mod _ _ h' _ | fct _ _ _ _ _ h' _ | nil h' | bind _ _ h' _ _ | field _ _ _ _ h' _ _ => have := (h pick).symm.trans (h' pick); cases this
   | nil h =>
     intro d' h'
     cases h' with
     | nil _ => rfl
-    | sm _ h' | mod _ _ h' _ | fct _ _ _ _ _ h' _ | poly _ _ _ h' _ | bind _ _ h' _ _ | field _ _ _ _ h' _ _ => have := (h pick).symm.trans (h' pick); cases this
+    | sm _ h' | mod _ _ h' _ | fct _ _ _ _ _ h' _ | poly _ _ _ _ h' _ _ | bind _ _ h' _ _ | field _ _ _ _ h' _ _ => have := (h pick).symm.trans (h' pick); cases this
   | bind d Γ h _ _ ihd ihΓ =>
     intro d' h'
     cases h' with
@@ -142,7 +147,7 @@ theorem Over.eq {f : I → Den} {d : Den} (h : Over L φ f d) : ∀ {d' : Den}, 
       obtain rfl : d = d₂ := funext fun i => (e i).1
       obtain rfl : Γ = Γ₂ := funext fun i => (e i).2
       rw [ihd h₁, ihΓ h₂]
-    | sm _ h' | mod _ _ h' _ | fct _ _ _ _ _ h' _ | poly _ _ _ h' _ | nil h' | field _ _ _ _ h' _ _ => have := (h pick).symm.trans (h' pick); cases this
+    | sm _ h' | mod _ _ h' _ | fct _ _ _ _ _ h' _ | poly _ _ _ _ h' _ _ | nil h' | field _ _ _ _ h' _ _ => have := (h pick).symm.trans (h' pick); cases this
   | field l d b _ h _ _ ihd ihb =>
     intro d' h'
     cases h' with
@@ -152,7 +157,7 @@ theorem Over.eq {f : I → Den} {d : Den} (h : Over L φ f d) : ∀ {d' : Den}, 
       obtain rfl : b = b₂ := funext fun i => (e i).2.2
       obtain ⟨rfl, _⟩ := e pick
       rw [ihd h₁, ihb h₂]
-    | sm _ h' | mod _ _ h' _ | fct _ _ _ _ _ h' _ | poly _ _ _ h' _ | nil h' | bind _ _ h' _ _ => have := (h pick).symm.trans (h' pick); cases this
+    | sm _ h' | mod _ _ h' _ | fct _ _ _ _ _ h' _ | poly _ _ _ _ h' _ _ | nil h' | bind _ _ h' _ _ => have := (h pick).symm.trans (h' pick); cases this
 
 /-! ## Parts of an overlay -/
 
@@ -165,7 +170,7 @@ theorem Over.look {f : I → Den} {d : Den} (h : Over L φ f d) (l : String) :
     · rcases ihb with ⟨h₁, h₂⟩ | ⟨g, g', h₁, h₂, h₃⟩
       · exact .inl ⟨fun i => by rw [h i]; simp [Den.look, e, h₁ i], by simp [Den.look, e, h₂]⟩
       · exact .inr ⟨g, g', fun i => by rw [h i]; simp [Den.look, e, h₁ i], by simp [Den.look, e, h₂], h₃⟩
-  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ h _ | nil h | bind _ _ h _ _ => exact .inl ⟨fun i => by rw [h i]; rfl, rfl⟩
+  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | bind _ _ h _ _ => exact .inl ⟨fun i => by rw [h i]; rfl, rfl⟩
 
 theorem Over.get {f : I → Den} {d : Den} (h : Over L φ f d) : ∀ (x : Nat),
     ((∀ i, (f i).get x = none) ∧ d.get x = none) ∨ ∃ g g', (∀ i, (f i).get x = some (g i)) ∧ d.get x = some g' ∧ Over L φ g g' := by
@@ -178,7 +183,7 @@ theorem Over.get {f : I → Den} {d : Den} (h : Over L φ f d) : ∀ (x : Nat),
       rcases ihΓ x with ⟨h₁, h₂⟩ | ⟨g, g', h₁, h₂, h₃⟩
       · exact .inl ⟨fun i => by rw [h i]; exact h₁ i, h₂⟩
       · exact .inr ⟨g, g', fun i => by rw [h i]; exact h₁ i, h₂, h₃⟩
-  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ h _ | nil h | field _ _ _ _ h _ _ => intro x; exact .inl ⟨fun i => by rw [h i]; rfl, rfl⟩
+  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | field _ _ _ _ h _ _ => intro x; exact .inl ⟨fun i => by rw [h i]; rfl, rfl⟩
 
 theorem Over.without {f : I → Den} {d : Den} (h : Over L φ f d) (l : String) : Over L φ (fun i => (f i).without l) (d.without l) := by
   induction h with
@@ -189,18 +194,18 @@ theorem Over.without {f : I → Den} {d : Den} (h : Over L φ f d) (l : String) 
   | sm t h => exact .sm t fun i => by rw [h i]; rfl
   | mod r b h hb _ => exact .mod r b (fun i => by rw [h i]; rfl) hb
   | fct s e Γ hs he h hΓ _ => exact .fct s e Γ hs he (fun i => by rw [h i]; rfl) hΓ
-  | poly e Γ he h hΓ _ => exact .poly e Γ he (fun i => by rw [h i]; rfl) hΓ
+  | poly e Γ a he h hΓ ha _ _ => exact .poly e Γ a he (fun i => by rw [h i]; rfl) hΓ ha
   | nil h => exact .nil fun i => by rw [h i]; rfl
   | bind d Γ h hd hΓ _ _ => exact .bind d Γ (fun i => by rw [h i]; rfl) hd hΓ
 
 theorem Over.nil_iff {f : I → Den} {d : Den} (h : Over L φ f d) (i : I) : f i = .nil ↔ d = .nil := by
   cases h with
   | nil h => simp [h i]
-  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ h _ | bind _ _ h _ _ | field _ _ _ _ h _ _ => simp [h i]
+  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | bind _ _ h _ _ | field _ _ _ _ h _ _ => simp [h i]
 
 theorem Over.small_iff {f : I → Den} {d : Den} (h : Over L φ f d) (i : I) : (f i).IsSmall ↔ d.IsSmall := by
   cases h with
-  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ h _ | nil h | bind _ _ h _ _ | field _ _ _ _ h _ _ => simp [h i, Den.IsSmall]
+  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | bind _ _ h _ _ | field _ _ _ _ h _ _ => simp [h i, Den.IsSmall]
 
 theorem Over.isMod {f : I → Den} {d : Den} (h : Over L φ f d) {r : I → Ty} {b : I → Den} (hm : ∀ i, (f i).IsMod (r i) (b i)) :
     ∃ b', Over L φ b b' ∧ d.IsMod (merge L φ r) b' := by
@@ -219,7 +224,7 @@ theorem Over.isMod {f : I → Den} {d : Den} (h : Over L φ f d) {r : I → Ty} 
     obtain rfl : r₂ = r := funext fun i => (e i).1
     obtain rfl : b₂ = b := funext fun i => (e i).2.1
     exact ⟨_, hb, .inr ⟨rfl, fun h => (e pick).2.2 ((hb.nil_iff pick).mpr h)⟩⟩
-  | fct _ _ _ _ _ h _ | poly _ _ _ h _ | nil h | bind _ _ h _ _ | field _ _ _ _ h _ _ =>
+  | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | bind _ _ h _ _ | field _ _ _ _ h _ _ =>
     rcases hm pick with ⟨h', _⟩ | ⟨h', _⟩ <;> (rw [h pick] at h'; cases h')
 
 theorem Over.mk {b : I → Den} {b' : Den} (h : Over L φ b b') {f : I → Den} {r : I → Ty} (hm : ∀ i, (f i).IsMod (r i) (b i)) :
@@ -240,7 +245,14 @@ theorem Over.small {f : I → Den} {d : Den} (h : Over L φ f d) {t : I → Ty} 
   cases h with
   | sm t' h => rw [show t = t' from funext fun i => by have := ht i; rw [h i] at this; simpa [Den.small] using this.symm]; rfl
   | mod r b h _ => rw [show t = fun i => .rcd (r i) from funext fun i => by have := ht i; rw [h i] at this; simpa [Den.small] using this.symm, merge_rcd]; rfl
-  | fct _ _ _ _ _ h _ | poly _ _ _ h _ | nil h | bind _ _ h _ _ | field _ _ _ _ h _ _ => have := ht pick; rw [h pick] at this; cases this
+  | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | bind _ _ h _ _ | field _ _ _ _ h _ _ => have := ht pick; rw [h pick] at this; cases this
+
+theorem Over.view {f : I → Den} {d : Den} (h : Over L φ f d) {t : I → Ty} (ht : ∀ i, (f i).view = some (t i)) : d.view = some (merge L φ t) := by
+  cases h with
+  | poly e Γ a he h _ ha => exact ha.small fun i => by have := ht i; rwa [h i] at this
+  | sm t' h => exact (Over.sm t' h).small fun i => by have := ht i; rw [h i] at this ⊢; exact this
+  | mod r b h hb => exact (Over.mod r b h hb).small fun i => by have := ht i; rw [h i] at this ⊢; exact this
+  | fct _ _ _ _ _ h _ | nil h | bind _ _ h _ _ | field _ _ _ _ h _ _ => have := ht pick; rw [h pick] at this; cases this
 
 end
 
@@ -257,20 +269,20 @@ theorem WF.weaken {K : List Kind} (ms : List Kind) : ∀ {d : Den}, d.WF K → d
   | .sm _, h => Ty.WF.weaken ms h
   | .mod _ _, h => ⟨Ty.WF.weaken ms h.1, h.2.weaken ms⟩
   | .fct _ _ Γ, h => ⟨h.1, WF.weaken (d := Γ) ms h.2⟩
-  | .poly _ Γ, h => WF.weaken (d := Γ) ms h
+  | .poly _ _ _, h => ⟨h.1.weaken ms, h.2.weaken ms⟩
   | .nil, _ => trivial
   | .bind _ _, h => ⟨h.1.weaken ms, h.2.weaken ms⟩
   | .field _ _ _, h => ⟨h.1, h.2.1.weaken ms, h.2.2.weaken ms⟩
 
 theorem subst_labels (s : Nat → Ty) : ∀ d : Den, (d.subst s).labels = d.labels
   | .field l _ b => by simp only [subst, labels, subst_labels s b]
-  | .sm _ | .mod _ _ | .fct _ _ _ | .poly _ _ | .nil | .bind _ _ => rfl
+  | .sm _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .bind _ _ => rfl
 
 theorem subst_WF {K K' : List Kind} {s : Nat → Ty} (hs : ∀ i k, K[i]? = some k → (s i).WF K' k) : ∀ {d : Den}, d.WF K → (d.subst s).WF K'
   | .sm _, h => Ty.subst_WF hs h
   | .mod _ b, h => ⟨by rw [subst_labels]; exact Ty.subst_WF hs h.1, subst_WF hs h.2⟩
   | .fct _ _ Γ, h => ⟨h.1, subst_WF (d := Γ) hs h.2⟩
-  | .poly _ Γ, h => subst_WF (d := Γ) hs h
+  | .poly _ _ _, h => ⟨subst_WF hs h.1, subst_WF hs h.2⟩
   | .nil, _ => trivial
   | .bind _ _, h => ⟨subst_WF hs h.1, subst_WF hs h.2⟩
   | .field _ _ _, h => ⟨by rw [subst_labels]; exact h.1, subst_WF hs h.2.1, subst_WF hs h.2.2⟩
@@ -281,38 +293,45 @@ theorem small_WF {K : List Kind} {d : Den} {t : Ty} (h : d.WF K) (h' : d.small =
   | mod _ _ => cases h'; exact Ty.WF.mono_row h.1 (by simp)
   | _ => cases h'
 
+theorem view_WF {K : List Kind} {d : Den} {t : Ty} (h : d.WF K) (h' : d.view = some t) : t.WF K .ty := by
+  cases d with
+  | poly _ _ a => exact small_WF (d := a) h.2 h'
+  | sm t => exact small_WF (d := .sm t) h h'
+  | mod r b => exact small_WF (d := .mod r b) h h'
+  | _ => cases h'
+
 theorem look_WF {K : List Kind} {l : String} {d' : Den} : ∀ {d : Den}, d.WF K → d.look l = some d' → d'.WF K
   | .field l' d b, h, h' => by
     by_cases e : l = l'
     · simp only [look, e, ite_true, Option.some.injEq] at h'; exact h' ▸ h.2.1
     · simp only [look, e, ite_false] at h'; exact look_WF h.2.2 h'
-  | .sm _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _, _, h | .nil, _, h | .bind _ _, _, h => by cases h
+  | .sm _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .bind _ _, _, h => by cases h
 
 theorem get_WF {K : List Kind} {d' : Den} : ∀ {Γ : Den} {x : Nat}, Γ.WF K → Γ.get x = some d' → d'.WF K
   | .bind _ _, 0, h, h' => by cases h'; exact h.1
   | .bind _ Γ, x + 1, h, h' => get_WF (Γ := Γ) (x := x) h.2 h'
-  | .sm _, _, _, h | .mod _ _, _, _, h | .fct _ _ _, _, _, h | .poly _ _, _, _, h | .nil, _, _, h | .field _ _ _, _, _, h => by cases h
+  | .sm _, _, _, h | .mod _ _, _, _, h | .fct _ _ _, _, _, h | .poly _ _ _, _, _, h | .nil, _, _, h | .field _ _ _, _, _, h => by cases h
 
 theorem mem_labels {l : String} : ∀ {d : Den}, (d.look l).isSome ↔ l ∈ d.labels
   | .field l' d b => by
     by_cases e : l = l'
     · simp [look, labels, e]
     · simp [look, labels, e, mem_labels (d := b)]
-  | .sm _ | .mod _ _ | .fct _ _ _ | .poly _ _ | .nil | .bind _ _ => by simp [look, labels]
+  | .sm _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .bind _ _ => by simp [look, labels]
 
 theorem without_labels {l l' : String} : ∀ {d : Den}, l' ∈ (d.without l).labels → l' ∈ d.labels
   | .field m d b, h => by
     by_cases e : l = m
     · simp only [without, e, ite_true] at h; exact List.mem_cons_of_mem _ h
     · simp only [without, e, ite_false, labels, List.mem_cons] at h ⊢; exact h.imp id without_labels
-  | .sm _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _, h | .nil, h | .bind _ _, h => h
+  | .sm _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .bind _ _, h => h
 
 theorem without_WF {K : List Kind} {l : String} : ∀ {d : Den}, d.WF K → (d.without l).WF K
   | .field m d b, h => by
     by_cases e : l = m
     · simp only [without, e, ite_true]; exact h.2.2
     · simp only [without, e, ite_false]; exact ⟨fun h' => h.1 (without_labels h'), h.2.1, without_WF h.2.2⟩
-  | .sm _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _, h | .nil, h | .bind _ _, h => h
+  | .sm _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .bind _ _, h => h
 
 end Den
 
@@ -334,7 +353,9 @@ theorem Over.subst {K ps ns : List Kind} {own : I → Nat → Ty} (hφ : Valid L
     rw [Den.subst, ← merge_subst hφ ho ho' r (.row _) hb.labels.2 fun i => by have := (hw i).1; rwa [hb.labels.1 i] at this]
     exact .mod _ _ (fun i => by rw [h i]; rfl) (ih fun i => (hw i).2)
   | fct s e Γ hs he h _ ih => intro hw; exact .fct s e _ hs he (fun i => by rw [h i]; rfl) (ih fun i => by have := hw i; rw [h i] at this; exact this.2)
-  | poly e Γ he h _ ih => intro hw; exact .poly e _ he (fun i => by rw [h i]; rfl) (ih fun i => by have := hw i; rwa [h i] at this)
+  | poly e Γ a he h _ _ ih iha =>
+    intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
+    exact .poly e _ _ he (fun i => by rw [h i]; rfl) (ih fun i => (hw i).1) (iha fun i => (hw i).2)
   | nil h => intro _; exact .nil fun i => by rw [h i]; rfl
   | bind d Γ h _ _ ihd ihΓ =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
@@ -350,7 +371,9 @@ theorem Over.proj {K : List Kind} (i : I) {f : I → Den} {d : Den} (h : Over L 
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
     rw [merge_proj i r _ fun i => by have := (hw i).1; rwa [hb.labels.1 i] at this, ih fun i => (hw i).2, h i]
   | fct s e Γ _ _ h _ ih => intro hw; rw [ih fun i => by have := hw i; rw [h i] at this; exact this.2, h i]
-  | poly e Γ _ h _ ih => intro hw; rw [ih fun i => by have := hw i; rwa [h i] at this, h i]
+  | poly e Γ a _ h _ _ ih iha =>
+    intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
+    rw [ih fun i => (hw i).1, iha fun i => (hw i).2, h i]
   | nil h => intro _; rw [h i]
   | bind d Γ h _ _ ihd ihΓ =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
@@ -384,12 +407,15 @@ theorem Over.questions {K : List Kind} {f : I → Den} {d : Den} (h : Over L φ 
     refine ⟨F, hF, fun u s φ hu hs d hd => ?_⟩
     obtain ⟨Γ₂, hΓ₂⟩ := hΓ.change u
     rw [← (Over.fct s₀ e Γ hs₀ he h hΓ₂).eq hd]; exact .fct s₀ e Γ hs₀ he h (h' u s φ hu hs _ hΓ₂)
-  | poly e Γ he h hΓ ih =>
-    intro hw
-    obtain ⟨F, hF, h'⟩ := ih fun i => by have := hw i; rwa [h i] at this
-    refine ⟨F, hF, fun u s φ hu hs d hd => ?_⟩
+  | poly e d Γ he h hd hΓ ihd ihΓ =>
+    intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
+    obtain ⟨F, hF, h₁⟩ := ihd fun i => (hw i).1
+    obtain ⟨G, hG, h₂⟩ := ihΓ fun i => (hw i).2
+    refine ⟨F ++ G, fun g hg => (List.mem_append.mp hg).elim (hF g) (hG g), fun u s φ hu hs d₀ hd₀ => ?_⟩
+    obtain ⟨d₂, hd₂⟩ := hd.change u
     obtain ⟨Γ₂, hΓ₂⟩ := hΓ.change u
-    rw [← (Over.poly e Γ he h hΓ₂).eq hd]; exact .poly e Γ he h (h' u s φ hu hs _ hΓ₂)
+    rw [← (Over.poly e d Γ he h hd₂ hΓ₂).eq hd₀]
+    exact .poly e d Γ he h (h₁ u s φ hu (fun g hg => hs g (List.mem_append_left _ hg)) _ hd₂) (h₂ u s φ hu (fun g hg => hs g (List.mem_append_right _ hg)) _ hΓ₂)
   | nil h => intro _; exact ⟨[], by simp, fun u s φ _ _ d hd => by rw [← (Over.nil h).eq hd]; exact .nil h⟩
   | bind d Γ h hd hΓ ihd ihΓ =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this

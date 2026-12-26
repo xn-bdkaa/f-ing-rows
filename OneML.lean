@@ -33,3 +33,4 @@ import OneML.PrincipalProof
 import OneML.Functors
 import OneML.FunctorsOver
 import OneML.FunctorsProof
+import OneML.FunctorsSafe

@@ -71,8 +71,8 @@ inductive Den where
   | mod (r : Ty) (big : Den)
   /-- a functor: signature, body, environment -/
   | fct (s : SigF) (e : ExpF) (Γ : Den)
-  /-- a name bound to a value: typed again at each use -/
-  | poly (e : ExpF) (Γ : Den)
+  /-- a name bound to a value: typed again at each use; `a` is one of its types, for paths `x.t` -/
+  | poly (e : ExpF) (Γ a : Den)
   | nil
   /-- in environments -/
   | bind (d Γ : Den)
@@ -85,7 +85,7 @@ def subst (s : Nat → Ty) : Den → Den
   | sm t => sm (t.subst s)
   | mod r b => mod (r.subst s) (b.subst s)
   | fct g e Γ => fct g e (Γ.subst s)
-  | poly e Γ => poly e (Γ.subst s)
+  | poly e Γ a => poly e (Γ.subst s) (a.subst s)
   | nil => nil
   | bind d Γ => bind (d.subst s) (Γ.subst s)
   | field l d b => field l (d.subst s) (b.subst s)
@@ -94,7 +94,7 @@ def fillIn (s : Nat → Ty) : Den → Den
   | sm t => sm (t.fillIn s)
   | mod r b => mod (r.fillIn s) (b.fillIn s)
   | fct g e Γ => fct g e (Γ.fillIn s)
-  | poly e Γ => poly e (Γ.fillIn s)
+  | poly e Γ a => poly e (Γ.fillIn s) (a.fillIn s)
   | nil => nil
   | bind d Γ => bind (d.fillIn s) (Γ.fillIn s)
   | field l d b => field l (d.fillIn s) (b.fillIn s)
@@ -120,7 +120,7 @@ def WF (K : List Kind) : Den → Prop
   | sm t => t.WF K .ty
   | mod r b => r.WF K (.row b.labels) ∧ b.WF K
   | fct s _ Γ => s.WF ∧ Γ.WF K
-  | poly _ Γ => Γ.WF K
+  | poly _ Γ a => Γ.WF K ∧ a.WF K
   | nil => True
   | bind d Γ => d.WF K ∧ Γ.WF K
   | field l d b => l ∉ b.labels ∧ d.WF K ∧ b.WF K
@@ -133,6 +133,11 @@ def small : Den → Option Ty
   | sm t => some t
   | mod r _ => some (.rcd r)
   | _ => none
+
+/-- What paths see of a name -/
+def view : Den → Option Ty
+  | poly _ _ a => a.small
+  | d => d.small
 
 def IsSmall : Den → Prop
   | sm _ => True
@@ -160,40 +165,36 @@ structure Rel where
 def Rel.Le (R R' : Rel) : Prop :=
   (∀ e K Γ ns d, R.has e K Γ ns d → R'.has e K Γ ns d) ∧ ∀ s K Γ d own, R.mat s K Γ d own → R'.mat s K Γ d own
 
-section
-variable (R : Rel)
-
-/-- The small types that a name can have -/
-def entryOf : Den → Entry
-  | .poly e Γ => .val fun K t => ∃ d, R.has e K Γ [] d ∧ d.small = some t
-  | d => .val fun _ t => d.small = some t
-
+/-- The environment as written types see it -/
 def envOf : Den → Env
-  | .bind d Γ => entryOf R d :: envOf Γ
+  | .bind d Γ => .val (fun _ t => d.view = some t) :: envOf Γ
   | _ => []
 
 /-- `d` is what a parameter of signature `s` stands for, with abstract types numbered from `K.length`. -/
 def SelfF (s : SigF) (K : List Kind) (Γ : Den) (d : Den) : Prop :=
   let own := fun i => Ty.con (K.length + i)
-  ∃ r, s.sig.Self K (envOf R Γ) own (.rcd r) ∧ d.IsMod r (s.funs (.bind (typesOf s.sig own) Γ)) ∧ d.WF (K ++ s.kinds)
+  ∃ r, s.sig.Self K (envOf Γ) own (.rcd r) ∧ d.IsMod r (s.funs (.bind (typesOf s.sig own) Γ)) ∧ d.WF (K ++ s.kinds)
+
+section
+variable (R : Rel)
 
 /-- Calling a functor: the argument matches, and the body has a type; the parameters are filled in there. -/
 def Call (F : Den) (K : List Kind) (a : Den) (ns : List Kind) (d : Den) : Prop :=
-  ∃ s e Γ, F = .fct s e Γ ∧ ∃ own p b, R.mat s K Γ a own ∧ SelfF R s K Γ p ∧ R.has e (K ++ s.kinds) (.bind p Γ) ns b ∧
+  ∃ s e Γ, F = .fct s e Γ ∧ ∃ own p b, R.mat s K Γ a own ∧ SelfF s K Γ p ∧ R.has e (K ++ s.kinds) (.bind p Γ) ns b ∧
     d = b.subst (fill K.length s.kinds.length own)
 
 /-- Functor fields match if they can be called with any argument of the expected signature, and the result matches. -/
 def MatFuns (K : List Kind) (Γ big : Den) : SigF → Prop
   | .base _ => True
-  | .func l a b s => (∃ F p ms d own, big.look l = some F ∧ a.WF ∧ b.WF ∧ SelfF R a K Γ p ∧ Call R F (K ++ a.kinds) p ms d ∧
+  | .func l a b s => (∃ F p ms d own, big.look l = some F ∧ a.WF ∧ b.WF ∧ SelfF a K Γ p ∧ Call R F (K ++ a.kinds) p ms d ∧
       R.mat b (K ++ a.kinds ++ ms) (.bind p Γ) d own) ∧ MatFuns K Γ big s
 
 def Step : Rel where
-  mat s K Γ d own := ∃ r big, d.IsMod r big ∧ s.sig.Match K (envOf R Γ) (.rcd r) own ∧
+  mat s K Γ d own := ∃ r big, d.IsMod r big ∧ s.sig.Match K (envOf Γ) (.rcd r) own ∧
     (s.sig.rest.isSome → ∀ l ∈ big.labels, l ∈ s.funLabels) ∧ MatFuns R K (.bind (typesOf s.sig own) Γ) big s
   has e K Γ ns d :=
     match e with
-    | .var x => ns = [] ∧ ∃ E, Γ.get x = some E ∧ ((∃ e Γ₀, E = .poly e Γ₀ ∧ R.has e K Γ₀ [] d) ∨ ((∀ e Γ₀, E ≠ .poly e Γ₀) ∧ d = E))
+    | .var x => ns = [] ∧ ∃ E, Γ.get x = some E ∧ ((∃ e Γ₀ a, E = .poly e Γ₀ a ∧ R.has e K Γ₀ [] d) ∨ ((∀ e Γ₀ a, E ≠ .poly e Γ₀ a) ∧ d = E))
     | .int => ns = [] ∧ d = .sm .int
     | .bool => ns = [] ∧ d = .sm .bool
     | .lam e => ns = [] ∧ ∃ a b ms, d = .sm (.arr a b) ∧ a.WF K .ty ∧ R.has e K (.bind (.sm a) Γ) ms (.sm b) ∧ b.WF K .ty
@@ -206,12 +207,12 @@ def Step : Rel where
         ((∃ t r', r = r'.insert l t ∧ r'.WF K (.row (l :: big.labels)) ∧ t.WF K .ty ∧ d.IsMod r' big) ∨
           ((big.look l).isSome ∧ d.IsMod r (big.without l)))
     | .dot e l => ns = [] ∧ ∃ m r big ms, R.has e K Γ ms m ∧ m.IsMod r big ∧ m.WF K ∧ ((∃ t, r.look l = some t ∧ d = .sm t) ∨ big.look l = some d)
-    | .typ w => ns = [] ∧ ∃ a, d = .sm (.typ a) ∧ w.Is K (envOf R Γ) (fun _ => .nil) a ∧ a.WF K .ty
-    | .seal e s => ns = s.kinds ∧ s.WF ∧ ∃ a own ms, R.has e K Γ ms a ∧ a.WF K ∧ R.mat s K Γ a own ∧ SelfF R s K Γ d
-    | .any s => ns = s.kinds ∧ s.WF ∧ SelfF R s K Γ d
-    | .fn s e => ns = [] ∧ d = .fct s e Γ ∧ s.WF ∧ ∃ p ms b, SelfF R s K Γ p ∧ R.has e (K ++ s.kinds) (.bind p Γ) ms b
+    | .typ w => ns = [] ∧ ∃ a, d = .sm (.typ a) ∧ w.Is K (envOf Γ) (fun _ => .nil) a ∧ a.WF K .ty
+    | .seal e s => ns = s.kinds ∧ s.WF ∧ ∃ a own ms, R.has e K Γ ms a ∧ a.WF K ∧ R.mat s K Γ a own ∧ SelfF s K Γ d
+    | .any s => ns = s.kinds ∧ s.WF ∧ SelfF s K Γ d
+    | .fn s e => ns = [] ∧ d = .fct s e Γ ∧ s.WF ∧ ∃ p ms b, SelfF s K Γ p ∧ R.has e (K ++ s.kinds) (.bind p Γ) ms b
     | .let_ e e' =>
-      if e.isValue then (∃ a, R.has e K Γ [] a) ∧ R.has e' K (.bind (.poly e Γ) Γ) ns d
+      if e.isValue then ∃ a, R.has e K Γ [] a ∧ R.has e' K (.bind (.poly e Γ a) Γ) ns d
       else ∃ ms a ns', ns = ms ++ ns' ∧ R.has e K Γ ms a ∧ R.has e' (K ++ ms) (.bind a Γ) ns' d
 
 end
@@ -237,64 +238,17 @@ def PrincipalTypesF : Prop :=
 
 /-! ## The rules are monotone, so `Typing` is a fixed point -/
 
-def Env.Le (Γ Γ' : Env) : Prop := ∀ (x : Nat) (S : List Kind → Ty → Prop), Γ[x]? = some (Entry.val S) → ∃ S', Γ'[x]? = some (Entry.val S') ∧ ∀ K t, S K t → S' K t
-
-theorem Is_mono {Γ Γ' : Env} (h : Env.Le Γ Γ') {K : List Kind} {own : Nat → Ty} : ∀ (w : WTy) {t : Ty}, w.Is K Γ own t → w.Is K Γ' own t
-  | .int, _, h' | .bool, _, h' | .own _, _, h' | .nil, _, h' => h'
-  | .path x _, _, ⟨S, u, h₁, h₂, h₃⟩ => by obtain ⟨S', h₄, h₅⟩ := h x S h₁; exact ⟨S', u, h₄, h₅ _ _ h₂, h₃⟩
-  | .arr a b, _, ⟨t₁, t₂, e, h₁, h₂⟩ => ⟨t₁, t₂, e, Is_mono h a h₁, Is_mono h b h₂⟩
-  | .typ a, _, ⟨t₁, e, h₁⟩ => ⟨t₁, e, Is_mono h a h₁⟩
-  | .rcd a, _, ⟨t₁, e, h₁⟩ => ⟨t₁, e, Is_mono h a h₁⟩
-  | .cons _ a b, _, ⟨t₁, t₂, e, h₁, h₂⟩ => ⟨t₁, t₂, e, Is_mono h a h₁, Is_mono h b h₂⟩
-
-theorem Row_mono {Γ Γ' : Env} (h : Env.Le Γ Γ') {K : List Kind} {own : Nat → Ty} {tail : Ty} : ∀ (w : WTy) {t : Ty}, w.Row K Γ own tail t → w.Row K Γ' own tail t
-  | .cons _ a b, _, ⟨t₁, t₂, e, h₁, h₂⟩ => ⟨t₁, t₂, e, Is_mono h a h₁, Row_mono h b h₂⟩
-  | .int, _, h' | .bool, _, h' | .own _, _, h' | .nil, _, h' | .path _ _, _, h' | .arr _ _, _, h' | .typ _, _, h' | .rcd _, _, h' => h'
-
-theorem Fits_mono {Γ Γ' : Env} (h : Env.Le Γ Γ') {K : List Kind} {own : Nat → Ty} : ∀ (w : WTy) {t : Ty}, w.Fits K Γ own t → w.Fits K Γ' own t
-  | .arr a b, _, ⟨t₁, t₂, e, h₁, h₂⟩ => ⟨t₁, t₂, e, Is_mono h a h₁, Fits_mono h b h₂⟩
-  | .rcd a, _, ⟨t₁, e, h₁⟩ => ⟨t₁, e, Fits_mono h a h₁⟩
-  | .cons _ a b, _, ⟨⟨t₁, e, h₁⟩, h₂⟩ => ⟨⟨t₁, e, Fits_mono h a h₁⟩, Fits_mono h b h₂⟩
-  | .nil, _, _ => trivial
-  | .int, _, h' => Is_mono h .int h'
-  | .bool, _, h' => Is_mono h .bool h'
-  | .own i, _, h' => Is_mono h (.own i) h'
-  | .path x ls, _, h' => Is_mono h (.path x ls) h'
-  | .typ a, _, h' => Is_mono h (.typ a) h'
-
-theorem Match_mono {Γ Γ' : Env} (h : Env.Le Γ Γ') {K : List Kind} {s : Sig} {t : Ty} {own : Nat → Ty} : s.Match K Γ t own → s.Match K Γ' t own :=
-  fun ⟨r, h₁, h₂, h₃, h₄⟩ => ⟨r, h₁, h₂, Fits_mono h _ h₃, h₄⟩
-
-theorem Self_mono {Γ Γ' : Env} (h : Env.Le Γ Γ') {K : List Kind} {s : Sig} {t : Ty} {own : Nat → Ty} : s.Self K Γ own t → s.Self K Γ' own t :=
-  fun ⟨r, h₁, h₂⟩ => ⟨r, Row_mono h _ h₁, h₂⟩
-
 section
 variable {R R' : Rel} (h : R.Le R')
 include h
 
-theorem envOf_mono : ∀ Γ : Den, Env.Le (envOf R Γ) (envOf R' Γ)
-  | .bind d Γ => fun x S hS => by
-    cases x with
-    | zero =>
-      simp only [envOf, List.getElem?_cons_zero, Option.some.injEq] at hS ⊢
-      cases d with
-      | poly e Γ₀ =>
-        simp only [entryOf, Entry.val.injEq] at hS ⊢; subst hS
-        exact ⟨_, rfl, fun K t ⟨d, hd, hs⟩ => ⟨d, h.1 _ _ _ _ _ hd, hs⟩⟩
-      | _ => simp only [entryOf, Entry.val.injEq] at hS ⊢; subst hS; exact ⟨_, rfl, fun K t h => h⟩
-    | succ x => exact envOf_mono Γ x S hS
-  | .sm _ | .mod _ _ | .fct _ _ _ | .poly _ _ | .nil | .field _ _ _ => fun x S hS => by simp [envOf] at hS
-
-theorem SelfF_mono {s : SigF} {K : List Kind} {Γ d : Den} : SelfF R s K Γ d → SelfF R' s K Γ d :=
-  fun ⟨r, h₁, h₂, h₃⟩ => ⟨r, Self_mono (envOf_mono h Γ) h₁, h₂, h₃⟩
-
 theorem Call_mono {F : Den} {K : List Kind} {a : Den} {ns : List Kind} {d : Den} : Call R F K a ns d → Call R' F K a ns d :=
-  fun ⟨s, e, Γ, e₁, own, p, b, h₁, h₂, h₃, h₄⟩ => ⟨s, e, Γ, e₁, own, p, b, h.2 _ _ _ _ _ h₁, SelfF_mono h h₂, h.1 _ _ _ _ _ h₃, h₄⟩
+  fun ⟨s, e, Γ, e₁, own, p, b, h₁, h₂, h₃, h₄⟩ => ⟨s, e, Γ, e₁, own, p, b, h.2 _ _ _ _ _ h₁, h₂, h.1 _ _ _ _ _ h₃, h₄⟩
 
 theorem MatFuns_mono {K : List Kind} {Γ big : Den} : ∀ {s : SigF}, MatFuns R K Γ big s → MatFuns R' K Γ big s
   | .base _, _ => trivial
   | .func _ _ _ _, ⟨⟨F, p, ms, d, own, h₁, h₂, h₂', h₃, h₄, h₅⟩, h₆⟩ =>
-    ⟨⟨F, p, ms, d, own, h₁, h₂, h₂', SelfF_mono h h₃, Call_mono h h₄, h.2 _ _ _ _ _ h₅⟩, MatFuns_mono h₆⟩
+    ⟨⟨F, p, ms, d, own, h₁, h₂, h₂', h₃, Call_mono h h₄, h.2 _ _ _ _ _ h₅⟩, MatFuns_mono h₆⟩
 
 theorem Step_mono : (Step R).Le (Step R') := by
   constructor
@@ -302,7 +256,7 @@ theorem Step_mono : (Step R).Le (Step R') := by
     cases e with
     | var x =>
       obtain ⟨h₁, E, h₂, h₃⟩ := hd
-      exact ⟨h₁, E, h₂, h₃.imp (fun ⟨e, Γ₀, h₄, h₅⟩ => ⟨e, Γ₀, h₄, h.1 _ _ _ _ _ h₅⟩) id⟩
+      exact ⟨h₁, E, h₂, h₃.imp (fun ⟨e, Γ₀, a, h₄, h₅⟩ => ⟨e, Γ₀, a, h₄, h.1 _ _ _ _ _ h₅⟩) id⟩
     | int => exact hd
     | bool => exact hd
     | emp => exact hd
@@ -316,19 +270,19 @@ theorem Step_mono : (Step R).Le (Step R') := by
       exact ⟨h₁, m, r, big, a, ms, ms', h.1 _ _ _ _ _ h₂, h₃, h₄, h₅, h₆, h.1 _ _ _ _ _ h₇, h₈⟩
     | drop e l => obtain ⟨h₁, m, r, big, ms, h₂, h₃⟩ := hd; exact ⟨h₁, m, r, big, ms, h.1 _ _ _ _ _ h₂, h₃⟩
     | dot e l => obtain ⟨h₁, m, r, big, ms, h₂, h₃⟩ := hd; exact ⟨h₁, m, r, big, ms, h.1 _ _ _ _ _ h₂, h₃⟩
-    | typ w => obtain ⟨h₁, a, h₂, h₃, h₄⟩ := hd; exact ⟨h₁, a, h₂, Is_mono (envOf_mono h Γ) w h₃, h₄⟩
+    | typ w => obtain ⟨h₁, a, h₂, h₃, h₄⟩ := hd; exact ⟨h₁, a, h₂, h₃, h₄⟩
     | «seal» e s =>
       obtain ⟨h₁, h₂, a, own, ms, h₃, h₄, h₅, h₆⟩ := hd
-      exact ⟨h₁, h₂, a, own, ms, h.1 _ _ _ _ _ h₃, h₄, h.2 _ _ _ _ _ h₅, SelfF_mono h h₆⟩
-    | any s => exact ⟨hd.1, hd.2.1, SelfF_mono h hd.2.2⟩
-    | fn s e => obtain ⟨h₁, h₂, h₃, p, ms, b, h₄, h₅⟩ := hd; exact ⟨h₁, h₂, h₃, p, ms, b, SelfF_mono h h₄, h.1 _ _ _ _ _ h₅⟩
+      exact ⟨h₁, h₂, a, own, ms, h.1 _ _ _ _ _ h₃, h₄, h.2 _ _ _ _ _ h₅, h₆⟩
+    | any s => exact ⟨hd.1, hd.2.1, hd.2.2⟩
+    | fn s e => obtain ⟨h₁, h₂, h₃, p, ms, b, h₄, h₅⟩ := hd; exact ⟨h₁, h₂, h₃, p, ms, b, h₄, h.1 _ _ _ _ _ h₅⟩
     | let_ e e' =>
       simp only [Step] at hd ⊢
       split at hd
-      · next hv => rw [ite_eq_left hv]; exact ⟨hd.1.imp fun a => h.1 _ _ _ _ _, h.1 _ _ _ _ _ hd.2⟩
+      · next hv => rw [ite_eq_left hv]; obtain ⟨a, h₁, h₂⟩ := hd; exact ⟨a, h.1 _ _ _ _ _ h₁, h.1 _ _ _ _ _ h₂⟩
       · next hv => rw [ite_eq_right hv]; obtain ⟨ms, a, ns', h₁, h₂, h₃⟩ := hd; exact ⟨ms, a, ns', h₁, h.1 _ _ _ _ _ h₂, h.1 _ _ _ _ _ h₃⟩
   · intro s K Γ d own ⟨r, big, h₁, h₂, h₃, h₄⟩
-    exact ⟨r, big, h₁, Match_mono (envOf_mono h Γ) h₂, h₃, MatFuns_mono h h₄⟩
+    exact ⟨r, big, h₁, h₂, h₃, MatFuns_mono h h₄⟩
 
 end
 
