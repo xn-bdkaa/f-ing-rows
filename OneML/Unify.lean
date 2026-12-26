@@ -350,6 +350,8 @@ structure MGU (U : Unks) (E : List Eqn) (U' : Unks) (S : Nat → Ty) : Prop wher
   wf : ∀ i, PWF U' (U i).1 (S i) (U i).2
   sound : ∀ θ, Sol U' θ → ∀ e ∈ E, e.Holds fun i => (S i).fillIn θ
   complete : ∀ θ, Sol U θ → (∀ e ∈ E, e.Holds θ) → ∃ θ', Sol U' θ' ∧ ∀ i, θ i = (S i).fillIn θ'
+  /-- Only unknowns of the equations are used. -/
+  bound : ∀ i, ∀ k ∈ (S i).unks, k = i ∨ ∃ e ∈ E, k ∈ e.lhs.unks ∨ k ∈ e.rhs.unks
 
 /-- The most general solution, or a proof that there is none -/
 inductive Result (U : Unks) (E : List Eqn) where
@@ -361,10 +363,12 @@ theorem Le_refl : ∀ κ : Kind, κ.Le κ
   | .row _ => fun _ h => h
 
 def Result.nil (U : Unks) : Result U [] :=
-  .sol U .unk ⟨fun i => ⟨List.prefix_refl _, Le_refl _⟩, fun _ _ _ h => by simp at h, fun θ h _ => ⟨θ, h, fun _ => rfl⟩⟩
+  .sol U .unk ⟨fun i => ⟨List.prefix_refl _, Le_refl _⟩, fun _ _ _ h => by simp at h, fun θ h _ => ⟨θ, h, fun _ => rfl⟩, fun i k hk => .inl (List.mem_singleton.mp hk)⟩
 
-def Result.same {U : Unks} {E E' : List Eqn} (h : ∀ θ, Sol U θ → ((∀ e ∈ E, e.Holds θ) ↔ ∀ e ∈ E', e.Holds θ)) : Result U E' → Result U E
-  | .sol U' S g => .sol U' S ⟨g.wf, fun θ hθ => (h _ fun i => fillIn_WF hθ (g.wf i)).mpr (g.sound θ hθ), fun θ hθ he => g.complete θ hθ ((h θ hθ).mp he)⟩
+def Result.same {U : Unks} {E E' : List Eqn} (hb : ∀ e ∈ E', ∀ k, k ∈ e.lhs.unks ∨ k ∈ e.rhs.unks → ∃ e ∈ E, k ∈ e.lhs.unks ∨ k ∈ e.rhs.unks)
+    (h : ∀ θ, Sol U θ → ((∀ e ∈ E, e.Holds θ) ↔ ∀ e ∈ E', e.Holds θ)) : Result U E' → Result U E
+  | .sol U' S g => .sol U' S ⟨g.wf, fun θ hθ => (h _ fun i => fillIn_WF hθ (g.wf i)).mpr (g.sound θ hθ), fun θ hθ he => g.complete θ hθ ((h θ hθ).mp he),
+      fun i k hk => (g.bound i k hk).imp id fun ⟨e, he, hk⟩ => hb e he k hk⟩
   | .none g => .none fun θ hθ he => g θ hθ ((h θ hθ).mp he)
 
 theorem holds_fill {U U₁ : Unks} {S₁ : Nat → Ty} (hS : ∀ i, PWF U₁ (U i).1 (S₁ i) (U i).2) {e : Eqn} (he : e.OK U) (θ : Nat → Ty) :
@@ -373,7 +377,8 @@ theorem holds_fill {U U₁ : Unks} {S₁ : Nat → Ty} (hS : ∀ i, PWF U₁ (U 
 
 /-- One step that learns something about an unknown -/
 def Result.learn {U U₁ : Unks} {E : List Eqn} {S₁ : Nat → Ty} (hE : ∀ e ∈ E, e.OK U) (hS : ∀ i, PWF U₁ (U i).1 (S₁ i) (U i).2)
-    (hc : ∀ θ, Sol U θ → (∀ e ∈ E, e.Holds θ) → ∃ θ', Sol U₁ θ' ∧ ∀ i, θ i = (S₁ i).fillIn θ') : Result U₁ (E.map (Eqn.fill S₁)) → Result U E
+    (hc : ∀ θ, Sol U θ → (∀ e ∈ E, e.Holds θ) → ∃ θ', Sol U₁ θ' ∧ ∀ i, θ i = (S₁ i).fillIn θ')
+    (hb : ∀ i, ∀ k ∈ (S₁ i).unks, k = i ∨ ∃ e ∈ E, k ∈ e.lhs.unks ∨ k ∈ e.rhs.unks) : Result U₁ (E.map (Eqn.fill S₁)) → Result U E
   | .sol U' S g => .sol U' (fun i => (S₁ i).fillIn S) ⟨fun i => (hS i).fill g.wf, fun θ hθ e he => by
       have := g.sound θ hθ (e.fill S₁) (List.mem_map_of_mem he)
       rw [holds_fill hS (hE e he)] at this
@@ -383,7 +388,24 @@ def Result.learn {U U₁ : Unks} {E : List Eqn} {S₁ : Nat → Ty} (hE : ∀ e 
       obtain ⟨θ₂, h₃, h₄⟩ := g.complete θ₁ h₁ fun e he' => by
         obtain ⟨e₀, h₅, rfl⟩ := List.mem_map.mp he'
         rw [holds_fill hS (hE e₀ h₅), ← funext h₂]; exact he e₀ h₅
-      exact ⟨θ₂, h₃, fun i => by rw [h₂ i, fill_fill g.wf θ₂ (hS i), ← funext h₄]⟩⟩
+      exact ⟨θ₂, h₃, fun i => by rw [h₂ i, fill_fill g.wf θ₂ (hS i), ← funext h₄]⟩,
+    fun i k hk => by
+      have old : ∀ j k, k ∈ (S j).unks → k = j ∨ ∃ e ∈ E, k ∈ e.lhs.unks ∨ k ∈ e.rhs.unks := fun j k hk => by
+        rcases g.bound j k hk with rfl | ⟨e, he, hk⟩
+        · exact .inl rfl
+        · obtain ⟨e₀, h₅, rfl⟩ := List.mem_map.mp he
+          have : ∃ m, (m ∈ e₀.lhs.unks ∨ m ∈ e₀.rhs.unks) ∧ k ∈ (S₁ m).unks := by
+            rcases hk with hk | hk
+            · obtain ⟨m, h₁, h₂⟩ := unks_fill hk; exact ⟨m, .inl h₁, h₂⟩
+            · obtain ⟨m, h₁, h₂⟩ := unks_fill hk; exact ⟨m, .inr h₁, h₂⟩
+          obtain ⟨m, h₁, h₂⟩ := this
+          rcases hb m k h₂ with rfl | h
+          · exact .inr ⟨e₀, h₅, h₁⟩
+          · exact .inr h
+      obtain ⟨j, h₁, h₂⟩ := unks_fill hk
+      rcases old j k h₂ with rfl | h
+      · exact hb i k h₁
+      · exact .inr h⟩
   | .none g => .none fun θ hθ he => by
       obtain ⟨θ₁, h₁, h₂⟩ := hc θ hθ he
       refine g θ₁ h₁ fun e he' => ?_
@@ -920,13 +942,14 @@ def solve (Λ : List String) (A : List Nat) (U : Unks) (E : List Eqn) (hE : ∀ 
     have he := hE e List.mem_cons_self
     have hs := act_spec he.1
     match h : act U e with
-    | .drop => .same (fun θ hθ => by
+    | .drop => .same (fun e' he' k hk => ⟨e', List.mem_cons_of_mem _ he', hk⟩) (fun θ hθ => by
         have := hs; rw [h] at this
         exact ⟨fun h' e' he' => h' e' (List.mem_cons_of_mem _ he'), fun h' e' he' => (List.mem_cons.mp he').elim (fun h'' => h'' ▸ this θ) (h' e')⟩)
         (solve Λ A U E fun e' he' => hE e' (List.mem_cons_of_mem _ he'))
     | .fail => .none fun θ hθ h' => by rw [h] at hs; exact hs θ hθ (h' e List.mem_cons_self)
     | .split es =>
-      .same (fun θ hθ => by
+      .same (fun e' he' k hk => (List.mem_append.mp he').elim (fun he' => ⟨e, List.mem_cons_self, by have := hs; rw [h] at this; exact (this.2.1 e' he').2.1 k hk⟩)
+        fun he' => ⟨e', List.mem_cons_of_mem _ he', hk⟩) (fun θ hθ => by
         have := hs; rw [h] at this
         have h₁ := this.1 θ hθ
         exact ⟨fun h' e' he' => (List.mem_append.mp he').elim (h₁.mp (h' e List.mem_cons_self) e') fun he' => h' e' (List.mem_cons_of_mem _ he'),
@@ -942,6 +965,10 @@ def solve (Λ : List String) (A : List Nat) (U : Unks) (E : List Eqn) (hE : ∀ 
       have hiA : i ∈ A := he.2.1 i (hb.2.2.1 i (.inl rfl))
       .learn (fun e' he' => (hE e' he').1) hw
         (fun θ hθ h' => by obtain ⟨⟨_, _, hc⟩, h₂, _⟩ := hb; exact bind_complete hc hθ (h₂ θ (h' e List.mem_cons_self)))
+        (fun j k hk => by
+          unfold bindS at hk; split at hk
+          · exact .inr ⟨e, List.mem_cons_self, hb.2.2.1 k (.inr hk)⟩
+          · exact .inl (List.mem_singleton.mp hk))
         (solve Λ (A.filter (· ≠ i)) (bindU U i t) ((e :: E).map (Eqn.fill (bindS i t))) fun e' he' => by
           obtain ⟨e₀, h₁, rfl⟩ := List.mem_map.mp he'
           have occ : i ∉ t.unks := by obtain ⟨⟨_, _, hc⟩, _⟩ := hb; exact hc.occurs
@@ -972,6 +999,12 @@ def solve (Λ : List String) (A : List Nat) (U : Unks) (E : List Eqn) (hE : ∀ 
               (by simp [lacksB, hl]) (by simp [lacksB]) (he.2.2 l (hb.2.2.2 l (.inl rfl)))
       .learn (fun e' he' => (hE e' he').1) hw
         (fun θ hθ h' => by obtain ⟨⟨_, hc⟩, h₂, _⟩ := hb; exact field_complete hc hθ (h₂ θ hθ (h' e List.mem_cons_self)))
+        (fun j' k hk => by
+          unfold fieldS at hk; split at hk
+          · rcases List.mem_append.mp hk with hk | hk
+            · exact .inr ⟨e, List.mem_cons_self, hb.2.2.1 k (.inr hk)⟩
+            · exact .inr ⟨e, List.mem_cons_self, hb.2.2.1 k (.inl (List.mem_singleton.mp hk))⟩
+          · exact .inl (List.mem_singleton.mp hk))
         (solve Λ A (fieldU U j l c) ((e :: E).map (Eqn.fill (fieldS j l c))) fun e' he' => by
           obtain ⟨e₀, h₁, rfl⟩ := List.mem_map.mp he'
           refine fill_inv hw (fun j' hj' k hk => ?_) (fun j' _ m hm => ?_) (hE e₀ h₁)
