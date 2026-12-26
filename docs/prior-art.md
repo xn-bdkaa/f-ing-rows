@@ -16,6 +16,8 @@ mark the edges of the design space:
 * row polymorphism combined with non-coercive width subtyping is unsound for extension
   (Typed Racket).
 
+For type inference (principal types with rows, abstract types and functors) see the check of 2026-12-26 in [`inference.md`](inference.md).
+
 ---
 
 ## 0. Novelty check of 2026-12-24

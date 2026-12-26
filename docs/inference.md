@@ -93,14 +93,59 @@ come from a fixed module), recursive types, sums. Programs with too many typings
 12 of every 100 generated in the general runs. A
 finite set of types can hide counterexamples, so a clean run is evidence and no proof.
 
+## The statement to prove
+One expression language, as in 1ML: records are modules, `{type t = int; v = 3}` is a record with a type field. An unannotated parameter has a small
+type: base types, functions, records with an optional rest, type fields. A written signature may add abstract types and a rest.
+
+> **Claim.** Under rules A to F, if `Γ ⊢ e : τ` for some `τ`, then inference succeeds on `e` with a scheme `σ`, and the types of `e` are exactly the
+> instances of `σ`. So typing is decidable, and every typable `e` has a principal type.
+
+Points where the proof may fail:
+
+1. *Rule E is a negative premise* ("no other type"). Dreyer and Blume doubt that such a rule is well-founded once modules are first-class.
+   It should be, by recursion on the untyped term; FreezeML handles its principality premise in this way.
+2. *E and the algorithm must agree:* the rule speaks about all types of the body, the algorithm about leftover unknowns. Needed: an unknown always
+   has at least two instances, also an unknown rest.
+3. *Matching an inferred type against a signature* solves types, rests and abstract types at once, in the presence of unknowns.
+4. *Scopes:* unknowns made outside a functor must not be solved with its abstract types. Russo's quantifier prefixes, or levels.
+
+## Literature check (2026-12-26)
+Question: is the claim, or a stronger one, published? **Not found.** The parts are known; the combination is not.
+
+| Work | What it has | What it lacks |
+|---|---|---|
+| Russo, thesis 1998, ch. 8 *(ch. 8 read in part)* | inference for ML with higher-order and first-class modules, scopes by mixed prefixes. Soundness and completeness are *stated*, "whose verification is left to future work"; for first-class modules, "we conjecture that [...] every typable expression has a principal type" | proofs; rows. Modules are packed and opened with a signature, so a function on modules always names one |
+| Dreyer, Blume, ESOP 2007 *(read in part)* | sound and complete inference for functors, sealing and the value restriction ("verified manually") | rows; first-class modules; sealing uses a construct outside System Fω |
+| Rossberg, 1ML, 2015/2018 | records as modules; inference sound, terminating, incomplete; rows suggested | completeness |
+| Makholm, Wells, ICFP 2005 *(read in part)* | principal typings for first-class mixin modules, with row variables | type components: "more work is needed to add such features" |
+| Vivien, Rémy, Refis, Scherer, 2024 *(read in part)* | functions on first-class modules in OCaml; principality "just a conjecture for the moment" | proofs; rows; the signature is always written |
+| Garrigue, 2010/2014 *(abstract)* | inference for ML with structural polymorphism (objects, variants), sound and principal, in Coq | modules, abstract types |
+| Shields, Peyton Jones, 2002; Eisenberg et al., 2021 *(skimmed)* | first-class modules or existentials with inference, for Haskell | rows |
+| O'Brien, Rémy, Scherer, *Omnidirectional type inference*, 2026 *(introduction)* | principal types for fragile features, by delaying decisions | modules, existentials. A possible alternative to rules B and C |
+
+**What we may claim, if it is proved:** the first principal types result for a language where modules are ordinary records, a function on modules needs no
+signature, and hidden types travel through inferred rests. Also: a proof, machine-checked, of a kind of statement that Russo and Vivien et al.
+leave as conjectures (for our language, not theirs).
+
+**What we may not claim.**
+* Rule E. It is a weaker form of what SML/NJ does; Dreyer and Blume (§1.3) write it as "a unique type in the case that it is not a syntactic
+  value" and argue against it, because it asks for annotations. Their own solution accepts more programs. We keep E to stay within System Fω.
+* Machine-checked principality for rows as such (Garrigue), or inference with extensible records (Wand, Rémy, Gaster and Jones).
+* That rows are not enough, as a phenomenon (Tang et al.). Ours is the instance for inference and for 1ML's suggestion.
+
+**Objection to expect:** "this is Hindley-Milner with rows, plus one constant type constructor for type fields". For the fragment without signatures it is.
+The answer has to come from points 1 to 3 above, so the theorem must include signatures with abstract types and rests, and functors that make
+new types.
+
+Not obtained: Russo, *First-class structures for Standard ML* (2000). Not searched: theses after 2020, other than Blaudeau's.
+
 ## Next
-1. Check the literature for this statement.
-2. Add rule C, functors as parameters and sealing to the model, and the prototype's reading of "written".
-3. If the conjecture survives: state it precisely, then prove it.
+1. State the rules in Lean on the small language, with E by recursion on the term.
+2. Bring the search model in line with that statement: rule C, functors as parameters, sealing by the program. Run it again.
+3. Prove it: first without signatures (known, to set up the machinery), then matching, then functors that make new types.
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.
 * Tang, Hillerström, McKinna, Steuwer, Dardha, Fu, Lindley, OOPSLA 2023: full structural subtyping cannot be encoded by row or presence
-  polymorphism; some restricted forms can. Program 1 is an instance of the same phenomenon, for inference. Read in full before claiming 1 as new.
-* Dreyer and Blume, ESOP 2007: principal types for ML with functors.
+  polymorphism; some restricted forms can. Program 1 is an instance of the same phenomenon, for inference.
 * Leijen 2005: scoped labels, which would allow adding a field without knowing whether it is there. An alternative to B.
