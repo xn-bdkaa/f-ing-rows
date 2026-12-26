@@ -59,27 +59,33 @@ The paper calls this "more rigid" than what Dreyer and Blume propose, "which is 
 
     G : ∀α : Ω → Ω. int → ∃β. {M : {t : [= β], v : β}, f : α β → α β}
 
-This is a type of System Fω. `C.f C.M.v` uses `α = λβ. β`, a call that needs `int` uses `α = λβ. int`. Inference does not have to guess functions on
-types: the unknown is generalised together with the parameters and new types that are in scope where it arises, and each call replaces it by a
-fresh ordinary unknown. In the rules this is one line: each call may use another type of the body.
+This is a type of System Fω. `C.f C.M.v` uses `α = λβ. β`, a call that needs `int` uses `α = λβ. int`.
+
+**The type is not our idea.** Dreyer and Blume mention it (§1.2): "the parameter α should really be a Skolem function, and f's type should be α(t) → α(t).
+This observation is not very encouraging, though, since it only seems to lead us back to the need for higher-order unification." They turn to
+another construct, types that exist before they are defined, which leaves System Fω.
+
+**It does not need higher-order unification.** That is our observation; we have not found it elsewhere (searched 2026-12-26). It follows from combining it with
+their own first idea, that every call of a functor chooses its open types again. Then `α` is used at one place only, `α β` with the new
+`β`, and inference does not have to guess functions on types: the unknown is generalised together with the parameters and new types that are in scope where it arises, and each call replaces it by a
+fresh ordinary unknown `u`, which may mention `β`. When `u` is solved, `α = λβ. u`. In the rules this is one line: each call may use another type of the body.
 
 So program 5 has a best type, more programs are accepted, and no rule has a premise "has no other type". Of Dreyer and Blume's examples this
 covers (c), and (b) works as before; it does not cover an unknown that arises *before* an abstract type that it should mention (their (d)).
-Tested by machine on the model; `dreyerBlume_ty` proves that the program has a type. The translation to System Fω is not written down. Whether this
-observation is new is **not checked**.
+Tested by machine on the model; `dreyerBlume_ty` proves that the program has a type. **The prototype does it** (`1ml -strict`), and its checker for the
+System Fω output accepts the results: (a), (b), (c), and variations (`rows/strict.txt`). The line of `paper.1ml` marked "error" for this reason now
+passes, and so does the one in `test.1ml`. Limits: a functor with several parameters, called with one at a time, still chooses too early (`lim_curried`), and
+so does a functor that is not bound to a name or a field.
 
 **Conjecture.** With A, B, C, D and F, every expression that has a type without further annotations has a most general one, and inference finds it. Abstract
 types, functors and rests are included.
 
 ## What the rules cost
-The prototype has them behind a flag: `1ml -strict`, with `include x without l`. Without the flag it behaves as before. It still has
-rule E; the changes to `paper.1ml` and `test.1ml` below are due to that rule.
+The prototype has them behind a flag: `1ml -strict`, with `include x without l`. Without the flag it behaves as before. Rule E is gone.
 
 | Programs | With the rules |
 |---|---|
-| Rossberg's prelude (249 lines), `talk.1ml`, `russo.1ml` | unchanged |
-| `paper.1ml` | two annotations, both in the paper's own examples of missing principal types; one line that needs two types for `f` is lost |
-| `test.1ml` | one annotation, in a test of undetermined types |
+| Rossberg's prelude (249 lines), `talk.1ml`, `russo.1ml`, `paper.1ml`, `test.1ml` | all unchanged |
 | Our 46 cases that should pass (`rows/cases.txt`), 41 of which did | 33 as they are: 32 of the 41, and `incl_names`, which failed before |
 | The 9 lost, and 2 that never worked (`later_use`, `lost`) | all 11 pass when rewritten (`rows/strict.txt`): 10 with `without`, one with an annotation |
 
@@ -146,7 +152,7 @@ signature, and hidden types travel through inferred rests. Also: a proof, machin
 leave as conjectures (for our language, not theirs).
 
 **What we may not claim.**
-* That program 5 can be solved: Dreyer and Blume did, with a construct outside System Fω. Ours would be a solution inside it, if it is new.
+* That program 5 can be solved, or the type with `α : Ω → Ω`: both are in Dreyer and Blume. What is left: it works by first-order unification, within System Fω.
 * Machine-checked principality for rows as such (Garrigue), or inference with extensible records (Wand, Rémy, Gaster and Jones).
 * That rows are not enough, as a phenomenon (Tang et al.). Ours is the instance for inference and for 1ML's suggestion.
 
@@ -157,9 +163,8 @@ new types.
 Not obtained: Russo, *First-class structures for Standard ML* (2000). Not searched: theses after 2020, other than Blaudeau's.
 
 ## Next
-1. Check whether "the open types of a functor depend on the types it makes" is known.
-2. Take rule E out of the prototype.
-3. Prove the claim: first without signatures (known, to set up the machinery), then matching, then functors.
+1. Prove the claim: first without signatures (known, to set up the machinery), then matching, then functors.
+2. Add functors with several parameters, and functors as parameters and fields, to the rules and the model.
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.

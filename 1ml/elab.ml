@@ -38,7 +38,7 @@ let (<<<) f x =
     match !z with
     | Det _ -> ()
     | Undet u ->
-      if not (VarSet.for_all (fun a -> mem_typ a env) u.vars) then
+      if not !strict_flag && not (VarSet.for_all (fun a -> mem_typ a env) u.vars) then
         let t = InferT(z) in
         verbosest_on ();
         print_endline (prefix ^ "malformed undet: " ^ string_of_typ t);
@@ -187,6 +187,96 @@ let rec instantiate env t e =
     in t', zs @ zs', e'
   | t -> t, [], e
 
+
+(* Open types of functors (strict). `id id' in the body of a functor has an
+   unknown type, which may mention the parameters and the new types of the body.
+   When the functor is generalised, the unknown becomes a function of those:
+     G : !f:*->*. int -> ?b. {M : {t : [= b], v : b}, f : f b -> f b}
+   A call uses an ordinary unknown z for `f b', which may mention the new type b.
+   The argument for f in the target program is \\b. z, known once z is. *)
+
+(* The unknowns that will become functions, and of what. *)
+let raised : (int, (var * kind) list) Hashtbl.t = Hashtbl.create 16
+(* Is the function being elaborated the whole of a generalised expression? *)
+let direct = ref false
+
+(* What the names of new types stand for in the arguments of functors. *)
+let abstractions : (var * typ) list ref list ref = ref []
+
+(* t with su applied, for the target program; also to what its unknowns turn out to be. *)
+let rec abstracted su t =
+  let rec go = function
+    | InferT({contents = Undet u} as z) ->
+      let il = lazy (erase_typ (abstracted su (InferT(z)))) in
+      solve_hooks := (z, fun () -> ignore (Lazy.force il)) :: !solve_hooks;
+      InferT(ref (Undet{u with il = Some il}))
+    | StrT(r) -> StrT(map_row go r)
+    | FunT(aks, t, ExT(aks', t'), f) -> FunT(aks, go t, ExT(aks', go t'), f)
+    | TypT(ExT(aks, t)) -> TypT(ExT(aks, go t))
+    | WrapT(ExT(aks, t)) -> WrapT(ExT(aks, go t))
+    | LamT(aks, t) -> LamT(aks, go t)
+    | AppT(t, ts) -> AppT(go t, List.map go ts)
+    | TupT(r) -> TupT(map_row go r)
+    | DotT(t, l) -> DotT(go t, l)
+    | RecT(ak, t) -> RecT(ak, go t)
+    | t -> t
+  in go (subst_typ !su (norm_typ t))
+
+(* The arguments of the first application of a. *)
+let applied a t =
+  let exception Found of typ list in
+  let rec go = function
+    | VarT _ | PrimT _ | InferT _ -> ()
+    | StrT(r) | TupT(r) -> List.iter (fun (_, t) -> go t) r
+    | FunT(_, t, ExT(_, t'), _) -> go t; go t'
+    | TypT(ExT(_, t)) | WrapT(ExT(_, t)) | LamT(_, t) | DotT(t, _) | RecT(_, t) -> go t
+    | AppT(VarT(a', _), ts) when a = a' -> raise (Found ts)
+    | AppT(t, ts) -> List.iter go (t::ts)
+  in try go (norm_typ t); None with Found ts -> Some ts
+
+(* The type of a functor with open types, instantiated; those that are functions
+   become new constants for now. *)
+let open_functor env t =
+  if not !strict_flag then None else
+  match follow_typ t with
+  | FunT([a, ProdK(kr)], t1, ExT([], t2), Implicit)
+    when List.exists (function (_, FunK _) -> true | _ -> false) kr ->
+    let cs = map_row (function
+      | FunK _ as k ->
+        let c = IL.rename "open" in VarT(c, k), Some (c, k), []
+      | k -> let t, zs = guess_typ (domain_typ env) k in t, None, zs) kr in
+    let tup = TupT(map_row (fun (t, _, _) -> t) cs) in
+    let opens = List.filter_map (fun (_, (_, o, _)) -> o) cs in
+    let zs = List.concat (List.map (fun (_, (_, _, zs)) -> zs) cs) in
+    Some (tup, opens, t1, subst_typ [a, tup] t2, a, zs)
+  | _ -> None
+
+(* Solve those constants, given the result of a call. *)
+let close_functor env opens aks t =
+  List.split (List.map (fun (c, k) ->
+    let ks, k' = match k with FunK(ks, k') -> ks, k' | _ -> assert false in
+    let bks = List.map (fun k -> IL.rename "_", k) ks in
+    let env' = add_typs aks env in
+    let ok = function
+      | Some ts -> List.for_all (fun t ->
+          VarSet.for_all (fun a -> mem_typ a env') (vars_typ t)) ts
+      | None -> false in
+    let args = applied c t in
+    let z, zs = guess_typ (domain_typ (if ok args then env' else env)) k' in
+    let su = ref (match args with
+      | Some ts when ok args ->
+        List.concat (List.map2 (fun t (b, k) ->
+          match norm_typ t with
+          | VarT(a, _) when List.mem_assoc a aks -> [a, VarT(b, k)]
+          | _ -> []) ts bks)
+      | _ -> []) in
+    abstractions := su :: !abstractions;
+    let z' = abstracted su z in
+    let value = match k' with RowK _ -> StrT[tail_lab, z'] | _ -> z' in
+    (* Written out: normalisation would lose the binders, as z' is open. *)
+    let arg = IL.genE(erase_bind bks, IL.LamE("_", erase_typ (StrT[]),
+      IL.LamE("_", erase_typ value, IL.TupE[]))) in
+    ((c, LamT(bks, z)), (c, LamT(bks, z')), (c, arg)), zs) opens)
 
 (* Type Elaboration *)
 
@@ -442,30 +532,33 @@ Trace.debug (lazy ("[VarE] s = " ^ string_of_norm_extyp (ExT([], lookup_var env 
 
   | EL.FunE(var, typ, exp2, impl) ->
 Trace.debug (lazy ("[FunE] " ^ string_of_region exp.at));
+    let whole = !direct in
     let ExT(aks, t) as s1, zs1 = elab_typ env typ var.it in
     let inner = level () in
+    direct := whole && (match exp2.it with EL.FunE _ -> true | _ -> false);
     let s, p, zs2, e2 =
       elab_exp (add_val var.it t (add_typs aks env)) exp2 "" in
 Trace.debug (lazy ("[FunE] s1 = " ^ string_of_norm_extyp s1));
 Trace.debug (lazy ("[FunE] s2 = " ^ string_of_norm_extyp s));
 Trace.debug (lazy ("[FunE] env =" ^ VarSet.fold (fun a s -> s ^ " " ^ a) (domain_typ env) ""));
     assert (let ExT(aks, _) = s in p = Impure || aks = []);
-    (match s with
-    | ExT(_::_, t) when !strict_flag ->
-      List.iter (fun z ->
-        match !z with
-        | Undet u when u.level >= inner && occurs_typ u t ->
-          error exp2.at ("the function makes new abstract types, so its result \
-            must not have undetermined types: " ^ string_of_norm_typ t)
-        | _ -> ()) zs2
-    | _ -> ());
     let p' =
       match p, elab_impl env impl with
       | Impure, Explicit _ -> Explicit Impure
       | Pure, f -> f
       | _ -> error impl.at "impure function cannot be implicit" in
     ExT([], FunT(aks, t, s, p')), Pure,
-    lift_warn exp.at (FunT(aks, t, s, p')) env (zs1 @ zs2),
+    (let locals = let ExT(aks2, _) = s in aks @ aks2 in
+    let mine, others = List.partition (fun z ->
+      match !z with
+      | Undet u when !strict_flag && whole && u.level >= inner ->
+        let bs = List.filter (fun (a, _) -> VarSet.mem a u.vars) locals in
+        let earlier = try Hashtbl.find raised u.id with Not_found -> [] in
+        if bs = [] && earlier = [] || not (occurs_typ u (FunT(aks, t, s, p')))
+        then false
+        else (Hashtbl.replace raised u.id (bs @ earlier); true)
+      | _ -> false) zs2 in
+    lift_warn exp.at (FunT(aks, t, s, p')) env (zs1 @ others) @ mine),
     IL.genE(erase_bind aks, IL.LamE(var.it, erase_typ t, e2))
 
   | EL.WrapE(var, typ) ->
@@ -537,17 +630,31 @@ Trace.debug (lazy ("[DotE] l = " ^ var.it));
 Trace.debug (lazy ("[DotE] s1 = " ^ string_of_extyp (ExT(aks, t))));
     let t' = try List.assoc var.it tr with Not_found ->
       error exp.at ("field " ^ quote var.it ^ " unbound in expression") in
-    let aks' = freshen_vars env (rename_vars (cut_path var.it) aks) in
+    (* Keep the names if an unknown may still turn out to be one of them. *)
+    let pending = !strict_flag && List.exists (fun z ->
+      match !z with
+      | Undet u -> List.exists (fun (a, _) -> VarSet.mem a u.vars) aks
+      | Det _ -> false) (zs1 @ zs2) in
+    let aks' = freshen_vars env
+      (if pending then aks else rename_vars (cut_path var.it) aks) in
     let s = ExT(aks', subst_typ (subst aks (varTs aks')) t') in
 Trace.debug (lazy ("[DotE] s = " ^ string_of_extyp s));
     List.iter (subst_infer (subst aks (varTs aks'))) (zs1 @ zs2);
+    List.iter (fun su ->
+      List.iter2 (fun (a, _) (a', _) ->
+        if a <> a' && List.mem_assoc a !su then
+          su := (a', List.assoc a !su) :: !su) aks aks') !abstractions;
     s, p, zs1 @ zs2,
     IL.openE(e1, List.map fst aks', "x",
       IL.packE(List.map erase_typ (varTs aks'),
         IL.DotE(IL.VarE("x"), var.it), erase_extyp s))
 
   | EL.AppE(var1, var2) ->
-    let tf, zs1, ex1 = elab_instvar env var1 in
+    let opened = open_functor env (lookup_var env var1) in
+    let tf, zs1, ex1 =
+      match opened with
+      | None -> elab_instvar env var1
+      | Some(_, _, _, tf, _, zs) -> tf, zs, IL.VarE(var1.it) in
 Trace.debug (lazy ("[AppE] tf = " ^ string_of_norm_typ tf));
     let aks1, t1, s, p, zs =
       match freshen_typ env tf with
@@ -570,7 +677,26 @@ Trace.debug (lazy ("[AppE] ts = " ^ String.concat ", " (List.map string_of_norm_
     let ExT(aks2, t2) = s in
     let aks2' = freshen_vars env (rename_vars (prepend_path l) aks2) in
     let s' = ExT(aks2', subst_typ (subst aks2 (varTs aks2')) t2) in
-    subst_extyp (subst aks1 ts) s', p, zs1 @ zs @ zs3,
+    let s' = subst_extyp (subst aks1 ts) s' in
+    let s', zs4, ex1 =
+      match opened with
+      | None -> s', [], ex1
+      | Some(tup, opens, ti, _, a, _) ->
+        let ExT(aks2', t2') = s' in
+        let sus, zss = close_functor env opens aks2' t2' in
+        let su = List.map (fun (x, _, _) -> x) sus in
+        let su_il = List.map (fun (_, x, _) -> x) sus in
+        let args = List.map (fun (_, _, x) -> x) sus in
+        let comps = match tup with TupT(r) -> r | _ -> assert false in
+        let tup' = subst_typ su_il tup in
+        ExT(aks2', norm_typ (subst_typ su t2')), List.concat zss,
+        IL.AppE(IL.instE(ex1, [erase_typ tup']),
+          IL.TupE(List.map (fun (l, t) -> l,
+            match List.assoc l comps with
+            | VarT(c, _) when List.mem_assoc c args -> List.assoc c args
+            | _ -> materialize_typ (norm_typ (subst_typ [a, tup'] t)))
+            (match ti with StrT(r) -> r | _ -> assert false))) in
+    s', p, zs1 @ zs @ zs3 @ zs4,
     IL.AppE(IL.instE(ex1, List.map erase_typ ts), IL.AppE(f, IL.VarE(var2.it)))
 
   | EL.UnwrapE(var, typ) ->
@@ -765,7 +891,9 @@ Trace.debug (lazy ("[SeqB] x1 : t1 = " ^ x1 ^ " : " ^ string_of_norm_typ (StrT(t
 Trace.debug (lazy ("[SeqB] x2 : t2 = " ^ x2 ^ " : " ^ string_of_norm_typ (StrT(tr2))));
 Trace.debug (lazy ("[SeqB] s = " ^ string_of_norm_extyp s));
         s, join_eff p1 p2,
-        lift_warn bind.at (unexT s) env (zs1 @ zs2),  (* TODO: over-strict! *)
+        lift_warn bind.at (unexT s)
+          (if !strict_flag then add_typs (aks1 @ aks2) env else env)
+          (zs1 @ zs2),  (* TODO: over-strict without the flag! *)
         IL.openE(e1, List.map fst aks1, x1,
           List.fold_right (fun (x, e1) e2 -> IL.LetE(e1, x, e2))
             (IL.eta_exprow x1 scope)
@@ -794,13 +922,22 @@ and elab_genexp env exp l =
   let a1 = freshen_var env "$" in
 Trace.debug (lazy ("[GenE] " ^ EL.string_of_exp exp));
 Trace.debug (lazy ("[GenE] a1 = " ^ string_of_typ (VarT(a1, BaseK))));
+  direct := (match exp.it with EL.FunE _ -> true | _ -> false);
   let ExT(aks, t) as s, p, zs, e = elab_exp (add_typ a1 BaseK env) exp l in
+  let over z = match !z with
+    | Undet u -> (try Hashtbl.find raised u.id with Not_found -> [])
+    | Det _ -> [] in
   let zs1, zs2 =
     List.partition (fun z ->
       match !z with
       | Undet u -> u.level >= level
       | Det _ -> assert false
-    ) (lift (add_typs aks env) zs) in
+    ) (let mine, others = List.partition (fun z -> over z <> []) zs in
+       List.filter (fun z -> match !z with
+         | Undet u when u.level < level ->
+           Hashtbl.remove raised u.id; ignore (lift (add_typs aks env) [z]); true
+         | Undet _ -> true
+         | Det _ -> false) mine @ lift (add_typs aks env) others) in
   (* A rest that is only accepted, never returned, need not be a parameter:
      subtyping drops it. *)
   let zs1 = if p = Impure || !strict_flag then zs1 else List.filter (fun z ->
@@ -814,13 +951,22 @@ Trace.debug (lazy ("[GenE] a1 = " ^ string_of_typ (VarT(a1, BaseK))));
   else begin
     assert (aks = []);
     let kr =
-      List.mapi (fun i z -> lab (i + 1), kind_of_typ (InferT(z))) zs1 in
+      List.mapi (fun i z -> lab (i + 1),
+        funK(List.map snd (over z), kind_of_typ (InferT(z)))) zs1 in
     let k1 = ProdK(kr) in
     let ta1 = VarT(a1, ProdK(kr)) in
     let tr = map_rowi (fun l k ->
         let t = DotT(ta1, l) in
-        TypT(ExT([], match k with RowK _ -> StrT[tail_lab, t] | _ -> t))) kr in
-    List.iter2 (fun z (l, k) -> close_typ z (DotT(ta1, l))) zs1 kr;
+        let value t = function
+          | RowK _ -> TypT(ExT([], StrT[tail_lab, t]))
+          | _ -> TypT(ExT([], t)) in
+        match k with
+        | FunK(ks, k') ->
+          let bks = List.map (fun k -> IL.rename "_", k) ks in
+          FunT(bks, StrT[], ExT([], value (AppT(t, varTs bks)) k'), Explicit Pure)
+        | _ -> value t k) kr in
+    List.iter2 (fun z (l, k) ->
+      update_infer z (appT(DotT(ta1, l), varTs (over z)))) zs1 kr;
     let t1' = StrT(tr) in
     ExT(aks, FunT([a1, k1], t1', ExT([], t), Implicit)), Pure, zs2,
     IL.GenE(a1, erase_kind k1, IL.LamE("_", erase_typ t1', e))

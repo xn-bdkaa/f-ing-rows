@@ -3,3 +3,4 @@ n | 3 | inc = fun x => {include x without n; n = x.n + 1}; twice f x = f (f x); 
 n | 2 | y = 1; g = fun x => {include x; z = y; w = x.y}; r = g {y = true}; n = r.z + 1;
 n | 5 | f = fun x => {p = {include x without flush; flush = 1}; q = x.flush}; m = f {flush = 4}; n = m.q + m.p.flush;
 n | 7 | set = fun x => {include x without a, b; a = 3}; m = set {a = 1; b = 2; c = 4}; n = m.a + m.c;
+n | 8 | id : 'a => a -> a = fun x => x; G (x : int) = {M = {type t = int; v = x; get (y : int) = y} :> {type t; v : t; get : t -> int}; f = id id}; C = G 3; D = G 5; n = C.M.get (C.f (C.M.v)) + D.f 5;

@@ -28,7 +28,8 @@ type typ =
   | TupT of typ row
   | DotT of typ * lab
   | RecT of var * kind * typ
-  | InferT of typ lazy_t * int
+  | InferT of typ lazy_t * int * (var * typ) list list
+    (* not known yet; and the substitutions to apply once it is *)
 
 type exp =
   | VarE of var
@@ -62,17 +63,19 @@ let lookup_lab l row =
 
 let tail_lab = "|"
 
+let solved_fwd = ref (fun _ _ -> failwith "solved_fwd")
+
 let rec flat_row = function
   | [] -> []
-  | (l, InferT(t', _))::r when l = tail_lab && Lazy.is_val t' ->
-    flat_row ((l, Lazy.force t')::r)
+  | (l, InferT(t', _, ss))::r when l = tail_lab && Lazy.is_val t' ->
+    flat_row ((l, !solved_fwd t' ss)::r)
   | [l, ProdT(r)] when l = tail_lab -> flat_row r
   | lt::r -> lt::flat_row r
 
 let norm_typ_fwd = ref (fun t -> t)
 
 let rec force_typ = function
-  | InferT(t', _) -> force_typ (Lazy.force t')
+  | InferT(t', _, ss) -> force_typ (!solved_fwd t' ss)
   | ProdT(r) as t when List.mem_assoc tail_lab r -> !norm_typ_fwd t
   | AppT _ | DotT _ as t ->
     (match !norm_typ_fwd t with
@@ -148,8 +151,13 @@ let rec subst_typ s = function
   | DotT(t, l) -> DotT(subst_typ s t, l)
   | RecT(a, k, t) ->
     let a' = rename a in RecT(a', k, subst_typ ([a, VarT(a')]@s) t)
-  | InferT(t', id) ->
-    if Lazy.is_val t' then subst_typ s (Lazy.force t') else InferT(t', id)
+  | InferT(t', id, ss) ->
+    if Lazy.is_val t' then subst_typ s (solved t' ss)
+    else if s = [] then InferT(t', id, ss) else InferT(t', id, ss @ [s])
+
+and solved t' ss = List.fold_left (fun t s -> subst_typ s t) (Lazy.force t') ss
+
+let _ = solved_fwd := solved
 
 let rec subst_typ_exp s = function
   | VarE(x) -> VarE(x)
@@ -232,8 +240,8 @@ let rec norm_typ = function
     | t' -> DotT(t', l)
     )
   | RecT(a, k, t) -> RecT(a, k, norm_typ t)
-  | InferT(t', id) ->
-    if Lazy.is_val t' then norm_typ (Lazy.force t') else InferT(t', id)
+  | InferT(t', id, ss) ->
+    if Lazy.is_val t' then norm_typ (solved t' ss) else InferT(t', id, ss)
 
 
 let _ = norm_typ_fwd := norm_typ
@@ -323,9 +331,10 @@ and equal_typ' t1 t2 =
   | DotT(t1, l1), DotT(t2, l2) -> equal_typ' t1 t2 && l1 = l2
   | RecT(a1, k1, t1), RecT(a2, k2, t2) ->
     k1 = k2 && equal_typ t1 (subst_typ [a2, VarT(a1)] t2)
-  | InferT(t1', id1), InferT(t2', id2) when id1 = id2 -> true
-  | InferT(t1', _), _ when Lazy.is_val t1' -> equal_typ (Lazy.force t1') t2
-  | _, InferT(t2', _) when Lazy.is_val t2' -> equal_typ t1 (Lazy.force t2')
+  | InferT(t1', id1, _), InferT(t2', id2, _)
+    when id1 = id2 && not (Lazy.is_val t1' || Lazy.is_val t2') -> true
+  | InferT(t1', _, ss), _ when Lazy.is_val t1' -> equal_typ (solved t1' ss) t2
+  | _, InferT(t2', _, ss) when Lazy.is_val t2' -> equal_typ t1 (solved t2' ss)
   | _ -> false
 
 
@@ -373,7 +382,7 @@ let rec infer_typ env = function
     | _ -> raise (Error "DotT1")
     )
   | RecT(a, k, t) -> check_typ (add_typ a k env) t k "RecT"; k
-  | InferT(t', id) -> BaseK
+  | InferT(t', id, _) -> BaseK
 
 and check_typ env t k s =
   let mem ls l = List.mem l ls in
@@ -518,8 +527,8 @@ let rec string_of_typ = function
   | DotT(t, l) -> string_of_typ t ^ "." ^ l
   | RecT(a, k, t) ->
     "(" ^ "@" ^ a ^ ":" ^ string_of_kind k ^ ". " ^ string_of_typ t ^ ")"
-  | InferT(t', id) ->
-    if Lazy.is_val t' then string_of_typ (Lazy.force t')
+  | InferT(t', id, ss) ->
+    if Lazy.is_val t' then string_of_typ (solved t' ss)
     else "'" ^ string_of_int id
 
 let rec string_of_exp = function

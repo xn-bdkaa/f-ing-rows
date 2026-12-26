@@ -333,6 +333,8 @@ let rec returns_typ u pos = function
 
 (* Substitution *)
 
+let rename = Fomega.rename
+
 type subst = (var * typ) list
 
 let varTs aks = List.map (fun (a, k) -> VarT(a, k)) aks
@@ -340,7 +342,6 @@ let subst aks ts = List.map2 (fun (a, k) t -> a, t) aks ts
 
 let string_of_typ_fwd = ref (fun _ -> raise Not_found)
 
-let rename = Fomega.rename
 
 let avoid1 a k su =
   if List.mem_assoc a su then
@@ -533,7 +534,10 @@ let rec guess_typ vars = function
   | ProdK(kr) ->
     let tzsr = map_row (guess_typ vars) kr in
     TupT(map_row fst tzsr), List.concat (List.map snd (List.map snd tzsr))
-  | FunK _ -> assert false
+  | FunK(ks, k) ->
+    (* Without new types to depend on: a constant function. *)
+    let bks = List.map (fun k -> rename "_", k) ks in
+    let t, zs = guess_typ vars k in LamT(bks, t), zs
 
 let guess_typs vars aks =
   List.fold_right (fun (a, k) (ts, zs) ->
@@ -588,10 +592,14 @@ and extrude_extyp u vs = function
 
 and extrude_row u vs = List.for_all (fun (l, t) -> extrude_typ u vs t)
 
+(* What to do once an unknown is solved. *)
+let solve_hooks : (infer ref * (unit -> unit)) list ref = ref []
+
 let update_infer z t =
   let u = match !z with Undet u -> u | Det _ -> assert false in
   z := Det t;
-  (match u.il with None -> () | Some t' -> ignore (Lazy.force t'))
+  (match u.il with None -> () | Some t' -> ignore (Lazy.force t'));
+  List.iter (fun (z', f) -> if z' == z then f ()) !solve_hooks
 
 let close_typ z t =
   assert (VarSet.cardinal (vars_typ t) = 1);

@@ -28,7 +28,7 @@ type typ =
   | TupT of typ row
   | DotT of typ * lab
   | RecT of var * kind * typ
-  | InferT of typ lazy_t * int
+  | InferT of typ lazy_t * int * (var * typ) list list
 
 type exp =
   | VarE of var

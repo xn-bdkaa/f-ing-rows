@@ -182,6 +182,8 @@ val lack : lab list -> typ -> bool
 val extend_tail : typ -> lab list -> (typ row * typ * infer ref list) option
 val resolve_always : infer ref -> typ -> unit
 val close_typ : infer ref -> typ -> unit
+val update_infer : infer ref -> typ -> unit
+val solve_hooks : (infer ref * (unit -> unit)) list ref
 
 val unify_typ : typ -> typ -> bool
 

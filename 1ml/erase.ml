@@ -35,14 +35,14 @@ let rec erase_typ t =
     | Det t -> erase_typ t
     | Undet u ->
       match u.il with
-      | Some t' -> IL.InferT(t', u.id)
+      | Some t' -> IL.InferT(t', u.id, [])
       | None ->
         let t' = lazy (
           match !z with
           | Det t -> erase_typ t
           | Undet u -> assert false
         ) in
-        u.il <- Some t'; IL.InferT(t', u.id)
+        u.il <- Some t'; IL.InferT(t', u.id, [])
 
 and erase_extyp = function
   | ExT(aks, t) -> IL.anyT(erase_bind aks, erase_typ t)

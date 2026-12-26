@@ -70,6 +70,9 @@ ordinary functors, put large types where only small ones belong, and crashed whe
     CASES=rows/strict.txt rows/run.sh ./1ml -c -strict
     FLAGS=-strict VALUES=rows/strict-values.txt rows/values.sh ./1ml
 
+Open types in the body of a functor (`f = id id`) become functions of the parameters and new types in scope: `open_functor` and `close_functor` in
+`elab.ml`. The target checker (`fomega.ml`) now remembers substitutions into types that are not known yet; before, it forgot them.
+
 `{include x without l; ...}` leaves out a field that `x` must have. It also works without the flag.
 
 ## Bugs found in the original
