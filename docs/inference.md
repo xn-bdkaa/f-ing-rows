@@ -1,7 +1,7 @@
 # Can rows make inference for 1ML complete?
 
 Started 2026-12-26. Status (2026-12-27): with rests alone, no: counterexamples. With five rules about dropping, adding and including fields, every typable
-program has a principal type: **proved** in Lean (`principalTypes`, `OneML/PrincipalProof.lean`). Not proved: that the inference algorithm finds it, and
+program has a principal type: **proved** in Lean, also with functors as values (`principalTypesF`, `OneML/FunctorsProof.lean`). Not proved: that the inference algorithm finds it, and
 that well-typed programs are safe. The rules cost little in the 1ML prototype.
 
 ## The question
@@ -113,7 +113,7 @@ the scheme is a counterexample. Programs contain sealing, functors with rests an
 * Soundness is tested as well, for programs without functors and without functions together with `let`.
 * Two bugs in the inference were found in this way. An earlier model, with rule E, is in the history.
 
-Not in the model: functors as parameters or fields, abstract types and rests in nested signatures, recursive types, sums. Rule C is not a typing rule:
+Not in the model (the first is in the theorem): functors as parameters or fields, abstract types and rests in nested signatures, recursive types, sums. Rule C is not a typing rule:
 it says that names are resolved before typing, as the numbered variables of the model assume. Programs with too many types are skipped. A finite
 set of types can hide counterexamples, so a clean run is evidence and no proof.
 
@@ -126,7 +126,7 @@ defined by recursion on the expression, without schemes or unknowns. The proof (
 
 ### How the proof works
 There is no unification in it. Take *all* typings of a program and overlay them: keep what is the same in all, and put an unknown where they differ
-(anti-unification; Plotkin, Reynolds 1970). The result is the scheme. Every typing is an instance of it by construction. To show: every instance is a typing.
+(anti-unification; Plotkin 1970, Reynolds 1970). The result is the scheme. Every typing is an instance of it by construction. To show: every instance is a typing.
 That follows from one statement, by one induction on the expression (`merges`):
 
 > Take any family of typings of `e`, and any valid answer for the places where they differ. Then the overlay is a typing of `e`.
@@ -142,10 +142,26 @@ The scheme can be read off the overlay because it asks finitely many questions (
 
 We have not found this way to prove principal types elsewhere (one search, 2026-12-27; to be checked further).
 
+### Functors as values
+`principalTypesF` (`OneML/Functors.lean`, `FunctorsOver`, `FunctorsProof`; about 1,400 more lines) says the same for a language where functors are values: fields
+of modules, parameters and results of functors, also with several parameters. Signatures may have functor fields `l : (X : S) -> T`. `higher_ty` is an example: a
+functor in a module, passed to a functor and called there.
+
+* *What a functor stands for:* its definition, that is signature, body and environment. A call types the body again. So its open types may differ
+  from call to call, as for named functors before, and the overlay has little to do: the members of a family have the same functors.
+* *A functor type* `(X : S) -> T` is the functor whose body is "some module of signature `T`" (`any`).
+* *Typing* is the least relation closed under the rules, no longer defined by recursion on the program.
+
+**The price:** in this formulation the scheme of a program that *returns* a functor contains the functor's definition, not a signature for it. That fixes which
+programs have a type, and the types of everything small; it is not a type to print or to compile against. A version with functor signatures
+`∀α. S → ∃β. T` instead, and a proof that both accept the same programs, is open.
+
 ### What it does not say
 * *No algorithm.* The scheme exists; that inference computes it is tested (below), not proved. So decidability of typing is not proved either.
 * *No safety.* The rules are not connected in Lean to `OneML/`, or to System Fω. The prototype checks its own output.
-* *A smaller language than 1ML:* see "Not in the model" above. Functors have a name; they are not values yet.
+* *A smaller language than 1ML.* The parameter of a functor is a module, not another functor directly (wrap it in a module). An unannotated parameter cannot be, or
+  contain, a functor (as in 1ML). A rest cannot stand for functors, though `OneML/` allows it for declared rests. Abstract types of a signature are declared at its top,
+  not in nested signatures. No pure functions, type constructors, recursive types or sums.
 * *Rule C* is assumed: names are resolved before typing.
 
 ## Literature check (2026-12-26)
@@ -177,7 +193,7 @@ The answer is in signatures with abstract types and rests, and functors that mak
 Not obtained: Russo, *First-class structures for Standard ML* (2000). Not searched: theses after 2020, other than Blaudeau's.
 
 ## Next
-1. Functors as ordinary values: as parameters, as fields, with several parameters. Without that, "modules are ordinary values" is only half true.
+1. Functor signatures instead of definitions in the scheme (see "The price").
 2. Safety: translate the language to the target of `OneML/` (System Fω with rows), and prove the result well-typed.
 3. The algorithm: prove that inference computes the scheme.
 4. Look further for earlier uses of anti-unification to prove principal types.

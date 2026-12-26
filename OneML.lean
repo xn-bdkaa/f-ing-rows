@@ -30,3 +30,6 @@ import OneML.Principal
 import OneML.PrincipalMerge
 import OneML.PrincipalFill
 import OneML.PrincipalProof
+import OneML.Functors
+import OneML.FunctorsOver
+import OneML.FunctorsProof
