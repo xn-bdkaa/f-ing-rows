@@ -38,3 +38,8 @@ import OneML.FunctorsSubst
 import OneML.FunctorsSig
 import OneML.Unify
 import OneML.Answers
+import OneML.InferTools
+import OneML.InferMatch
+import OneML.InferSelf
+import OneML.InferCall
+import OneML.Infer
