@@ -1,648 +1,520 @@
 #!/usr/bin/env python3
-"""Search for programs whose inferred type misses a typing (docs/inference.md).
+"""Search for counterexamples to `PrincipalTypes` (OneML/Principal.lean).
 
-Two independent implementations of one small language, a core of 1ML with rests:
-* `Decl`: all ground types of a program, by guessing the types of unannotated parameters from a finite universe;
-* `Infer`: one type scheme, by unification with row variables, `lacks` constraints and scopes for abstract types.
-A ground type that is not an instance of the inferred scheme is a counterexample to most general types.
-Truncating the universe can only hide counterexamples, never invent them.
-
-Switches turn single rules off, to see that the search finds the counterexamples these rules are there for.
+`Decl` follows the rules of that file one by one: all types of a program, guessing parameter types from a finite set.
+`Infer` infers one scheme, with levels for the scope of abstract types. The two share only the syntax and the ground types.
+Abstract types and rests are numbered constants, as in the Lean file. Written paths `x.t` are included, for parameters and let-bound modules.
+Findings:  misses/fails: inference misses a type;  unsound: brute force rejects an instance of the inferred type.
 """
-import itertools, random, argparse, time
+import argparse, itertools, random, time
 
-# --------------------------------------------------------------------- types
-# ground: 'int' | 'bool' | '@A' (abstract) | ('->',s,t) | ('=',s) | ('{}',((l,s),...)) with labels sorted
-def rec(d): return ('{}', tuple(sorted(d.items())))
+# ---------------------------------------------------------------- ground types
+# 'int' 'bool' ('c',i) ('->',a,b) ('=',a) ('{}',((l,a),..),tail)   tail: None or i.   kinds: 'ty' or frozenset of lacking labels
+I, B = 'int', 'bool'
+def C(i): return ('c', i)
+def rec(d, tail=None): return ('{}', tuple(sorted(d.items())), tail)
 def arr(a, b): return ('->', a, b)
+def tmap(t, f, g):
+    """rebuild: f on type constants, g on tails, giving (dict, tail)"""
+    if isinstance(t, str): return t
+    if t[0] == 'c': return f(t[1])
+    if t[0] == '{}':
+        d = {l: tmap(a, f, g) for l, a in t[1]}; tl = None
+        if t[2] is not None: e, tl = g(t[2]); d = {**dict(e), **d}
+        return rec(d, tl)
+    return (t[0],) + tuple(tmap(a, f, g) for a in t[1:])
+def consts(t):
+    if isinstance(t, str): return set()
+    if t[0] == 'c': return {t[1]}
+    if t[0] == '{}': return set().union(*[consts(a) for _, a in t[1]], set() if t[2] is None else {t[2]})
+    return set().union(*[consts(a) for a in t[1:]])
+def small(t, n): return all(i < n for i in consts(t))
 def show(t):
     if isinstance(t, str): return t
-    if t[0] == '->':
-        a = show(t[1]); return f"({a})->{show(t[2])}" if not isinstance(t[1], str) and t[1][0] == '->' else f"{a}->{show(t[2])}"
+    if t[0] == 'c': return f"@{t[1]}"
+    if t[0] == '->': return f"({show(t[1])}->{show(t[2])})"
     if t[0] == '=': return f"[={show(t[1])}]"
-    return '{' + '; '.join(f"{l}:{show(s)}" for l, s in t[1]) + '}'
+    return '{' + '; '.join([f"{l}:{show(a)}" for l, a in t[1]] + ([] if t[2] is None else [f"...@{t[2]}"])) + '}'
 
-# written types and functor signatures: as ground types, plus ('var',name), and ('{}',fields,restname|None)
-def R(rest=None, **f): return ('{}', tuple(sorted(f.items())), rest)
-V = lambda a: ('var', a)
-class Functor:
-    """forall vars, rests. dom => cod; `lacks`: labels a rest must not contain."""
-    def __init__(s, dom, cod, lacks={}): s.dom, s.cod, s.lacks = dom, cod, lacks
-
-I, B = 'int', 'bool'
-FUNCTORS = {
-  'F':  Functor(R(t=('=', V('a')), v=V('a')), R(w=V('a'))),                        # {type t; v : t} => {w : t}
-  'K':  Functor(R('r', a=I), R('r', a=I)),                                         # {a : int; ...} => {a : int; ...X}
-  'T':  Functor(R('r', t=('=', V('a')), v=V('a')), R('r', t=('=', V('a')), v=V('a'))),
-  'C':  Functor(R('r', a=I), R('r', a=I, b=I), {'r': {'b'}}),                       # adds b
-  'P':  Functor(R('r'), arr(R('r'), I)),                                           # {...} => {...X} -> int
-  'N':  Functor(R(t=('=', V('a')), v=arr(V('a'), I)), arr(V('a'), I)),
+# ---------------------------------------------------------------- written types and signatures
+# int bool ('own',i) ('path',x,labels) ('->',a,b) ('=',a) ('{}',((l,a),..))    Sig: (types, fields, rest or None)
+def O(i): return ('own', i)
+def W(**f): return ('{}', tuple(sorted(f.items())))
+def sig(types, rest=None, **f): return (tuple(types), tuple(sorted(f.items())), None if rest is None else frozenset(rest))
+def labels(s): return set(s[0]) | {l for l, _ in s[1]}
+def kinds(s): return ('ty',) * len(s[0]) + (() if s[2] is None else (frozenset(labels(s) | s[2]),))
+SIGS = {
+  '{}': sig([]), '{a}': sig([], a=I), '{...}': sig([], rest=''), '{a;...}': sig([], rest='', a=I), '{a;...\\b}': sig([], rest='b', a=I),
+  '{t;v}': sig('t', v=O(0)), '{t;v;...}': sig('t', rest='', v=O(0)), '{t;v;...\\a}': sig('t', rest='a', v=O(0)),
+  '{t;v;u}': sig('t', v=O(0), u=('->', O(0), I)), '{t;b:t->t}': sig('t', b=('->', O(0), O(0))), '{t;v;b:{a}}': sig('t', v=O(0), b=W(a=I)),
+  '{a:{b}->int}': sig([], a=('->', W(b=I), I)), '{b:int->{a}}': sig([], b=('->', I, W(a=I))), '{t;...}': sig('t', rest=''),
 }
-WRITTEN = {'{a}': R(a=I), '{b}->int': arr(R(b=I), I), 'int->{a}': arr(I, R(a=I)), '{a:{b}}': R(a=R(b=I)), '{}': R(),
-           '{a:{b}->int}': R(a=arr(R(b=I), I))}
-CONSTS = {
-  'one': I, 'tt': B,
-  'M': rec({'t': ('=', '@A'), 'v': '@A', 'a': I}),
-  'h': arr(arr(rec({'b': I}), I), I), 'g': arr(rec({'a': I}), I), 'k0': arr(rec({}), I),
-}
-HIDDEN = rec({'t': ('=', '@L'), 'v': '@L', 'u': arr('@L', I)})   # what `open` brings, with @L local
+def psig(x, ls): return f"{{v:{x}.{'.'.join(ls)}}}"
 
-def rename(t, b):
-    if isinstance(t, str): return b if t == '@L' else t
-    if t[0] == '{}': return ('{}', tuple((l, rename(x, b)) for l, x in t[1]))
-    return (t[0],) + tuple(rename(x, b) for x in t[1:])
-def mentions(t, a):
-    if isinstance(t, str): return t == a
-    if t[0] == '->': return mentions(t[1], a) or mentions(t[2], a)
-    if t[0] == '=': return mentions(t[1], a)
-    return any(mentions(s, a) for _, s in t[1])
-
-# --------------------------------------------------------------------- options
-class Opt:
-    contra = False     # a written type may drop fields in what a function takes
-    appdrop = False    # any application may drop fields of its argument
-    dropclash = False  # a field that a rest must not contain is dropped
-    blur = False       # `with` may replace a field or add it
-    inexact = False    # a rest may be less than what is left over
-    undet = False      # the result of a generative functor need not be fully determined
-RULES = ('contra', 'appdrop', 'dropclash', 'blur', 'inexact', 'undet')
-OPT = Opt()
-
-# --------------------------------------------------------------------- universe
-def universe(depth2):
-    base = [I, '@A']
-    r1 = [rec({})] + [rec({l: s}) for l in 'ab' for s in base] + [rec({'a': x, 'b': y}) for x in base for y in base]
-    r1 += [rec({'v': I}), rec({'v': '@A'}), rec({'t': ('=', I), 'v': I}), rec({'t': ('=', '@A'), 'v': '@A'}),
-           rec({'t': ('=', '@A'), 'v': '@A', 'a': I}), rec({'t': ('=', I), 'v': I, 'a': I})]
-    small = base + r1[:7]
-    a1 = [arr(x, y) for x in small for y in base] + [arr(I, r) for r in r1[:7]] + [arr(r, r) for r in r1]
-    u = base + [('=', I), ('=', '@A')] + r1 + a1
-    if depth2:
-        u += [arr(a, I) for a in a1[:14]] + [arr(x, arr(y, I)) for x in small[:6] for y in small[:6]]
-        u += [rec({'a': r}) for r in small[2:7]] + [rec({'a': a}) for a in a1[:10]] + [rec({'a': rec({'b': I}), 'b': I})]
-        u += [rec({'t': ('=', r), 'v': r}) for r in small[2:7]] + [rec({'v': a}) for a in a1[:10]]
-    return list(dict.fromkeys(u))
-
-# --------------------------------------------------------------------- ground subtyping and matching
-def sub(s, t, contra):
-    """s <= t; what functions take is compared by equality unless `contra`."""
-    if s == t: return True
-    if isinstance(s, str) or isinstance(t, str) or s[0] != t[0]: return False
-    if s[0] == '->': return (sub(t[1], s[1], contra) if contra else s[1] == t[1]) and sub(s[2], t[2], contra)
-    if s[0] == '{}':
-        d = dict(s[1]); return all(l in d and sub(d[l], x, contra) for l, x in t[1])
-    return False
-
-def match(s, p, env, lacks):
-    """All ways to fill in the variables of the written type p so that s fits it. env: dict; yields dicts."""
-    if isinstance(p, str):
-        if s == p: yield env
-    elif p[0] == 'var':
-        if p[1] in env:
-            if env[p[1]] == s: yield env
-        else: yield {**env, p[1]: s}
-    elif p[0] == '=':
-        if not isinstance(s, str) and s[0] == '=': yield from match(s[1], p[1], env, lacks)
-    elif p[0] == '->':
-        if not isinstance(s, str) and s[0] == '->':
-            if OPT.contra:
-                d = inst(p[1], env)
-                if d is not None and sub(d, s[1], True): yield from match(s[2], p[2], env, lacks)
-            else:
-                for e in match_eq(s[1], p[1], env): yield from match(s[2], p[2], e, lacks)
-    else:
-        if isinstance(s, str) or s[0] != '{}': return
-        d = dict(s[1]); envs = [env]
-        fs = sorted(p[1], key=lambda f: 0 if not isinstance(f[1], str) and f[1][0] == '=' else 1)
-        for l, q in fs:
-            if l not in d: return
-            envs = [e2 for e in envs for e2 in match(d[l], q, e, lacks)]
-        if p[2]:
-            left = {l: x for l, x in s[1] if l not in dict(p[1])}
-            bad = lacks.get(p[2], set()) & set(left)
-            if bad:
-                if not OPT.dropclash: return
-                left = {l: x for l, x in left.items() if l not in bad}
-            opts = [left]
-            if OPT.inexact:
-                ks = list(left); opts = [{l: left[l] for l in c} for n in range(len(ks) + 1) for c in itertools.combinations(ks, n)]
-            for e in envs:
-                for o in opts:
-                    if p[2] not in e: yield {**e, p[2]: rec(o)}
-                    elif e[p[2]] == rec(o): yield e
-        else: yield from envs
-
-def match_eq(s, p, env):
-    if isinstance(p, str) or p[0] in ('var', '='):
-        yield from match(s, p, env, {})
-    elif p[0] == '->':
-        if not isinstance(s, str) and s[0] == '->':
-            for e in match_eq(s[1], p[1], env): yield from match_eq(s[2], p[2], e)
-    else:
-        if isinstance(s, str) or s[0] != '{}': return
-        d = dict(s[1]); f = dict(p[1])
-        if not set(f) <= set(d) or (not p[2] and set(f) != set(d)): return
-        envs = [env]
-        for l, q in p[1]: envs = [e2 for e in envs for e2 in match_eq(d[l], q, e)]
-        if p[2]:
-            left = rec({l: x for l, x in s[1] if l not in f})
-            envs = [{**e, p[2]: left} for e in envs if e.get(p[2], left) == left]
-        yield from envs
-
-def inst(p, env):
-    if isinstance(p, str): return p
-    if p[0] == 'var': return env.get(p[1])
-    if p[0] == '=':
-        x = inst(p[1], env); return None if x is None else ('=', x)
-    if p[0] == '->':
-        a, b = inst(p[1], env), inst(p[2], env); return None if a is None or b is None else arr(a, b)
-    d = {l: inst(q, env) for l, q in p[1]}
-    if None in d.values(): return None
-    if p[2]:
-        if p[2] not in env: return None
-        d.update(dict(env[p[2]][1]))
-    return rec(d)
-
-# --------------------------------------------------------------------- programs
-# ('x',n) ('c',name) ('F',name) ('lam',e) ('app',f,e) ('rec',((l,e),..)) ('dot',e,l) ('ext',e,l,e2) ('set',e,l,e2)
-# ('with',e,l,e2) ('asc',e,T) ('let',e1,e2) ('open',e)
-# ('gen',e1,e2): G = fun () => (open Hidden; e1); C = G (); D = G (); e2     (D is variable 0, C is variable 1)
-#      variables are de Bruijn indices
-def pp(e, n=0):
-    k = e[0]; nm = lambda i: 'xyzuvw'[i] if i < 6 else f'x{i}'
-    if k == 'x': return nm(n - 1 - e[1])
-    if k in 'cF': return e[1]
-    if k == 'lam': return f"(fun {nm(n)} => {pp(e[1], n+1)})"
-    if k == 'app': return f"{pp(e[1], n)} ({pp(e[2], n)})"
-    if k == 'rec': return '{' + '; '.join(f"{l} = {pp(x, n)}" for l, x in e[1]) + '}'
-    if k == 'dot': return f"{pp(e[1], n)}.{e[2]}"
-    if k == 'ext': return f"{{include {pp(e[1], n)}; {e[2]} = {pp(e[3], n)}}}"
-    if k == 'set': return f"{{include {pp(e[1], n)}; override {e[2]} = {pp(e[3], n)}}}"
-    if k == 'with': return f"{{include {pp(e[1], n)}; {e[2]} =? {pp(e[3], n)}}}"
-    if k == 'asc': return f"({pp(e[1], n)} : {e[2]})"
-    if k == 'let': return f"let {nm(n)} = {pp(e[1], n)} in {pp(e[2], n+1)}"
-    if k == 'open': return f"let open {nm(n)} = Hidden in {pp(e[1], n+1)}"
-    if k == 'gen': return f"let G () = (open {nm(n)} = Hidden in {pp(e[1], n+1)}); {nm(n)} = G (); {nm(n+1)} = G () in {pp(e[2], n+2)}"
-
+# ---------------------------------------------------------------- expressions
+# ('x',i) int bool ('lam',e) ('app',f,e) ('emp',) ('ext',e,l,e2) ('drop',e,l) ('dot',e,l) ('typ',w) ('seal',e,S) ('let',e,e2)
+# ('letF',S,e,e2) ('appF',i,e)      S: a name in SIGS, or ('at', x, l): {v : x.l}
+def getsig(S): return SIGS[S] if isinstance(S, str) else ((), (('v', ('path', S[1], (S[2],))),), None)
 def is_value(e):
     k = e[0]
-    if k in ('x', 'c', 'F', 'lam'): return True
-    if k == 'rec': return all(is_value(x) for _, x in e[1])
-    if k in ('dot', 'asc'): return is_value(e[1])
-    if k in ('ext', 'set', 'with'): return is_value(e[1]) and is_value(e[3])
-    return False
+    if e in (I, B) or k in ('x', 'lam', 'emp', 'typ'): return True
+    if k == 'ext': return is_value(e[1]) and is_value(e[3])
+    return k in ('drop', 'dot') and is_value(e[1])
+def pw(w, nm):
+    if isinstance(w, str): return w
+    if w[0] == 'own': return f"own{w[1]}"
+    if w[0] == 'path': return f"{nm(w[1])}.{'.'.join(w[2])}"
+    if w[0] == '->': return f"({pw(w[1], nm)} -> {pw(w[2], nm)})"
+    return str(w)
+def pp(e, n=0):
+    nm = lambda i: 'xyzuvwpqrs'[(n - 1 - i) % 10]
+    if e in (I, B): return {I: '1', B: 'true'}[e]
+    k = e[0]; ps = lambda S: S if isinstance(S, str) else f"{{v:{nm(S[1])}.{S[2]}}}"
+    if k == 'x': return nm(e[1])
+    if k == 'lam': return f"(fun {'xyzuvwpqrs'[n % 10]} => {pp(e[1], n + 1)})"
+    if k == 'app': return f"{pp(e[1], n)} ({pp(e[2], n)})"
+    if k == 'emp': return '{}'
+    if k == 'ext': return f"{{{pp(e[1], n)}, {e[2]} = {pp(e[3], n)}}}"
+    if k == 'drop': return f"{{{pp(e[1], n)} without {e[2]}}}"
+    if k == 'dot': return f"{pp(e[1], n) if e[1][0] != 'app' else '(' + pp(e[1], n) + ')'}.{e[2]}"
+    if k == 'typ': return f"[{pw(e[1], nm)}]"
+    if k == 'seal': return f"({pp(e[1], n)} :> {ps(e[2])})"
+    v = 'xyzuvwpqrs'[n % 10]
+    if k == 'let': return f"let {v} = {pp(e[1], n)} in {pp(e[2], n + 1)}"
+    if k == 'letF': return f"let {v.upper()} ({v} : {ps(e[1])}) = {pp(e[2], n + 1)} in {pp(e[3], n + 1)}"
+    if k == 'appF': return f"{nm(e[1]).upper()} ({pp(e[2], n)})"
 
-def subst(e, j, v):
-    """replace variable j by the closed-over v (v lives outside the binder j)"""
-    k = e[0]
-    if k == 'x': return shift(v, j) if e[1] == j else (('x', e[1] - 1) if e[1] > j else e)
-    if k in 'cF': return e
-    if k in ('lam', 'open'): return (k, subst(e[1], j + 1, v))
-    if k == 'let': return (k, subst(e[1], j, v), subst(e[2], j + 1, v))
-    if k == 'gen': return (k, subst(e[1], j + 1, v), subst(e[2], j + 2, v))
-    if k == 'app': return (k, subst(e[1], j, v), subst(e[2], j, v))
-    if k == 'rec': return (k, tuple((l, subst(x, j, v)) for l, x in e[1]))
-    if k in ('dot', 'asc'): return (k, subst(e[1], j, v), e[2])
-    return (k, subst(e[1], j, v), e[2], subst(e[3], j, v))
-def shift(e, n, c=0):
-    k = e[0]
-    if n == 0: return e
-    if k == 'x': return ('x', e[1] + n) if e[1] >= c else e
-    if k in 'cF': return e
-    if k in ('lam', 'open'): return (k, shift(e[1], n, c + 1))
-    if k == 'let': return (k, shift(e[1], n, c), shift(e[2], n, c + 1))
-    if k == 'gen': return (k, shift(e[1], n, c + 1), shift(e[2], n, c + 2))
-    if k == 'app': return (k, shift(e[1], n, c), shift(e[2], n, c))
-    if k == 'rec': return (k, tuple((l, shift(x, n, c)) for l, x in e[1]))
-    if k in ('dot', 'asc'): return (k, shift(e[1], n, c), e[2])
-    return (k, shift(e[1], n, c), e[2], shift(e[3], n, c))
-def fv(e, d=0):
-    k = e[0]
-    if k == 'x': return {e[1] - d} if e[1] >= d else set()
-    if k in 'cF': return set()
-    if k in ('lam', 'open'): return fv(e[1], d + 1)
-    if k == 'let': return fv(e[1], d) | fv(e[2], d + 1)
-    if k == 'gen': return fv(e[1], d + 1) | fv(e[2], d + 2)
-    if k == 'app': return fv(e[1], d) | fv(e[2], d)
-    if k == 'rec': return set().union(*[fv(x, d) for _, x in e[1]]) if e[1] else set()
-    if k in ('dot', 'asc'): return fv(e[1], d)
-    return fv(e[1], d) | fv(e[3], d)
-
-# --------------------------------------------------------------------- declarative: all ground types
+# ---------------------------------------------------------------- the rules
 class TooBig(Exception): pass
+WRONG = None   # one deliberate mistake, to see that the search notices:
+MISTAKES = {'replace': '`include e; l = ..` may replace l', 'contra': 'fields may be dropped in what a function takes', 'clash': 'a field that a rest lacks is dropped',
+  'inexact': 'a rest may be less than what is left over', 'early': 'inference: open types in a functor cannot mention the types that a call makes'}
 class Decl:
-    LIMIT = 3000        # typings of one expression; a program that needs more is skipped
-    CACHE = 1000000     # typings kept in all
-    def __init__(s, U): s.U = U; s.memo = {}; s.finst = {}; s.kept = 0; s.steps = 0; s.UL = U + ['@L', rec({'v': '@L'}), arr('@L', '@L'), arr('@L', I), HIDDEN]
-    def functor_types(s, name):
-        """a functor as a small value: ground instances with exactly its fields"""
-        if name not in s.finst:
-            F = FUNCTORS[name]; out = set()
-            for u in s.U:
-                for env in match_eq(u, F.dom, {}):
-                    if any(F.lacks.get(r, set()) & set(dict(env[r][1])) for r in F.lacks if r in env): continue
-                    c = inst(F.cod, env)
-                    if c is not None: out.add(arr(u, c))
-            s.finst[name] = out
-        return s.finst[name]
-    def types(s, g, e):
-        key = (e, HIDDEN in g, tuple((i, g[i]) for i in sorted(fv(e)))); r = s.memo.get(key)
-        if r is None:
-            s.steps += 1
-            if s.steps > 20000: raise TooBig
-            r = s.go(g, e)
-            if len(r) > s.LIMIT: raise TooBig
-            r = frozenset(r); s.memo[key] = r; s.kept += len(r) + 1
-        return r
-    def go(s, g, e):
-        k = e[0]
-        if k == 'x': return {g[e[1]]}
-        if k == 'c': return {CONSTS[e[1]]}
-        if k == 'F': return s.functor_types(e[1])
-        if k == 'lam': 
+    def __init__(s, guess=None, big=False, limit=1500, steps=30000):
+        s.guess = guess; s.big = big; s.limit = limit; s.steps = steps; s.n = 0; s.memo = {}; s.uni = {}
+    def universe(s, K):
+        if s.guess is not None: return [t for t in s.guess if small(t, len(K))]
+        if K not in s.uni:
+            base = [I, B] + [C(i) for i, k in enumerate(K) if k == 'ty'][-3:]
+            rows = [({}, i, k) for i, k in enumerate(K) if k != 'ty'][-2:]
+            u = list(base) + [('=', a) for a in base if a != B] + [rec({})] + [rec({l: a}) for l in 'abv' for a in base if a != B]
+            u += [rec({'a': I, 'b': I}), rec({'t': ('=', I), 'v': I}), rec({'t': ('=', I), 'v': I, 'b': I})] + [arr(a, b) for a in base for b in base if B not in (a, b) or a == b]
+            u += [rec({'t': ('=', a), 'v': a}) for a in base[2:]] + [arr(rec({}), I), arr(rec({'b': I}), I), arr(rec({'a': I}), I), arr(I, rec({'a': I}))]
+            for _, i, k in rows:
+                u += [rec({}, i)] + [rec({l: I}, i) for l in 'ab' if l in k] + [arr(rec({}, i), I)]
+            if s.big:
+                r = [rec({}), rec({'a': I}), rec({'b': I}), rec({'a': I, 'b': I})]
+                u += [arr(a, b) for a in r for b in r] + [rec({'a': a}) for a in r] + [rec({'a': arr(I, I)}), rec({'a': B, 'b': I}), rec({'a': I, 'b': B})]
+                u += [arr(arr(a, I), I) for a in r + [I]] + [arr(arr(a, a), arr(a, a)) for a in base] + [rec({'b': a}) for a in r]
+                u += [rec({'t': ('=', a), 'v': a, 'a': I}) for a in base] + [rec({'a': rec({'t': ('=', a), 'v': a})}) for a in base]
+            s.uni[K] = list(dict.fromkeys(u))
+        return s.uni[K]
+    # entries: ('mono',t) | ('poly',e,Γ) | ('fct',S,e,Γ)
+    def values(s, K, en):
+        if en[0] == 'mono': return {en[1]}
+        if en[0] == 'poly': return {t for ns, t in s.types(K, en[2], en[1])}
+        return set()
+    def means(s, K, G, own, w):
+        """WTy.Is"""
+        if isinstance(w, str): return {w}
+        if w[0] == 'own': return {own(w[1])}
+        if w[0] == 'path':
             out = set()
-            for u in (s.UL if HIDDEN in g else s.U):
-                out.update(arr(u, t) for t in s.types((u,) + g, e[1]))
-                if len(out) > s.LIMIT: raise TooBig
+            for t in s.values(K, G[w[1]]) if w[1] < len(G) else ():
+                for l in w[2]:
+                    t = dict(t[1]).get(l) if t is not None and not isinstance(t, str) and t[0] == '{}' else None
+                if t is not None and not isinstance(t, str) and t[0] == '=': out.add(t[1])
+            return out
+        if w[0] == '{}':
+            outs = [{}]
+            for l, a in w[1]: outs = [{**d, l: t} for d in outs for t in s.means(K, G, own, a)]
+            return {rec(d) for d in outs}
+        return {(w[0],) + p for p in itertools.product(*[s.means(K, G, own, a) for a in w[1:]])}
+    def fits(s, K, G, own, w, t):
+        """WTy.Fits"""
+        if not isinstance(w, str) and w[0] == '->':
+            return not isinstance(t, str) and t[0] == '->' and (t[1] in s.means(K, G, own, w[1]) or WRONG == 'contra' and any(s.wider(m, t[1]) for m in s.means(K, G, own, w[1]))) and s.fits(K, G, own, w[2], t[2])
+        if not isinstance(w, str) and w[0] == '{}':
+            return not isinstance(t, str) and t[0] == '{}' and all(l in dict(t[1]) and s.fits(K, G, own, a, dict(t[1])[l]) for l, a in w[1])
+        return t in s.means(K, G, own, w)
+    def wider(s, a, b): return not isinstance(a, str) and not isinstance(b, str) and a[0] == b[0] == '{}' and set(b[1]) <= set(a[1])
+    def self(s, K, G, S, own):
+        """Sig.Self, with own i = the i-th constant after K"""
+        types, fields, rest = S
+        outs = [{l: ('=', C(own + i)) for i, l in enumerate(types)}]
+        for l, a in fields: outs = [{**d, l: t} for d in outs for t in s.means(K, G, lambda i: C(own + i), a)]
+        return {rec(d, None if rest is None else own + len(types)) for d in outs}
+    def match(s, K, G, S, t):
+        """Sig.Match: the abstract types, and last the rest as (dict, tail); or None"""
+        types, fields, rest = S
+        if isinstance(t, str) or t[0] != '{}': return None
+        d = dict(t[1]); own = []
+        for l in types:
+            if l not in d or isinstance(d[l], str) or d[l][0] != '=': return None
+            own.append(d[l][1])
+        for l, a in fields:
+            if l not in d or not s.fits(K, G, lambda i: own[i], a, d[l]): return None
+        if rest is not None:
+            left = {l: a for l, a in d.items() if l not in labels(S)}
+            if WRONG == 'clash': left = {l: a for l, a in left.items() if l not in rest}
+            if WRONG == 'inexact' and left: left.pop(max(left))
+            if set(left) & rest or t[2] is not None and not (labels(S) | rest | set(left)) <= K[t[2]]: return None
+            own.append((left, t[2]))
+        return own
+    def pure(s, K, G, e): return {t for ns, t in s.types(K, G, e) if small(t, len(K))}
+    def types(s, K, G, e):
+        key = (K, G, e); r = s.memo.get(key)
+        if r is None:
+            s.n += 1
+            if s.n > s.steps: raise TooBig
+            r = frozenset(s.go(K, G, e)); s.memo[key] = r
+        return r
+    def cap(s, out):
+        if len(out) > s.limit: raise TooBig
+    def body(s, K, en):
+        """the results of a functor for arguments of abstract types"""
+        _, S, e, G = en; sg = getsig(S); K2 = K + kinds(sg)
+        return {o for p in s.self(K, G, sg, len(K)) for o in s.types(K2, (('mono', p),) + G, e)}
+    def go(s, K, G, e):
+        out = set(); no = ()
+        if e in (I, B): return {(no, e)}
+        k = e[0]
+        if k == 'x': return {(no, t) for t in s.values(K, G[e[1]])} if e[1] < len(G) else set()
+        if k == 'lam':
+            for a in s.universe(K):
+                out.update((no, arr(a, b)) for b in s.pure(K, (('mono', a),) + G, e[1])); s.cap(out)
             return out
         if k == 'app':
-            args = s.types(g, e[2]); out = set()
-            if not args: return out
-            if e[1][0] == 'F':
-                F = FUNCTORS[e[1][1]]
-                for a in args:
-                    for env in match(a, F.dom, {}, F.lacks):
-                        c = inst(F.cod, env)
-                        if c is not None: out.add(c)
-                return out
-            for f in s.types(g, e[1]):
-                if isinstance(f, str) or f[0] != '->': continue
-                if f[1] in args or OPT.appdrop and any(sub(a, f[1], True) for a in args): out.add(f[2])
+            args = s.pure(K, G, e[2])
+            return {(no, f[2]) for f in s.pure(K, G, e[1]) if not isinstance(f, str) and f[0] == '->' and f[1] in args} if args else set()
+        if k == 'emp': return {(no, rec({}))}
+        if k == 'ext':
+            for r in s.pure(K, G, e[1]):
+                if isinstance(r, str) or r[0] != '{}' or e[2] in dict(r[1]) and WRONG != 'replace' or r[2] is not None and e[2] not in K[r[2]]: continue
+                out.update((no, rec({**dict(r[1]), e[2]: a}, r[2])) for a in s.pure(K, G, e[3])); s.cap(out)
             return out
-        if k == 'rec':
-            outs = [{}]
-            for l, x in e[1]:
-                ts = s.types(g, x)
-                if len(outs) * len(ts) > s.LIMIT: raise TooBig
-                outs = [{**d, l: t} for d in outs for t in ts]
-            return {rec(d) for d in outs}
-        if k == 'dot': return {dict(t[1])[e[2]] for t in s.types(g, e[1]) if t[0] == '{}' and e[2] in dict(t[1])}
-        if k in ('ext', 'set', 'with'):
-            out = set()
-            for t in s.types(g, e[1]):
-                if t[0] != '{}': continue
-                has = e[2] in dict(t[1])
-                if k == 'ext' and has or k == 'set' and not has: continue
-                for x in s.types(g, e[3]): out.add(rec({**dict(t[1]), e[2]: x}))
-                if len(out) > s.LIMIT: raise TooBig
+        if k in ('drop', 'dot'):
+            for r in s.pure(K, G, e[1]):
+                if isinstance(r, str) or r[0] != '{}' or e[2] not in dict(r[1]): continue
+                d = dict(r[1]); a = d.pop(e[2]); out.add((no, a if k == 'dot' else rec(d, r[2])))
             return out
-        if k == 'asc':
-            p = WRITTEN[e[2]]
-            return {inst(p, {})} if any(True for t in s.types(g, e[1]) for _ in match(t, p, {}, {})) else set()
+        if k == 'typ': return {(no, ('=', a)) for a in s.means(K, G, lambda i: rec({}), e[1])}
+        if k == 'seal':
+            sg = getsig(e[2])
+            if any(s.match(K, G, sg, t) is not None for t in s.pure(K, G, e[1])): return {(kinds(sg), t) for t in s.self(K, G, sg, len(K))}
+            return out
         if k == 'let':
-            if is_value(e[1]): return s.types(g, subst(e[2], 0, e[1])) if s.types(g, e[1]) else set()
-            return {t for u in s.types(g, e[1]) for t in s.types((u,) + g, e[2])}
-        if k in ('open', 'gen') and any(mentions(t, a) for t in g for a in ('@L', '@L1', '@L2')): raise TooBig   # one at a time
-        if k == 'gen':
-            ts = s.types((HIDDEN,) + g, e[1]); out = set()
-            if is_value(e[1]): pairs = itertools.product(ts, ts)
-            elif OPT.undet or len(ts) == 1: pairs = ((t, t) for t in ts)
-            else: return out
-            if len(ts) > 60: raise TooBig
-            for c, d in pairs:
-                c, d = rename(c, '@L1'), rename(d, '@L2')
-                out.update(t for t in s.types((d, c) + g, e[2]) if not mentions(t, '@L1') and not mentions(t, '@L2'))
+            if is_value(e[1]): return s.types(K, (('poly', e[1], G),) + G, e[2]) if s.types(K, G, e[1]) else out
+            for ms, a in s.types(K, G, e[1]):
+                out.update((ms + ns, t) for ns, t in s.types(K + ms, (('mono', a),) + G, e[2])); s.cap(out)
             return out
-        if k == 'open': return {t for t in s.types((HIDDEN,) + g, e[1]) if not mentions(t, '@L')}
+        if k == 'letF':
+            en = ('fct', e[1], e[2], G); return s.types(K, (en,) + G, e[3]) if s.body(K, en) else out
+        if k == 'appF':
+            en = G[e[1]] if e[1] < len(G) else ('mono', I)
+            if en[0] != 'fct': return out
+            sg = getsig(en[1]); m = len(kinds(sg)); n = len(K); res = None
+            for a in s.pure(K, G, e[2]):
+                own = s.match(K, en[3], sg, a)
+                if own is None: continue
+                if res is None: res = s.body(K, en)
+                f = lambda i: C(i) if i < n else own[i - n] if i < n + m else C(i - m)
+                g = lambda i: ({}, i) if i < n else own[i - n] if i < n + m else ({}, i - m)
+                out.update((ns, tmap(b, f, g)) for ns, b in res); s.cap(out)
+            return out
 
-# --------------------------------------------------------------------- inference
+# ---------------------------------------------------------------- inference
 class Fail(Exception): pass
-class U:                                   # unknown type
-    __slots__ = ('ref', 'lev'); 
-    def __init__(s, lev): s.ref = None; s.lev = lev
-class Row:                                 # unknown rest
-    __slots__ = ('ref', 'lev', 'lacks')
-    def __init__(s, lev, lacks): s.ref = None; s.lev = lev; s.lacks = frozenset(lacks)
-# types: str | ('->',a,b) | ('=',a) | ('{}',dict,rest) | U.   ref of a Row: (dict, rest)
+class Un:    # unknown type or rest: lev = how many constants it may mention, dep = how many lets it is in
+    __slots__ = ('ref', 'lev', 'dep', 'lacks')
+    def __init__(s, lev, dep, lacks=None): s.ref = None; s.lev = lev; s.dep = dep; s.lacks = lacks
+# types as above, but fields are dicts and a tail is None, a number or an unknown, whose ref is (dict, tail)
 class Infer:
-    def __init__(s): s.lams = []; s.loc = 0; s.depth = 0; s.skolem = {}
-    def u(s): return U(s.depth)
-    def row(s, lacks): return Row(s.depth, lacks)
+    def __init__(s): s.dep = 0; s.guess = []
     def norm(s, t):
-        while isinstance(t, U) and t.ref is not None: t = t.ref
+        while isinstance(t, Un) and t.ref is not None: t = t.ref
         if isinstance(t, tuple) and t[0] == '{}':
             d, r = dict(t[1]), t[2]
-            while r is not None and r.ref is not None: d.update(r.ref[0]); r = r.ref[1]
+            while isinstance(r, Un) and r.ref is not None: d.update(r.ref[0]); r = r.ref[1]
             return ('{}', d, r)
         return t
-    def occurs(s, v, t):
-        """occurs check; lower levels; keep local abstract types inside"""
+    def adjust(s, v, t):
         t = s.norm(t)
         if t is v: raise Fail('occurs')
-        if isinstance(t, U): t.lev = min(t.lev, v.lev)
-        elif isinstance(t, str):
-            if t in s.skolem and s.skolem[t] > v.lev: raise Fail('scope')
+        if isinstance(t, Un): t.lev = min(t.lev, v.lev); t.dep = min(t.dep, v.dep)
+        elif isinstance(t, str): pass
+        elif t[0] == 'c':
+            if t[1] >= v.lev: raise Fail('scope')
         elif t[0] == '{}':
-            for x in t[1].values(): s.occurs(v, x)
-            if t[2] is not None:
-                if t[2] is v: raise Fail('occurs')
-                t[2].lev = min(t[2].lev, v.lev)
+            for a in t[1].values(): s.adjust(v, a)
+            if t[2] is v: raise Fail('occurs')
+            if isinstance(t[2], Un): t[2].lev = min(t[2].lev, v.lev); t[2].dep = min(t[2].dep, v.dep)
+            elif t[2] is not None and t[2] >= v.lev: raise Fail('scope')
         else:
-            for x in t[1:]: s.occurs(v, x)
-    def bindrow(s, r, d, rest):
-        d = dict(d)
-        while rest is not None and rest.ref is not None: d.update(rest.ref[0]); rest = rest.ref[1]   # may be bound by now
-        if set(d) & r.lacks: raise Fail('lacks')
-        for x in d.values(): s.occurs(r, x)
-        if rest is r:
+            for a in t[1:]: s.adjust(v, a)
+    def lack(s, K, d, tail, ls):
+        if set(d) & ls: raise Fail('lacks')
+        while isinstance(tail, Un) and tail.ref is not None:
+            if set(tail.ref[0]) & ls: raise Fail('lacks')
+            tail = tail.ref[1]
+        if isinstance(tail, Un): tail.lacks = tail.lacks | ls
+        elif tail is not None and not ls <= K[tail]: raise Fail('lacks')
+    def bind(s, K, r, d, tail):
+        _, d, tail = s.norm(('{}', d, tail))
+        if tail is r:
             if d: raise Fail('occurs')
             return
-        if rest is not None:
-            n = Row(min(rest.lev, r.lev), rest.lacks | r.lacks); rest.ref = ({}, n); rest = n
-        r.ref = (d, rest)
-    def unify(s, a, b):
+        s.lack(K, d, tail, r.lacks); s.adjust(r, ('{}', d, tail)); r.ref = (d, tail)
+    def unify(s, K, a, b):
         a, b = s.norm(a), s.norm(b)
         if a is b: return
-        if isinstance(a, U): s.occurs(a, b); a.ref = b; return
-        if isinstance(b, U): s.occurs(b, a); b.ref = a; return
-        if isinstance(a, str) or isinstance(b, str):
+        if isinstance(b, Un): a, b = b, a
+        if isinstance(a, Un): s.adjust(a, b); a.ref = b; return
+        if isinstance(a, str) or isinstance(b, str) or a[0] == 'c' or b[0] == 'c':
             if a != b: raise Fail('mismatch')
             return
         if a[0] != b[0]: raise Fail('mismatch')
         if a[0] != '{}':
-            for x, y in zip(a[1:], b[1:]): s.unify(x, y)
+            for x, y in zip(a[1:], b[1:]): s.unify(K, x, y)
             return
-        for l in set(a[1]) & set(b[1]): s.unify(a[1][l], b[1][l])
+        for l in set(a[1]) & set(b[1]): s.unify(K, a[1][l], b[1][l])
         a, b = s.norm(a), s.norm(b)
+        if set(a[1]) & set(b[1]) and any(s.norm(a[1][l]) is not s.norm(b[1][l]) and not s.same(a[1][l], b[1][l]) for l in set(a[1]) & set(b[1])): return s.unify(K, a, b)
         oa = {l: x for l, x in a[1].items() if l not in b[1]}; ob = {l: x for l, x in b[1].items() if l not in a[1]}
         ra, rb = a[2], b[2]
-        if ra is rb:
-            if oa or ob: raise Fail('rows')
-            return
-        if ra is None and rb is None:
+        if ra is rb or not isinstance(ra, Un) and ra == rb:
             if oa or ob: raise Fail('fields')
-        elif ra is None:
-            if ob: raise Fail('fields')
-            s.bindrow(rb, oa, None)
-        elif rb is None:
+        elif isinstance(ra, Un) and isinstance(rb, Un):
+            n = Un(min(ra.lev, rb.lev), min(ra.dep, rb.dep), ra.lacks | rb.lacks | set(oa) | set(ob))
+            s.bind(K, ra, ob, n); s.bind(K, rb, oa, n)
+        elif isinstance(ra, Un):
             if oa: raise Fail('fields')
-            s.bindrow(ra, ob, None)
-        else:
-            n = Row(min(ra.lev, rb.lev), ra.lacks | rb.lacks | set(oa) | set(ob))
-            s.bindrow(ra, ob, n); s.bindrow(rb, oa, n)
-    def conv(s, t):
-        """ground to internal"""
-        if isinstance(t, str): return t
-        if t[0] == '{}': return ('{}', {l: s.conv(x) for l, x in t[1]}, None)
-        return (t[0],) + tuple(s.conv(x) for x in t[1:])
-    def inst(s, p, env, lacks):
-        if isinstance(p, str): return p
-        if p[0] == 'var': return env.setdefault(p[1], s.u())
-        if p[0] == '{}':
-            r = None
-            if p[2]: r = env.setdefault(p[2], s.row(set(dict(p[1])) | lacks.get(p[2], set())))
-            return ('{}', {l: s.inst(x, env, lacks) for l, x in p[1]}, r)
-        return (p[0],) + tuple(s.inst(x, env, lacks) for x in p[1:])
-    def fit(s, t, p, env, lacks):
-        """t fits the written type p: fields may be dropped in records and in results"""
-        if isinstance(p, str) or p[0] in ('var', '='): s.unify(t, s.inst(p, env, lacks))
-        elif p[0] == '->':
-            c = s.u(); s.unify(t, ('->', s.inst(p[1], env, lacks), c)); s.fit(c, p[2], env, lacks)
-        else:
-            fs = {l: s.u() for l, _ in p[1]}
-            r = env.setdefault(p[2], s.row(set(fs) | lacks.get(p[2], set()))) if p[2] else s.row(fs)
-            s.unify(t, ('{}', fs, r))
-            for l, q in p[1]: s.fit(fs[l], q, env, lacks)
-    def gen(s, t):
-        """generalise what is deeper than the current level; a scheme is (type, set of generic unknowns)"""
-        q = set()
-        def go(t):
-            t = s.norm(t)
-            if isinstance(t, U):
-                if t.lev > s.depth: q.add(t)
-            elif isinstance(t, tuple):
-                if t[0] == '{}':
-                    for x in t[1].values(): go(x)
-                    if t[2] is not None and t[2].lev > s.depth: q.add(t[2])
-                else:
-                    for x in t[1:]: go(x)
-        go(t); return (t, q)
-    def instantiate(s, sch):
-        t, q = sch; m = {}
-        if not q: return t
-        def go(t):
-            t = s.norm(t)
-            if isinstance(t, U): return m.setdefault(t, s.u()) if t in q else t
-            if isinstance(t, str): return t
-            if t[0] == '{}':
-                r = t[2]
-                if r is not None and r in q: r = m.setdefault(r, s.row(r.lacks))
-                return ('{}', {l: go(x) for l, x in t[1].items()}, r)
-            return (t[0],) + tuple(go(x) for x in t[1:])
-        return go(t)
-    def ty(s, g, e):
-        k = e[0]
-        if k == 'x': return s.instantiate(g[e[1]])
-        if k == 'c': return s.conv(CONSTS[e[1]])
-        if k == 'F':
-            F = FUNCTORS[e[1]]; env = {}; d = s.inst(F.dom, env, F.lacks); s.lams.append(d); return ('->', d, s.inst(F.cod, env, F.lacks))
-        if k == 'lam':
-            a = s.u(); s.lams.append(a); return ('->', a, s.ty(((a, ()),) + g, e[1]))
-        if k == 'app':
-            if e[1][0] == 'F':
-                F = FUNCTORS[e[1][1]]; env = {}
-                t = s.ty(g, e[2]); s.fit(t, F.dom, env, F.lacks); return s.inst(F.cod, env, F.lacks)
-            f = s.ty(g, e[1]); a = s.ty(g, e[2]); r = s.u(); s.unify(f, ('->', a, r)); return r
-        if k == 'rec': return ('{}', {l: s.ty(g, x) for l, x in e[1]}, None)
-        if k == 'dot':
-            t = s.ty(g, e[1]); x = s.u(); s.unify(t, ('{}', {e[2]: x}, s.row({e[2]}))); return x
-        if k in ('ext', 'with', 'set'):
-            t = s.ty(g, e[1]); x = s.ty(g, e[3]); r = s.row({e[2]})
-            s.unify(t, ('{}', {e[2]: s.u()} if k == 'set' else {}, r)); return ('{}', {e[2]: x}, r)
-        if k == 'asc':
-            p = WRITTEN[e[2]]; s.fit(s.ty(g, e[1]), p, {}, {}); return s.inst(p, {}, {})
-        if k == 'let' and e[1][0] == 'F': return s.ty(g, subst(e[2], 0, e[1]))    # keeps its signature
-        if k == 'let':
-            s.depth += 1; t = s.ty(g, e[1]); s.depth -= 1
-            sch = s.gen(t) if is_value(e[1]) else s.lower(t)
-            return s.ty((sch,) + g, e[2])
-        if k == 'gen':
-            s.loc += 1; n = f'@L{s.loc}'; s.depth += 1; s.skolem[n] = s.depth
-            t = s.ty(((s.renamed(s.conv(HIDDEN), '@L', n), ()),) + g, e[1]); s.depth -= 1
-            t, q = s.gen(t)
-            if not is_value(e[1]):
-                if q and not OPT.undet: raise Fail('undetermined')
-                for v in q: v.lev = s.depth
-                q = ()
-            s.depth += 1
-            for i in '12': s.skolem[n + i + "'"] = s.depth
-            x = s.ty(((s.renamed(t, n, n + "2'"), q), (s.renamed(t, n, n + "1'"), q)) + g, e[2]); s.depth -= 1
-            v = s.u(); s.unify(v, x); return v
-        if k == 'open':
-            s.loc += 1; n = f'@L{s.loc}'; s.depth += 1; s.skolem[n] = s.depth
-            def ren(t): return n if t == '@L' else t if isinstance(t, str) else (t[0], {l: ren(x) for l, x in t[1].items()}, t[2]) if t[0] == '{}' else (t[0],) + tuple(ren(x) for x in t[1:])
-            t = s.ty(((ren(s.conv(HIDDEN)), ()),) + g, e[1]); s.depth -= 1
-            v = s.u(); s.unify(v, t); return v
-    def renamed(s, t, a, b):
+            s.bind(K, ra, ob, rb)
+        elif isinstance(rb, Un):
+            if ob: raise Fail('fields')
+            s.bind(K, rb, oa, ra)
+        else: raise Fail('rests')
+    def same(s, a, b):
+        a, b = s.norm(a), s.norm(b)
+        if isinstance(a, Un) or isinstance(b, Un): return a is b
+        if isinstance(a, str) or isinstance(b, str) or a[0] == 'c' or b[0] == 'c': return a == b
+        if a[0] != b[0]: return False
+        if a[0] == '{}': return set(a[1]) == set(b[1]) and (a[2] is b[2] or a[2] == b[2]) and all(s.same(a[1][l], b[1][l]) for l in a[1])
+        return all(s.same(x, y) for x, y in zip(a[1:], b[1:]))
+    def u(s, K): return Un(len(K), s.dep)
+    def r(s, K, ls): return Un(len(K), s.dep, frozenset(ls))
+    def rebuild(s, t, un, con, tail):
         t = s.norm(t)
-        if isinstance(t, U): return t
-        if isinstance(t, str): return b if t == a else t
-        if t[0] == '{}': return ('{}', {l: s.renamed(x, a, b) for l, x in t[1].items()}, t[2])
-        return (t[0],) + tuple(s.renamed(x, a, b) for x in t[1:])
+        if isinstance(t, Un): return un(t)
+        if isinstance(t, str): return t
+        if t[0] == 'c': return con(t[1])
+        if t[0] == '{}':
+            d = {l: s.rebuild(a, un, con, tail) for l, a in t[1].items()}; r = t[2]
+            if isinstance(r, Un): r = un(r)
+            elif r is not None: e, r = tail(r); d = {**e, **d}
+            return ('{}', d, r)
+        return (t[0],) + tuple(s.rebuild(a, un, con, tail) for a in t[1:])
+    def instance(s, K, t, q, n0, m, own):
+        """an instance at K of a type made with n0 constants in scope and m parameters: own fills in the parameters"""
+        mp = {}; n = len(K)
+        def un(v):
+            if v not in q: return v
+            if v not in mp: mp[v] = Un(n + (0 if WRONG == 'early' else max(0, v.lev - n0 - m)), s.dep, v.lacks)
+            return mp[v]
+        return s.rebuild(t, un, lambda i: C(i) if i < n0 else own[i - n0] if i < n0 + m else C(i - n0 - m + n),
+            lambda i: ({}, i) if i < n0 else own[i - n0] if i < n0 + m else ({}, i - n0 - m + n))
+    def generic(s, t):
+        q = set()
+        def un(v):
+            if v.dep > s.dep: q.add(v)
+            return v
+        s.rebuild(t, un, C, lambda i: ({}, i)); return q
+    # entries: ('mono',t) | ('poly',t,q,n0) | ('fct',S,Γ,ns,t,q,n0)      q: the unknowns to be chosen at each use
+    def value(s, K, G, x):
+        if x >= len(G) or G[x][0] == 'fct': raise Fail('name')
+        en = G[x]; return en[1] if en[0] == 'mono' else s.instance(K, en[1], en[2], en[3], 0, [])
+    def means(s, K, G, own, w):
+        if isinstance(w, str): return w
+        if w[0] == 'own': return own[w[1]]
+        if w[0] == 'path':
+            t = s.value(K, G, w[1])
+            for l in w[2]: a = s.u(K); s.unify(K, t, ('{}', {l: a}, s.r(K, {l}))); t = a
+            a = s.u(K); s.unify(K, t, ('=', a)); return a
+        if w[0] == '{}': return ('{}', {l: s.means(K, G, own, a) for l, a in w[1]}, None)
+        return (w[0],) + tuple(s.means(K, G, own, a) for a in w[1:])
+    def fits(s, K, G, own, w, t):
+        if not isinstance(w, str) and w[0] == '->':
+            b = s.u(K); s.unify(K, t, ('->', s.means(K, G, own, w[1]), b)); s.fits(K, G, own, w[2], b)
+        elif not isinstance(w, str) and w[0] == '{}': s.fields(K, G, own, w[1], t, {})
+        else: s.unify(K, t, s.means(K, G, own, w))
+    def fields(s, K, G, own, fs, t, more, lacks=frozenset()):
+        d = {l: s.u(K) for l, _ in fs}; r = s.r(K, set(d) | set(more) | lacks); s.unify(K, t, ('{}', {**d, **more}, r))
+        for l, a in fs: s.fits(K, G, own, a, d[l])
+        return r
+    def match(s, K, G, S, t):
+        types, fs, rest = S; own = [s.u(K) for _ in types]
+        r = s.fields(K, G, own, fs, t, {l: ('=', own[i]) for i, l in enumerate(types)}, rest or frozenset())
+        if rest is None: return own
+        return own + [({}, r)]
+    def self(s, K, G, S, n):
+        types, fs, rest = S; own = [C(n + i) for i in range(len(types))]
+        return ('{}', {**{l: ('=', own[i]) for i, l in enumerate(types)}, **{l: s.means(K, G, own, a) for l, a in fs}}, None if rest is None else n + len(types))
+    def pure(s, K, G, e):
+        ns, t = s.ty(K, G, e); a = s.u(K); s.unify(K + ns, a, t); return a
+    def ty(s, K, G, e):
+        if e in (I, B): return (), e
+        k = e[0]
+        if k == 'x': return (), s.value(K, G, e[1])
+        if k == 'lam': a = s.u(K); s.guess.append(a); return (), ('->', a, s.pure(K, (('mono', a),) + G, e[1]))
+        if k == 'app':
+            f = s.pure(K, G, e[1]); a = s.pure(K, G, e[2]); b = s.u(K); s.unify(K, f, ('->', a, b)); return (), b
+        if k == 'emp': return (), ('{}', {}, None)
+        if k == 'ext':
+            t = s.pure(K, G, e[1]); a = s.pure(K, G, e[3]); r = s.r(K, {e[2]}); s.unify(K, t, ('{}', {}, r)); return (), ('{}', {e[2]: a}, r)
+        if k in ('drop', 'dot'):
+            t = s.pure(K, G, e[1]); a = s.u(K); r = s.r(K, {e[2]}); s.unify(K, t, ('{}', {e[2]: a}, r)); return (), a if k == 'dot' else ('{}', {}, r)
+        if k == 'typ': return (), ('=', s.means(K, G, [('{}', {}, None)] * 9, e[1]))
+        if k == 'seal':
+            sg = getsig(e[2]); s.match(K, G, sg, s.pure(K, G, e[1])); return kinds(sg), s.self(K, G, sg, len(K))
+        if k == 'let':
+            s.dep += 1; ns, t = s.ty(K, G, e[1]); s.dep -= 1
+            if is_value(e[1]): return s.ty(K, (('poly', t, s.generic(t), len(K)),) + G, e[2])
+            s.lower(t)
+            ms, a = s.ty(K + ns, (('mono', t),) + G, e[2]); return ns + ms, a
+        if k == 'letF':
+            sg = getsig(e[1]); s.dep += 1; p = s.self(K, G, sg, len(K))
+            ns, t = s.ty(K + kinds(sg), (('mono', p),) + G, e[2]); s.dep -= 1
+            return s.ty(K, (('fct', sg, G, ns, t, s.generic(t), len(K)),) + G, e[3])
+        if k == 'appF':
+            if e[1] >= len(G) or G[e[1]][0] != 'fct': raise Fail('name')
+            _, sg, G1, ns, t, q, n0 = G[e[1]]; own = s.match(K, G1, sg, s.pure(K, G, e[2]))
+            return ns, s.instance(K, t, q, n0, len(kinds(sg)), own)
     def lower(s, t):
-        v = s.u(); s.unify(v, t); return (t, ())
-    def scheme(s, e):
-        s.depth = 0; t = s.ty((), e); return s.norm(t)
+        """not generalised"""
+        def un(v): v.dep = min(v.dep, s.dep); return v
+        s.rebuild(t, un, C, lambda i: ({}, i))
 
 def ground(I_, t):
-    """the instance with int for every unknown type and nothing for every unknown rest"""
+    """int for an unknown type, nothing for an unknown rest"""
     t = I_.norm(t)
-    if isinstance(t, U): return I
-    if isinstance(t, str): return '@L' if t in I_.skolem else t
-    if t[0] == '{}': return rec({l: ground(I_, x) for l, x in t[1].items()})
-    return (t[0],) + tuple(ground(I_, x) for x in t[1:])
-def sound(e, i, t):
-    """does the brute force side find an instance of the inferred type, if told the types of the parameters?
-    Not for `let` and `gen`, where one parameter has many types. None: too big"""
-    if uses(e, 'let') or uses(e, 'gen'): return None
-    D = Decl(list({ground(i, a) for a in i.lams})); D.UL = D.U
-    try: return ground(i, t) in D.types((), e)
-    except TooBig: return None
-
-def has_instance(I_, t, ground):
-    """is the ground type an instance of t?"""
+    if isinstance(t, Un): return I
+    if isinstance(t, str) or t[0] == 'c': return t
+    if t[0] == '{}': return rec({l: ground(I_, a) for l, a in t[1].items()}, None if isinstance(t[2], Un) else t[2])
+    return (t[0],) + tuple(ground(I_, a) for a in t[1:])
+def instance_of(I_, K, t, g):
     m = {}
     def go(t, g):
         t = I_.norm(t)
-        if isinstance(t, U):
+        if isinstance(t, Un):
             if t in m: return m[t] == g
-            m[t] = g; return True
-        if isinstance(t, str) or isinstance(g, str): return t == g
+            m[t] = g; return small(g, t.lev)
+        if isinstance(t, str) or isinstance(g, str) or t[0] == 'c' or g[0] == 'c': return t == g
         if t[0] != g[0]: return False
         if t[0] != '{}': return all(go(x, y) for x, y in zip(t[1:], g[1:]))
-        d = dict(g[1])
-        if not set(t[1]) <= set(d): return False
-        if not all(go(x, d[l]) for l, x in t[1].items()): return False
-        left = tuple(sorted((l, x) for l, x in d.items() if l not in t[1]))
-        r = t[2]
-        if r is None: return not left
-        if {l for l, _ in left} & r.lacks: return False
-        if r in m: return m[r] == left
-        m[r] = left; return True
-    return go(t, ground)
-
-def showi(I_, t, names=None):
-    names = {} if names is None else names
-    t = I_.norm(t)
-    if isinstance(t, U): return names.setdefault(t, f"'{chr(97+len(names))}")
+        d = dict(g[1]); left = {l: a for l, a in d.items() if l not in t[1]}; r = t[2]
+        if not set(t[1]) <= set(d) or not all(go(a, d[l]) for l, a in t[1].items()): return False
+        if not isinstance(r, Un): return not left and r == g[2]
+        w = rec(left, g[2])
+        if r in m: return m[r] == w
+        m[r] = w; return not set(left) & r.lacks and small(w, r.lev) and (g[2] is None or r.lacks | set(left) <= K[g[2]])
+    return go(t, g)
+def showi(I_, t, nm=None):
+    nm = {} if nm is None else nm; t = I_.norm(t); f = lambda v: nm.setdefault(v, f"'{chr(97 + len(nm) % 26)}")
+    if isinstance(t, Un): return f"{f(t)}<{t.lev}"
     if isinstance(t, str): return t
-    if t[0] == '->': return f"({showi(I_, t[1], names)} -> {showi(I_, t[2], names)})"
-    if t[0] == '=': return f"[={showi(I_, t[1], names)}]"
-    f = [f"{l}:{showi(I_, x, names)}" for l, x in sorted(t[1].items())]
-    if t[2] is not None: f.append('..' + names.setdefault(t[2], f"'{chr(97+len(names))}") + '\\' + ''.join(sorted(t[2].lacks)))
-    return '{' + '; '.join(f) + '}'
+    if t[0] == 'c': return f"@{t[1]}"
+    if t[0] == '->': return f"({showi(I_, t[1], nm)} -> {showi(I_, t[2], nm)})"
+    if t[0] == '=': return f"[={showi(I_, t[1], nm)}]"
+    return '{' + '; '.join([f"{l}:{showi(I_, a, nm)}" for l, a in sorted(t[1].items())] + ([] if t[2] is None else ['...' + (f(t[2]) if isinstance(t[2], Un) else f"@{t[2]}")])) + '}'
 
-# --------------------------------------------------------------------- checking one program
+def uses(e, *ks): return isinstance(e, tuple) and (e[:1] in [(k,) for k in ks] or any(uses(x, *ks) for x in e))
 def check(D, e):
-    """None if fine or untypable; else (kind, inferred, missed type)"""
-    if D.kept > D.CACHE: D.memo.clear(); D.kept = 0
-    D.steps = 0
-    try: g = D.types((), e)
+    i = Infer(); err = None
+    try: ns, t = i.ty((), (), e)
+    except Fail as x: err = str(x)
+    D.memo.clear(); D.n = 0
+    try: g = D.types((), (), e)
     except TooBig: return 'skipped'
-    i = Infer()
-    try: t = i.scheme(e)
-    except Fail as x:
-        # If inference is sound, an undetermined result does have two types, and rule E rejects it. The brute force side may
-        # not know them, because its universe is finite.
-        if str(x) == 'undetermined' and not OPT.undet: return 'undetermined' if g else None
-        return ('fails', str(x), show(min(g, key=lambda z: len(show(z))))) if g else None
-    except RecursionError: return None
-    if sound(e, i, t) is False: return ('unsound', showi(i, t), show(ground(i, t)))
-    miss = [z for z in g if not has_instance(i, t, z)]
+    if err: return ('fails', err, show(min((t for _, t in g), key=lambda z: len(show(z))))) if g else None
+    miss = [z for ms, z in g if ms != ns or not instance_of(i, ns, t, z)]
     if miss: return ('misses', showi(i, t), show(min(miss, key=lambda z: len(show(z)))))
+    # soundness: tell the brute force the types of the parameters. For polymorphic values and functors one parameter has several types: skip.
+    if not uses(e, 'letF') and not (uses(e, 'let') and uses(e, 'lam')):
+        try:
+            if (ns, ground(i, t)) not in Decl([ground(i, a) for a in i.guess]).types((), (), e): return ('unsound', showi(i, t), show(ground(i, t)))
+        except TooBig: pass
     if not g: return None
-    return 'rests' if '..' in showi(i, t) else 'hidden' if uses(e, 'gen') or uses(e, 'open') else 'typed'
-def uses(e, k): return isinstance(e, tuple) and (e[:1] == (k,) or any(uses(x, k) for x in e))
+    return 'functor' if uses(e, 'appF') else 'sealed' if uses(e, 'seal') else 'rest' if '...' in showi(i, t) else 'other'
 
-# --------------------------------------------------------------------- generating programs
-def gen(rnd, n, size, forms):
-    """a random program with n variables in scope and about this size"""
+# ---------------------------------------------------------------- programs
+X = lambda i: ('x', i)
+ID = ('lam', X(0)); IDID = ('app', ID, ID)
+def R(**d):
+    e = ('emp',)
+    for l, a in d.items(): e = ('ext', e, l, a)
+    return e
+MOD = R(t=('typ', I), v=I)
+def gen(rnd, G, size):
+    """G: for each name 'v' or 'f'"""
+    vs = [i for i, k in enumerate(G) if k == 'v']; fs = [i for i, k in enumerate(G) if k == 'f']; L = 'abtv'
     if size <= 1:
         r = rnd.random()
-        if n and r < .7: return ('x', rnd.randrange(n))
-        if r < .76: return ('app', ('lam', ('x', 0)), ('lam', ('x', 0)))      # not determined, not generalised
-        return ('c', rnd.choice(list(CONSTS))) if r < .93 else ('F', rnd.choice(list(FUNCTORS)))
-    k = rnd.choice(forms); L = 'abtvu'
-    def split(m):
-        c = rnd.randint(1, max(1, m - 1)); return c, max(1, m - c)
-    if k == 'lam': return (k, gen(rnd, n + 1, size - 1, forms))
-    if k == 'open': return (k, gen(rnd, n + 1, size - 1, forms))
-    if k == 'gen': a, b = split(size - 1); return (k, gen(rnd, n + 1, a, forms), gen(rnd, n + 2, b, forms))
-    if k == 'app': a, b = split(size - 1); return (k, gen(rnd, n, a, forms), gen(rnd, n, b, forms))
-    if k == 'Fapp': return ('app', ('F', rnd.choice(list(FUNCTORS))), gen(rnd, n, size - 1, forms))
-    if k == 'capp': return ('app', ('c', rnd.choice(['h', 'g', 'k0'])), gen(rnd, n, size - 1, forms))
-    if k == 'let': a, b = split(size - 1); return (k, gen(rnd, n, a, forms), gen(rnd, n + 1, b, forms))
-    if k == 'rec':
-        a, b = split(size - 1); return (k, (('a', gen(rnd, n, a, forms)), ('b', gen(rnd, n, b, forms)))) if rnd.random() < .8 else (k, (('a', gen(rnd, n, size - 1, forms)),))
-    if k == 'dot': return (k, gen(rnd, n, size - 1, forms), rnd.choice(L))
-    if k == 'asc': return (k, gen(rnd, n, size - 1, forms), rnd.choice(list(WRITTEN)))
-    a, b = split(size - 1); return (k, gen(rnd, n, a, forms), rnd.choice('ab'), gen(rnd, n, b, forms))
-
-FORMS = ['lam', 'lam', 'lam', 'app', 'app', 'Fapp', 'Fapp', 'capp', 'let', 'rec', 'rec', 'dot', 'dot', 'asc', 'ext', 'set', 'open', 'gen']
-
-X, ID = (lambda i: ('x', i)), ('lam', ('x', 0))
-_f = lambda **d: ('rec', tuple(sorted(d.items())))
-KNOWN = {   # rule: the program from docs/inference.md that needs it
-  'contra':    ('lam', _f(a=('asc', X(0), '{b}->int'), b=X(0))),
-  'appdrop':   ('lam', _f(a=('app', ('c', 'h'), X(0)), b=X(0))),
-  'dropclash': ('lam', _f(a=('app', ('F', 'C'), X(0)), b=X(0))),
-  'blur':      ('lam', _f(a=('with', X(0), 'b', ('c', 'one')), b=X(0))),
-  'inexact':   ('app', ('F', 'P'), ('c', 'M')),
-  'undet':     ('gen', _f(a=X(0), b=('app', ID, ID)), ('app', ('dot', ('dot', X(1), 'a'), 'u'), ('app', ('dot', X(1), 'b'), ('dot', ('dot', X(1), 'a'), 'v')))),
-}
-def known(D):
-    ok = True
-    for name, e in KNOWN.items():
-        for on in (False, True):
-            for o in RULES: setattr(OPT, o, on and o == name)
-            if name == 'blur' and not on: e = ('lam', _f(a=('ext', X(0), 'b', ('c', 'one')), b=X(0)))   # `=` for `=?`
-            elif name == 'blur': e = KNOWN[name]
-            D.memo.clear(); D.finst.clear(); r = check(D, e); good = isinstance(r, tuple) if on else not isinstance(r, tuple)
-            ok &= good; print(f"{'ok ' if good else 'BAD'} {name:10} {'off' if on else 'on '} {pp(e)}\n        {r}")
-    print('all as expected' if ok else 'UNEXPECTED RESULTS')
+        if vs and r < .72: return X(rnd.choice(vs[:4]))
+        return rnd.choice([I, I, B, ('emp',), MOD, R(a=I), R(t=('typ', I), v=I, a=B), ID, IDID, ('typ', I)] + ([('typ', ('path', rnd.choice(vs), ('t',)))] if vs else []))
+    def split(m): c = rnd.randint(1, max(1, m - 1)); return c, max(1, m - c)
+    def S(): return ('at', rnd.choice(vs), 't') if vs and rnd.random() < .15 else rnd.choice(list(SIGS))
+    if vs and size >= 3 and rnd.random() < .08:    # a function checked against a written type that takes a record
+        S, l = rnd.choice([('{a:{b}->int}', 'a'), ('{b:int->{a}}', 'b')]); return ('dot', ('seal', R(**{l: X(rnd.choice(vs[:4]))}), S), l)
+    k = rnd.choice(['lam', 'lam', 'app', 'app', 'ext', 'ext', 'drop', 'dot', 'dot', 'dot', 'seal', 'seal', 'let', 'let', 'letF', 'letF'] + ['appF'] * (4 if fs else 0))
+    if k == 'lam': return (k, gen(rnd, ('v',) + G, size - 1))
+    if k == 'app': a, b = split(size - 1); return (k, gen(rnd, G, a), gen(rnd, G, b))
+    if k == 'ext': a, b = split(size - 1); return (k, gen(rnd, G, a), rnd.choice(L), gen(rnd, G, b))
+    if k in ('drop', 'dot'): return (k, gen(rnd, G, size - 1), rnd.choice(L))
+    if k == 'seal': return (k, gen(rnd, G, size - 1), S())
+    if k == 'let': a, b = split(size - 1); return (k, gen(rnd, G, a), gen(rnd, ('v',) + G, b))
+    if k == 'letF': a, b = split(size - 1); return (k, S(), gen(rnd, ('v',) + G, a), gen(rnd, ('f',) + G, b))
+    return (k, rnd.choice(fs), gen(rnd, G, size - 1))
+def focus(rnd, size):
+    """a functor that makes a type and has an open component, used twice"""
+    S, S2 = rnd.choice(['{}', '{t;v}', '{t;v;...}', '{...}']), rnd.choice(['{t;v}', '{t;v;u}', '{t;v;...}'])
+    arg = MOD if rnd.random() < .6 else ('seal', MOD, '{t;v}')
+    inner = ('let', ('seal', X(0) if S[1:2] == 't' else MOD, S2), R(a=X(0), b=rnd.choice([IDID, IDID, ('app', ID, ('lam', gen(rnd, ('v', 'v', 'v'), 2)))])))
+    if rnd.random() < .3: inner = ('let', IDID, ('let', ('seal', MOD, S2), R(a=X(0), b=X(1))))
+    app = lambda f, e: ('app', e, ('lam', X(0))) and ('appF', f, e)
+    rest = gen(rnd, ('v', 'v', 'f'), rnd.randint(1, size))
+    use = rnd.choice([rest, ('app', ('dot', X(0), 'b'), ('dot', ('dot', X(0), 'a'), 'v')), ('app', ('dot', X(1), 'b'), ('dot', ('dot', X(rnd.randrange(2)), 'a'), 'v')),
+        R(a=('app', ('dot', X(0), 'b'), ('dot', ('dot', X(rnd.randrange(2)), 'a'), 'v')), b=('app', ('dot', X(1), 'b'), rnd.choice([I, rest])))])
+    e = ('letF', S, inner, ('let', app(0, arg), ('let', app(1, arg), use)))
+    return ('lam', e) if rnd.random() < .2 else e
+db = lambda use: ('letF', '{}', ('let', ('seal', MOD, '{t;v}'), R(a=X(0), b=IDID)), ('let', ('appF', 0, ('emp',)), ('let', ('appF', 1, ('emp',)), use)))
+KNOWN = [   # (program, typable?)
+  ('Dreyer, Blume (c)', db(('app', ('dot', X(0), 'b'), ('dot', ('dot', X(0), 'a'), 'v'))), True),
+  ('the same twice', db(R(a=('app', ('dot', X(0), 'b'), ('dot', ('dot', X(0), 'a'), 'v')), b=('app', ('dot', X(1), 'b'), I))), True),
+  ('two types for one f', db(R(a=('app', ('dot', X(0), 'b'), ('dot', ('dot', X(0), 'a'), 'v')), b=('app', ('dot', X(0), 'b'), I))), False),
+  ('types of two calls differ', db(('app', ('dot', X(0), 'b'), ('dot', ('dot', X(1), 'a'), 'v'))), True),   # C' is made later, so its f may use C.t
+  ('... and not backwards', db(('app', ('dot', X(1), 'b'), ('dot', ('dot', X(0), 'a'), 'v'))), False),
+  ('f before the type', ('let', IDID, ('let', ('seal', MOD, '{t;v}'), ('app', X(1), ('dot', X(0), 'v')))), False),
+  ('program 1', ('lam', R(a=('app', ('lam', ('dot', ('seal', R(a=X(0)), '{a:{b}->int}'), 'a')), X(0)), b=X(0))), True),
+  ('middleware', ('lam', ('ext', ('drop', X(0), 'a'), 'a', ('dot', X(0), 'a'))), True),
+  ('rest through a functor', ('letF', '{t;v;...}', X(0), ('lam', ('dot', ('appF', 1, X(0)), 'b'))), True),
+]
 def main():
+    global WRONG
     ap = argparse.ArgumentParser()
-    ap.add_argument('--n', type=int, default=20000); ap.add_argument('--size', type=int, default=7)
-    ap.add_argument('--seed', type=int, default=1); ap.add_argument('--show', type=int, default=5)
-    ap.add_argument('--big', action='store_true', help='a larger universe')
-    for o in RULES: ap.add_argument('--' + o, action='store_true')
-    ap.add_argument('--focus', action='store_true', help='only functors that hide a type')
-    ap.add_argument('--known', action='store_true', help='only check the programs of docs/inference.md')
-    ap.add_argument('--time', type=int, default=300, help='stop and report after this many seconds')
-    a = ap.parse_args(); end = time.time() + a.time
-    if a.known: return known(Decl(universe(a.big)))
-    for o in RULES: setattr(OPT, o, getattr(a, o))
-    forms = FORMS + (['with'] * 2 if OPT.blur else [])
-    forms_f = ['lam', 'app', 'app', 'app', 'dot', 'dot', 'dot', 'dot', 'let', 'rec', 'Fapp', 'ext']
-    D = Decl(universe(a.big)); rnd = random.Random(a.seed)
-    seen = set(); undet = 0; found = []; typed = 0; skipped = 0; kinds = {}
-    while len(seen) < a.n and time.time() < end:
-        if a.focus:     # a functor that hides a type and has a second component, called twice
-            nv = lambda e: ('app', ('lam', ('x', 0)), e)
-            b = gen(rnd, 1, rnd.randint(1, 4), forms_f); c = rnd.random()
-            body = ('rec', (('a', ('x', 0)), ('b', nv(b) if c < .8 else b)))
-            e = ('gen', body, gen(rnd, 2, rnd.randint(3, a.size), forms_f))
-            if rnd.random() < .3: e = ('lam', shift(e, 1))
-        else: e = gen(rnd, 0, rnd.randint(2, a.size), forms)
-        if hash(e) in seen: continue
-        seen.add(hash(e))
-        if len(seen) > 6000000: break
-        r = check(D, e)
-        if isinstance(r, str) and r not in ('skipped', 'undetermined'): typed += 1; kinds[r] = kinds.get(r, 0) + 1
-        elif r == 'skipped': skipped += 1
-        elif r == 'undetermined': undet += 1
-        elif r: typed += 1; found.append((len(pp(e)), pp(e), r))
-    found.sort()
-    print(f"{len(seen)} programs, {typed} typable ({kinds.get('rests', 0)} with a rest in the type, {kinds.get('hidden', 0)} others with a hidden type), {skipped} skipped (too many typings), {undet} rejected by rule E, {len(found)} counterexamples")
+    ap.add_argument('--time', type=int, default=300); ap.add_argument('--size', type=int, default=8); ap.add_argument('--seed', type=int, default=1)
+    ap.add_argument('--show', type=int, default=6); ap.add_argument('--big', action='store_true'); ap.add_argument('--focus', action='store_true')
+    ap.add_argument('--known', action='store_true'); ap.add_argument('--wrong', choices=list(MISTAKES)); a = ap.parse_args(); WRONG = a.wrong; D = Decl(big=a.big)
+    if a.known:
+        for name, e, want in KNOWN:
+            r = check(D, e); print('ok ' if (r is not None and isinstance(r, str) and r != 'skipped') == want and not isinstance(r, tuple) else 'BAD', f"{name:28}", r)
+        return
+    end = time.time() + a.time; rnd = random.Random(a.seed); seen = set(); found = []; n = {}
+    while time.time() < end and len(seen) < 6000000:
+        e = focus(rnd, a.size) if a.focus else gen(rnd, (), rnd.randint(2, a.size)); h = hash(e)
+        if h in seen: continue
+        seen.add(h); r = check(D, e)
+        if isinstance(r, tuple): found.append((len(pp(e)), pp(e), r))
+        elif r: n[r] = n.get(r, 0) + 1
+    found.sort(); print(f"{len(seen)} programs; typable: {sum(v for k, v in n.items() if k != 'skipped') + len(found)} {n}; {len(found)} counterexamples")
     for _, p, (k, t, m) in found[:a.show]: print(f"  {p}\n      inferred: {t}\n      but also: {m}   [{k}]")
 if __name__ == '__main__': main()

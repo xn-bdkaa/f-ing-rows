@@ -1,7 +1,7 @@
 # Can rows make inference for 1ML complete?
 
-Started 2026-12-26. Status: counterexamples found; a language that avoids them is proposed. It survives a search by
-machine on a small model and costs little in the 1ML prototype. Not proved.
+Started 2026-12-26. Status: counterexamples found; a language that avoids them is written down in Lean
+(`OneML/Principal.lean`). The claim about it survives a search by machine, and most of its rules cost little in the 1ML prototype. **Not proved.**
 
 ## The question
 Rossberg's inference for 1ML is sound and incomplete. The paper (JFP, §7.2) names four causes: width subtyping, the scope of abstract types, the
@@ -41,7 +41,7 @@ its result keeps the module's other components and the link to its abstract type
 | B | Adding a field and replacing one are different: `{include x; l = e}` needs an `x` without `l`; `{include x without l; l = e}` needs one with `l` | 2 |
 | C | `include` brings names into scope only if the type is stated, not found by inference | 3 |
 | D | Rests are exact (as now) | 4 |
-| E | A functor that makes abstract types must have a fully determined result: in its context the body has exactly one type | 5 |
+| E | *Dropped, see below.* Was: a functor that makes abstract types must have a fully determined result | 5 |
 | F | A field that a rest must not contain is an error, not dropped silently | see below |
 
 The second half of A and rule F came out of preparing the search:
@@ -50,11 +50,30 @@ The second half of A and rule F came out of preparing the search:
 * Let `C : (X : {a : int; ... \ b}) -> {a : int; b : int; ...X}`. If `C` drops a `b` silently, then `fun x => {a = C x; b = x}` does not tell
   whether `x` had one.
 
-**Conjecture.** With A to F, every expression that has a type without further annotations has a most general one, and inference finds it. Abstract
+### Rule E is not needed
+Program 5 fails in 1ML because the open type `α` of `f` is chosen before the call makes the type `β`:
+
+    G : ∀α. int → ∃β. {M : {t : [= β], v : β}, f : α → α}
+
+The paper calls this "more rigid" than what Dreyer and Blume propose, "which is not expressible in System Fω". But `α` may depend on the types to come:
+
+    G : ∀α : Ω → Ω. int → ∃β. {M : {t : [= β], v : β}, f : α β → α β}
+
+This is a type of System Fω. `C.f C.M.v` uses `α = λβ. β`, a call that needs `int` uses `α = λβ. int`. Inference does not have to guess functions on
+types: the unknown is generalised together with the parameters and new types that are in scope where it arises, and each call replaces it by a
+fresh ordinary unknown. In the rules this is one line: each call may use another type of the body.
+
+So program 5 has a best type, more programs are accepted, and no rule has a premise "has no other type". Of Dreyer and Blume's examples this
+covers (c), and (b) works as before; it does not cover an unknown that arises *before* an abstract type that it should mention (their (d)).
+Tested by machine on the model; `dreyerBlume_ty` proves that the program has a type. The translation to System Fω is not written down. Whether this
+observation is new is **not checked**.
+
+**Conjecture.** With A, B, C, D and F, every expression that has a type without further annotations has a most general one, and inference finds it. Abstract
 types, functors and rests are included.
 
 ## What the rules cost
-The prototype has them behind a flag: `1ml -strict`, with `include x without l`. Without the flag it behaves as before.
+The prototype has them behind a flag: `1ml -strict`, with `include x without l`. Without the flag it behaves as before. It still has
+rule E; the changes to `paper.1ml` and `test.1ml` below are due to that rule.
 
 | Programs | With the rules |
 |---|---|
@@ -77,37 +96,36 @@ Mixed cases are decided so in the prototype, and are not in the model: "written"
 with a name counts; contravariant dropping stays allowed between functors, whose types are never inferred.
 
 ## Search for more counterexamples
-`inference/search.py` (run it with `inference/run.sh`, which limits its memory) has two implementations of a small model: one finds all types of a
-program by brute force over a finite set of parameter types, the other infers one type scheme. A type that is not an instance of the scheme is a
-counterexample.
+`inference/search.py` (run it with `inference/run.sh`, which limits its memory) has two implementations of the language of `OneML/Principal.lean`: one
+finds all types of a program by brute force over a finite set of parameter types, the other infers one scheme. A type that is not an instance of
+the scheme is a counterexample. Programs contain sealing, functors with rests and abstract types, and written paths `x.t`.
 
-* **All rules on: no counterexample** in about 50,000 typable random programs, of about 3.7 million generated (2026-12-26). About 19,000 have a rest
-  in their type; about 17,500 others use a hidden type.
-* **The search finds what it should.** With rule A, B, D or F off, it finds counterexamples within seconds. For E it recognises program 5
-  (`--known`), but never found such a program by itself; the evidence for E is weaker.
-* It also tests soundness, for programs without `let` and functors called twice. This found a bug in the model's inference, now fixed; the numbers
-  are from after the fix.
+* **No counterexample** in about 104,000 typable random programs, of about 1.4 million generated (2026-12-26). About 5,800 of them call a functor.
+* **It notices mistakes.** With one deliberate mistake in the rules or in the inference (`--wrong`), it finds counterexamples within 90 seconds,
+  for all five mistakes. One of them is 1ML's treatment of program 5; it is found by programs made for this purpose (`--focus`), not by random ones.
+* Soundness is tested as well, for programs without functors and without functions together with `let`.
+* Two bugs in the inference were found in this way. An earlier model, with rule E, is in the history.
 
-Not in the model: rule C (`include` always takes names from outside), functors as parameters of functors, sealing by the program itself (hidden types
-come from a fixed module), recursive types, sums. Programs with too many typings are skipped (`skipped` in the output): about 10 to
-12 of every 100 generated in the general runs. A
-finite set of types can hide counterexamples, so a clean run is evidence and no proof.
+Not in the model: functors as parameters or fields, abstract types and rests in nested signatures, recursive types, sums. Rule C is not a typing rule:
+it says that names are resolved before typing, as the numbered variables of the model assume. Programs with too many types are skipped. A finite
+set of types can hide counterexamples, so a clean run is evidence and no proof.
 
 ## The statement to prove
 One expression language, as in 1ML: records are modules, `{type t = int; v = 3}` is a record with a type field. An unannotated parameter has a small
 type: base types, functions, records with an optional rest, type fields. A written signature may add abstract types and a rest.
 
-> **Claim.** Under rules A to F, if `Γ ⊢ e : τ` for some `τ`, then inference succeeds on `e` with a scheme `σ`, and the types of `e` are exactly the
-> instances of `σ`. So typing is decidable, and every typable `e` has a principal type.
+> **Claim** (`PrincipalTypes`). Under rules A to D and F: if a program has a type, then there is one scheme whose instances are exactly the types of the
+> program. A second part, still to be stated, is that inference finds it.
+
+`OneML/Principal.lean` has the rules and this statement. All types there are ground, a name bound to a value stands for all types of the value, and typing is
+defined by recursion on the expression, without schemes or unknowns.
 
 Points where the proof may fail:
 
-1. *Rule E is a negative premise* ("no other type"). Dreyer and Blume doubt that such a rule is well-founded once modules are first-class.
-   It should be, by recursion on the untyped term; FreezeML handles its principality premise in this way.
-2. *E and the algorithm must agree:* the rule speaks about all types of the body, the algorithm about leftover unknowns. Needed: an unknown always
-   has at least two instances, also an unknown rest.
-3. *Matching an inferred type against a signature* solves types, rests and abstract types at once, in the presence of unknowns.
-4. *Scopes:* unknowns made outside a functor must not be solved with its abstract types. Russo's quantifier prefixes, or levels.
+1. *Matching an inferred type against a signature* solves types, rests and abstract types at once, in the presence of unknowns.
+2. *Scopes:* unknowns made outside a functor must not be solved with its abstract types; those made inside may be, at each call.
+3. *Fields in order:* rows are kept sorted, so filling in a rest moves fields.
+4. *Functors defined under `fun x`:* their parameter signatures mention the unknown type of `x`.
 
 ## Literature check (2026-12-26)
 Question: is the claim, or a stronger one, published? **Not found.** The parts are known; the combination is not.
@@ -128,21 +146,20 @@ signature, and hidden types travel through inferred rests. Also: a proof, machin
 leave as conjectures (for our language, not theirs).
 
 **What we may not claim.**
-* Rule E. It is a weaker form of what SML/NJ does; Dreyer and Blume (§1.3) write it as "a unique type in the case that it is not a syntactic
-  value" and argue against it, because it asks for annotations. Their own solution accepts more programs. We keep E to stay within System Fω.
+* That program 5 can be solved: Dreyer and Blume did, with a construct outside System Fω. Ours would be a solution inside it, if it is new.
 * Machine-checked principality for rows as such (Garrigue), or inference with extensible records (Wand, Rémy, Gaster and Jones).
 * That rows are not enough, as a phenomenon (Tang et al.). Ours is the instance for inference and for 1ML's suggestion.
 
 **Objection to expect:** "this is Hindley-Milner with rows, plus one constant type constructor for type fields". For the fragment without signatures it is.
-The answer has to come from points 1 to 3 above, so the theorem must include signatures with abstract types and rests, and functors that make
+The answer has to come from points 1, 2 and 4 above, so the theorem must include signatures with abstract types and rests, and functors that make
 new types.
 
 Not obtained: Russo, *First-class structures for Standard ML* (2000). Not searched: theses after 2020, other than Blaudeau's.
 
 ## Next
-1. State the rules in Lean on the small language, with E by recursion on the term.
-2. Bring the search model in line with that statement: rule C, functors as parameters, sealing by the program. Run it again.
-3. Prove it: first without signatures (known, to set up the machinery), then matching, then functors that make new types.
+1. Check whether "the open types of a functor depend on the types it makes" is known.
+2. Take rule E out of the prototype.
+3. Prove the claim: first without signatures (known, to set up the machinery), then matching, then functors.
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.
