@@ -27,7 +27,7 @@ def ExpF.All (L : List String) : ExpF → Prop
   | _ => True
 
 section
-variable {I : Type} [Nonempty I] {L : List String} {φ : (I → Ty) → Ty}
+variable {I : Type} [Nonempty I] {L : List String} {φ : (I → Ty) → Ty} {b : Nat}
 
 variable (L φ) in
 inductive Over : (I → Den) → Den → Prop where
@@ -49,7 +49,7 @@ theorem Over.labels {f : I → Den} {d : Den} (h : Over L φ f d) : (∀ i, (f i
     · exact ihb.2 l' h'
   | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | bind _ _ h _ _ => exact ⟨fun i => by simp [h i, Den.labels], fun l h' => by simp [Den.labels] at h'⟩
 
-theorem Over.wf {K : List Kind} (hv : Valid L φ K) {f : I → Den} {d : Den} (h : Over L φ f d) : (∀ i, (f i).WF K) → d.WF K := by
+theorem Over.wf {K : List Kind} (hv : Valid L φ K b) {f : I → Den} {d : Den} (h : Over L φ f d) : (∀ i, (f i).WF K) → d.WF K := by
   induction h with
   | sm t h => intro hw; exact hv.ty fun i => by have := hw i; rwa [h i] at this
   | mod r b h hb ih =>
@@ -336,21 +336,21 @@ theorem without_WF {K : List Kind} {l : String} : ∀ {d : Den}, d.WF K → (d.w
 end Den
 
 section
-variable {I : Type} [Nonempty I] {L : List String} {φ : (I → Ty) → Ty}
+variable {I : Type} [Nonempty I] {L : List String} {φ : (I → Ty) → Ty} {b : Nat}
 
 /-- An overlay of filled-in results is a filled-in overlay. -/
-theorem Over.subst {K ps ns : List Kind} {own : I → Nat → Ty} (hφ : Valid L φ (K ++ ns)) (ho : ∀ i j k, ps[j]? = some k → (own i j).WF K k)
+theorem Over.subst {K ps ns : List Kind} {own : I → Nat → Ty} (h₀ : b ≤ K.length) (hφ : Valid L φ (K ++ ns) b) (ho : ∀ i j k, ps[j]? = some k → (own i j).WF K k)
     {own' : Nat → Ty} (ho' : ∀ j, j < ps.length → own' j = merge L φ fun i => own i j) {f : I → Den} {d : Den}
     (h : Over L (pull L K ps φ own) f d) : (∀ i, (f i).WF (K ++ ps ++ ns)) →
       Over L φ (fun i => (f i).subst (fill K.length ps.length (own i))) (d.subst (fill K.length ps.length own')) := by
   induction h with
   | sm t h =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
-    rw [Den.subst, ← merge_subst hφ ho ho' t .ty (by simp [Kind.lacks]) hw]
+    rw [Den.subst, ← merge_subst h₀ hφ ho ho' t .ty (by simp [Kind.lacks]) hw]
     exact .sm _ fun i => by rw [h i]; rfl
   | mod r b h hb ih =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
-    rw [Den.subst, ← merge_subst hφ ho ho' r (.row _) hb.labels.2 fun i => by have := (hw i).1; rwa [hb.labels.1 i] at this]
+    rw [Den.subst, ← merge_subst h₀ hφ ho ho' r (.row _) hb.labels.2 fun i => by have := (hw i).1; rwa [hb.labels.1 i] at this]
     exact .mod _ _ (fun i => by rw [h i]; rfl) (ih fun i => (hw i).2)
   | fct s e Γ hs he h _ ih => intro hw; exact .fct s e _ hs he (fun i => by rw [h i]; rfl) (ih fun i => by have := hw i; rw [h i] at this; exact this.2)
   | poly e Γ a he h _ _ ih iha =>

@@ -596,9 +596,9 @@ theorem over_const {I : Type} [Nonempty I] {L : List String} (φ : (I → Ty) �
 theorem typing_WF {e : ExpF} {K : List Kind} {Γ : Den} {ns : List Kind} {d : Den} (h : Typing.has e K Γ ns d) (hΓ : Γ.WF K) : d.WF (K ++ ns) := by
   let L := e.collect ++ Γ.collect
   let φ : (Unit → Ty) → Ty := fun f => f ()
-  have hv : Valid L φ K := ⟨fun f k _ h => h (), fun f n h => h ()⟩
+  have hv : Valid L φ K := ⟨by simp, fun f k _ h => h (), fun f n _ h => h ()⟩
   obtain ⟨Γ', h₁⟩ := over_const (I := Unit) (L := L) φ (d := Γ) fun l hl => List.mem_append_right _ hl
-  obtain ⟨n, hn, hw, _⟩ := typing_merges L Unit e K φ (fun _ => Γ) Γ' (ExpF.all_of fun l hl => List.mem_append_left _ hl) hv h₁ (fun _ => hΓ)
+  obtain ⟨n, hn, hw, _⟩ := typing_merges L Unit e K φ (fun _ => Γ) Γ' 0 (ExpF.all_of fun l hl => List.mem_append_left _ hl) hv h₁ (fun _ => hΓ)
     (fun _ => ns) (fun _ => d) fun _ => h
   rw [show ns = n from hn ()]; exact hw ()
 

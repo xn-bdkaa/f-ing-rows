@@ -120,19 +120,26 @@ def Kind.lacks : Kind → List String
 section
 variable {I : Type} [Nonempty I] {L : List String}
 
-structure Valid (L : List String) (φ : (I → Ty) → Ty) (K : List Kind) : Prop where
+/-- Scopes below `b` are not told apart. -/
+structure Valid (L : List String) (φ : (I → Ty) → Ty) (K : List Kind) (b : Nat := 0) : Prop where
+  base : b ≤ K.length
   wf : ∀ f k, (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (f i).WF K k) → (φ f).WF K k
-  below : ∀ f n, (∀ i, (f i).Below n) → (φ f).Below n
+  below : ∀ f n, b ≤ n → (∀ i, (f i).Below n) → (φ f).Below n
+
+variable {b : Nat}
 
 theorem kind_of_look {K : List Kind} {l : String} : ∀ {r : Ty} {k : Kind}, r.WF K k → (r.look l).isSome → ∃ ls, k = .row ls
   | .cons _ _ _, .row ls, _, _ => ⟨ls, rfl⟩
   | .cons _ _ _, .ty, h, _ => h.elim
 
-theorem merge_WF {φ : (I → Ty) → Ty} {K : List Kind} (hφ : Valid L φ K) (f : I → Ty) :
-    ∀ k, (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (f i).WF K k) → (merge L φ f).WF K k := by
+theorem merge_WF₂ {φ : (I → Ty) → Ty} {K K₂ : List Kind} (hφ : ∀ f k, (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (f i).WF K k) → (φ f).WF K₂ k)
+    (hatom : ∀ c k, Atom c → (∀ l ∈ k.lacks, l ∈ L) → (I → c.WF K k) → c.WF K₂ k) (f : I → Ty) :
+    ∀ k, (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (f i).WF K k) → (merge L φ f).WF K₂ k := by
   induction f using family_induct (L := L) with
   | x_1 => infer_instance
-  | atom c hc => intro k _ h; rw [merge_atom φ hc]; exact h pick
+  | atom c hc =>
+    intro k hk h; rw [merge_atom φ hc]
+    exact hatom c k hc hk h
   | arr a b iha ihb =>
     intro k hk h; rw [merge_arr]
     cases k with
@@ -156,7 +163,10 @@ theorem merge_WF {φ : (I → Ty) → Ty} {K : List Kind} (hφ : Valid L φ K) (
     intro l' h'; rcases List.mem_cons.mp h' with rfl | h'
     · exact hl
     · exact hk l' h'
-  | differ f hd => intro k hk h; rw [merge_differ φ hd]; exact hφ.wf f k hk h
+  | differ f hd => intro k hk h; rw [merge_differ φ hd]; exact hφ f k hk h
+
+theorem merge_WF {φ : (I → Ty) → Ty} {K : List Kind} (hφ : Valid L φ K b) (f : I → Ty) :
+    ∀ k, (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (f i).WF K k) → (merge L φ f).WF K k := merge_WF₂ hφ.wf (fun _ _ _ _ h => h pick) f
 
 theorem merge_below {φ : (I → Ty) → Ty} {n : Nat} (hφ : ∀ f, (∀ i, (f i).Below n) → (φ f).Below n) (f : I → Ty) :
     (∀ i, (f i).Below n) → (merge L φ f).Below n := by
@@ -215,24 +225,25 @@ theorem Agree.trans {K : List Kind} {ms : List Kind} {φ φ' φ'' : (I → Ty) �
 theorem Agree.ty {K : List Kind} {φ φ' : (I → Ty) → Ty} (h : Agree L K φ φ') {f : I → Ty} (hf : ∀ i, (f i).WF K .ty) : merge L φ' f = merge L φ f :=
   h f .ty (by simp [Kind.lacks]) hf
 
-theorem Valid.prefix {φ : (I → Ty) → Ty} {K ms : List Kind} (h : Valid L φ (K ++ ms)) : Valid L φ K where
-  wf f k hk hf := (h.wf f k hk fun i => (hf i).weaken ms).strengthen (h.below f _ fun i => below_of_WF (hf i))
+theorem Valid.prefix {φ : (I → Ty) → Ty} {K ms : List Kind} (h : Valid L φ (K ++ ms) b) (hb : b ≤ K.length) : Valid L φ K b where
+  base := hb
+  wf f k hk hf := (h.wf f k hk fun i => (hf i).weaken ms).strengthen (h.below f _ hb fun i => below_of_WF (hf i))
   below := h.below
 
-theorem Valid.ty {φ : (I → Ty) → Ty} {K : List Kind} (h : Valid L φ K) {f : I → Ty} (hf : ∀ i, (f i).WF K .ty) : (merge L φ f).WF K .ty :=
+theorem Valid.ty {φ : (I → Ty) → Ty} {K : List Kind} (h : Valid L φ K b) {f : I → Ty} (hf : ∀ i, (f i).WF K .ty) : (merge L φ f).WF K .ty :=
   merge_WF h f .ty (by simp [Kind.lacks]) hf
 
 open Classical in
 /-- Constants that come into scope later: answer with the type of one member. -/
-theorem Valid.extend {φ : (I → Ty) → Ty} {K : List Kind} (h : Valid L φ K) (ms : List Kind) : ∃ φ', Valid L φ' (K ++ ms) ∧ Agree L K φ φ' := by
-  refine ⟨fun f => if ∀ i, (f i).Below K.length then φ f else f pick, ⟨fun f k hk hf => ?_, fun f n hf => ?_⟩, ?_⟩
+theorem Valid.extend {φ : (I → Ty) → Ty} {K : List Kind} (h : Valid L φ K b) (ms : List Kind) : ∃ φ', Valid L φ' (K ++ ms) b ∧ Agree L K φ φ' := by
+  refine ⟨fun f => if ∀ i, (f i).Below K.length then φ f else f pick, ⟨by have := h.base; simp; omega, fun f k hk hf => ?_, fun f n hn hf => ?_⟩, ?_⟩
   · show (ite _ _ _ : Ty).WF _ _
     split
     · next hb => exact (h.wf f k hk fun i => (hf i).strengthen (hb i)).weaken ms
     · exact hf pick
   · show (ite _ _ _ : Ty).Below _
     split
-    · exact h.below f n hf
+    · exact h.below f n hn hf
     · exact hf pick
   · exact fun f => merge_congr (fun f k hk hf _ => ite_eq_left fun i => below_of_WF (hf i)) f
 
@@ -319,22 +330,23 @@ noncomputable def pull (L : List String) (K ps : List Kind) (φ : (I → Ty) →
 
 variable {φ : (I → Ty) → Ty} {K ps ns : List Kind} {own : I → Nat → Ty}
 
-theorem pull_valid (hφ : Valid L φ (K ++ ns)) (ho : ∀ i j k, ps[j]? = some k → (own i j).WF K k) : Valid L (pull L K ps φ own) (K ++ ps ++ ns) where
+theorem pull_valid (hb : b ≤ K.length) (hφ : Valid L φ (K ++ ns) b) (ho : ∀ i j k, ps[j]? = some k → (own i j).WF K k) : Valid L (pull L K ps φ own) (K ++ ps ++ ns) b where
+  base := by simp; omega
   wf f k hk hf := subst_WF (lift_WF K ps ns) (merge_WF hφ _ k hk fun i => subst_WF (fill_WF (ho i)) (hf i))
-  below f n hf := by
+  below f n hn hf := by
     have hp : ∀ i j, j < ps.length → (own i j).Below K.length := fun i j hj => below_of_WF (ho i j _ (List.getElem?_eq_getElem hj))
     by_cases h₁ : n ≤ K.length
-    · refine below_subst (n := n) (fun i hi => ?_) (merge_below (fun f => hφ.below f n) _ fun i => below_subst (n := n) (fun j hj => ?_) (hf i))
+    · refine below_subst (n := n) (fun i hi => ?_) (merge_below (fun f => hφ.below f n hn) _ fun i => below_subst (n := n) (fun j hj => ?_) (hf i))
       · simp only [lift, show i < K.length by omega, ite_true]; exact hi
       · simp only [fill, show j < K.length by omega, ite_true]; exact hj
     · by_cases h₂ : n ≤ K.length + ps.length
       · refine Below.mono (n := K.length) (by omega) (below_subst (n := K.length) (fun i hi => ?_)
-          (merge_below (fun f => hφ.below f _) _ fun i => below_subst (n := n) (fun j hj => ?_) (hf i)))
+          (merge_below (fun f => hφ.below f _ (by omega)) _ fun i => below_subst (n := n) (fun j hj => ?_) (hf i)))
         · simp only [lift, hi, ite_true]; exact hi
         · unfold fill; split
           · assumption
           · rw [ite_eq_left (by omega)]; exact hp i _ (by omega)
-      · refine below_subst (n := n - ps.length) (fun i hi => ?_) (merge_below (fun f => hφ.below f _) _ fun i => below_subst (n := n) (fun j hj => ?_) (hf i))
+      · refine below_subst (n := n - ps.length) (fun i hi => ?_) (merge_below (fun f => hφ.below f _ (by omega)) _ fun i => below_subst (n := n) (fun j hj => ?_) (hf i))
         · unfold lift; split
           · show i < n; omega
           · show i + ps.length < n; omega
@@ -344,18 +356,18 @@ theorem pull_valid (hφ : Valid L φ (K ++ ns)) (ho : ∀ i j k, ps[j]? = some k
             · exact (hp i _ (by omega)).mono (by omega)
             · show j - ps.length < _; omega
 
-theorem pull_agree (hφ : Valid L φ (K ++ ns)) (ho : ∀ i j k, ps[j]? = some k → (own i j).WF K k) : Agree L K φ (pull L K ps φ own) := by
+theorem pull_agree (hb : b ≤ K.length) (hφ : Valid L φ (K ++ ns) b) (ho : ∀ i j k, ps[j]? = some k → (own i j).WF K k) : Agree L K φ (pull L K ps φ own) := by
   refine fun f => merge_congr (fun f k hk hf hd => ?_) f
   have e : (fun i => (f i).subst (fill K.length ps.length (own i))) = f :=
     funext fun i => subst_id (fun j hj => by simp [fill, hj]) (hf i)
-  rw [pull, e, subst_id (K := K) (fun j hj => by simp [lift, hj]) (merge_WF hφ.prefix f k hk hf), merge_differ φ hd]
+  rw [pull, e, subst_id (K := K) (fun j hj => by simp [lift, hj]) (merge_WF (hφ.prefix hb) f k hk hf), merge_differ φ hd]
 
 /-- **An overlay of results is a result of an overlay.** -/
-theorem merge_subst (hφ : Valid L φ (K ++ ns)) (ho : ∀ i j k, ps[j]? = some k → (own i j).WF K k) {own' : Nat → Ty}
+theorem merge_subst (hb : b ≤ K.length) (hφ : Valid L φ (K ++ ns) b) (ho : ∀ i j k, ps[j]? = some k → (own i j).WF K k) {own' : Nat → Ty}
     (ho' : ∀ j, j < ps.length → own' j = merge L φ fun i => own i j) (b : I → Ty) :
     ∀ k, (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (b i).WF (K ++ ps ++ ns) k) →
       merge L φ (fun i => (b i).subst (fill K.length ps.length (own i))) = (merge L (pull L K ps φ own) b).subst (fill K.length ps.length own') := by
-  have hv := pull_valid (ps := ps) hφ ho
+  have hv := pull_valid (ps := ps) hb hφ ho
   induction b using family_induct (L := L) with
   | x_1 => infer_instance
   | atom c hc =>

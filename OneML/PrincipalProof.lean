@@ -39,43 +39,43 @@ def Exp.All (L : List String) : Exp → Prop
   | _ => True
 
 section
-variable {I : Type} [Nonempty I] {L : List String}
+variable {I : Type} [Nonempty I] {L : List String} {b₀ : Nat}
 
 theorem ch {β : Type} {p : I → β → Prop} (h : ∀ i, ∃ b, p i b) : ∃ f : I → β, ∀ i, p i (f i) :=
   ⟨fun i => (h i).choose, fun i => (h i).choose_spec⟩
 
 /-! ## What names stand for -/
 
-def ValRel (L : List String) (K : List Kind) (φ : (I → Ty) → Ty) (S : I → List Kind → Ty → Prop) (S' : List Kind → Ty → Prop) : Prop :=
-  ∀ ms φ', Valid L φ' (K ++ ms) → Agree L K φ φ' → ∀ t : I → Ty, (∀ i, S i (K ++ ms) (t i)) →
+def ValRel (b₀ : Nat) (L : List String) (K : List Kind) (φ : (I → Ty) → Ty) (S : I → List Kind → Ty → Prop) (S' : List Kind → Ty → Prop) : Prop :=
+  ∀ ms φ', Valid L φ' (K ++ ms) b₀ → Agree L K φ φ' → ∀ t : I → Ty, (∀ i, S i (K ++ ms) (t i)) →
     (∀ i, (t i).WF (K ++ ms) .ty) ∧ S' (K ++ ms) (merge L φ' t)
 
-structure FctRel (L : List String) (K : List Kind) (φ : (I → Ty) → Ty) (arg : I → List Kind → Ty → (Nat → Ty) → Prop)
+structure FctRel (b₀ : Nat) (L : List String) (K : List Kind) (φ : (I → Ty) → Ty) (arg : I → List Kind → Ty → (Nat → Ty) → Prop)
     (body : I → List Kind → List Kind → Ty → Prop) (m : Nat) (arg' : List Kind → Ty → (Nat → Ty) → Prop)
     (body' : List Kind → List Kind → Ty → Prop) (ps : List Kind) : Prop where
   arity : m = ps.length
   labels : ∀ (j : Nat) (k : Kind), ps[j]? = some k → ∀ l ∈ k.lacks, l ∈ L
-  arg : ∀ ms φ', Valid L φ' (K ++ ms) → Agree L K φ φ' → ∀ (a : I → Ty) (own : I → Nat → Ty), (∀ i, (a i).WF (K ++ ms) .ty) →
+  arg : ∀ ms φ', Valid L φ' (K ++ ms) b₀ → Agree L K φ φ' → ∀ (a : I → Ty) (own : I → Nat → Ty), (∀ i, (a i).WF (K ++ ms) .ty) →
     (∀ i, arg i (K ++ ms) (a i) (own i)) →
     (∀ i j k, ps[j]? = some k → (own i j).WF (K ++ ms) k) ∧ arg' (K ++ ms) (merge L φ' a) (fun j => merge L φ' fun i => own i j)
-  body : ∀ ms φ', Valid L φ' (K ++ ms) → Agree L K φ φ' → ∀ (ns : I → List Kind) (b : I → Ty), (∀ i, body i (K ++ ms) (ns i) (b i)) →
+  body : ∀ ms φ', Valid L φ' (K ++ ms) b₀ → Agree L K φ φ' → ∀ (ns : I → List Kind) (b : I → Ty), (∀ i, body i (K ++ ms) (ns i) (b i)) →
     ∃ n, (∀ i, ns i = n) ∧ (∀ i, (b i).WF (K ++ ms ++ ps ++ n) .ty) ∧
-      ∀ φ'', Valid L φ'' (K ++ ms ++ ps ++ n) → Agree L (K ++ ms) φ' φ'' → body' (K ++ ms) n (merge L φ'' b)
+      ∀ φ'', Valid L φ'' (K ++ ms ++ ps ++ n) b₀ → Agree L (K ++ ms) φ' φ'' → body' (K ++ ms) n (merge L φ'' b)
 
-inductive EntryRel (L : List String) (K : List Kind) (φ : (I → Ty) → Ty) (E : I → Option Entry) (E' : Option Entry) : Prop where
+inductive EntryRel (b₀ : Nat) (L : List String) (K : List Kind) (φ : (I → Ty) → Ty) (E : I → Option Entry) (E' : Option Entry) : Prop where
   | none (h : ∀ i, E i = none)
   | val (S : I → List Kind → Ty → Prop) (S' : List Kind → Ty → Prop) (h : ∀ i, E i = some (.val (S i))) (h' : E' = some (.val S'))
-      (r : ValRel L K φ S S')
+      (r : ValRel b₀ L K φ S S')
   | fct (arg : I → List Kind → Ty → (Nat → Ty) → Prop) (body : I → List Kind → List Kind → Ty → Prop) (m : Nat)
       (arg' : List Kind → Ty → (Nat → Ty) → Prop) (body' : List Kind → List Kind → Ty → Prop) (ps : List Kind)
-      (h : ∀ i, E i = some (.fct (arg i) (body i) m)) (h' : E' = some (.fct arg' body' m)) (r : FctRel L K φ arg body m arg' body' ps)
+      (h : ∀ i, E i = some (.fct (arg i) (body i) m)) (h' : E' = some (.fct arg' body' m)) (r : FctRel b₀ L K φ arg body m arg' body' ps)
 
-def EnvRel (L : List String) (K : List Kind) (φ : (I → Ty) → Ty) (Γ : I → Env) (Γ' : Env) : Prop :=
-  ∀ x : Nat, EntryRel L K φ (fun i => (Γ i)[x]?) (Γ'[x]?)
+def EnvRel (b₀ : Nat) (L : List String) (K : List Kind) (φ : (I → Ty) → Ty) (Γ : I → Env) (Γ' : Env) : Prop :=
+  ∀ x : Nat, EntryRel b₀ L K φ (fun i => (Γ i)[x]?) (Γ'[x]?)
 
 variable {K : List Kind} {φ : (I → Ty) → Ty} {Γ : I → Env} {Γ' : Env}
 
-theorem EnvRel.later (h : EnvRel L K φ Γ Γ') {ms : List Kind} {φ' : (I → Ty) → Ty} (ha : Agree L K φ φ') : EnvRel L (K ++ ms) φ' Γ Γ' := by
+theorem EnvRel.later (h : EnvRel b₀ L K φ Γ Γ') {ms : List Kind} {φ' : (I → Ty) → Ty} (ha : Agree L K φ φ') : EnvRel b₀ L (K ++ ms) φ' Γ Γ' := by
   intro x
   cases h x with
   | none h => exact .none h
@@ -88,28 +88,28 @@ theorem EnvRel.later (h : EnvRel L K φ Γ Γ') {ms : List Kind} {φ' : (I → T
     · have := r.arg (ms ++ ms') φ''; rw [← List.append_assoc] at this; exact this hv (ha.trans ha')
     · have := r.body (ms ++ ms') φ''; rw [← List.append_assoc] at this; exact this hv (ha.trans ha')
 
-theorem EnvRel.cons (h : EnvRel L K φ Γ Γ') {E : I → Entry} {E' : Entry} (hE : EntryRel L K φ (fun i => some (E i)) (some E')) :
-    EnvRel L K φ (fun i => E i :: Γ i) (E' :: Γ') := by
+theorem EnvRel.cons (h : EnvRel b₀ L K φ Γ Γ') {E : I → Entry} {E' : Entry} (hE : EntryRel b₀ L K φ (fun i => some (E i)) (some E')) :
+    EnvRel b₀ L K φ (fun i => E i :: Γ i) (E' :: Γ') := by
   intro x
   cases x with
   | zero => exact hE
   | succ x => exact h x
 
 theorem mono_rel {a : I → Ty} (ha : ∀ i, (a i).WF K .ty) :
-    EntryRel L K φ (fun i => some (Entry.mono (a i))) (some (Entry.mono (merge L φ a))) := by
+    EntryRel b₀ L K φ (fun i => some (Entry.mono (a i))) (some (Entry.mono (merge L φ a))) := by
   refine .val (fun i _ t => t = a i) (fun _ t => t = merge L φ a) (fun _ => rfl) rfl fun ms φ' _ hag t ht => ?_
   have e : t = a := funext ht
   subst e
   exact ⟨fun i => (ha i).weaken ms, hag.ty ha⟩
 
-theorem ValRel.here {S : I → List Kind → Ty → Prop} {S' : List Kind → Ty → Prop} (h : ValRel L K φ S S') (hv : Valid L φ K) {t : I → Ty}
+theorem ValRel.here {S : I → List Kind → Ty → Prop} {S' : List Kind → Ty → Prop} (h : ValRel b₀ L K φ S S') (hv : Valid L φ K b₀) {t : I → Ty}
     (ht : ∀ i, S i K (t i)) : (∀ i, (t i).WF K .ty) ∧ S' K (merge L φ t) := by
   have := h [] φ (by simpa using hv) (Agree.refl K φ) t (by simpa using ht)
   simpa using this
 
 /-! ## Written types -/
 
-theorem merge_look_eq (hv : Valid L φ K) {l : String} (hl : l ∈ L) {r t : I → Ty} {ls : List String} (hls : ∀ l ∈ ls, l ∈ L)
+theorem merge_look_eq (hv : Valid L φ K b₀) {l : String} (hl : l ∈ L) {r t : I → Ty} {ls : List String} (hls : ∀ l ∈ ls, l ∈ L)
     (hr : ∀ i, (r i).WF K (.row ls)) (h : ∀ i, (r i).look l = some (t i)) :
     (merge L φ r).look l = some (merge L φ t) := by
   rw [merge_look φ hl fun i => by rw [h i]; rfl, look_insert]
@@ -119,7 +119,7 @@ theorem merge_look_eq (hv : Valid L φ K) {l : String} (hl : l ∈ L) {r t : I �
     · exact hl
     · exact hls l' h'
 
-theorem merge_follow (hv : Valid L φ K) : ∀ (ls : List String), (∀ l ∈ ls, l ∈ L) → ∀ {u t : I → Ty}, (∀ i, (u i).WF K .ty) →
+theorem merge_follow (hv : Valid L φ K b₀) : ∀ (ls : List String), (∀ l ∈ ls, l ∈ L) → ∀ {u t : I → Ty}, (∀ i, (u i).WF K .ty) →
     (∀ i, (u i).follow ls = some (t i)) → (merge L φ u).follow ls = some (merge L φ t)
   | [], _, u, t, _, h => by
     have e : u = t := funext fun i => by simpa [follow] using h i
@@ -140,7 +140,7 @@ theorem merge_follow (hv : Valid L φ K) : ∀ (ls : List String), (∀ l ∈ ls
     exact merge_follow hv ls (fun l' h => hl l' (List.mem_cons_of_mem _ h)) (fun i => (WF_look (hr i) (hp i).2.1).2.1) fun i => (hp i).2.2
 
 /-- The meaning of a written type. Types may use constants after those of the environment, for the signature's own abstract types. -/
-theorem Is_merge (hΓ : EnvRel L K φ Γ Γ') (hv : Valid L φ K) {ps : List Kind} {φ' : (I → Ty) → Ty} (hag : Agree L K φ φ')
+theorem Is_merge (hΓ : EnvRel b₀ L K φ Γ Γ') (hv : Valid L φ K b₀) {ps : List Kind} {φ' : (I → Ty) → Ty} (hag : Agree L K φ φ')
     {own : I → Nat → Ty} : ∀ (w : WTy) {t : I → Ty} {k : Kind}, w.All L → (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (t i).WF (K ++ ps) k) →
       (∀ i, w.Is K (Γ i) (own i) (t i)) → w.Is K Γ' (fun j => merge L φ' fun i => own i j) (merge L φ' t)
   | .int, t, _, _, _, _, h => by rw [show t = fun _ => .int from funext h]; exact merge_atom φ' trivial
@@ -230,7 +230,7 @@ theorem Is_merge (hΓ : EnvRel L K φ Γ Γ') (hv : Valid L φ K) {ps : List Kin
       · exact hL.1
       · exact hk l' h'
 
-theorem Row_merge (hΓ : EnvRel L K φ Γ Γ') (hv : Valid L φ K) {ps : List Kind} {φ' : (I → Ty) → Ty} (hag : Agree L K φ φ')
+theorem Row_merge (hΓ : EnvRel b₀ L K φ Γ Γ') (hv : Valid L φ K b₀) {ps : List Kind} {φ' : (I → Ty) → Ty} (hag : Agree L K φ φ')
     {own : I → Nat → Ty} {tail : I → Ty} : ∀ (w : WTy) {t : I → Ty} {ls : List String}, w.All L → (∀ i, (t i).WF (K ++ ps) (.row ls)) →
       (∀ i, w.Row K (Γ i) (own i) (tail i) (t i)) → w.Row K Γ' (fun j => merge L φ' fun i => own i j) (merge L φ' tail) (merge L φ' t)
   | .cons l a r, t, ls, hL, hw, h => by
@@ -246,7 +246,7 @@ theorem Row_merge (hΓ : EnvRel L K φ Γ Γ') (hv : Valid L φ K) {ps : List Ki
   | .int, t, _, _, _, h | .bool, t, _, _, _, h | .own _, t, _, _, _, h | .path _ _, t, _, _, _, h | .arr _ _, t, _, _, _, h
   | .typ _, t, _, _, _, h | .rcd _, t, _, _, _, h | .nil, t, _, _, _, h => by rw [show t = tail from funext h]; rfl
 
-theorem Fits_merge (hΓ : EnvRel L K φ Γ Γ') (hv : Valid L φ K) {own : I → Nat → Ty} : ∀ (w : WTy) {t : I → Ty} {k : Kind}, w.All L →
+theorem Fits_merge (hΓ : EnvRel b₀ L K φ Γ Γ') (hv : Valid L φ K b₀) {own : I → Nat → Ty} : ∀ (w : WTy) {t : I → Ty} {k : Kind}, w.All L →
     (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (t i).WF K k) →
       (∀ i, w.Fits K (Γ i) (own i) (t i)) → w.Fits K Γ' (fun j => merge L φ fun i => own i j) (merge L φ t)
   | .arr a b, t, k, hL, _, hw, h => by
@@ -294,7 +294,7 @@ theorem typeFields_merge {φ : (I → Ty) → Ty} {own : I → Nat → Ty} {K : 
     simp only [Sig.typeFields]
     rw [merge_insert φ (hl l List.mem_cons_self) fun i => look_of_WF (hi i).2.2 List.mem_cons_self, h₁, merge_typ]
 
-theorem Self_merge (hΓ : EnvRel L K φ Γ Γ') (hv : Valid L φ K) {ps : List Kind} {φ' : (I → Ty) → Ty} (hag : Agree L K φ φ') {s : Sig} (hs : s.All L)
+theorem Self_merge (hΓ : EnvRel b₀ L K φ Γ Γ') (hv : Valid L φ K b₀) {ps : List Kind} {φ' : (I → Ty) → Ty} (hag : Agree L K φ φ') {s : Sig} (hs : s.All L)
     {p : I → Ty} (hw : ∀ i, (p i).WF (K ++ ps) .ty) (h : ∀ i, s.Self K (Γ i) (fun j => .con (K.length + j)) (p i)) :
     s.Self K Γ' (fun j => .con (K.length + j)) (merge L φ' p) := by
   obtain ⟨r, hr⟩ := ch h
@@ -307,7 +307,7 @@ theorem Self_merge (hΓ : EnvRel L K φ Γ Γ') (hv : Valid L φ K) {ps : List K
   rw [ho, merge_atom φ' (by split <;> trivial)] at this
   exact this
 
-theorem without_merge (hv : Valid L φ K) : ∀ (ls : List String) {r : I → Ty} {ls₀ : List String}, (∀ l ∈ ls, l ∈ L) → (∀ l ∈ ls₀, l ∈ L) → ls.Nodup →
+theorem without_merge (hv : Valid L φ K b₀) : ∀ (ls : List String) {r : I → Ty} {ls₀ : List String}, (∀ l ∈ ls, l ∈ L) → (∀ l ∈ ls₀, l ∈ L) → ls.Nodup →
     (∀ i, (r i).WF K (.row ls₀)) → (∀ l ∈ ls, ∀ i, ((r i).look l).isSome) → merge L φ (fun i => (r i).without ls) = (merge L φ r).without ls
   | [], r, _, _, _, _, _, _ => by simp only [without_nil]
   | l :: ls, r, ls₀, hL, hL₀, hn, hw, h => by
@@ -355,7 +355,7 @@ theorem kinds_all {s : Sig} (hs : s.All L) : ∀ (j : Nat) (k : Kind), s.kinds[j
         · exact labels_all hs.2.1 l hl
       · exact hs.2.2 ls hrest l hl
 
-theorem Match_merge (hΓ : EnvRel L K φ Γ Γ') (hv : Valid L φ K) {s : Sig} (hs : s.All L) (hs' : s.WF) {a : I → Ty} {own : I → Nat → Ty}
+theorem Match_merge (hΓ : EnvRel b₀ L K φ Γ Γ') (hv : Valid L φ K b₀) {s : Sig} (hs : s.All L) (hs' : s.WF) {a : I → Ty} {own : I → Nat → Ty}
     (hw : ∀ i, (a i).WF K .ty) (h : ∀ i, s.Match K (Γ i) (a i) (own i)) :
     (∀ i j k, s.kinds[j]? = some k → (own i j).WF K k) ∧ s.Match K Γ' (merge L φ a) (fun j => merge L φ fun i => own i j) := by
   obtain ⟨r, hr⟩ := ch h
@@ -407,45 +407,45 @@ theorem Match_merge (hΓ : EnvRel L K φ Γ Γ') (hv : Valid L φ K) {s : Sig} (
 
 /-- What the induction says about one expression. -/
 def Merges (L : List String) (e : Exp) : Prop :=
-  ∀ (I : Type) [Nonempty I] (K : List Kind) (φ : (I → Ty) → Ty) (Γ : I → Env) (Γ' : Env), Valid L φ K → EnvRel L K φ Γ Γ' →
+  ∀ (I : Type) [Nonempty I] (K : List Kind) (φ : (I → Ty) → Ty) (Γ : I → Env) (Γ' : Env) (b₀ : Nat), Valid L φ K b₀ → EnvRel b₀ L K φ Γ Γ' →
     ∀ (ns : I → List Kind) (t : I → Ty), (∀ i, HasTy e K (Γ i) (ns i) (t i)) →
       ∃ n, (∀ i, ns i = n) ∧ (∀ i, (t i).WF (K ++ n) .ty) ∧
-        ∀ φ', Valid L φ' (K ++ n) → Agree L K φ φ' → HasTy e K Γ' n (merge L φ' t)
+        ∀ φ', Valid L φ' (K ++ n) b₀ → Agree L K φ φ' → HasTy e K Γ' n (merge L φ' t)
 
-theorem Merges.use {e : Exp} (he : Merges L e) (hv : Valid L φ K) (hΓ : EnvRel L K φ Γ Γ') (ns : I → List Kind) (t : I → Ty)
+theorem Merges.use {e : Exp} (he : Merges L e) (hv : Valid L φ K b₀) (hΓ : EnvRel b₀ L K φ Γ Γ') (ns : I → List Kind) (t : I → Ty)
     (h : ∀ i, HasTy e K (Γ i) (ns i) (t i)) : ∃ n, (∀ i, ns i = n) ∧ (∀ i, (t i).WF (K ++ n) .ty) ∧
-        ∀ φ', Valid L φ' (K ++ n) → Agree L K φ φ' → HasTy e K Γ' n (merge L φ' t) := he I K φ Γ Γ' hv hΓ ns t h
+        ∀ φ', Valid L φ' (K ++ n) b₀ → Agree L K φ φ' → HasTy e K Γ' n (merge L φ' t) := he I K φ Γ Γ' b₀ hv hΓ ns t h
 
 /-- For an expression whose type does not mention the abstract types it makes -/
-theorem Merges.pure {e : Exp} (he : Merges L e) (hv : Valid L φ K) (hΓ : EnvRel L K φ Γ Γ') {ns : I → List Kind} {t : I → Ty}
+theorem Merges.pure {e : Exp} (he : Merges L e) (hv : Valid L φ K b₀) (hΓ : EnvRel b₀ L K φ Γ Γ') {ns : I → List Kind} {t : I → Ty}
     (h : ∀ i, HasTy e K (Γ i) (ns i) (t i)) (hw : ∀ i, (t i).WF K .ty) : ∃ n, HasTy e K Γ' n (merge L φ t) := by
   obtain ⟨n, _, _, h'⟩ := he.use hv hΓ ns t h
   obtain ⟨φ', hv', hag⟩ := hv.extend n
   exact ⟨n, by rw [← hag.ty hw]; exact h' φ' hv' hag⟩
 
-theorem nil_case {e : Exp} (_ : Valid L φ K) {ns : I → List Kind} {t : I → Ty} (hns : ∀ i, ns i = []) (hw : ∀ i, (t i).WF K .ty)
+theorem nil_case {e : Exp} (_ : Valid L φ K b₀) {ns : I → List Kind} {t : I → Ty} (hns : ∀ i, ns i = []) (hw : ∀ i, (t i).WF K .ty)
     (h : HasTy e K Γ' [] (merge L φ t)) :
-    ∃ n, (∀ i, ns i = n) ∧ (∀ i, (t i).WF (K ++ n) .ty) ∧ ∀ φ', Valid L φ' (K ++ n) → Agree L K φ φ' → HasTy e K Γ' n (merge L φ' t) :=
+    ∃ n, (∀ i, ns i = n) ∧ (∀ i, (t i).WF (K ++ n) .ty) ∧ ∀ φ', Valid L φ' (K ++ n) b₀ → Agree L K φ φ' → HasTy e K Γ' n (merge L φ' t) :=
   ⟨[], hns, fun i => (hw i).weaken [], fun φ' _ hag => by rw [hag.ty hw]; exact h⟩
 
 theorem merges : ∀ (e : Exp), e.All L → Merges L e
-  | .var x, _ => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+  | .var x, _ => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     cases hΓ x with
     | none h' => obtain ⟨_, _, h, _⟩ := h pick; rw [h' pick] at h; cases h
     | fct _ _ _ _ _ _ h' _ _ => obtain ⟨_, _, h, _⟩ := h pick; rw [h' pick] at h; cases h
     | val S S' h₁ h₂ r =>
       obtain ⟨hw, hs⟩ := r.here hv fun i => by obtain ⟨_, S₀, h, h'⟩ := h i; rw [h₁ i] at h; cases h; exact h'
       exact nil_case hv (fun i => (h i).1) hw ⟨rfl, S', h₂, hs⟩
-  | .int, _ => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+  | .int, _ => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     have e : t = fun _ => .int := funext fun i => (h i).2
     subst e; exact nil_case hv (fun i => (h i).1) (fun _ => trivial) ⟨rfl, merge_atom φ trivial⟩
-  | .bool, _ => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+  | .bool, _ => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     have e : t = fun _ => .bool := funext fun i => (h i).2
     subst e; exact nil_case hv (fun i => (h i).1) (fun _ => trivial) ⟨rfl, merge_atom φ trivial⟩
-  | .emp, _ => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+  | .emp, _ => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     have e : t = fun _ => .rcd .nil := funext fun i => (h i).2
     subst e; exact nil_case hv (fun i => (h i).1) (fun _ => trivial) ⟨rfl, by rw [merge_rcd, merge_atom φ (c := .nil) trivial]⟩
-  | .lam e, hL => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+  | .lam e, hL => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     have : ∀ i, ∃ p : Ty × Ty × List Kind, t i = .arr p.1 p.2.1 ∧ p.1.WF K .ty ∧ HasTy e K (.mono p.1 :: Γ i) p.2.2 p.2.1 ∧ p.2.1.WF K .ty := fun i => by
       obtain ⟨_, a, b, ms, h⟩ := h i; exact ⟨(a, b, ms), h⟩
     obtain ⟨p, hp⟩ := ch this
@@ -455,7 +455,7 @@ theorem merges : ∀ (e : Exp), e.All L → Merges L e
     have hb := fun i => (hp i).2.2.2
     obtain ⟨m, hm⟩ := (merges e hL).pure hv (hΓ.cons (mono_rel ha)) (fun i => (hp i).2.2.1) hb
     exact nil_case hv (fun i => (h i).1) (fun i => ⟨ha i, hb i⟩) ⟨rfl, _, _, m, merge_arr φ _ _, hv.ty ha, hm, hv.ty hb⟩
-  | .app f e, hL => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+  | .app f e, hL => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     have : ∀ i, ∃ p : Ty × List Kind × List Kind, HasTy f K (Γ i) p.2.1 (.arr p.1 (t i)) ∧ (Ty.arr p.1 (t i)).WF K .ty ∧ HasTy e K (Γ i) p.2.2 p.1 := fun i => by
       obtain ⟨_, a, ms, ms', h⟩ := h i; exact ⟨(a, ms, ms'), h⟩
     obtain ⟨p, hp⟩ := ch this
@@ -463,7 +463,7 @@ theorem merges : ∀ (e : Exp), e.All L → Merges L e
     obtain ⟨m', hm'⟩ := (merges e hL.2).pure hv hΓ (fun i => (hp i).2.2) fun i => (hp i).2.1.1
     rw [merge_arr] at hm
     exact nil_case hv (fun i => (h i).1) (fun i => (hp i).2.1.2) ⟨rfl, _, m, m', hm, ⟨hv.ty fun i => (hp i).2.1.1, hv.ty fun i => (hp i).2.1.2⟩, hm'⟩
-  | .ext e l e', hL => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+  | .ext e l e', hL => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     have : ∀ i, ∃ p : Ty × Ty × List Kind × List Kind, t i = .rcd (p.1.insert l p.2.1) ∧ HasTy e K (Γ i) p.2.2.1 (.rcd p.1) ∧ p.1.WF K (.row [l]) ∧
         HasTy e' K (Γ i) p.2.2.2 p.2.1 ∧ p.2.1.WF K .ty := fun i => by
       obtain ⟨_, r, a, ms, ms', h⟩ := h i; exact ⟨(r, a, ms, ms'), h⟩
@@ -478,7 +478,7 @@ theorem merges : ∀ (e : Exp), e.All L → Merges L e
     rw [merge_rcd] at hm
     exact nil_case hv (fun i => (h i).1) (fun i => WF_insert (ls := []) (by simp) (ha i) (hr i))
       ⟨rfl, _, _, m, m', by rw [merge_rcd, merge_insert φ hL.1 fun i => look_of_WF (hr i) List.mem_cons_self], hm, merge_WF hv _ _ hl hr, hm', hv.ty ha⟩
-  | .drop e l, hL => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+  | .drop e l, hL => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     have : ∀ i, ∃ p : Ty × Ty × List Kind, t i = .rcd p.1 ∧ HasTy e K (Γ i) p.2.2 (.rcd (p.1.insert l p.2.1)) ∧ p.1.WF K (.row [l]) ∧ p.2.1.WF K .ty := fun i => by
       obtain ⟨_, r, a, ms, h⟩ := h i; exact ⟨(r, a, ms), h⟩
     obtain ⟨p, hp⟩ := ch this
@@ -490,7 +490,7 @@ theorem merges : ∀ (e : Exp), e.All L → Merges L e
     obtain ⟨m, hm⟩ := (merges e hL.2).pure hv hΓ (fun i => (hp i).2.1) fun i => WF_insert (ls := []) (by simp) (ha i) (hr i)
     rw [merge_rcd, merge_insert φ hL.1 fun i => look_of_WF (hr i) List.mem_cons_self] at hm
     exact nil_case hv (fun i => (h i).1) (fun i => (hr i).mono_row (by simp)) ⟨rfl, _, _, m, merge_rcd φ _, hm, merge_WF hv _ _ hl hr, hv.ty ha⟩
-  | .dot e l, hL => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+  | .dot e l, hL => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     have : ∀ i, ∃ p : Ty × List Kind, HasTy e K (Γ i) p.2 (.rcd p.1) ∧ p.1.WF K (.row []) ∧ p.1.look l = some (t i) := fun i => by
       obtain ⟨_, r, ms, h⟩ := h i; exact ⟨(r, ms), h⟩
     obtain ⟨p, hp⟩ := ch this
@@ -498,7 +498,7 @@ theorem merges : ∀ (e : Exp), e.All L → Merges L e
     rw [merge_rcd] at hm
     exact nil_case hv (fun i => (h i).1) (fun i => (WF_look (hp i).2.1 (hp i).2.2).2.1)
       ⟨rfl, _, m, hm, merge_WF hv _ _ (by simp [Kind.lacks]) fun i => (hp i).2.1, merge_look_eq hv hL.1 (by simp) (fun i => (hp i).2.1) fun i => (hp i).2.2⟩
-  | .typ w, hL => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+  | .typ w, hL => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     obtain ⟨a, ha⟩ := ch fun i => (h i).2
     have et : t = fun i => .typ (a i) := funext fun i => (ha i).1
     subst et
@@ -506,7 +506,7 @@ theorem merges : ∀ (e : Exp), e.All L → Merges L e
     have := Is_merge (ps := []) hΓ hv (Agree.refl K φ) (own := fun _ _ => .nil) w hL (k := .ty) (by simp [Kind.lacks]) (by simpa using hw) fun i => (ha i).2.1
     rw [show (fun _ : Nat => merge L φ fun _ : I => Ty.nil) = fun _ => .nil from funext fun _ => merge_atom φ trivial] at this
     exact nil_case hv (fun i => (h i).1) hw ⟨rfl, _, merge_typ φ a, this, hv.ty hw⟩
-  | .seal e s, hL => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+  | .seal e s, hL => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     have : ∀ i, ∃ p : Ty × (Nat → Ty) × List Kind, HasTy e K (Γ i) p.2.2 p.1 ∧ p.1.WF K .ty ∧ s.Match K (Γ i) p.1 p.2.1 := fun i => by
       obtain ⟨_, _, a, own, ms, h₁, h₂, h₃, _⟩ := h i; exact ⟨(a, own, ms), h₁, h₂, h₃⟩
     obtain ⟨p, hp⟩ := ch this
@@ -516,11 +516,11 @@ theorem merges : ∀ (e : Exp), e.All L → Merges L e
     obtain ⟨m, hm⟩ := (merges e hL.1).pure hv hΓ (fun i => (hp i).1) fun i => (hp i).2.1
     exact ⟨rfl, hs, _, _, m, hm, hv.ty fun i => (hp i).2.1, (Match_merge hΓ hv hL.2 hs (fun i => (hp i).2.1) fun i => (hp i).2.2).2,
       Self_merge hΓ hv hag hL.2 hw fun i => by obtain ⟨_, _, _, _, _, _, _, _, h, _⟩ := h i; exact h, hv'.ty hw⟩
-  | .let_ e e', hL => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+  | .let_ e e', hL => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     by_cases hval : e.isValue
     · simp only [HasTy, hval, ite_true] at h ⊢
       obtain ⟨a, ha⟩ := ch fun i => (h i).1
-      have hrel : EntryRel L K φ (fun i => some (.val fun K' a => HasTy e K' (Γ i) [] a)) (some (.val fun K' a => HasTy e K' Γ' [] a)) := by
+      have hrel : EntryRel b₀ L K φ (fun i => some (.val fun K' a => HasTy e K' (Γ i) [] a)) (some (.val fun K' a => HasTy e K' Γ' [] a)) := by
         refine .val _ _ (fun _ => rfl) rfl fun ms φ' hv' hag t ht => ?_
         obtain ⟨n, hn, hw, h'⟩ := (merges e hL.1).use hv' (hΓ.later hag) (fun _ => []) t ht
         obtain rfl := hn pick
@@ -543,18 +543,18 @@ theorem merges : ∀ (e : Exp), e.All L → Merges L e
       obtain ⟨n, hn, hw, _⟩ := (merges e' hL.2).use hv₁ ((hΓ.later hag₁).cons (mono_rel hwa)) _ t h₂
       refine ⟨m ++ n, fun i => by rw [(hp i).1, hm i, hn i], fun i => by rw [← List.append_assoc]; exact hw i, fun φ' hv' hag => ?_⟩
       rw [← List.append_assoc] at hv'
-      obtain ⟨n', hn', _, h₃⟩ := (merges e' hL.2).use hv'.prefix ((hΓ.later hag).cons (mono_rel hwa)) _ t h₂
+      obtain ⟨n', hn', _, h₃⟩ := (merges e' hL.2).use (hv'.prefix (by simp; have := hv.base; omega)) ((hΓ.later hag).cons (mono_rel hwa)) _ t h₂
       have : n' = n := (hn' pick).symm.trans (hn pick)
       subst this
       simp only [Bool.false_eq_true, ite_false]
-      exact ⟨m, _, n', rfl, h₁ φ' hv'.prefix hag, h₃ φ' hv' (Agree.refl _ _)⟩
-  | .letF s e e', hL => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+      exact ⟨m, _, n', rfl, h₁ φ' (hv'.prefix (by simp; have := hv.base; omega)) hag, h₃ φ' hv' (Agree.refl _ _)⟩
+  | .letF s e e', hL => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     have hs := (h pick).1
-    have hbody : ∀ {ms : List Kind} {φ' : (I → Ty) → Ty}, Valid L φ' (K ++ ms) → Agree L K φ φ' → ∀ (ns : I → List Kind) (b : I → Ty),
+    have hbody : ∀ {ms : List Kind} {φ' : (I → Ty) → Ty}, Valid L φ' (K ++ ms) b₀ → Agree L K φ φ' → ∀ (ns : I → List Kind) (b : I → Ty),
         (∀ i, ∃ p, s.Self (K ++ ms) (Γ i) (fun j => .con ((K ++ ms).length + j)) p ∧ p.WF (K ++ ms ++ s.kinds) .ty ∧
           HasTy e (K ++ ms ++ s.kinds) (.mono p :: Γ i) (ns i) (b i)) →
         ∃ n, (∀ i, ns i = n) ∧ (∀ i, (b i).WF (K ++ ms ++ s.kinds ++ n) .ty) ∧
-          ∀ φ'', Valid L φ'' (K ++ ms ++ s.kinds ++ n) → Agree L (K ++ ms) φ' φ'' →
+          ∀ φ'', Valid L φ'' (K ++ ms ++ s.kinds ++ n) b₀ → Agree L (K ++ ms) φ' φ'' →
             ∃ p, s.Self (K ++ ms) Γ' (fun j => .con ((K ++ ms).length + j)) p ∧ p.WF (K ++ ms ++ s.kinds) .ty ∧
               HasTy e (K ++ ms ++ s.kinds) (.mono p :: Γ') n (merge L φ'' b) := by
       intro ms φ' hv' hag ns b hb
@@ -564,11 +564,11 @@ theorem merges : ∀ (e : Exp), e.All L → Merges L e
       obtain ⟨φ₁, hv₁, hag₁⟩ := hv'.extend s.kinds
       obtain ⟨n, hn, hwb, _⟩ := (merges e hL.2.1).use hv₁ ((hΓ₁.later hag₁).cons (mono_rel hw)) ns b fun i => (hp i).2.2
       refine ⟨n, hn, hwb, fun φ'' hv'' hag'' => ?_⟩
-      obtain ⟨n', hn', _, h₃⟩ := (merges e hL.2.1).use hv''.prefix ((hΓ₁.later hag'').cons (mono_rel hw)) ns b fun i => (hp i).2.2
+      obtain ⟨n', hn', _, h₃⟩ := (merges e hL.2.1).use (hv''.prefix (by simp; have := hv'.base; simp at this; omega)) ((hΓ₁.later hag'').cons (mono_rel hw)) ns b fun i => (hp i).2.2
       have : n' = n := (hn' pick).symm.trans (hn pick)
       subst this
-      exact ⟨merge L φ'' p, Self_merge hΓ₁ hv' hag'' hL.1 hw fun i => (hp i).1, hv''.prefix.ty hw, h₃ φ'' hv'' (Agree.refl _ _)⟩
-    have hrel : EntryRel L K φ (fun i => some (.fct (fun K' => s.Match K' (Γ i)) (fun K' ms b => ∃ p, s.Self K' (Γ i) (fun j => .con (K'.length + j)) p ∧
+      exact ⟨merge L φ'' p, Self_merge hΓ₁ hv' hag'' hL.1 hw fun i => (hp i).1, (hv''.prefix (by simp; have := hv'.base; simp at this; omega)).ty hw, h₃ φ'' hv'' (Agree.refl _ _)⟩
+    have hrel : EntryRel b₀ L K φ (fun i => some (.fct (fun K' => s.Match K' (Γ i)) (fun K' ms b => ∃ p, s.Self K' (Γ i) (fun j => .con (K'.length + j)) p ∧
           p.WF (K' ++ s.kinds) .ty ∧ HasTy e (K' ++ s.kinds) (.mono p :: Γ i) ms b) s.kinds.length))
         (some (.fct (fun K' => s.Match K' Γ') (fun K' ms b => ∃ p, s.Self K' Γ' (fun j => .con (K'.length + j)) p ∧
           p.WF (K' ++ s.kinds) .ty ∧ HasTy e (K' ++ s.kinds) (.mono p :: Γ') ms b) s.kinds.length)) :=
@@ -585,7 +585,7 @@ theorem merges : ∀ (e : Exp), e.All L → Merges L e
     obtain ⟨φ₁, hv₁, hag₁⟩ := hv.extend (s.kinds ++ m)
     rw [← List.append_assoc] at hv₁
     exact ⟨m, _, hb φ₁ hv₁ hag₁⟩
-  | .appF f e, hL => fun I _ K φ Γ Γ' hv hΓ ns t h => by
+  | .appF f e, hL => fun I _ K φ Γ Γ' b₀ hv hΓ ns t h => by
     cases hΓ f with
     | none h' => obtain ⟨_, _, _, h, _⟩ := h pick; rw [h' pick] at h; cases h
     | val _ _ h' _ _ => obtain ⟨_, _, _, h, _⟩ := h pick; rw [h' pick] at h; cases h
@@ -606,10 +606,10 @@ theorem merges : ∀ (e : Exp), e.All L → Merges L e
       have et : t = fun i => (p i).2.2.2.subst (fill K.length ps.length (p i).2.1) := funext fun i => by rw [← hm]; exact (hp i).2.2.2.2
       subst et
       refine ⟨n, hn, fun i => subst_WF (fill_WF (ho i)) (hwb i), fun φ' hv' hag => ?_⟩
-      refine ⟨arg', body', m, h₂, _, _, m₀, _, hm₀, hv.ty hwa, ha', hb' _ (pull_valid hv' ho) (hag.trans (ms := []) ?_), ?_⟩
-      · simpa using pull_agree hv' ho
+      refine ⟨arg', body', m, h₂, _, _, m₀, _, hm₀, hv.ty hwa, ha', hb' _ (pull_valid hv.base hv' ho) (hag.trans (ms := []) ?_), ?_⟩
+      · simpa using pull_agree hv.base hv' ho
       · rw [hm]
-        refine merge_subst hv' ho (fun j hj => ?_) _ .ty (by simp [Kind.lacks]) hwb
+        refine merge_subst hv.base hv' ho (fun j hj => ?_) _ .ty (by simp [Kind.lacks]) hwb
         have hj' := List.getElem?_eq_getElem hj
         exact (hag _ _ (r.labels j _ hj') fun i => ho i j _ hj').symm
 
@@ -761,17 +761,17 @@ theorem not_both {K : List Kind} {ls : List String} : ∀ {t : Ty}, t.WF K .ty �
 open Classical in
 /-- What the members of a family have in common, as a scope and a kind. -/
 theorem common {K : List Kind} (g : I → Ty) (hg : ∃ k, ∀ i, (g i).WF K k) : ∃ p : Nat × Kind, (∀ i, (g i).WF K p.2 ∧ (g i).Below p.1) ∧
-    (∀ n, (∀ i, (g i).Below n) → p.1 ≤ n) ∧ ∀ (k : Kind) (t : Ty), (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (g i).WF K k) → t.WF K p.2 → t.WF K k := by
+    (∀ n, (∀ i, (g i).Below n) → p.1 ≤ n) ∧ ∀ (k : Kind), (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (g i).WF K k) → ∀ (K' : List Kind) (t : Ty), t.WF K' p.2 → t.WF K' k := by
   obtain ⟨k, hk⟩ := hg
   obtain ⟨n, hn, hmin⟩ := least (P := fun n => ∀ i, (g i).Below n) K.length fun i => below_of_WF (hk i)
   cases k with
   | ty =>
-    refine ⟨(n, .ty), fun i => ⟨hk i, hn i⟩, hmin, fun k t _ h ht => ?_⟩
+    refine ⟨(n, .ty), fun i => ⟨hk i, hn i⟩, hmin, fun k _ h K' t ht => ?_⟩
     cases k with
     | ty => exact ht
     | row ls => exact (not_both (hk pick) (h pick)).elim
   | row ls₀ =>
-    refine ⟨(n, .row (L.filter fun l => decide (∀ i, (g i).WF K (.row [l])))), fun i => ⟨WF_row_all _ (hk i) fun l hl => ?_, hn i⟩, hmin, fun k t hL h ht => ?_⟩
+    refine ⟨(n, .row (L.filter fun l => decide (∀ i, (g i).WF K (.row [l])))), fun i => ⟨WF_row_all _ (hk i) fun l hl => ?_, hn i⟩, hmin, fun k hL h K' t ht => ?_⟩
     · simp only [List.mem_filter, decide_eq_true_eq] at hl; exact hl.2 i
     · cases k with
       | ty => exact (not_both (h pick) (hk pick)).elim
@@ -789,8 +789,8 @@ theorem principalTypes : PrincipalTypes := by
   haveI : Nonempty I := ⟨⟨(ns₀, t₀), h₀⟩⟩
   let L := e.collect
   have hL : e.All L := Exp.all_of fun _ h => h
-  have hv₀ : Valid L (fun f : I → Ty => f pick) [] := ⟨fun f k _ h => h pick, fun f n h => h pick⟩
-  have hΓ : ∀ φ : (I → Ty) → Ty, EnvRel L [] φ (fun _ => []) [] := fun φ x => .none fun _ => by simp
+  have hv₀ : Valid L (fun f : I → Ty => f pick) [] := ⟨by simp, fun f k _ h => h pick, fun f n _ h => h pick⟩
+  have hΓ : ∀ φ : (I → Ty) → Ty, EnvRel 0 L [] φ (fun _ => []) [] := fun φ x => .none fun _ => by simp
   have H := fun (φ : (I → Ty) → Ty) (hv : Valid L φ []) =>
     (merges e hL).use hv (hΓ φ) (fun i => i.1.1) (fun i => i.1.2) fun i => i.2
   obtain ⟨n, hn, hw, _⟩ := H _ hv₀
@@ -798,7 +798,7 @@ theorem principalTypes : PrincipalTypes := by
   obtain ⟨F, hF, hfill⟩ := finite_questions (L := L) (fun i : I => i.1.2) .ty (by simp [Kind.lacks]) hw
   -- the scope and kind of each question
   have hc : ∀ g : I → Ty, ∃ p : Nat × Kind, g ∈ F → (∀ i, (g i).WF n p.2 ∧ (g i).Below p.1) ∧
-      (∀ m, (∀ i, (g i).Below m) → p.1 ≤ m) ∧ ∀ (k : Kind) (t : Ty), (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (g i).WF n k) → t.WF n p.2 → t.WF n k := fun g => by
+      (∀ m, (∀ i, (g i).Below m) → p.1 ≤ m) ∧ ∀ (k : Kind), (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (g i).WF n k) → ∀ (K' : List Kind) (t : Ty), t.WF K' p.2 → t.WF K' k := fun g => by
     by_cases hg : g ∈ F
     · obtain ⟨p, hp⟩ := common (L := L) g (hF g hg); exact ⟨p, fun _ => hp⟩
     · exact ⟨(0, .ty), fun h => absurd h hg⟩
@@ -837,17 +837,17 @@ theorem principalTypes : PrincipalTypes := by
     have hφ : Valid L φ ns := by
       have hs' : ∀ g ∈ F, (s (hj g).choose).WF ns (q g).2 ∧ (s (hj g).choose).Below (q g).1 := fun g hg =>
         hs _ _ _ (by rw [List.getElem?_map, (hj g).choose_spec hg]; rfl)
-      refine ⟨fun g k hk h => ?_, fun g m h => ?_⟩
+      refine ⟨by simp, fun g k hk h => ?_, fun g m _ h => ?_⟩
       · show (ite _ _ _ : Ty).WF _ _
         split
-        · next hg => exact (hq g hg).2.2 k _ hk h (hs' g hg).1
+        · next hg => exact (hq g hg).2.2 k hk h _ _ (hs' g hg).1
         · exact h pick
       · show (ite _ _ _ : Ty).Below _
         split
         · next hg => exact (hs' g hg).2.mono ((hq g hg).2.1 m h)
         · exact h pick
     have hφ' : Valid L φ ([] ++ ns) := hφ
-    obtain ⟨n', hn', _, h'⟩ := H φ (Valid.prefix hφ')
+    obtain ⟨n', hn', _, h'⟩ := H φ (Valid.prefix hφ' (by simp))
     have e₁ : n' = ns := (hn' pick).symm.trans (hn pick)
     subst e₁
     show HasTy e [] [] n' ((merge L u fun i : I => i.1.2).fillIn s)

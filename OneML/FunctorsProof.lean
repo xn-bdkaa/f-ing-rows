@@ -12,19 +12,19 @@ namespace OneML.Principal
 open Ty
 
 section
-variable {I : Type} [Nonempty I] {L : List String}
+variable {I : Type} [Nonempty I] {L : List String} {b₀ : Nat}
 
 variable (L) in
 /-- Typing by `Q i` for each member gives a typing of the overlay. -/
 def HasC (Q : I → Rel) : Prop :=
-  ∀ (e : ExpF) (K : List Kind) (φ : (I → Ty) → Ty) (Γ : I → Den) (Γ' : Den), e.All L → Valid L φ K → Over L φ Γ Γ' → (∀ i, (Γ i).WF K) →
+  ∀ (e : ExpF) (K : List Kind) (φ : (I → Ty) → Ty) (Γ : I → Den) (Γ' : Den) (b₀ : Nat), e.All L → Valid L φ K b₀ → Over L φ Γ Γ' → (∀ i, (Γ i).WF K) →
     ∀ (ns : I → List Kind) (d : I → Den), (∀ i, (Q i).has e K (Γ i) (ns i) (d i)) →
       ∃ n, (∀ i, ns i = n) ∧ (∀ i, (d i).WF (K ++ n)) ∧
-        ∀ φ', Valid L φ' (K ++ n) → Agree L K φ φ' → ∃ d', Over L φ' d d' ∧ Typing.has e K Γ' n d'
+        ∀ φ', Valid L φ' (K ++ n) b₀ → Agree L K φ φ' → ∃ d', Over L φ' d d' ∧ Typing.has e K Γ' n d'
 
 variable (L) in
 def MatC (Q : I → Rel) : Prop :=
-  ∀ (s : SigF) (K : List Kind) (φ : (I → Ty) → Ty) (Γ : I → Den) (Γ' : Den), s.All L → s.WF → Valid L φ K → Over L φ Γ Γ' → (∀ i, (Γ i).WF K) →
+  ∀ (s : SigF) (K : List Kind) (φ : (I → Ty) → Ty) (Γ : I → Den) (Γ' : Den) (b₀ : Nat), s.All L → s.WF → Valid L φ K b₀ → Over L φ Γ Γ' → (∀ i, (Γ i).WF K) →
     ∀ (a : I → Den) (a' : Den) (own : I → Nat → Ty), Over L φ a a' → (∀ i, (a i).WF K) → (∀ i, (Q i).mat s K (Γ i) (a i) (own i)) →
       (∀ i j k, s.kinds[j]? = some k → (own i j).WF K k) ∧ Typing.mat s K Γ' a' (fun j => merge L φ fun i => own i j)
 
@@ -32,7 +32,7 @@ variable {Q : I → Rel} {K : List Kind} {φ : (I → Ty) → Ty} {Γ : I → De
 
 /-! ## Names -/
 
-theorem envRel : ∀ {Γ : I → Den} {Γ' : Den}, Over L φ Γ Γ' → (∀ i, (Γ i).WF K) → EnvRel L K φ (fun i => envOf (Γ i)) (envOf Γ') := by
+theorem envRel : ∀ {Γ : I → Den} {Γ' : Den}, Over L φ Γ Γ' → (∀ i, (Γ i).WF K) → EnvRel b₀ L K φ (fun i => envOf (Γ i)) (envOf Γ') := by
   intro Γ Γ' h
   induction h with
   | bind d Γ h hd hΓ _ ihΓ =>
@@ -96,8 +96,8 @@ theorem funs_over {φ : (I → Ty) → Ty} {Γ : I → Den} {Γ' : Den} (h : Ove
   | .func l a b s, hs => .field l (fun i => .fct a (.any b) (Γ i)) _ hs.1 (fun _ => rfl) (.fct a (.any b) Γ hs.2.1 hs.2.2.1 (fun _ => rfl) h) (funs_over h hs.2.2.2)
 
 /-- Parameters of a signature overlay to a parameter of the signature. -/
-theorem selfC {s : SigF} (hs : s.All L) (hs' : s.WF) (hv : Valid L φ K) (hΓ : Over L φ Γ Γ') (hw : ∀ i, (Γ i).WF K) {φ' : (I → Ty) → Ty}
-    (hv' : Valid L φ' (K ++ s.kinds)) (hag : Agree L K φ φ') {p : I → Den} (hp : ∀ i, SelfF s K (Γ i) (p i)) :
+theorem selfC {s : SigF} (hs : s.All L) (hs' : s.WF) (hv : Valid L φ K b₀) (hΓ : Over L φ Γ Γ') (hw : ∀ i, (Γ i).WF K) {φ' : (I → Ty) → Ty}
+    (hv' : Valid L φ' (K ++ s.kinds) b₀) (hag : Agree L K φ φ') {p : I → Den} (hp : ∀ i, SelfF s K (Γ i) (p i)) :
     ∃ p', Over L φ' p p' ∧ SelfF s K Γ' p' := by
   obtain ⟨r, hr⟩ := ch hp
   have hwr : ∀ i, (Ty.rcd (r i)).WF (K ++ s.sig.kinds) .ty := fun i => ((hr i).2.1.wf.mp (hr i).2.2).1.mono_row (by simp)
@@ -116,10 +116,10 @@ theorem selfC {s : SigF} (hs : s.All L) (hs' : s.WF) (hv : Valid L φ K) (hΓ : 
 /-! ## Calls -/
 
 /-- Calls of functors overlay to a call. -/
-theorem callC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K) {F a : I → Den} {F' a' : Den} (hF : Over L φ F F') (hwF : ∀ i, (F i).WF K)
+theorem callC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K b₀) {F a : I → Den} {F' a' : Den} (hF : Over L φ F F') (hwF : ∀ i, (F i).WF K)
     (ha : Over L φ a a') (hwa : ∀ i, (a i).WF K) {ns : I → List Kind} {t : I → Den} (h : ∀ i, Call (Q i) (F i) K (a i) (ns i) (t i)) :
     ∃ n, (∀ i, ns i = n) ∧ (∀ i, (t i).WF (K ++ n)) ∧
-      ∀ φ', Valid L φ' (K ++ n) → Agree L K φ φ' → ∃ t', Over L φ' t t' ∧ Call Typing F' K a' n t' := by
+      ∀ φ', Valid L φ' (K ++ n) b₀ → Agree L K φ φ' → ∃ t', Over L φ' t t' ∧ Call Typing F' K a' n t' := by
   cases hF with
   | fct s e Γ hs he hF hΓ =>
     have hwF := fun i => by have := hwF i; rw [hF i] at this; exact this
@@ -131,23 +131,23 @@ theorem callC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K) {F a : I → D
       rw [hF i] at h₁; obtain ⟨rfl, rfl, h₅⟩ := Den.fct.inj h₁; rw [← h₅] at h₂
       exact ⟨(own, p, b), h₂⟩
     obtain ⟨q, hq⟩ := ch this
-    obtain ⟨ho, hmat⟩ := hM s K φ Γ _ hs hs' hv hΓ hwΓ a a' (fun i => (q i).1) ha hwa fun i => (hq i).1
+    obtain ⟨ho, hmat⟩ := hM s K φ Γ _ _ hs hs' hv hΓ hwΓ a a' (fun i => (q i).1) ha hwa fun i => (hq i).1
     have hwp : ∀ i, (Den.bind (q i).2.1 (Γ i)).WF (K ++ s.kinds) := fun i => ⟨(hq i).2.1.choose_spec.2.2, (hwΓ i).weaken _⟩
-    have body : ∀ {φ₁ : (I → Ty) → Ty}, Valid L φ₁ (K ++ s.kinds) → Agree L K φ φ₁ → ∃ p', SelfF s K _ p' ∧ _ := fun {φ₁} hv₁ hag₁ => by
+    have body : ∀ {φ₁ : (I → Ty) → Ty}, Valid L φ₁ (K ++ s.kinds) b₀ → Agree L K φ φ₁ → ∃ p', SelfF s K _ p' ∧ _ := fun {φ₁} hv₁ hag₁ => by
       obtain ⟨p', h₁, h₂⟩ := selfC hs hs' hv hΓ hwΓ hv₁ hag₁ fun i => (hq i).2.1
-      exact ⟨p', h₂, hQ e (K ++ s.kinds) φ₁ _ _ he hv₁ (.bind _ _ (fun _ => rfl) h₁ (hΓ.agree hag₁ hwΓ)) hwp ns _ fun i => (hq i).2.2.1⟩
+      exact ⟨p', h₂, hQ e (K ++ s.kinds) φ₁ _ _ _ he hv₁ (.bind _ _ (fun _ => rfl) h₁ (hΓ.agree hag₁ hwΓ)) hwp ns _ fun i => (hq i).2.2.1⟩
     obtain ⟨φ₁, hv₁, hag₁⟩ := hv.extend s.kinds
     obtain ⟨_, _, n, hn, hwb, _⟩ := body hv₁ hag₁
     have et : t = fun i => (q i).2.2.subst (fill K.length s.kinds.length (q i).1) := funext fun i => (hq i).2.2.2
     subst et
     refine ⟨n, hn, fun i => Den.subst_WF (fill_WF (ho i)) (hwb i), fun φ' hv' hag => ?_⟩
-    have hv₂ := pull_valid (ps := s.kinds) hv' ho
-    have hag₂ : Agree L K φ _ := hag.trans (ms := []) (by simpa using pull_agree hv' ho)
-    obtain ⟨p', hp', n', hn', _, hb⟩ := body hv₂.prefix hag₂
+    have hv₂ := pull_valid (ps := s.kinds) hv.base hv' ho
+    have hag₂ : Agree L K φ _ := hag.trans (ms := []) (by simpa using pull_agree hv.base hv' ho)
+    obtain ⟨p', hp', n', hn', _, hb⟩ := body (hv₂.prefix (by have := hv.base; simp; omega)) hag₂
     have : n' = n := (hn' pick).symm.trans (hn pick)
     subst this
     obtain ⟨b', hb₁, hb₂⟩ := hb _ hv₂ (Agree.refl _ _)
-    refine ⟨_, hb₁.subst hv' ho (own' := fun j => merge L φ fun i => (q i).1 j) (fun j hj => ?_) hwb, s, e, _, rfl, _, p', b', hmat, hp', hb₂, rfl⟩
+    refine ⟨_, hb₁.subst hv.base hv' ho (own' := fun j => merge L φ fun i => (q i).1 j) (fun j hj => ?_) hwb, s, e, _, rfl, _, p', b', hmat, hp', hb₂, rfl⟩
     have hj' := List.getElem?_eq_getElem hj
     exact (hag _ _ (kinds_all (SigF.sig_all hs) j _ hj') fun i => ho i j _ hj').symm
   | sm _ h' | mod _ _ h' _ | poly _ _ _ _ h' _ _ | nil h' | bind _ _ h' _ _ | field _ _ _ _ h' _ _ =>
@@ -155,7 +155,7 @@ theorem callC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K) {F a : I → D
 
 /-! ## Matching -/
 
-theorem funsC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K) (hΓ : Over L φ Γ Γ') (hwΓ : ∀ i, (Γ i).WF K) {big : I → Den} {big' : Den}
+theorem funsC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K b₀) (hΓ : Over L φ Γ Γ') (hwΓ : ∀ i, (Γ i).WF K) {big : I → Den} {big' : Den}
     (hb : Over L φ big big') (hwb : ∀ i, (big i).WF K) : ∀ {s : SigF}, s.All L → (∀ i, MatFuns (Q i) K (Γ i) (big i) s) → MatFuns Typing K Γ' big' s
   | .base _, _, _ => trivial
   | .func l a b s, hs, h => by
@@ -178,12 +178,12 @@ theorem funsC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K) (hΓ : Over L 
     obtain ⟨d', hd, hd'⟩ := hc φ₂ hv₂ hag₂
     have hΓ₂ : Over L φ₂ (fun i => .bind (q i).2.1 (Γ i)) (.bind p' Γ') :=
       .bind _ _ (fun _ => rfl) (hp.agree hag₂ hwp) ((hΓ.agree hag₁ hwΓ).agree hag₂ fun i => (hwΓ i).weaken _)
-    have hm := (hM b (K ++ a.kinds ++ n) φ₂ _ _ hs.2.2.1 hbw hv₂ hΓ₂ (fun i => ⟨(hwp i).weaken _, ((hwΓ i).weaken _).weaken _⟩) _ d' (fun i => (q i).2.2.2.2)
+    have hm := (hM b (K ++ a.kinds ++ n) φ₂ _ _ _ hs.2.2.1 hbw hv₂ hΓ₂ (fun i => ⟨(hwp i).weaken _, ((hwΓ i).weaken _).weaken _⟩) _ d' (fun i => (q i).2.2.2.2)
       hd hwd fun i => by have := (hq i).2.2.2.2.2; rwa [hn i] at this).2
     exact ⟨F', p', n, d', _, h₂, ha, hbw, hp', hd', hm⟩
 
 theorem mat_step (hQ : HasC L Q) (hM : MatC L Q) : MatC L fun i => Step (Q i) := by
-  intro s K φ Γ Γ' hs hs' hv hΓ hwΓ a a' own ha hwa h
+  intro s K φ Γ Γ' b₀ hs hs' hv hΓ hwΓ a a' own ha hwa h
   have : ∀ i, ∃ q : Ty × Den, (a i).IsMod q.1 q.2 ∧ s.sig.Match K (envOf (Γ i)) (.rcd q.1) (own i) ∧
       (s.sig.rest.isSome → ∀ l ∈ q.2.labels, l ∈ s.funLabels) ∧ MatFuns (Q i) K (.bind (typesOf s.sig (own i)) (Γ i)) q.2 s := fun i => by
     obtain ⟨r, big, h⟩ := h i; exact ⟨(r, big), h⟩
@@ -201,21 +201,21 @@ theorem mat_step (hQ : HasC L Q) (hM : MatC L Q) : MatC L fun i => Step (Q i) :=
 
 /-! ## Expressions -/
 
-theorem HasC.pure (hQ : HasC L Q) {e : ExpF} (he : e.All L) (hv : Valid L φ K) (hΓ : Over L φ Γ Γ') (hw : ∀ i, (Γ i).WF K) {ns : I → List Kind} {d : I → Den}
+theorem HasC.pure (hQ : HasC L Q) {e : ExpF} (he : e.All L) (hv : Valid L φ K b₀) (hΓ : Over L φ Γ Γ') (hw : ∀ i, (Γ i).WF K) {ns : I → List Kind} {d : I → Den}
     (h : ∀ i, (Q i).has e K (Γ i) (ns i) (d i)) (hd : ∀ i, (d i).WF K) : ∃ n d', Over L φ d d' ∧ Typing.has e K Γ' n d' := by
-  obtain ⟨n, _, _, h'⟩ := hQ e K φ Γ Γ' he hv hΓ hw ns d h
+  obtain ⟨n, _, _, h'⟩ := hQ e K φ Γ Γ' _ he hv hΓ hw ns d h
   obtain ⟨φ', hv', hag⟩ := hv.extend n
   obtain ⟨d', h₁, h₂⟩ := h' φ' hv' hag
   exact ⟨n, d', h₁.agree (fun f k hk hf => (hag f k hk hf).symm) hd, h₂⟩
 
 theorem nil_caseF {e : ExpF} {ns : I → List Kind} {d : I → Den} (hns : ∀ i, ns i = []) (hw : ∀ i, (d i).WF K)
     (h : ∃ d', Over L φ d d' ∧ (Step Typing).has e K Γ' [] d') :
-    ∃ n, (∀ i, ns i = n) ∧ (∀ i, (d i).WF (K ++ n)) ∧ ∀ φ', Valid L φ' (K ++ n) → Agree L K φ φ' → ∃ d', Over L φ' d d' ∧ Typing.has e K Γ' n d' := by
+    ∃ n, (∀ i, ns i = n) ∧ (∀ i, (d i).WF (K ++ n)) ∧ ∀ φ', Valid L φ' (K ++ n) b₀ → Agree L K φ φ' → ∃ d', Over L φ' d d' ∧ Typing.has e K Γ' n d' := by
   obtain ⟨d', h₁, h₂⟩ := h
   exact ⟨[], hns, fun i => (hw i).weaken [], fun φ' _ hag => ⟨d', h₁.agree hag hw, typing_intro.1 _ _ _ _ _ h₂⟩⟩
 
 theorem has_step (hQ : HasC L Q) (hM : MatC L Q) : HasC L fun i => Step (Q i) := by
-  intro e K φ Γ Γ' he hv hΓ hw ns d h
+  intro e K φ Γ Γ' b₀ he hv hΓ hw ns d h
   cases e with
   | var x =>
     rcases hΓ.get x with ⟨h₁, _⟩ | ⟨g, g', h₁, h₂, hg⟩
@@ -224,7 +224,7 @@ theorem has_step (hQ : HasC L Q) (hM : MatC L Q) : HasC L fun i => Step (Q i) :=
     have h' : ∀ i, (∃ e Γ₀ a, g i = .poly e Γ₀ a ∧ (Q i).has e K Γ₀ [] (d i)) ∨ ((∀ e Γ₀ a, g i ≠ .poly e Γ₀ a) ∧ d i = g i) := fun i => by
       obtain ⟨_, E, h, h'⟩ := h i; rw [h₁ i] at h; cases h; exact h'
     have other : (∀ i e Γ₀ a, g i ≠ .poly e Γ₀ a) → (∀ e Γ₀ a, g' ≠ .poly e Γ₀ a) → ∃ n, (∀ i, ns i = n) ∧ (∀ i, (d i).WF (K ++ n)) ∧
-        ∀ φ', Valid L φ' (K ++ n) → Agree L K φ φ' → ∃ d', Over L φ' d d' ∧ Typing.has (.var x) K Γ' n d' := fun hn hn' => by
+        ∀ φ', Valid L φ' (K ++ n) b₀ → Agree L K φ φ' → ∃ d', Over L φ' d d' ∧ Typing.has (.var x) K Γ' n d' := fun hn hn' => by
       obtain rfl : d = g := funext fun i => by
         rcases h' i with ⟨e, Γ₀, a, h, _⟩ | ⟨_, h⟩
         · exact absurd h (hn i e Γ₀ a)
@@ -237,7 +237,7 @@ theorem has_step (hQ : HasC L Q) (hM : MatC L Q) : HasC L fun i => Step (Q i) :=
         · rw [hp i] at h; obtain ⟨rfl, h₅, _⟩ := Den.poly.inj h; rwa [h₅]
         · exact absurd (hp i) (h _ _ _)
       have hw₀ : ∀ i, (Γ₀ i).WF K := fun i => by have := hwg i; rw [hp i] at this; exact this.1
-      obtain ⟨n, hn, hwd, h₃⟩ := hQ e K φ Γ₀ _ he' hv hΓ₀ hw₀ (fun _ => []) d h'
+      obtain ⟨n, hn, hwd, h₃⟩ := hQ e K φ Γ₀ _ _ he' hv hΓ₀ hw₀ (fun _ => []) d h'
       obtain rfl := hn pick
       simp only [List.append_nil] at hwd h₃
       obtain ⟨d', h₄, h₅⟩ := h₃ φ hv (Agree.refl _ _)
@@ -391,7 +391,7 @@ theorem has_step (hQ : HasC L Q) (hM : MatC L Q) : HasC L fun i => Step (Q i) :=
     obtain ⟨p, hp⟩ := ch this
     have hs := (h pick).2.1
     obtain ⟨m, a', ha, h₁⟩ := hQ.pure he.1 hv hΓ hw (fun i => (hp i).1) fun i => (hp i).2.1
-    obtain ⟨_, h₂⟩ := hM s K φ Γ Γ' he.2 hs hv hΓ hw _ a' (fun i => (p i).2.1) ha (fun i => (hp i).2.1) fun i => (hp i).2.2.1
+    obtain ⟨_, h₂⟩ := hM s K φ Γ Γ' _ he.2 hs hv hΓ hw _ a' (fun i => (p i).2.1) ha (fun i => (hp i).2.1) fun i => (hp i).2.2.1
     refine ⟨s.kinds, fun i => (h i).1, fun i => (hp i).2.2.2.choose_spec.2.2, fun φ' hv' hag => ?_⟩
     obtain ⟨d', h₃, h₄⟩ := selfC he.2 hs hv hΓ hw hv' hag fun i => (hp i).2.2.2
     exact ⟨d', h₃, typing_intro.1 _ _ _ _ _ ⟨rfl, hs, a', _, m, h₁, ha.wf hv fun i => (hp i).2.1, h₂, h₄⟩⟩
@@ -407,7 +407,7 @@ theorem has_step (hQ : HasC L Q) (hM : MatC L Q) : HasC L fun i => Step (Q i) :=
     obtain ⟨p, hp⟩ := ch this
     obtain ⟨φ₁, hv₁, hag₁⟩ := hv.extend s.kinds
     obtain ⟨p', h₁, h₂⟩ := selfC he.1 hs hv hΓ hw hv₁ hag₁ fun i => (hp i).1
-    obtain ⟨n, _, _, h₃⟩ := hQ e (K ++ s.kinds) φ₁ _ _ he.2 hv₁ (.bind _ _ (fun _ => rfl) h₁ (hΓ.agree hag₁ hw))
+    obtain ⟨n, _, _, h₃⟩ := hQ e (K ++ s.kinds) φ₁ _ _ _ he.2 hv₁ (.bind _ _ (fun _ => rfl) h₁ (hΓ.agree hag₁ hw))
       (fun i => ⟨(hp i).1.choose_spec.2.2, (hw i).weaken _⟩) _ _ fun i => (hp i).2
     obtain ⟨φ₂, hv₂, hag₂⟩ := hv₁.extend n
     obtain ⟨b', _, h₄⟩ := h₃ φ₂ hv₂ hag₂
@@ -416,11 +416,11 @@ theorem has_step (hQ : HasC L Q) (hM : MatC L Q) : HasC L fun i => Step (Q i) :=
     by_cases hval : e.isValue
     · simp only [Step, hval, ite_true] at h
       obtain ⟨a, ha⟩ := ch h
-      obtain ⟨n₀, hn₀, hwa, h₀⟩ := hQ e K φ Γ Γ' he.1 hv hΓ hw (fun _ => []) a fun i => (ha i).1
+      obtain ⟨n₀, hn₀, hwa, h₀⟩ := hQ e K φ Γ Γ' _ he.1 hv hΓ hw (fun _ => []) a fun i => (ha i).1
       obtain rfl := hn₀ pick
       simp only [List.append_nil] at hwa h₀
       obtain ⟨a', ha', h₃⟩ := h₀ φ hv (Agree.refl _ _)
-      obtain ⟨n, hn, hwd, h'⟩ := hQ e' K φ _ _ he.2 hv (.bind _ _ (fun _ => rfl) (.poly e Γ a he.1 (fun _ => rfl) hΓ ha') hΓ)
+      obtain ⟨n, hn, hwd, h'⟩ := hQ e' K φ _ _ _ he.2 hv (.bind _ _ (fun _ => rfl) (.poly e Γ a he.1 (fun _ => rfl) hΓ ha') hΓ)
         (fun i => ⟨⟨hw i, hwa i⟩, hw i⟩) ns d fun i => (ha i).2
       refine ⟨n, hn, hwd, fun φ' hv' hag => ?_⟩
       obtain ⟨d', h₁, h₂⟩ := h' φ' hv' hag
@@ -429,16 +429,16 @@ theorem has_step (hQ : HasC L Q) (hM : MatC L Q) : HasC L fun i => Step (Q i) :=
         have := h i; simp only [Step, hval] at this; simp only [Bool.false_eq_true, ite_false] at this
         obtain ⟨ms, a, ns', h⟩ := this; exact ⟨(ms, a, ns'), h⟩
       obtain ⟨p, hp⟩ := ch this
-      obtain ⟨m, hm, hwa, h₁⟩ := hQ e K φ Γ Γ' he.1 hv hΓ hw _ _ fun i => (hp i).2.1
+      obtain ⟨m, hm, hwa, h₁⟩ := hQ e K φ Γ Γ' _ he.1 hv hΓ hw _ _ fun i => (hp i).2.1
       have h₂ : ∀ i, (Q i).has e' (K ++ m) (.bind (p i).2.1 (Γ i)) (p i).2.2 (d i) := fun i => by have := (hp i).2.2; rwa [hm i] at this
-      have rest : ∀ {φ₁ : (I → Ty) → Ty}, Valid L φ₁ (K ++ m) → Agree L K φ φ₁ → ∃ a', Typing.has e K Γ' m a' ∧ _ := fun {φ₁} hv₁ hag₁ => by
+      have rest : ∀ {φ₁ : (I → Ty) → Ty}, Valid L φ₁ (K ++ m) b₀ → Agree L K φ φ₁ → ∃ a', Typing.has e K Γ' m a' ∧ _ := fun {φ₁} hv₁ hag₁ => by
         obtain ⟨a', h₃, h₄⟩ := h₁ φ₁ hv₁ hag₁
-        exact ⟨a', h₄, hQ e' (K ++ m) φ₁ _ _ he.2 hv₁ (.bind _ _ (fun _ => rfl) h₃ (hΓ.agree hag₁ hw)) (fun i => ⟨hwa i, (hw i).weaken _⟩) _ d h₂⟩
+        exact ⟨a', h₄, hQ e' (K ++ m) φ₁ _ _ _ he.2 hv₁ (.bind _ _ (fun _ => rfl) h₃ (hΓ.agree hag₁ hw)) (fun i => ⟨hwa i, (hw i).weaken _⟩) _ d h₂⟩
       obtain ⟨φ₁, hv₁, hag₁⟩ := hv.extend m
       obtain ⟨_, _, n, hn, hwd, _⟩ := rest hv₁ hag₁
       refine ⟨m ++ n, fun i => by rw [(hp i).1, hm i, hn i], fun i => by rw [← List.append_assoc]; exact hwd i, fun φ' hv' hag => ?_⟩
       rw [← List.append_assoc] at hv'
-      obtain ⟨a', h₄, n', hn', _, h₅⟩ := rest hv'.prefix hag
+      obtain ⟨a', h₄, n', hn', _, h₅⟩ := rest (hv'.prefix (by have := hv.base; simp; omega)) hag
       have : n' = n := (hn' pick).symm.trans (hn pick)
       subst this
       obtain ⟨d', h₆, h₇⟩ := h₅ φ' hv' (Agree.refl _ _)
@@ -450,12 +450,12 @@ end
 
 /-- What is to be shown for one typing: every family of typings with this member overlays. -/
 def Good : Rel where
-  has e K Γ ns d := Typing.has e K Γ ns d ∧ ∀ (L : List String) (I : Type) [Nonempty I] (i₀ : I) (φ : (I → Ty) → Ty) (Γ₁ : I → Den) (Γ' : Den),
-    e.All L → Valid L φ K → Over L φ Γ₁ Γ' → (∀ i, (Γ₁ i).WF K) → ∀ (ns₁ : I → List Kind) (d₁ : I → Den), Γ₁ i₀ = Γ → ns₁ i₀ = ns → d₁ i₀ = d →
+  has e K Γ ns d := Typing.has e K Γ ns d ∧ ∀ (L : List String) (I : Type) [Nonempty I] (i₀ : I) (φ : (I → Ty) → Ty) (Γ₁ : I → Den) (Γ' : Den) (b₀ : Nat),
+    e.All L → Valid L φ K b₀ → Over L φ Γ₁ Γ' → (∀ i, (Γ₁ i).WF K) → ∀ (ns₁ : I → List Kind) (d₁ : I → Den), Γ₁ i₀ = Γ → ns₁ i₀ = ns → d₁ i₀ = d →
       (∀ i, Typing.has e K (Γ₁ i) (ns₁ i) (d₁ i)) → ∃ n, (∀ i, ns₁ i = n) ∧ (∀ i, (d₁ i).WF (K ++ n)) ∧
-        ∀ φ', Valid L φ' (K ++ n) → Agree L K φ φ' → ∃ d', Over L φ' d₁ d' ∧ Typing.has e K Γ' n d'
-  mat s K Γ a own := Typing.mat s K Γ a own ∧ ∀ (L : List String) (I : Type) [Nonempty I] (i₀ : I) (φ : (I → Ty) → Ty) (Γ₁ : I → Den) (Γ' : Den),
-    s.All L → s.WF → Valid L φ K → Over L φ Γ₁ Γ' → (∀ i, (Γ₁ i).WF K) → ∀ (a₁ : I → Den) (a' : Den) (own₁ : I → Nat → Ty), Over L φ a₁ a' → (∀ i, (a₁ i).WF K) →
+        ∀ φ', Valid L φ' (K ++ n) b₀ → Agree L K φ φ' → ∃ d', Over L φ' d₁ d' ∧ Typing.has e K Γ' n d'
+  mat s K Γ a own := Typing.mat s K Γ a own ∧ ∀ (L : List String) (I : Type) [Nonempty I] (i₀ : I) (φ : (I → Ty) → Ty) (Γ₁ : I → Den) (Γ' : Den) (b₀ : Nat),
+    s.All L → s.WF → Valid L φ K b₀ → Over L φ Γ₁ Γ' → (∀ i, (Γ₁ i).WF K) → ∀ (a₁ : I → Den) (a' : Den) (own₁ : I → Nat → Ty), Over L φ a₁ a' → (∀ i, (a₁ i).WF K) →
       Γ₁ i₀ = Γ → a₁ i₀ = a → own₁ i₀ = own → (∀ i, Typing.mat s K (Γ₁ i) (a₁ i) (own₁ i)) →
         (∀ i j k, s.kinds[j]? = some k → (own₁ i j).WF K k) ∧ Typing.mat s K Γ' a' (fun j => merge L φ fun i => own₁ i j)
 
@@ -469,32 +469,32 @@ theorem good_step : (Step Good).Le Good := by
       split
       · exact good_le
       · exact ⟨fun _ _ _ _ _ h => h, fun _ _ _ _ _ h => h⟩
-    have hQ : HasC L (fun i => if i = i₀ then Good else Typing) := fun e K φ Γ Γ' he hv hΓ hw ns d h => by
+    have hQ : HasC L (fun i => if i = i₀ then Good else Typing) := fun e K φ Γ Γ' b₀ he hv hΓ hw ns d h => by
       have h₀ := h i₀; simp only [ite_true] at h₀
-      exact h₀.2 L I i₀ φ Γ Γ' he hv hΓ hw ns d rfl rfl rfl fun i => (hle i).1 _ _ _ _ _ (h i)
-    have hM : MatC L (fun i => if i = i₀ then Good else Typing) := fun s K φ Γ Γ' hs hs' hv hΓ hw a a' own ha hwa h => by
+      exact h₀.2 L I i₀ φ Γ Γ' b₀ he hv hΓ hw ns d rfl rfl rfl fun i => (hle i).1 _ _ _ _ _ (h i)
+    have hM : MatC L (fun i => if i = i₀ then Good else Typing) := fun s K φ Γ Γ' b₀ hs hs' hv hΓ hw a a' own ha hwa h => by
       have h₀ := h i₀; simp only [ite_true] at h₀
-      exact h₀.2 L I i₀ φ Γ Γ' hs hs' hv hΓ hw a a' own ha hwa rfl rfl rfl fun i => (hle i).2 _ _ _ _ _ (h i)
+      exact h₀.2 L I i₀ φ Γ Γ' b₀ hs hs' hv hΓ hw a a' own ha hwa rfl rfl rfl fun i => (hle i).2 _ _ _ _ _ (h i)
     exact ⟨has_step hQ hM, mat_step hQ hM⟩
   constructor
   · intro e K Γ ns d h
     refine ⟨typing_intro.1 _ _ _ _ _ ((Step_mono good_le).1 _ _ _ _ _ h), ?_⟩
-    intro L I _ i₀ φ Γ₁ Γ' he hv hΓ hw ns₁ d₁ h₁ h₂ h₃ hall
-    refine (key L I i₀).1 e K φ Γ₁ Γ' he hv hΓ hw ns₁ d₁ fun i => ?_
+    intro L I _ i₀ φ Γ₁ Γ' b₀ he hv hΓ hw ns₁ d₁ h₁ h₂ h₃ hall
+    refine (key L I i₀).1 e K φ Γ₁ Γ' b₀ he hv hΓ hw ns₁ d₁ fun i => ?_
     by_cases hi : i = i₀
     · subst hi; simp only [ite_true]; rw [h₁, h₂, h₃]; exact h
     · simp only [hi, ite_false]; exact typing_elim.1 _ _ _ _ _ (hall i)
   · intro s K Γ a own h
     refine ⟨typing_intro.2 _ _ _ _ _ ((Step_mono good_le).2 _ _ _ _ _ h), ?_⟩
-    intro L I _ i₀ φ Γ₁ Γ' hs hs' hv hΓ hw a₁ a' own₁ ha hwa h₁ h₂ h₃ hall
-    refine (key L I i₀).2 s K φ Γ₁ Γ' hs hs' hv hΓ hw a₁ a' own₁ ha hwa fun i => ?_
+    intro L I _ i₀ φ Γ₁ Γ' b₀ hs hs' hv hΓ hw a₁ a' own₁ ha hwa h₁ h₂ h₃ hall
+    refine (key L I i₀).2 s K φ Γ₁ Γ' b₀ hs hs' hv hΓ hw a₁ a' own₁ ha hwa fun i => ?_
     by_cases hi : i = i₀
     · subst hi; simp only [ite_true]; rw [h₁, h₂, h₃]; exact h
     · simp only [hi, ite_false]; exact typing_elim.2 _ _ _ _ _ (hall i)
 
 /-- **An overlay of typings is a typing.** -/
-theorem typing_merges (L : List String) (I : Type) [Nonempty I] : HasC L (fun _ : I => Typing) := fun e K φ Γ Γ' he hv hΓ hw ns d h =>
-  ((typing_le good_step).1 _ _ _ _ _ (h pick)).2 L I pick φ Γ Γ' he hv hΓ hw ns d rfl rfl rfl h
+theorem typing_merges (L : List String) (I : Type) [Nonempty I] : HasC L (fun _ : I => Typing) := fun e K φ Γ Γ' b₀ he hv hΓ hw ns d h =>
+  ((typing_le good_step).1 _ _ _ _ _ (h pick)).2 L I pick φ Γ Γ' b₀ he hv hΓ hw ns d rfl rfl rfl h
 
 /-! ## The scheme -/
 
@@ -541,16 +541,16 @@ theorem principalTypesF : PrincipalTypesF := by
   haveI : Nonempty I := ⟨⟨(ns₀, d₀), h₀⟩⟩
   let L := e.collect
   have hL : e.All L := ExpF.all_of fun _ h => h
-  have hv₀ : ∀ K, Valid L (fun f : I → Ty => f pick) K := fun K => ⟨fun f k _ h => h pick, fun f n h => h pick⟩
+  have hv₀ : ∀ K, Valid L (fun f : I → Ty => f pick) K := fun K => ⟨by simp, fun f k _ h => h pick, fun f n _ h => h pick⟩
   have H := fun (φ : (I → Ty) → Ty) (hv : Valid L φ []) =>
-    typing_merges L I e [] φ (fun _ => .nil) .nil hL hv (.nil fun _ => rfl) (fun _ => trivial) (fun i => i.1.1) (fun i => i.1.2) fun i => i.2
+    typing_merges L I e [] φ (fun _ => .nil) .nil 0 hL hv (.nil fun _ => rfl) (fun _ => trivial) (fun i => i.1.1) (fun i => i.1.2) fun i => i.2
   obtain ⟨n, hn, hw, h₁⟩ := H _ (hv₀ _)
   simp only [List.nil_append] at hw h₁
   obtain ⟨D₀, hD₀, _⟩ := h₁ _ (hv₀ _) (Agree.refl _ _)
   obtain ⟨F, hF, hfill⟩ := hD₀.questions hw
   -- the scope and kind of each question
   have hc : ∀ g : I → Ty, ∃ p : Nat × Kind, g ∈ F → (∀ i, (g i).WF n p.2 ∧ (g i).Below p.1) ∧
-      (∀ m, (∀ i, (g i).Below m) → p.1 ≤ m) ∧ ∀ (k : Kind) (t : Ty), (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (g i).WF n k) → t.WF n p.2 → t.WF n k := fun g => by
+      (∀ m, (∀ i, (g i).Below m) → p.1 ≤ m) ∧ ∀ (k : Kind), (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (g i).WF n k) → ∀ (K' : List Kind) (t : Ty), t.WF K' p.2 → t.WF K' k := fun g => by
     by_cases hg : g ∈ F
     · obtain ⟨p, hp⟩ := common (L := L) g (hF g hg); exact ⟨p, fun _ => hp⟩
     · exact ⟨(0, .ty), fun h => absurd h hg⟩
@@ -586,17 +586,17 @@ theorem principalTypesF : PrincipalTypesF := by
     have hφ : Valid L φ ns := by
       have hs' : ∀ g ∈ F, (s (hj g).choose).WF ns (q g).2 ∧ (s (hj g).choose).Below (q g).1 := fun g hg =>
         hs _ _ _ (by rw [List.getElem?_map, (hj g).choose_spec hg]; rfl)
-      refine ⟨fun g k hk h => ?_, fun g m h => ?_⟩
+      refine ⟨by simp, fun g k hk h => ?_, fun g m _ h => ?_⟩
       · show (ite _ _ _ : Ty).WF _ _
         split
-        · next hg => exact (hq g hg).2.2 k _ hk h (hs' g hg).1
+        · next hg => exact (hq g hg).2.2 k hk h _ _ (hs' g hg).1
         · exact h pick
       · show (ite _ _ _ : Ty).Below _
         split
         · next hg => exact (hs' g hg).2.mono ((hq g hg).2.1 m h)
         · exact h pick
     have hφ' : Valid L φ ([] ++ ns) := hφ
-    obtain ⟨n', hn', _, h'⟩ := H φ (Valid.prefix hφ')
+    obtain ⟨n', hn', _, h'⟩ := H φ (Valid.prefix hφ' (by simp))
     have e₁ : n' = ns := (hn' pick).symm.trans (hn pick)
     subst e₁
     obtain ⟨d', h₂, h₃⟩ := h' φ hφ' (Agree.refl _ _)

@@ -155,9 +155,23 @@ functor in a module, passed to a functor and called there.
 * *A functor type* `(X : S) -> T` is the functor whose body is "some module of signature `T`" (`any`).
 * *Typing* is the least relation closed under the rules, no longer defined by recursion on the program.
 
-**The price:** in this formulation the scheme of a program that *returns* a functor contains the functor's definition, not a signature for it. That fixes which
-programs have a type, and the types of everything small; it is not a type to print or to compile against. A version with functor signatures
-`∀α. S → ∃β. T` instead, and a proof that both accept the same programs, is open.
+### Functors have principal signatures
+A functor stands for its definition, and a call types the body again. `principal_signature` and `call_signature` (`OneML/FunctorsSig.lean`, `FunctorsSubst.lean`; about 1,450
+lines) show that a signature can take the place of the definition:
+
+> A functor definition that has a type has one signature `∀α. S → ∃β. T`, where the open types `α` depend on the parameters and on `β`, such that in **every later scope** a call checked
+> against the signature has exactly the results of a call that types the body again.
+
+* The signature is the overlay of all types of the body, taken where the functor is defined.
+* That it stays right later is the difficult part, since a later call may use abstract types that did not exist. Given a type of the body in the later scope, replace the new abstract types in *all possible
+  ways* by older types. Each result is a type of the body in the old scope (`typing_subst`), so an instance of the signature. Their overlay is the type we started from (`over_decode`), and an overlay of instances is
+  an instance (`over_fillIn`).
+
+What is still missing:
+
+* If the *result* of a functor contains a functor, the signature contains the definition of that one. It has a signature as well, by the same theorem, but the two have not been combined into one that is free
+  of definitions.
+* That a whole program is typable with signatures if and only if it is with definitions is not stated in Lean. It should follow, since the rules use a functor in no other way than by calling it.
 
 ### Safety
 `safe`: a program with a type does not go wrong when it runs, that is, it never calls something that is not a function and never takes a field that is not there.
@@ -207,7 +221,7 @@ The answer is in signatures with abstract types and rests, and functors that mak
 Not obtained: Russo, *First-class structures for Standard ML* (2000). Not searched: theses after 2020, other than Blaudeau's.
 
 ## Next
-1. Functor signatures instead of definitions in the scheme (see "The price").
+1. Signatures for functors that return functors, free of definitions; and the equivalence for whole programs.
 2. The algorithm: prove that inference computes the scheme.
 3. Look further for earlier uses of anti-unification to prove principal types.
 

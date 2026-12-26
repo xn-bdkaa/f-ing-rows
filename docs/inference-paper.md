@@ -9,7 +9,7 @@ programs have several types and no best one. The main cause named by its author 
 polymorphism, where a function on records says "and other fields". We ask whether the remedy works. Alone it does not: a function of two lines has two types, and no
 type with rows covers both. We then give a few rules on where fields may be dropped, added, replaced and included, under which every typable
 program has a principal type, also with abstract types, signatures with an unknown rest, and functors that make new types. The proof uses no unification. It takes all typings of
-a program, overlays them, and shows that every instance of the overlay is a typing. Typable programs are also shown not to go wrong. Both results are mechanized in Lean 4.
+a program, overlays them, and shows that every instance of the overlay is a typing. In the same way, every functor gets a principal signature. Typable programs are also shown not to go wrong. All results are mechanized in Lean 4.
 A prototype, a modification of Rossberg's, runs his prelude and examples unchanged under these rules, and accepts two programs whose failure he had marked as a known limit.
 
 ## 1. Introduction
@@ -56,6 +56,7 @@ affect programs that write their signatures, and most of what they cost is one w
   prove principal types elsewhere.
 * An answer to a problem of Dreyer and Blume [2007]: a functor that hides a type and leaves another open has no principal type in ML. They considered letting the open type be a
   function of the hidden one, and gave it up since it seemed to need higher-order unification. We show that it does not (§4.3).
+* Principal signatures for functors: a definition can be replaced by a signature, once, for all later calls (§5.3).
 * A proof that typable programs do not go wrong, where an abstract type may mean any set of values (§6).
 * A prototype, and what the rules cost in it (§7).
 
@@ -210,7 +211,7 @@ One of their examples is still rejected: an open type that arises *before* the a
 **A functor type** `(X : S) → S′` as a field of a signature stands for a functor whose body is some module of signature `S′`, about which nothing else is known. This needs no further rules. A functor *matches*
 `(X : S) → S′` if it can be called with a parameter of signature `S`, and the result matches `S′`.
 
-This treatment has a price, which we discuss in §8: the type of a program that *returns* a functor contains a definition, not a signature.
+Typing the body at every call is a way to say which programs are typable, not a way to check them. In §5.3 we show that a signature of the form `∀α. S → ∃β. T` can take the place of the definition.
 
 ## 5. Every typable program has a principal type
 
@@ -259,11 +260,25 @@ The proof of Lemma 3 is by induction over the typing rules, for whole families o
 The induction needs no case for unknowns, substitutions or their composition, since there are none in the rules. We think the method may be of use elsewhere. It applies when types are first-order terms with a well-behaved theory of equality, and when the typing rules use *equality* between guessed types, not an
 order. What it does not give is an algorithm.
 
+### 5.3 Principal signatures
+
+Types of a body depend on what is in scope at the call. If `C = G 3` and `D = G 4`, the second call may use the abstract type made by the first. A signature is found once, where the functor is defined. Is it right for all later calls?
+
+> **Theorem 4** (`principal_signature`, `call_signature`). A functor definition that has a type has a signature `∀α. S → ∃β. T`, where `α` may depend on the parameters and on `β`, such that in every later scope, a call checked against the
+> signature has exactly the results of a call that types the body again.
+
+The signature is the overlay of all types of the body in the scope of the definition. One direction, that the signature gives only types of the body, is Lemma 3 again, in the later scope. For the other, let `d` be a type of the body in a later scope, with
+abstract types `γ` that are new since the definition. We have to show that `d` is an instance of the overlay, which was made without knowing `γ`. Consider *all* ways `t` to replace the `γ` by types of the old scope. Typing is stable under
+such replacements, so every `d[t]` is a type of the body in the old scope, and an instance of the signature. The family `(d[t])` over all `t` has an overlay, and it is `d` itself, with the family `(t(γ))` answered by `γ`. An overlay of instances is an instance. So `d` is one.
+
+This is what a separate check of a functor needs. Two things are missing. If the result of a functor contains another functor, the signature contains the definition of that one, for which there is again a signature; we have not combined them. And we have not formalized that whole programs are typable with
+signatures exactly if they are with definitions, although the rules use a functor only by calling it.
+
 ## 6. Typable programs do not go wrong
 
 Programs run without types. Sealing does nothing at run time, and a dropped field is still there. A run goes wrong if it calls something that is not a function, or takes a field that is not there.
 
-> **Theorem 4** (`safe`, `safe_int`). A typable program does not go wrong. If it has type `int` and ends, the result is an integer.
+> **Theorem 5** (`safe`, `safe_int`). A typable program does not go wrong. If it has type `int` and ends, the result is an integer.
 
 The proof gives every type a set of values. A record type is the set of records that have at least its fields, so that dropping a field needs no work. An *abstract type may be any set*, and a *rest any condition* on the fields that it
 does not lack. For a functor type `(X : S) → S′`: for every choice for the abstract types of `S`, and every module of that kind, a call gives a module of signature `S′` for some choice for its abstract types. This justifies the reading of
@@ -289,13 +304,12 @@ is small.
 instance of its scheme. (Functors were not yet values in these rules.) To see what such a test is worth, we put in five mistakes, one at a time. Four were noticed at once by random programs or after a small change to how programs are generated, and one, the early choice
 of open types in program 5, only by programs generated for that purpose. Two real mistakes in our inference were found in this way, and one in the formal rules by typing an example in Lean.
 
-**Mechanization.** The definitions and proofs for §4 to §6 are about 4,400 lines of Lean 4, without a library of mathematics. They use Lean's standard axioms.
+**Mechanization.** The definitions and proofs for §4 to §6 are about 5,900 lines of Lean 4, without a library of mathematics. They use Lean's standard axioms.
 
 ## 8. Limits
 
 * **No algorithm.** Theorem 2 does not say that the scheme can be computed. The prototype's inference has been tested, not verified, and its language is larger than the formal one.
-* **Functors stand for definitions.** Theorem 2 fixes which programs are typable, and all types without functors. But the scheme of a program that returns a functor contains the functor's definition, and that is not something to show
-  to a programmer or to compile against. We expect that signatures of the form `∀α. S → ∃β. T`, with `α` a function of the `β`, can replace definitions without changing which programs are typable. This is not proved. Dreyer and Blume give signatures of this kind, though not in System Fω.
+* **Functors that return functors.** Their signatures still contain definitions, and the equivalence of signatures and definitions is proved for calls, not for whole programs (§5.3). Dreyer and Blume give generalized functor signatures, though not in System Fω.
 * **A smaller language than 1ML.** There are no pure functors, whose hidden types are functions of the argument's types; no type constructors; no recursive types, sums or effects. A functor's parameter is a module. Abstract types are declared at the top of a signature, not in its submodules.
   A rest cannot stand for functors. An earlier formalization of ours has rests that can, and all of the features just listed except effects, but no inference.
 * **Rule C** is assumed, since names in the formal language are resolved.
@@ -334,5 +348,5 @@ no signatures, abstract types pass through, and every program has a best type.
 * **Before others read it, check:** (a) that the paper's declarative rules do give `withTotal` a type with fixed fields (read off, not derived);
   (b) the years and page numbers of all references; (c) read in full: Garrigue 2015, MLsub, MLstruct, FreezeML, O'Brien et al. (so far abstracts and introductions, or a search in the text); (d) the GADT paper on anti-unification (abstract only); (e) Hindley's proof beyond §3;
   (f) the sentence on what a method like §5 needs in general is an expectation.
-* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 4,400 lines include the version with named functors that the final one builds on.
-* **What a reviewer will ask first:** functor signatures (§8), then the algorithm, then effects.
+* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 5,900 lines include the version with named functors that the final one builds on.
+* **What a reviewer will ask first:** the algorithm, then signatures for functors that return functors (§5.3), then effects.
