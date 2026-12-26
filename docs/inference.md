@@ -1,5 +1,7 @@
 # Can rows make inference for 1ML complete?
 
+*The paper draft is [`inference-paper.md`](inference-paper.md). This file is the working log, with more detail.*
+
 Started 2026-12-26. Status (2026-12-27): with rests alone, no: counterexamples. With five rules about dropping, adding and including fields, every typable
 program has a principal type, also with functors as values, and does not go wrong: **proved** in Lean (`principalTypesF`, `OneML/FunctorsProof.lean`; `safe`,
 `OneML/FunctorsSafe.lean`). Not proved: that the inference algorithm finds the principal type. The rules cost little in the 1ML prototype.
@@ -140,7 +142,8 @@ An answer is valid if it keeps what the members have in common: the kind, the sc
 
 The scheme can be read off the overlay because it asks finitely many questions (`finite_questions`).
 
-We have not found this way to prove principal types elsewhere (one search, 2026-12-27; to be checked further).
+We have not found this way to prove principal types elsewhere (five searches and Hindley's proof, 2026-12-27). Hindley [1969] goes through Robinson's unification, the dual notion. The survey of
+anti-unification by Cerna and Kutsia [2023] does not mention types of programs as an application.
 
 ### Functors as values
 `principalTypesF` (`OneML/Functors.lean`, `FunctorsOver`, `FunctorsProof`; about 1,400 more lines) says the same for a language where functors are values: fields

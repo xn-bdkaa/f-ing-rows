@@ -1,0 +1,17 @@
+# the programs of docs/inference-paper.md: CASES=rows/paper.txt rows/run.sh ./1ml -c -strict
+intro_1    | Account = {type t = int; new = 100; show (x : t) = x; rate = 3} :> {type t; new : t; show : t -> int; rate : int}; withTotal = fun x => {include x; total = x.show (x.new) + x.rate}; A = withTotal Account; n = A.total; a : Account.t = A.new;
+intro_2    | Copy (X : {type t; v : t}) = {w = X.v}; both = fun x => {copy = Copy x; orig = x}; M = {type t = int; v = 3; name = 7} :> {type t; v : t; name : int}; r = both M; a : M.t = r.copy.w; n = r.orig.name;
+bad_p1     | h = fun (k : {b : int} -> int) => k {b = 1}; both = fun x => {y = h x; z = x}; r = both (fun (r : {}) => 1); n = r.z {};
+p1_other   | h = fun (k : {b : int} -> int) => k {b = 1}; both = fun x => {y = h x; z = x}; r = both (fun (r : {b : int}) => r.b);
+bad_p2     | f = fun x => {new = {include x; flush = 1}; old = x}; r = f {a = 1; flush = true};
+p2_replace | f = fun x => {new = {include x without flush; flush = 1}; old = x}; r = f {a = 1; flush = true}; b = if r.old.flush then r.new.flush else 0;
+p3         | y = 1; g = fun x => {include x; z = y}; r = g {y = true}; n = r.z + 1;
+p3_order   | y = 1; g = fun x => let w = x.y in {include x; z = y}; r = g {y = true}; n = r.z + 1;
+bad_p3_old | y = 1; g = fun x => let w = x.y in {include x; z = y}; r = g {y = true}; b = if r.z then 1 else 2;
+p4         | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F {a = 1; b = 2}; n = r.g.b + r.f {a = 1; b = 2};
+bad_p4     | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F {a = 1; b = 2}; n = r.f {a = 1};
+p5         | id : 'a => a -> a = fun x => x; G (x : int) = {M = {type t = int; v = x} :> {type t; v : t}; f = id id}; C = G 3; w = C.f (C.M.v); D = G 4; u = D.f true;
+mw         | type MW = (X : {serve : int -> int; ...}) => {serve : int -> int; ...X}; Log : MW = fun X => {include X without serve; serve = fun r => r + X.serve r}; S = Log {type conn = int; serve = fun r => r * 10; metrics = 5}; b : S.conn = S.metrics;
+higher     | H (P : {mk : (Y : {}) -> {v : int}}) = (P.mk {}).v; n = H {mk = fun (Y : {}) => {v = 1}};
+branch_ann | f = fun (c : bool) => (if c then {a = 1} else {a = 1; b = 2} : {a : int}); n = (f true).a;
+bad_branch | f = fun (c : bool) => if c then {a = 1} else {a = 1; b = 2};

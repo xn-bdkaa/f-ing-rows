@@ -1,0 +1,338 @@
+# Principal types for modules as records: a draft
+
+*First full draft, 2026-12-27. Work in progress. The programs are tests: `1ml/rows/paper.txt`. Notes for authors are at the end.*
+
+## Abstract
+
+In 1ML, modules are records, functors are functions, and one language replaces the two layers of ML. Type inference for it is sound but incomplete: some
+programs have several types and no best one. The main cause named by its author is that fields of a record may be dropped silently, and the suggested remedy is row
+polymorphism, where a function on records says "and other fields". We ask whether the remedy works. Alone it does not: a function of two lines has two types, and no
+type with rows covers both. We then give a few rules on where fields may be dropped, added, replaced and included, under which every typable
+program has a principal type, also with abstract types, signatures with an unknown rest, and functors that make new types. The proof uses no unification. It takes all typings of
+a program, overlays them, and shows that every instance of the overlay is a typing. Typable programs are also shown not to go wrong. Both results are mechanized in Lean 4.
+A prototype, a modification of Rossberg's, runs his prelude and examples unchanged under these rules, and accepts two programs whose failure he had marked as a known limit.
+
+## 1. Introduction
+
+ML has two languages: a core of functions and data, whose types are inferred, and modules on top, whose types are written. Rossberg's 1ML [2015, 2018] makes them one. A structure is a
+record, a functor is a function, and a type is a field like any other. Then a function on modules can be written without saying so:
+
+```
+withTotal = fun x => {include x; total = x.show (x.new) + x.rate}
+```
+
+This takes any module with `new`, `show` and `rate`, and returns it with one more field. Applied to a bank account with an abstract type `t`, the result should still have that `t`,
+and everything else that the account had. Nothing about `x` is annotated.
+
+In 1ML as published, `x` has to have some type with a fixed set of fields, and all other fields of the account are lost in the result. (The published implementation takes an included record of
+unknown type to be empty, with the comment "TODO: row polymorphism".) The cause is width subtyping: a record with more fields can be used where fewer are expected. If `x.rate` is used, `x` may have
+the type `{rate : int}`, or `{rate : int; new : t}`, or any other with a `rate`. Which one is chosen matters, and none is best. The paper is frank about it:
+
+> The real solution of course would be to incorporate not just row inference but row polymorphism (Rémy, 1989), so that width subtyping on structures can be recast as universal
+> and existential quantification over row variables. We leave investigating such an extension for future work. [Rossberg 2018, §7.2]
+
+This paper investigates it. In a system with rows, `withTotal` has the type `{new : α; show : α → int; rate : int; ...ρ} → {…; total : int; ...ρ}`. The *rest* `ρ` stands for the
+other fields. In our prototype the program above runs, and the abstract type of the account goes through `α` and `ρ`.
+
+**The answer is: not by rows alone.** Consider
+
+```
+h    : ({b : int} -> int) -> int
+both = fun x => {y = h x; z = x}
+```
+
+`h` wants a function on records with a field `b`. By subtyping, a function that needs no field at all will do. So `x` may have type `{} → int`, which lets us call the result's `z` with
+`{}`. Or it may have type `{b : int} → int`, which lets us pass a function that uses `b`. No type for `x` allows both, with or without rows (Theorem 1). A rest says "and other fields".
+What is needed here is "`b`, or nothing".
+
+We found four more such programs (§2). They suggest rules for where a field may be dropped, added or replaced, and what `include` does (§3). The rules are modest. They do not
+affect programs that write their signatures, and most of what they cost is one word, `without`, where a field is replaced.
+
+**Contributions**
+
+* Five small programs without a principal type, in a language with rows. For the first we prove that rows do not help (§2).
+* A language with modules as records, abstract types, signatures with a rest, and functors as values, and rules under which every typable program has a **principal type** (§3, §4).
+* A proof of this by *overlaying* all typings of a program (§5). It has no unification and no algorithm in it. One induction covers rows, abstract types and functors. We have not found this way to
+  prove principal types elsewhere.
+* An answer to a problem of Dreyer and Blume [2007]: a functor that hides a type and leaves another open has no principal type in ML. They considered letting the open type be a
+  function of the hidden one, and gave it up since it seemed to need higher-order unification. We show that it does not (§4.3).
+* A proof that typable programs do not go wrong, where an abstract type may mean any set of values (§6).
+* A prototype, and what the rules cost in it (§7).
+
+The theorems are mechanized in Lean 4. What is not proved is that the prototype's inference finds the principal type; it has been tested (§7).
+
+## 2. Five programs without a best type
+
+We write `{a : int; ...}` for a record type with an unknown rest, and `...X` for the rest of the parameter `X`. All programs are for a language in which fields can be dropped at any use of a
+record, as in 1ML, and which has rests.
+
+**1. A function on records, as an argument.** This is `both` above.
+
+> **Theorem 1** (`no_best_type`). Let `σ` be a small type, with type variables and rests, such that `h x` is typable for `x : σ → int`. Then there are no two instances of `σ → int` such that one
+> can be applied to `{}` and the other can be the type of a function that needs `b`.
+
+The reason is short. Since `σ → int` fits `{b : int} → int`, the record `{b : int}` fits `σ`, so `σ` is a closed record type: a rest would have to be part of `{b : int}`, for all its
+instances. If `σ` has the field `b`, then so do all its instances, and `{}` does not fit. If it has not, no instance has it. That subtyping cannot be replaced by polymorphism in general is known [Tang et al. 2023]; this is what it
+means for inference.
+
+**2. Adding a field that may be there already.**
+
+```
+f = fun x => {new = {include x; flush = 1}; old = x}
+```
+
+Does `x` have a `flush`, which is replaced? A caller with `flush` wants it back from `old`. A caller without it wants to be accepted. A rest is known to have a certain label, or known to lack it.
+
+**3. Names from an unknown record.**
+
+```
+y = 1
+g = fun x => {include x; z = y}
+```
+
+Is `y` the outer one, or a field of `x`? Here nothing fails: `g` has two types because it has two meanings. In a straightforward implementation, ours at first, it depends on
+whether something earlier in the program has revealed that `x` has a `y`. Rossberg expected `include` to be a difficulty for rows.
+
+**4. A rest that is not all of the rest.** Let `F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}`, and apply it to `{a = 1; b = 2}`. If the rest is `{a; b}`, the result's `g` has both fields, and
+`f` needs both. If it is only `{a}`, then `f` can be applied to `{a = 1}`, but `g.b` is lost.
+
+**5. An open type next to a hidden one** [Dreyer and Blume 2007]. This one is not about rows. Let `id` be a function that is not known to be pure.
+
+```
+G (x : int) = {M = {type t = int; v = x} :> {type t; v : t}; f = id id}
+C = G 3
+w = C.f (C.M.v)
+```
+
+`f` has a type `α → α` that is not generalised, because of the value restriction. The last line needs `α` to be the abstract type that `G 3` makes. In 1ML, `G` has the type
+
+```
+G : ∀α. int → ∃β. {M : {t : [= β]; v : β}; f : α → α}
+```
+
+and `α` has to be chosen before `β` exists. The last line is rejected, and the 1ML paper lists it as a known source of incompleteness.
+
+## 3. The rules
+
+| | Rule | Because of |
+|---|---|---|
+| **A** | Fields are dropped only where a type is written, and there only in records and in what functions return, not in what they take. | 1 |
+| **B** | Adding is not replacing. `{include x; l = e}` needs an `x` without `l`. `{include x without l; l = e}` needs one with it. | 2 |
+| **C** | `include` brings names into scope only if the type is stated, not if it was found by inference. | 3 |
+| **D** | A rest is all of the rest. | 4 |
+| **E** | If a rest is declared to lack a field, passing that field is an error. | 2, for functors |
+
+Program 5 needs no rule, but another type for `G` (§4.3).
+
+*Rule A* is the important one. 1ML distinguishes *small* types, which inference may guess, from *large* ones with quantifiers, which must be written. Under rule A, small types are compared by equality, and
+signatures by matching. So `r.b` still works for any record with a `b`, through rows. A functor still accepts a module with more than it asks for. But `h x` does not turn a
+function on `{b : int}` into something else. The second half of the rule is necessary: `fun x => {a = (x : {b : int} -> int); b = x}` is program 1 with a written type.
+
+*Rule C* says that names are resolved before types are known. In the formal language, names are resolved, so this rule is an assumption of our theorem and not a part of it.
+
+What the rules exclude can be written differently. If two branches of a conditional return records with different fields, a type has to be written. If a function on `{}` is to be
+passed where one on `{b : int}` is expected, it has to be wrapped.
+
+## 4. The language
+
+### 4.1 Expressions and types
+
+```
+e ::= x | n | fun x => e | e e | {} | {include e; l = e} | include e without l | e.l | type T
+    | let x = e in e | fun (X : S) => e | e :> S
+T ::= int | bool | T -> T | {l : T; …} | type T | x.l…l
+S ::= {type t; …; l : T; …; l : (X : S) -> S; …; ... \ ls}
+```
+
+The rest `...` is optional, and `\ ls` says which other labels it lacks. An unannotated parameter has a small type:
+
+```
+τ ::= int | bool | a | τ → τ | [= τ] | {ρ}        ρ ::= · | r | l : τ, ρ
+```
+
+`a` and `r` are constants for abstract types and abstract rests in scope. `[= τ]` is the type of a type field. Records are modules: `{type t = int; v = 3}` has the type `{t : [= int]; v : int}`, and can be an argument of
+an unannotated function.
+
+Abstract types come from two places. In `fun (X : S) => e`, the abstract types and the rest of `S` are new constants in the body. And `e :> S` *makes* new abstract types, and
+hides what they are.
+
+### 4.2 Typing without schemes
+
+A principal type is usually a scheme: a type with variables. Our rules have none. All types are ground; `fun x => x` has infinitely many types, `int → int` among them. A judgement
+
+```
+K; Γ ⊢ e : ns ▹ d
+```
+
+says that `e` makes the abstract types `ns` and has type `d`, with the constants `K` in scope. The usual rule for `let` binds a name to a scheme. Ours binds it to the expression, and says that a name for a value has every type of the value:
+
+```
+K; Γ ⊢ v : · ▹ d′      K; Γ, x = (v, Γ) ⊢ e : ns ▹ d            x = (v, Γ′) ∈ Γ      K; Γ′ ⊢ v : · ▹ d
+─────────────────────────────────────────────                 ──────────────────────────────────────
+         K; Γ ⊢ let x = v in e : ns ▹ d                                    K; Γ ⊢ x : · ▹ d
+```
+
+For ML this is the well-known reading of `let` as a copy. It makes the statement of our theorem strong: *what a name can be used for* is not limited by the choice of a scheme in the rules. If something else than
+a value is bound, the name has one type.
+
+**Matching** `K; Γ ⊢ d ≤ S ⇝ θ` is where rules A, D and E are. It compares a module with a signature, and finds the types `θ` for the abstract ones:
+
+* Each abstract type `t` of `S` is given by the field `t` of the module.
+* Each field `l : T` of `S` is there, with a type that fits `T`. A record fits if it has the fields. `τ₁ → τ₂` fits `T₁ → T₂` if `τ₁` *is* `T₁` and `τ₂` fits `T₂`. Elsewhere "fits" means "is".
+* If `S` has a rest, it stands for exactly the fields not named in `S`, and they must not include a label that it is declared to lack.
+
+### 4.3 Functors
+
+A functor may be stored in a module, returned, and passed inside a module to another functor. What is its type? The types that it leaves open must not be chosen too early. In our rules a functor *stands for its
+definition*, and a call finds a type of the body again:
+
+```
+F stands for fun (X : S) => e, in Γ₀       K; Γ ⊢ d ≤ S ⇝ θ       K, S; Γ₀, X : S ⊢ e : ns ▹ d′
+───────────────────────────────────────────────────────────────────────────────────────
+                         K; Γ ⊢ F d : ns ▹ d′[θ]
+```
+
+(`K, S` adds constants for the abstract types and the rest of `S`.) So program 5 is typable. The body of `G` has the type `{M : …; f : β → β}`, where `β` is the type that the body makes, and also
+the type `{M : …; f : int → int}`; every call chooses.
+
+**It is a type of System Fω.** The open type is a function of the hidden one:
+
+```
+G : ∀α : Ω → Ω. int → ∃β. {M : {t : [= β]; v : β}; f : α β → α β}
+```
+
+Dreyer and Blume considered this type, and turned to a type system outside System Fω instead: "This observation is not very encouraging, though, since it only seems to lead us back to the need for higher-order
+unification" [2007, §1.2]. Unifying types that contain `α β` would indeed be that. But if every call chooses `α` again, which is their own first idea, then a call needs `α β` only for *its* `β`. Inference uses an ordinary unknown `u`
+for it, and `u` may mention `β`. When `u` is known, `α` is `λβ. u`. Our prototype does this, and its checker for the System Fω output accepts the result. The same choice, `λβ. u`, will appear in the proof.
+
+One of their examples is still rejected: an open type that arises *before* the abstract type that it should mention. Standard ML rejects it too.
+
+**A functor type** `(X : S) → S′` as a field of a signature stands for a functor whose body is some module of signature `S′`, about which nothing else is known. This needs no further rules. A functor *matches*
+`(X : S) → S′` if it can be called with a parameter of signature `S`, and the result matches `S′`.
+
+This treatment has a price, which we discuss in §8: the type of a program that *returns* a functor contains a definition, not a signature.
+
+## 5. Every typable program has a principal type
+
+A *scheme* is a type with unknowns. Each unknown has a kind, type or rest; a scope, the abstract types that it may mention; and, for a rest, labels that it lacks. An instance fills in the unknowns accordingly.
+
+> **Theorem 2** (`principalTypesF`). If a program has a type, then there is a scheme whose instances are exactly the types of the program.
+
+The usual proof goes through an algorithm. One shows that unification finds a most general solution, and that inference by unification finds a most general type. For our language that is a long way: unification of rows under constraints,
+scopes for unknowns, matching with several kinds of unknowns at once, open types of functors. Theorem 2 only says that a scheme *exists*, and there is a direct way to it.
+
+### 5.1 The overlay
+
+Take all typings of the program at once. They form a family `(dᵢ)`, possibly infinite. Now *overlay* them: where all members agree, keep what they have in common, and where they differ, put an unknown. Unknowns are the same if the
+members differ in the same way.
+
+```
+int → {a : int; b : bool} → int
+int → {a : bool; b : bool; c : int} → bool        ⟹        int → {a : α; b : bool; ...ρ} → α
+```
+
+Here `α` stands for the family `(int, bool)`, and `ρ` for `(·, c : int)`. This is *anti-unification*, or least general generalisation [Plotkin 1970; Reynolds 1970].
+
+By construction, every member is an instance of the overlay: fill in each unknown with what the member has there. What remains is the other direction, that every instance is a typing of the program. We show it for all families at
+once.
+
+An *answer* `φ` maps families of types to types: it says what to put where the members differ. It is *valid* if it keeps what the members share. If all are types with constants from some scope, the answer is one too; and if all are rows that lack
+a label *of the program*, so is the answer. Write `φ⟨dᵢ⟩` for the overlay with the answers filled in.
+
+> **Lemma 3** (`typing_merges`). If `K; Γᵢ ⊢ e : nsᵢ ▹ dᵢ` for all `i`, then all `nsᵢ` are equal to some `ns`, and `K; φ⟨Γᵢ⟩ ⊢ e : ns ▹ φ⟨dᵢ⟩` for every valid `φ`.
+
+Theorem 2 follows. An instance of the overlay of all typings of `e` is `φ⟨dᵢ⟩` for some valid `φ`, so it is a typing. The scheme is finite, since an overlay asks only finitely many questions.
+
+### 5.2 The proof
+
+The proof of Lemma 3 is by induction over the typing rules, for whole families of typings. Most cases are immediate, because an overlay goes through type constructors. If `eᵢ : aᵢ → bᵢ` and `e′ᵢ : aᵢ`, then the overlays are `φ⟨aᵢ⟩ → φ⟨bᵢ⟩` and
+`φ⟨aᵢ⟩`, and the application is typed. There is nothing to solve. The rules of §3 are used in these places:
+
+* **Rows.** Overlays of rows are taken label by label, and only for labels of the program. `φ⟨l : aᵢ, ρᵢ⟩` is `l : φ⟨aᵢ⟩, φ⟨ρᵢ⟩` if no `ρᵢ` has an `l`. When a field is added, rule B says that this is so, and
+  that the overlay lacks `l` as well.
+* **Matching.** A type that must *be* a written type can be overlaid, a type that must be *below* one cannot; program 1 is the counterexample. This is rule A. The rest of a module is a function of the module by rule D, and the overlay of the rests is the rest of the overlay.
+* **Scopes.** If a function body makes abstract types that its type does not mention, the overlay must not mention them either. A valid answer respects this.
+* **Functors.** Let the members be calls of a functor, `dᵢ = d′ᵢ[θᵢ]`, where `d′ᵢ` are types of the body. We need one type `d′` of the body such that `φ⟨dᵢ⟩ = d′[φ⟨θᵢ⟩]`. By induction we may overlay the `d′ᵢ` with any answer, but that
+  answer is about types that mention the parameters and the new types `β`, while `φ` is about types where they have been filled in. The answer for the body is: *whatever `φ` gives for the filled-in types*, `u = φ⟨tᵢ[θᵢ]⟩`, read as a type
+  in the scope of the body. It is `λβ. u` again. That this answer is valid, and that filling in the parameters gives back `φ⟨dᵢ⟩`, is the main lemma (`merge_subst`).
+
+The induction needs no case for unknowns, substitutions or their composition, since there are none in the rules. We think the method may be of use elsewhere. It applies when types are first-order terms with a well-behaved theory of equality, and when the typing rules use *equality* between guessed types, not an
+order. What it does not give is an algorithm.
+
+## 6. Typable programs do not go wrong
+
+Programs run without types. Sealing does nothing at run time, and a dropped field is still there. A run goes wrong if it calls something that is not a function, or takes a field that is not there.
+
+> **Theorem 4** (`safe`, `safe_int`). A typable program does not go wrong. If it has type `int` and ends, the result is an integer.
+
+The proof gives every type a set of values. A record type is the set of records that have at least its fields, so that dropping a field needs no work. An *abstract type may be any set*, and a *rest any condition* on the fields that it
+does not lack. For a functor type `(X : S) → S′`: for every choice for the abstract types of `S`, and every module of that kind, a call gives a module of signature `S′` for some choice for its abstract types. This justifies the reading of
+functor types in §4.3.
+
+Since the sets for abstract types are arbitrary, this shows more than safety: nothing that a client can type depends on what a hidden type is. We have not worked out a full abstraction theorem.
+
+The language has no effects and no recursion. With effects, program 5 needs care: `f` may be a reference. It is still safe to choose the open types for every call again, for the usual reason: the functor is a value, and its body is run by each call.
+We have not proved this.
+
+## 7. Prototype
+
+We modified Rossberg's prototype of 1ML [2015], which translates to System Fω and can check the result. We added rows to its inference, rests to its signatures, and the rules of §3 behind a flag.
+
+**Cost.** Rossberg's prelude, the examples from his paper, his tests, and two further files run *unchanged* under the rules. Two of these files contain a line that is commented out, since the implementation could not type it; both are of the kind of program 5,
+and both are now accepted. We also have 46 small programs with rows that should be accepted. Before the rules, 41 were. With them, 33 are as they stand, one of which failed before. 11 of the other programs, two of which had failed in any form, are accepted after a change: in ten it is
+the word `without`, in one an annotation.
+
+This is the cost for programs by the author of 1ML and by us. For programs by others we do not know it. The real loss we have seen is that an unannotated `fun x => x.v` is no longer applicable to a module that also contains a functor, since a rest found by inference
+is small.
+
+**Testing.** Before proving Theorem 2, we looked for counterexamples. One program finds the types of small random programs by brute force, following the formal rules. Another infers a scheme. In about 104,000 typable programs, none had a type that was not an
+instance of its scheme. (Functors were not yet values in these rules.) To see what such a test is worth, we put in five mistakes, one at a time. Four were noticed at once by random programs or after a small change to how programs are generated, and one, the early choice
+of open types in program 5, only by programs generated for that purpose. Two real mistakes in our inference were found in this way, and one in the formal rules by typing an example in Lean.
+
+**Mechanization.** The definitions and proofs for §4 to §6 are about 4,400 lines of Lean 4, without a library of mathematics. They use Lean's standard axioms.
+
+## 8. Limits
+
+* **No algorithm.** Theorem 2 does not say that the scheme can be computed. The prototype's inference has been tested, not verified, and its language is larger than the formal one.
+* **Functors stand for definitions.** Theorem 2 fixes which programs are typable, and all types without functors. But the scheme of a program that returns a functor contains the functor's definition, and that is not something to show
+  to a programmer or to compile against. We expect that signatures of the form `∀α. S → ∃β. T`, with `α` a function of the `β`, can replace definitions without changing which programs are typable. This is not proved. Dreyer and Blume give signatures of this kind, though not in System Fω.
+* **A smaller language than 1ML.** There are no pure functors, whose hidden types are functions of the argument's types; no type constructors; no recursive types, sums or effects. A functor's parameter is a module. Abstract types are declared at the top of a signature, not in its submodules.
+  A rest cannot stand for functors. An earlier formalization of ours has rests that can, and all of the features just listed except effects, but no inference.
+* **Rule C** is assumed, since names in the formal language are resolved.
+
+## 9. Related work
+
+**Inference with modules.** Russo's thesis [1998, ch. 8] has an algorithm for ML with higher-order and first-class modules, which keeps track of scopes by quantifier prefixes. Soundness and completeness are stated, and their
+"verification is left to future work"; for first-class modules he conjectures "that every typable expression has a principal type". Modules are packed and unpacked with a signature, so that a function on modules always names one. Dreyer and Blume
+[2007] have a sound and complete algorithm for functors, sealing and the value restriction, checked by hand; modules are second-class, and there are no rows. Vivien et al. [2024] add functions on first-class modules to OCaml. The signature is written, and principality is
+"just a conjecture for the moment". Makholm and Wells [2005] infer principal typings for first-class mixin modules with row variables. They have no type components, and say that more work is needed to add them.
+
+**Inference with rows and subtyping.** Principal types for records with rows go back to Wand and Rémy; lacks constraints are from Harper and Pierce [1991] and Gaster and Jones [1996]. Garrigue [2010, 2015] proves principality for ML with structural polymorphism in Coq; there are no
+modules. Rémy's presence variables can say "`b`, or nothing", and might do without a part of rule A; types then become larger. MLsub [Dolan and Mycroft 2017] and MLstruct [Parreaux and Chau 2022] keep subtyping and have principal types, by adding unions and intersections. They have no abstract
+types or functors. Tang et al. [2023] show how far rows and presence can replace subtyping.
+
+**Keeping principality.** FreezeML [Emrich et al. 2020] and the omnidirectional inference of O'Brien, Rémy and Scherer [2025] recover principal types for first-class polymorphism and overloading. The latter delays decisions until enough is known. It might replace our rules B
+and C, where we ask the programmer to decide.
+
+**Principal types without unification.** Hindley's proof [1969] rests on Robinson's unification: the principal type of an application is found from the most general common *instance* of two types. We take the least general *generalisation* of all types. Both notions are
+old, and dual. We have looked for proofs of principality by generalisation, and found none. Anti-unification has been used *in* type inference, for the branches of case expressions with GADTs.
+
+## 10. Conclusion
+
+Rows are the right remedy for 1ML's inference, but they need help: a language that has them must say when a field is dropped, whether a field is added or replaced, and where names come from. With that, modules can be records, functions on them need
+no signatures, abstract types pass through, and every program has a best type.
+
+---
+
+## Notes for authors
+
+* **Programs:** all in `1ml/rows/paper.txt`, run with `-strict -c`. `withTotal` is `intro_1`. Program 3 is `p3`, `p3_order` (with the rules), `bad_p3_old` (the other meaning, which only the version without the rules gives).
+* **Rule names** differ from `inference.md`: E here is F there; E there was dropped.
+* **Theorem 1** is for the language of `OneML/`, where fields can be dropped at every application, not for the language of §4.
+* **The original prototype** (commit 96d694b, built and run 2026-12-27) rejects `withTotal`: by its published rules a type with fixed fields exists, but selection from an unknown record fails in it because of a bug
+  (`rows/NOTES.md`), and an included unknown record is `{}` (`elab.ml`, `InclB`).
+* **Before others read it, check:** (a) that the paper's declarative rules do give `withTotal` a type with fixed fields (read off, not derived);
+  (b) the years and page numbers of all references; (c) read in full: Garrigue 2015, MLsub, MLstruct, FreezeML, O'Brien et al. (so far abstracts and introductions, or a search in the text); (d) the GADT paper on anti-unification (abstract only); (e) Hindley's proof beyond §3;
+  (f) the sentence on what a method like §5 needs in general is an expectation.
+* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 4,400 lines include the version with named functors that the final one builds on.
+* **What a reviewer will ask first:** functor signatures (§8), then the algorithm, then effects.
