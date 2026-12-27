@@ -39,8 +39,7 @@ module A = struct include My  include Timed (My) end
 ```
 
 `A` has the new `serve` and the old `metrics`. The idiom is common enough that Jane Street's compiler has a construct for
-it, `include functor`, with more than 30,000 reported uses [RFC]. It is a good idiom, and for one functor applied to one
-known module we have nothing to add. But it repairs the loss from outside the functor, and that has two limits.
+it, `include functor`, with more than 30,000 reported uses [RFC]. But it repairs the loss from outside the functor, and that has two limits.
 
 **Functors that build on functors.** Here is the composition of two middlewares:
 
@@ -54,8 +53,7 @@ anything to put back. Every caller has to, at every use.
 **Hidden components.** Suppose that the server gives out handlers which carry some state besides `serve`, and later takes
 them back, wrapped or not. Clients should not see that state, or make it up. An ML signature can hide what a *type* is. But
 to hide a *component* is to forget it, and then the server cannot get it back. OCaml's abstract module types can hide a whole
-signature, but then clients cannot use `serve` either. What we would like to write, a signature with `serve` and an unknown
-rest, is an error: an abstract module type cannot be included in a signature. The hidden part can be put into a substructure, but then every
+signature, but not a part next to `serve`: an abstract module type cannot be included in a signature. The hidden part can be put into a substructure, but then every
 wrapper has to pass it on by hand.
 
 Both problems have the same cause. ML signatures have no way to talk about *the other components*.
@@ -86,18 +84,14 @@ end
 `S.H` and register the result, because `internal` has passed through both layers. It can neither read the internals nor
 register a handler that lacks them.
 
-**Why this is not just records.** Signatures differ from record types in having abstract types, and their subtyping
+**Why this is not just records.** Signatures have abstract types, and their subtyping
 *instantiates* them: a signature matches `sig type t … end` if some type can be found for `t`. We build on F-ing modules
 [Rossberg et al. 2014], where a signature is a record type under quantifiers and fields do not depend on each other. That
-makes it easy to say what a row of components is, and abstract types keep their identity when they pass through one. The
-difficulty is elsewhere. In F-ing modules, matching never instantiates a variable with a signature, and decidability relies
+makes it easy to say what a row of components is. But in F-ing modules, matching never instantiates a variable with a signature, and decidability relies
 on that. A row variable is instantiated with components, and components can be functors, with row variables of their own.
 
-The consequence is not surprising after Harper and Lillibridge's work on translucent sums: subtyping becomes undecidable. We
-prove it for rows. The remedy also has precedents, in a remark of Pierce's
-on universes for System F<:, in 1ML's small types, in Blaudeau's simple abstract signatures, and in
-restricted forms of System F<: [Mackay et al. 2020a]: say what a variable may stand for. When signatures are compared, our rows may
-not contain components that bind rows themselves. When a functor is applied, its own rows are not restricted. We expect that programmers will not notice the rule (§5.4).
+So subtyping becomes undecidable, as one expects after Harper and Lillibridge's work on translucent sums. The remedy has precedents too: say what a variable may stand for. When signatures are compared, our rows may
+not contain components that bind rows themselves. When a functor is applied, its own rows are not restricted. We expect that programmers will not notice the rule (§5.3).
 
 What does need work is finding the rows. Often a row is just what is left of the argument once the named components are
 taken away. When two *functor signatures* are compared, or a result is sealed, there may be many candidates, and sometimes
@@ -115,12 +109,11 @@ neither the largest nor the smallest of them is allowed. Then a checker has to f
   checker's choice of a row either (§7).
 * On programs that use only the constructs of a fragment of F-ing modules, the system accepts exactly what F-ing modules accept, with the same signatures (§7).
 
-All results are mechanized in Lean 4, except the undecidability of Pierce's rowing machines, which we cite. The checker and the
-elaborator are the functions the theorems are about, and they run all examples of this paper (§8).
+All results are mechanized in Lean 4, except the undecidability of Pierce's rowing machines, which we cite. The verified checker and elaborator run the examples of this paper (§8).
 
-**What this is not.** The language is a calculus: functors are generative, and the core language has no polymorphism, so the
-libraries that motivate us cannot be written in it as they are. Rows describe an unknown rest, not an unknown change: if a middleware adds a component, `Compose` forgets it (§2.2). One row also stands for one choice of types. Two modules with
-different abstract types cannot share it, though OCaml's abstract module types allow that; we discuss an extension in §10.
+**What this is not.** Functors are generative, and the core language has no polymorphism, so the
+libraries that motivate us cannot be written in it as they are. Rows describe an unknown rest, not an unknown change (§2.2). And one row stands for one choice of types: two modules with
+different abstract types cannot share it, though OCaml's abstract module types allow that (§10).
 
 ## 2. Rows by example
 
@@ -185,7 +178,7 @@ Constraints are part of signatures, and this has a price. Recall that a `MIDDLEW
 [ρ # {serve, count}] (H : sig val serve : req → resp; ..ρ end) → sig val serve : req → resp; ..ρ end
 ```
 
-and a `Compose` for such middleware takes `Counted`. The result still has the `metrics` of its argument, but the new `count` is forgotten, since the signature does not mention it. Rows describe an unknown rest; they do not describe an unknown change.
+and a `Compose` for such middleware takes `Counted`. The result has the `metrics` of its argument, but the new `count` is forgotten. Rows describe an unknown rest; they do not describe an unknown change.
 
 ### 2.3 Hiding the rest
 
@@ -221,28 +214,22 @@ T + struct val metrics = 0 end                      (* rejected: internal may ha
 The last line shows a lacks constraint protecting an abstraction. The rejection does not reveal that there *is* a
 `metrics`: it would be the same if there were none.
 
-As with types, a signature can be made transparent afterwards: `SERVER where row internal = sig val metrics : int; val trace : int
-end` lets clients read both. And as with types, sealing is generative. If a functor returns a sealed server, each application
+As with types, a signature can be made transparent afterwards, by `SERVER where row internal = …`, and sealing is generative. If a functor returns a sealed server, each application
 gives a new `internal`, and the handlers of one server cannot be registered with another.
 
 ### 2.4 Three functors from OCaml libraries
 
-We searched 27 OCaml projects, by regular expressions, for functors that lose components. The following three are cut down to our core language; for
-the first two, the tests also check that the component is lost without a row.
+We searched 27 OCaml projects, by regular expressions, for functors that lose components, and cut three down to our core language.
 
 *cohttp* has an example program that turns a read-only store into one with index pages,
 `Generated_index (KV : Mirage_kv.RO) : Mirage_kv.RO with type t = KV.t`. Its argument `Dir` also has a `connect`. The result does
 not, so the program serves `Generated_index (Dir)` and calls `Dir.connect`. With a row, `connect` is in the result, at a type
 that fits its `get`.
 
-*Core* adds serialization to modules of Base with `Identifiable.Extend`, whose result has the components its signature names.
-`Core.Char` therefore applies it to `Base.Char` and includes `Base.Char` a second time. This is the idiom of the introduction, and
-it works; with a row, the functor returns the whole. (`Core.Char` has a second reason, which a row does not replace: the later `include` puts Base's comparison functions back over the functor's.)
+*Core* adds serialization to modules of Base with `Identifiable.Extend`, and then includes the module of Base a second time. This is the idiom of the introduction; with a row, the functor returns the whole. (`Core.Char` has a second reason, which a row does not replace: the later `include` puts Base's comparison functions back over the functor's.)
 
 *Base* passes a module through `Make_let_syntax` unchanged. One of the functor's parameters, `Intf : sig module type S end`, is
 there only to name the signature of that module. This is a row variable, written by hand.
-
-None of the three needs more than the features shown so far.
 
 ### 2.5 What a row may not contain
 
@@ -269,8 +256,7 @@ shows a way around: instead of comparing the functor, apply it.
 ## 3. The system
 
 As in F-ing modules, the signatures that programmers write are elaborated to *semantic signatures*, and all rules are stated
-on those. We present the semantic signatures (§3.1), subtyping (§3.2), the rules for modules (§3.3) and the translation to
-System F (§3.4). Checking is the subject of §6: the rules here say which rows are allowed, not how to find them.
+on those. The rules say which rows are allowed, not how to find them; that is the subject of §6.
 
 ### 3.1 Semantic signatures
 
@@ -291,7 +277,7 @@ Without rows this is F-ing's representation at the base kind. An abstract type i
 functor parameter. A component `type t` is a field `t : [= α]`. Fields refer to variables and not to each other, so they can be
 added, removed and passed around freely. This is what makes a *row* of them a sensible thing to abstract over.
 
-There are three additions. A row may end in a variable, `..ρ`. A row may be a component, `[= r]`. And the kind of a row
+We add that a row may end in a variable, `..ρ`, and that a row may be a component, `[= r]`. The kind of a row
 variable is its lacks constraint: `ρ # L` stands for rows without the labels `L`.
 
 **Nested tails.** Replacing `ρ` by a row `r` in `l : Σ, ..ρ` gives `l : Σ, ..(r)`. We keep the nesting, because the translation
@@ -339,18 +325,16 @@ From now on, all signatures and contexts are well-formed.
 *Figure 2. Subtyping.* `δ : κ̄` means that `δ` maps each `α` to a type over `Γ`, and each `ρ # L` to a well-formed, *plain* row `r` over
 `Γ` with `Γ ⊢ r # L`. A row is plain if nothing in it binds a row variable, neither a functor nor an `∃`.
 
-The word *plain* is our restriction on rows, and the subject of §4 and §5. Two rules deserve a comment here. In (Str), a tail can be forgotten, like a field, but it cannot be invented: if the larger signature
-ends in `ρ`, so must the smaller one. Fields of `r₁` that `r₂` does not mention are dropped, whether `r₂` has a tail or not. So
-`{a, b, ..ρ} ≤ {a, ..ρ}`: the signature on the right does not say that `ρ` is *all* the rest. It says that the module has `a` and
-what `ρ` stands for.
+The word *plain* is our restriction on rows, and the subject of §4 and §5. In (Str), a tail can be forgotten, like a field, but it cannot be invented. Fields of `r₁` that `r₂` does not mention are dropped, whether `r₂` has a tail or not. So
+`{a, b, ..ρ} ≤ {a, ..ρ}`: the signature on the right does not say that `ρ` is *all* the rest.
 
 (Fct) and (Abs) choose a substitution `δ`. For types, the choice is usually forced by a component `[= α]`. For rows it often is
-not. To compare a functor with `∀ρ. {..ρ} → {..ρ}` on the left, any row between the given domain and codomain will do. §6 is about
+not. §6 is about
 finding one, and §7 shows that it does not matter which one is found.
 
 **Theorem 3.1.** Subtyping is transitive, and stable under substitutions of types and of *plain* rows that satisfy the lacks constraints.
 
-It is not stable if a row that is not plain is substituted. §5.4 says what this means for programs.
+It is not stable if a row that is not plain is substituted. §5.3 says what this means for programs.
 
 ### 3.3 Modules
 
@@ -385,23 +369,19 @@ others. So for a parameter `sig structure a : sig ..ρ end; structure b : sig ..
 The rule does not ask that the remainder is plain. That is why `Timed` can be applied to a handler that carries
 middleware (§2.5).
 
-The last premise is about types. A type is *determined* by `Σ` if it occurs there in a value or type component that is reached
-through structures. If the result mentioned another type, different choices would give different results, and we reject the
-application.
+In the last premise, a type is *determined* by `Σ` if it occurs there in a value or type component that is reached
+through structures. If the result mentioned another type, different choices would give different results.
 
 **Theorem 3.2.** A module has at most one signature.
 
-Rows and types may be chosen in the premise `Γ ⊢ Ξ ≤ Ξ'` of sealing, and inside `Σ₂ ≤ δΣ`, but the resulting signature does not depend on the choice.
-
 **Sealing** is where rows are chosen freely. The module's signature must be below `Ξ'`, for some choice of rows, and the result is
-`Ξ'` itself, in which they are bound by `∃` and no longer visible.
+`Ξ'` itself, in which they are bound by `∃` and no longer visible. So Theorem 3.2 holds although the choice is free.
 
 **Operations.** `Ξ₁ + Ξ₂` and `Ξ₁ // Ξ₂` first put the two quantifiers together, renaming as needed, and then combine the two rows
 of fields. For `+` the labels must be disjoint. For `//` the fields of `Ξ₁` win. *At most one of the two rows may have a tail*, and that
-tail must lack the labels that come from the other side. With two unknown rests we could not exclude a clash. For `//` this
-asks more than it may seem: in `struct val serve = … end // H`, the tail `ρ` of `H` must lack `serve`, which it does because `H` has a
-`serve` itself. After `//`, variables that no longer occur are
-dropped from the quantifier, and the row variables that stay must still be rooted; otherwise the operation is undefined.
+tail must lack the labels that come from the other side, since otherwise there could be a clash. In `struct val serve = … end // H`, the tail `ρ` of `H` must lack `serve`, which it does because `H` has a
+`serve` itself. Afterwards, variables that no longer occur are
+dropped from the quantifier, and the row variables that stay must still be rooted (Appendix B.3).
 
 **Theorem 3.3.** If `Γ ⊢ M : Ξ`, then `Ξ` is well-formed.
 
@@ -423,7 +403,7 @@ constraints disappear. The tail is why we kept rows nested: replacing `ρ` by `r
 `ρ` by `⟦r⟧` in its translation. So applying a functor needs no conversion of its result.
 
 **Subtyping rebuilds modules.** Each derivation of `Σ₁ ≤ Σ₂` gives a function `⟦Σ₁⟧ → ⟦Σ₂⟧`. At structures, it builds a new record with
-exactly the fields that `Σ₂` asks for, nested as `Σ₂` nests them. A field that is dropped is not merely invisible; it is gone. This
+exactly the fields that `Σ₂` asks for, nested as `Σ₂` nests them. A field that is dropped is gone. This
 matters for soundness. In Typed Racket, mixins are typed with rows, but classes have no width subtyping, because a forgotten method
 would still be there at run time and could clash with one that is added later [Takikawa et al. 2012]. Here a clash is impossible,
 and rows and width subtyping can live together.
@@ -434,8 +414,7 @@ and rows and width subtyping can live together.
 **Theorem 3.5 (representation).** A closed value of type `⟦∃κ̄. Σ⟧` is a package whose record has exactly the fields of `Σ`, in
 substructures too, and at each tail a value of the type that was chosen for it.
 
-We state 3.4 for the elaborator because that is the function we have verified. The other direction, that it accepts what the
-rules derive, holds with limits (Theorem 5.2, and §6).
+The other direction of 3.4, that the elaborator accepts what the rules derive, holds with limits (Theorem 5.2, and §6).
 
 ### 3.5 An example
 
@@ -471,10 +450,8 @@ and the client's middleware is applied with `{• : ρ}`, the record that holds 
 
 ## 4. If rows may contain anything, subtyping is undecidable
 
-In this section a row variable may stand for any row that has the right labels. Formally, we take Figure 2 and drop the
-condition that rows are plain from `δ : κ̄`. We show that the resulting relation is undecidable.
-
-This is what one should expect. Lillibridge proved it for translucent sums, a calculus of ML modules, and isolated what the proof
+In this section we drop the
+condition that rows are plain from Figure 2, and show that the resulting relation is undecidable. Lillibridge proved this for translucent sums, a calculus of ML modules, and isolated what the proof
 needs: contravariant functors, components that can be opaque or transparent, and subtyping that forgets a transparent one. Rows
 have all of this, with `[= ..ρ]` for opaque and `[= r]` for transparent. We follow his encoding. What is new is the treatment of our rule (Row),
 which makes the converse direction harder (§4.4), and that the proof is mechanized.
@@ -498,7 +475,7 @@ The component `p` leaves no choice: `ρ` is `n : N`. What remains is `q`, and th
 where we started. A checker that follows the rules does not come back. The example is Harper and Lillibridge's, and Rossberg wrote it
 in OCaml, whose type checker still loops on it.
 
-A loop in one checker does not prove undecidability, but it shows the two tools of the proof. A component `[= ..ρ]` *stores* a row:
+The loop shows the two tools of the proof. A component `[= ..ρ]` *stores* a row:
 it forces the choice of `ρ`. And a row can contain a functor signature that uses it, and so it can hold a *program*.
 
 ### 4.2 Rowing machines
@@ -516,7 +493,7 @@ replaces each `αᵢ` by the present content `ιᵢ` of register `i`. So an inst
 
 **Theorem 4.1** (Pierce). It is undecidable whether a rowing machine halts.
 
-Pierce encodes two-counter machines. This is the one result of the paper that we cite and have not mechanized.
+This is the one result of the paper that we cite and have not mechanized.
 
 ### 4.3 The encoding
 
@@ -560,10 +537,8 @@ checker around forever.
 
 ### 4.4 From derivations to runs
 
-For undecidability we also need the converse: from *any* derivation of `S(ῑ) ≤ L`, we must recover a halting run. The argument of §4.3
-is almost a proof, by induction on the derivation. In Lillibridge's calculus it is one, because there a transparent component matches
-only an equal one, so the choice of `ρ̄` is forced. The same holds if we ask in (Row) that the two rows are equal, and we have
-mechanized that version first.
+We also need the converse: from *any* derivation of `S(ῑ) ≤ L`, we must recover a halting run. In Lillibridge's calculus the argument of §4.3 shows this, by induction on the derivation, because there a transparent component matches
+only an equal one, so the choice of `ρ̄` is forced.
 
 Our rule (Row) asks for less: that each row is a subtype of the other. A row can then be stored as `⟦ῑ⟧` and taken out as something that is
 merely *equivalent*. An equivalent row may bind other variables, in another number, and has its own derivations. So the subproblem
@@ -582,8 +557,7 @@ derivations of cost 0.
 
 The first lemma is a routine induction. The second is the heart of the proof. The encoding has a property that makes it true: every
 variable that a functor binds is stored in a component of its parameter. When two such functors are subtypes of each other, the
-stored variables must be matched with each other, one to one. A variable that `Σ'` binds in addition is matched with nothing. Whatever a derivation chose for
-it, the empty row does as well, and that is free.
+stored variables must be matched one to one. For a variable that `Σ'` binds in addition, the empty row will do, and that is free.
 
 With these, replacing `X` by `S(ν̄σ)` costs nothing. A step of the machine does cost something, since it puts the program, a row with a
 field, for a variable. So the cost decreases with every step, and the induction goes through.
@@ -592,21 +566,15 @@ field, for a variable. So the cost decreases with every step, and the induction 
 
 **Corollary 4.5.** Without that condition, subtyping of well-formed signatures is undecidable.
 
-### 4.5 What the proof uses, and what it does not
-
-The encoding uses structures, row components, and functors whose result is `{}`. It contains no value and no abstract type, and all lacks
+The encoding contains no value and no abstract type, and all lacks
 constraints in it are empty. So the problem does not come from the interaction of rows with ML's abstract types. It is there as soon
 as signatures can quantify over rows and rows can contain functors that do the same.
 
-This tells us what to restrict: what a row variable may stand for.
-
 ## 5. Plain rows
-
-The proof of §4 needs a row variable that stands for a row whose components bind row variables themselves. We exclude just that:
 
 > When signatures are compared, a row variable stands for a row in which nothing binds a row variable.
 
-We call such rows *plain*. The rule is the condition on `δ` in Figure 2 that §4 left out.
+We call such rows *plain*. This is the condition on `δ` in Figure 2 that §4 left out.
 
 ### 5.1 What is plain
 
@@ -622,17 +590,15 @@ has to stand for.
 | `functor M : MIDDLEWARE` | no |
 | `signature SERVER = …` | no |
 
-The third line says that a component may be polymorphic, as long as it is so in types. The fourth may surprise, as `SERVER` hides a row.
+A component may be polymorphic, as long as it is so in types. The fourth line may surprise, as `SERVER` hides a row.
 But a structure *of* that signature does not bind it: as always in F-ing, the quantifier has moved out, and the component refers to a
 variable. A row variable that is free in a row counts as plain. Only the signature itself, as
 a component, still contains the `∃`.
 
-### 5.2 The loop is gone
+In the loop of §4.1, the component `p` forces `ρ` to be `n : N`. But `N` binds a row
+variable, so this row is not plain, and the question is answered at once, with no.
 
-Consider the loop of §4.1 again, `N = ∀ρ. ¬{p : [= ..ρ], q : {n : K(..ρ)}}`. The component `p` forces `ρ` to be `n : N`. But `N` binds a row
-variable, so this row is not plain. The question is answered at once, with no.
-
-### 5.3 Termination
+### 5.2 Termination
 
 Take a checker that follows Figure 2 and always chooses the exact remainder. Why does it stop? In the rule (Fct), a row is substituted into
 a signature, possibly in many places, so the subproblems can be larger than the problem. But what is copied binds no rows.
@@ -655,11 +621,11 @@ remainders, and nothing that Figure 2 does not derive.
 
 **Theorem 5.2.** The elaborator is a total function. If the rules of §3.3 give a closed module a signature, with exact remainders in all comparisons, then the elaborator accepts it with this signature.
 
-These are statements about our algorithms, not about the relation. Whether subtyping as defined in Figure 2 is decidable is open. There
+Whether subtyping as defined in Figure 2 is decidable is open. There
 are infinitely many rows to choose from, and in general we do not know which ones suffice. On a fragment we do, and there the
 checker decides the relation (§6).
 
-### 5.4 What the restriction costs
+### 5.3 What the restriction costs
 
 It also rejects comparisons that would do no harm: the encoding of a machine that halts after one step, or the middleware for
 handlers that carry middleware (§2.5). Such a comparison can be avoided by eta-expansion, `functor (H : CARRY) ⇒ Timed H`, because the rows of a functor that is *applied* are exact remainders, which need not be plain. But the functors *inside* the argument are compared as in sealing. So a functor with a parameter
@@ -675,11 +641,8 @@ end
 
 In the body, `ρ` is a variable and counts as plain, so `Timed` can be sealed. If `W` is applied to a handler that carries middleware, the result has `L : (H : CARRY) → CARRY`, which is the signature that `Timed` was refused. This is sound: an application instantiates the translated body and does not check it again.
 
-How often does the restriction matter? OCaml has no rows, so we can only look at what is closest. In the 27 projects, abstract module types occur outside of tests in two, always in the pattern of `Make_let_syntax` (§2.4), and none of them
-would need a row that is not plain. Blaudeau reports the same experience with OCaml's abstract module types.
-
-The restriction can be relaxed without losing the results of this paper, by a hierarchy of levels in which plain rows are the
-bottom. Appendix A describes it.
+How often does the restriction matter? OCaml has no rows, so we can only look at what is closest. In the 27 projects, abstract module types occur outside of tests in two, always in the pattern of `Make_let_syntax`, which needs only plain rows. Blaudeau reports the same experience. Appendix A relaxes the restriction, without losing the results of this paper, by a hierarchy of levels in which plain rows are the
+bottom.
 
 ## 6. Finding rows
 
@@ -688,8 +651,7 @@ this section we compare functor signatures and seal modules, where there may be 
 
 We order rows by subtyping, as structures: `r ≤ r'` if `{r} ≤ {r'}`. A *larger* row promises less: `metrics : int` is below the empty row.
 
-Types are not the difficulty. As in F-ing, a type variable is found at a component `[= α]`, where there is no choice. (If it has lost its name, it is
-found by unification.)
+Types are not the difficulty. As in F-ing, a type variable is found at a component `[= α]`, where there is no choice.
 
 ### 6.1 Four comparisons
 
@@ -707,7 +669,7 @@ besides `serve`.
 Here `Σ_M` is the signature of handlers that carry a `M : MIDDLEWARE`.
 
 **(a) The exact remainder.** The first candidate is what the argument has and the functor does not name. It is the best choice when it
-fits, since it forgets nothing. By Theorem 5.1, this step alone finds every derivation that uses exact remainders throughout.
+fits, since it forgets nothing.
 
 **(b), (c) The largest row.** In (b) the exact remainder has a `count`, which `ρ` must lack. The `count` in the result comes from `Counted` itself. In (c) the remainder
 is `M : MIDDLEWARE`, which is not plain. But nobody asks for `M`. So the second candidate looks at the other side, and takes exactly the
@@ -724,10 +686,10 @@ MIDDLEWARE  ≤  (H : HANDLER) → HANDLER  ≤  (H : Σ_M) → HANDLER
 and this one is plain. The third candidate is built by *interpolation*. For each component that the result asks for, collect the *lower bounds*,
 the types at which the argument gives it, and the *upper bounds*, the types at which the result asks for it. Then look for a plain type between them.
 
-This is where checking becomes hard. The bounds are arbitrary signatures, with polymorphic functors on both sides, and the type
+The bounds are arbitrary signatures, with polymorphic functors on both sides, and the type
 between them need not look like any of them. Our interpolation is a list of constructions: keep the binders of an upper bound, or of a lower bound,
 or instantiate them, and proceed inside; drop what is not plain and not asked for. Every candidate is checked in the end by the rules of
-Figure 2, so a wrong one does no harm. A missing construction would mean that a valid program is rejected.
+Figure 2. So a missing construction can only mean that a valid program is rejected.
 
 ### 6.2 Bounds in both directions
 
@@ -739,8 +701,7 @@ a server, and compare its signature with one whose result is `SERVER − interna
 ∃β. { H : {serve : [T], ..β}, Register : {serve : [T], ..β} → {} }
 ```
 
-`H` gives a bound on `β` from one side: `β` can have only what the actual `H` has. `Register` gives a bound from the other side, because it uses
-`β` in its domain: `β` must have all that the actual `Register` needs. Both bounds may mention the functor's own `ρ`, which is unknown as well,
+`β` can have only what the actual `H` has, and it must have all that the actual `Register` needs. Both bounds may mention the functor's own `ρ`, which is unknown as well,
 and the bounds on `ρ` may mention `β`.
 
 We solve for all unknown rows together, and add only what is demanded. Start with all of them empty. In each round, collect the bounds on every row, with the
@@ -756,7 +717,7 @@ the problem. We have not proved that every solvable problem stays below it.
 ### 6.3 What we can prove
 
 We say that a signature *binds nothing inside* if the functors in it have no type or row parameters and abstract nothing, and it has no
-signature or row components. So `{serve : [T], ..ρ}` binds nothing inside, and a handler that carries a `MIDDLEWARE` does. In all theorems the signatures are well-formed.
+signature or row components. So `{serve : [T], ..ρ}` binds nothing inside, and a handler that carries a `MIDDLEWARE` does.
 
 **Theorem 6.2 (sealing).** Let `Σ` and `Σ'` bind nothing inside, and let each type in `κ̄'` be named by a type component of `Σ'`. Then the checker accepts
 `∃κ̄. Σ ≤ ∃κ̄'. Σ'` if and only if Figure 2 derives it.
@@ -785,29 +746,26 @@ What do these theorems cover?
 
 **Corollary 6.5.** On these fragments, what the checker accepts is transitive: if it accepts `Σ₁ ≤ Σ₂` and `Σ₂ ≤ Σ₃`, for any `Σ₂`, it accepts `Σ₁ ≤ Σ₃`.
 
-This matters in practice. If it failed, a module could be sealed in two steps but not in one. It is proved for sealing, for functors under part 1, and for the signatures of Theorem 6.4.
+If this failed, a module could be sealed in two steps but not in one. It is proved for sealing, for functors under part 1, and for the signatures of Theorem 6.4.
 
 **Idea of the proof.** If the bounds bind nothing inside, there is a canonical type between them. For structures it has the components that the
-upper bounds name; for functors one interpolates the domains, with the roles of the bounds exchanged, and then the codomains. This works for any number
-of bounds, as soon as each lower bound is below each upper one. For the hidden rows, Lemma 6.1 does the work.
+upper bounds name; for functors one interpolates the domains, with the roles of the bounds exchanged, and then the codomains. For the hidden rows, Lemma 6.1 does the work.
 
 ### 6.4 What we cannot prove
 
 Comparisons (c) and (d) are outside of these theorems, since their bounds are polymorphic themselves. There the checker is sound but we do
 not know if it is complete. We tested it on two shapes of functor signatures, where a row has one component `F` with several lower and upper bounds. The bounds are taken from lists of small signatures that we wrote for this purpose, also with levels up to 2 (Appendix A). A problem counts as solvable if
 a signature of the list lies between the bounds *according to the checker*; so if the checker wrongly rejected that comparison too, the test would not notice. Of 159,180 solvable problems, among them 152,407 where none of the bounds is itself a solution, the checker rejects none. (Of the others we took only a sample.) Earlier versions missed some, and we extended the
-list of constructions in §6.1 accordingly. So the tests are evidence for the present list, not independent confirmation of a theory.
+list of constructions in §6.1 accordingly.
 
 We also tested transitivity: among about 107,000 chains `Σ₁ ≤ Σ₂ ≤ Σ₃` that the checker accepts step by step, there is none that it rejects in one.
 
-A rejected comparison can often be avoided by eta-expansion (§5.4). But a complete account of interpolation between polymorphic signatures is the main
+A rejected comparison can often be avoided by eta-expansion (§5.3). But a complete account of interpolation between polymorphic signatures is the main
 question that this paper leaves open.
 
 ## 7. What programs can rely on
 
-The previous sections say which programs are accepted. This one says what accepted programs do. Everything follows from one tool, a
-logical relation for the target language (§7.1). It gives that closed modules evaluate to a value, that clients cannot tell apart modules whose hidden parts are related
-(§7.2), and that the checker's choice of rows has no effect on the result (§7.3). Finally, programs of F-ing modules keep their signatures (§7.4).
+The previous sections say which programs are accepted. This one says what accepted programs do.
 
 ### 7.1 The logical relation
 
@@ -819,8 +777,7 @@ related. Two terms are related if they evaluate to related values.
 **Theorem 7.1 (fundamental).** Every well-typed closed term is related to itself.
 
 Rows need no addition. A row variable is translated to a type variable, so a relation for it is a relation between the values of the tail, the
-records that hold the rest. That is why translating a tail to one field `•` pays off here: the relation can treat the hidden components as one
-unknown value.
+records that hold the rest.
 
 Since related terms evaluate, we get:
 
@@ -833,8 +790,7 @@ A *client* of a signature `Ξ` is a term of type `int` with one free variable, o
 **Theorem 7.3 (abstraction).** Let the elaborator accept two closed modules at the same signature `Ξ`, and let their terms be related at `⟦Ξ⟧`. Then
 every client evaluates to the same number with both.
 
-For abstract types this is well known: one can replace the representation of a type if the operations respect a relation between the two. For
-modules with applicative functors and sealing it was shown by Crary, in a stronger form, for all contexts. For abstract rows it says that one
+For abstract types this is well known. For abstract rows it says that one
 can change *which components a module has*, if they are hidden. The simplest case is a signature `∃ρ # {a}. {a : [int], ..ρ}` with these
 two implementations:
 
@@ -852,9 +808,7 @@ In the same way, a server can add a counter to its handlers, or remove one, with
 Subtyping turns into functions that rebuild modules (§3.4), and these depend on the rows that were chosen. Take `Timed`, compared with
 `(H : sig val serve : …; val metrics : int end) → HANDLER`. The row can be `metrics : int`, or empty. In the first case `Timed` gets the
 `metrics` and passes it through, and it is dropped afterwards. In the second case it is dropped before. The two functions are different
-terms. They should do the same.
-
-If they did not, the meaning of a program would depend on the search of §6, and a better checker could change what programs do. The property is
+terms. If they did not do the same, the meaning of a program would depend on the search of §6. The property is
 called *coherence*.
 
 It holds because a functor cannot look into its row. By Theorem 7.1, `Timed` takes related handlers to related results *for any relation on
@@ -864,9 +818,7 @@ choose for `ρ` the relation "both are converted from related records", which ex
 allows. If the result hides rows as well, the same is done there.
 
 We call types and rows for the variables of a comparison a *choice* if they satisfy the premises of (Fct) or (Abs), and the rows bind
-nothing inside.
-
-For such a choice, the function is the one of §3.4, where the components are compared as the checker does it.
+nothing inside. Its function is the one of §3.4, where the components are compared as the checker does it.
 
 **Theorem 7.4 (coherence for sealing).** Let `∃κ̄. Σ ≤ ∃κ̄'. Σ'` satisfy the conditions of Theorem 6.2. Then the function that the checker builds and
 the function for any other choice take related modules to related modules.
@@ -877,30 +829,24 @@ the function for any other choice take related modules to related modules.
 
 **Theorem 7.6 (named rows).** Theorem 7.4 also holds if `Σ` and `Σ'` have row components, when the exact remainder satisfies (Abs).
 
-In that case the exact remainder is what the checker takes. This covers sealing with `SERVER`. A value of a row component carries no
-data, but the proof is not trivial: with one choice the value is passed on, with another it is replaced by a dummy. The two are related because
-rows that are stored in a component can be converted into each other (rule (Row)).
+In that case the exact remainder is what the checker takes. This covers sealing with `SERVER`.
 
 So no client can tell the difference: Theorem 7.3 rests on a statement about any two related closed terms of the target language, not only those that come from the elaborator.
 
-Neither theorem has a condition on what the checker finds. This takes two further facts. The rows that the checker chooses bind nothing inside, although
-other rows might be possible: each of the three candidates of §6.1 is made of pieces of the given signatures. And the types of all choices
-are the same, because they are found at type components.
+Neither theorem has a condition on what the checker finds. That its rows bind nothing inside is proved as well.
 
 The conditions leave out polymorphic functors inside the signatures, signature components, and a functor whose result hides rows and either names
-them or uses them inside functors, such as a functor that returns a `SERVER`. For cases inside and outside of the theorems we ran a test: for 476 comparisons with more than one possible row, we applied the functions for all of them to the same arguments. In 8,128 runs
-there was no difference.
+them or uses them inside functors, such as a functor that returns a `SERVER`. In a test with 476 comparisons, inside and outside of the theorems, the functions for all possible rows gave the same results, in 8,128 runs.
 
 ### 7.4 Programs of F-ing modules
 
-A language extension should leave old programs alone. We wrote down the rules of F-ing modules for a fragment: paths, structures, signatures, `include`,
+We wrote down the rules of F-ing modules for a fragment: paths, structures, signatures, `include`,
 generative functors, sealing and `where type`, with types of the base kind and a simply typed core. The operations of Appendix B.3, which F-ing modules do not have, are not in the fragment.
 
 **Theorem 7.7 (conservativity).** A closed module of the fragment is accepted by our elaborator with signature `Ξ` if and only if the
 rules of F-ing give it `Ξ`.
 
-The rules are our transcription of the paper, and use the same functions as our elaborator for paths, core terms and `where type`. The theorem says nothing about higher kinds, applicative functors or first-class modules, which we
-do not have.
+The rules are our transcription of the paper, and use the same functions as our elaborator for paths, core terms and `where type`.
 
 ## 8. Mechanization
 
@@ -910,48 +856,43 @@ uses only Lean's three standard axioms (`propext`, `Classical.choice`, `Quot.sou
 of signatures that shares hidden rows, normal forms, and prototypes.
 
 **What is verified is what runs.** The checker and the elaborator are Lean functions, and the theorems are about these functions, not about a
-model of them. They terminate, so Lean accepts them as definitions and can evaluate them. The examples of this paper are evaluated
+model of them. The examples of this paper are evaluated
 when the development is built, among about a thousand checks. A mistake in an
 example breaks the build. The programs in the tests name intermediate modules, and have simple bodies in place of effects such as `time`. The input is an abstract syntax tree; there is no parser.
 
 **What is trusted.** Besides Lean, a reader has to trust the definitions: well-formedness, subtyping (Figure 2), the rules for modules
-(Figure 3), and typing and evaluation of System F. For conservativity over F-ing one also has to trust our transcription of its rules, and for
-undecidability the definition of rowing machines.
+(Figure 3), typing and evaluation of System F, our transcription of the rules of F-ing modules, and the definition of rowing machines.
 
-**The role of tests.** Brute-force search for counterexamples was part of the work, not an afterthought. It showed that our first
+**The role of tests.** Brute-force search for counterexamples was part of the work. It showed that our first
 restriction on rows is not transitive (Appendix A.3), that neither the smallest nor the largest row suffices (§6.1), and that the interpolation
-missed cases that we had taken for complete. Several of the theorems in §6 were attempted only after the tests had stopped finding
-errors. In the other direction, a proof attempt found an error that the tests had not: programs with hidden rows of a shape
-that was not in the pool. We conclude that both are needed.
+missed cases. In the other direction, a proof attempt found an error that the tests had not.
 
 ## 9. Related work
 
 **Abstract module types in OCaml.** The feature closest to ours is OCaml's `module type T` as a parameter or as an abstract component. In his thesis,
 Blaudeau [2024] (see also Blaudeau et al. [2024]) explains it as quantification over signatures, elaborates it into an extension of System Fω, and argues that only *simple* signatures,
 without abstract module types inside, should instantiate it. This is a restriction like our plain rows. He also describes the
-problem of functors that lose components. There are three differences. A row variable can stand next to named fields, with a lacks constraint; an
+problem of functors that lose components. A row variable can stand next to named fields, with a lacks constraint; an
 abstract module type cannot. Our proofs, of termination in particular, are complete and mechanized. In the other direction, his variables are more
 general: every occurrence of an abstract module type has its own abstract types, following the *flexroots* of Shao [1999]. Our row stands for
-one choice of types. We come back to this in §10.
+one choice of types (§10).
 
 **F-ing modules and 1ML.** We build on the representation of signatures by Russo [1998], and by Rossberg, Russo and Dreyer [2014]. They ban abstraction over
 signatures, which gives them decidability, and prove soundness in Coq. 1ML [Rossberg 2018] makes modules first-class and splits types
 into small and large, where only small ones can be put for a type variable. He names row polymorphism as future work, as a means to
-make type inference complete. We have rows, but neither first-class modules nor inference. Tang et al. [2023] show how far rows can replace
-subtyping for plain records: not in general, but on restricted types with inference. This suggests that Rossberg's plan can work, and that
-subtyping should not be given up for it.
+make type inference complete. Tang et al. [2023] show how far rows can replace
+subtyping for plain records: not in general, but on restricted types with inference.
 
 **Undecidable subtyping.** That subtyping with signature variables is undecidable goes back to Harper and Lillibridge [1994] and to Lillibridge's thesis
 [1997], who encodes Pierce's rowing machines [1992]. Our proof follows his. Pierce already lists a remedy: types "stratified into universes". Mackay et
 al. [2020a] make a closely related restriction for System F<:, in which only types without bounded quantifiers are compared
-contravariantly as bounds, and prove it decidable. Their other paper [2020b] treats Wyvern, a language with path-dependent types and first-class modules, with proofs in Coq.
+contravariantly as bounds, and prove it decidable. Their other paper [2020b] does the same for path-dependent types.
 Hu and Lhoták [2020] are closest in method: a mechanized proof that subtyping of D<: is undecidable, and decidable fragments with sound and
-complete algorithms. We differ from the last two in that we do not prove decidability of the restricted relation, only that our checker terminates,
+complete algorithms. Unlike them, we do not prove decidability of the restricted relation, only that our checker terminates,
 and that it decides the relation on a fragment.
 
-**Rows for module-like things.** Makholm and Wells [2005] type mixin modules with row variables and infer principal types. They have no abstract types, and
-name ML-style abstraction as future work. In Typed Racket, mixins are polymorphic in the methods that they do not name [Takikawa et al. 2012].
-There, classes have no width subtyping (§3.4). Ur [Chlipala 2010] has rows of types as *components* of ML signatures, and constraints that rows are
+**Rows for module-like things.** Makholm and Wells [2005] type mixin modules with row variables and infer principal types. They have no abstract types. In Typed Racket, mixins are polymorphic in the methods that they do not name [Takikawa et al. 2012].
+Ur [Chlipala 2010] has rows of types as *components* of ML signatures, and constraints that rows are
 disjoint, but no variables for the rest of a signature. OCaml's private row types [Garrigue 2006] abstract the row of an object or
 variant type in a signature, which again is a row inside a component.
 
@@ -962,18 +903,17 @@ of rows, with a translation into System F with products and sums that passes fun
 compute with a row: a tail is one value. Hubers and Morris [2023] extend System Fω with rows. In calculi with disjoint
 intersection types, rows can be encoded [Xie et al. 2020]. ML signatures with abstract types have not been studied there, as far as we know.
 
-**Mixins and linking.** MixML [Dreyer and Rossberg 2008; Rossberg and Dreyer 2013] merges modules with holes, recursively. The merge is between known signatures.
-`include functor` in Jane Street's OCaml applies a functor to the structure written so far and keeps both (§1). Ramsey, Fisher and Govereau [2005] have a
-rich language of operations on signatures: adding, removing and replacing components, and combining two signatures. They act on known
+**Operations on modules.** MixML [Dreyer and Rossberg 2008; Rossberg and Dreyer 2013] merges modules with holes, recursively. Ramsey, Fisher and Govereau [2005] have a
+rich language of operations on signatures: adding, removing and replacing components, and combining two signatures. Both act on known
 signatures.
 
 **Abstraction and coherence.** Crary [2017] proves an abstraction theorem for a module calculus with applicative functors, sealing and singleton kinds, and that
-his logical relation coincides with contextual equivalence. All is mechanized. Ours is simpler, for a smaller language; what we add is that
-rows can be hidden and that their choice has no effect. Coherence by a logical relation has been shown, also in Coq, for calculi with
+his logical relation coincides with contextual equivalence. What we add is that
+rows can be hidden and that their choice has no effect; our language is smaller. Coherence by a logical relation has been shown, also in Coq, for calculi with
 disjoint intersection types [Bi et al. 2018], where the ambiguity comes from merging values.
 
 **Rows for checking modules.** Aponte [1993] represents the structures and signatures of Standard ML by Rémy's extensible record types, and turns signature
-matching and sharing into unification. Her rows are a means of checking: programs cannot name the rest of a structure, and a functor's result does
+matching and sharing into unification. Programs cannot name the rest of a structure, and a functor's result does
 not keep it.
 
 *To our knowledge, no other system lets programs name the remaining components of ML signatures with abstract types.*
@@ -981,20 +921,18 @@ not keep it.
 ## 10. Limits and future work
 
 **The core language.** It has functions, integers and base types. Without polymorphic values and type constructors, the functors of §2.4 cannot be written as
-they are. Type components with parameters need System Fω as the target. In F-ing modules this is a routine extension. We
-expect the same here, but matching then solves for type functions, and our completeness proofs would have to be redone.
+they are. Type components with parameters need System Fω as the target, and matching then solves for type functions, so our completeness proofs would have to be redone.
 
-**Applicative functors.** Ours are generative. With applicative functors, a hidden row in a result would have to be a function of the parameter, as abstract types are.
+**Applicative functors.** With them, a hidden row in a result would have to be a function of the parameter, as abstract types are.
 
 **One row, several types.** A row stands for components whose types are chosen. So a library cannot put two implementations with different private types
 behind one hidden row, as abstract module types allow. A possible extension declares which types vary: `row udp (t)`, used as `sig type t; ..udp(t) end`.
-A row variable would then stand for a function from types to rows. This again needs type functions in the target, but not the polymorphism over kinds
-of Blaudeau's encoding.
+A row variable would then stand for a function from types to rows.
 
-**Unknown changes.** A row describes an unknown rest. The signature of `Compose` takes middleware that keeps the rest, not one that adds to it
-(§2.2). To say "adds something unknown", one would need functions from rows to rows.
+**Unknown changes.** A row describes an unknown rest. If a middleware adds something, `Compose` forgets it
+(§2.2). To keep it, one would need functions from rows to rows.
 
-**Applying and comparing** treat rows differently, so typing is not stable under inlining (§5.4). Levels move this limit but do not remove it.
+**Applying and comparing** treat rows differently, so typing is not stable under inlining (§5.3). Levels move this limit but do not remove it.
 
 **Checking.** Three questions are open. Is subtyping with plain rows decidable? Is our interpolation complete for polymorphic signatures (§6.4)? And can the
 size limit for hidden rows be shown to be large enough, or be removed (§6.2)?
@@ -1016,16 +954,16 @@ most `n` if
 In Figure 2, a row for `ρ # L @ i` must have level at most `i`, instead of being plain. If all levels are 0 this is the same: no row variable has
 a level below 0, so nothing in such a row can bind one.
 
-It is the usual rule for predicative universes: a thing that quantifies over level `i` lives above `i`. In the table of §5.1, `Timed` with
+It is the usual rule for predicative universes. In the table of §5.1, `Timed` with
 `[ρ # {serve} @ 1]` accepts all six components. A handler that carries a middleware with a row of level 1 needs level 2, and so on.
 
-**Annotations and callers.** `Timed` with level 1 can be used wherever a `MIDDLEWARE` is expected, since a functor that takes any row of
-level 1 takes any row of level 0. The converse fails. So a library can raise a level without breaking its users, except those that mention the
-level of its functors in signatures of their own.
+`Timed` with level 1 can be used wherever a `MIDDLEWARE` is expected, since a functor that takes any row of
+level 1 takes any row of level 0. So a library can raise a level without breaking its users, except those that mention the
+level in signatures of their own.
 
 ### A.2 Termination
 
-The number `Q` of §5.3 becomes a vector. A functor or `∃` is *at* `j` if `j` is the highest level among the row variables it binds, and `Q_j` is the
+The number `Q` of §5.2 becomes a vector. A functor or `∃` is *at* `j` if `j` is the highest level among the row variables it binds, and `Q_j` is the
 number of those at `j`. If all levels in the problem are below `K`, the measure is
 
 ```
@@ -1080,24 +1018,19 @@ row l # L          ∃ρ # L. {l : [= ..ρ]}     row l = S           {l : [= r]}
 ```
 *Figure 7. Declarations.*
 
-**Sequences.** `sig D₁ … Dₙ end` elaborates its declarations from left to right, each in the scope of the earlier ones. The quantifiers are collected
-in front, and the fields are put together as by `+`: labels must be distinct, and at most one part may have a tail, which must lack the other
-labels. (An `include` can bring a tail.)
+**Sequences.** `sig D₁ … Dₙ end` elaborates its declarations from left to right, each in the scope of the earlier ones, and puts them together as by `+` (B.3).
 
-**Tails.** In `sig D̄; ..t end`, `t` is a row variable of an enclosing functor, or a path to a row component. In the second case the component must be a
-single variable, `[= ..ρ]`, and the tail is that `ρ`. So the signature in `SERVER` can refer to `internal` while it is abstract. The tail must lack the labels
+**Tails.** In `sig D̄; ..t end`, `t` is a row variable of an enclosing functor, or a path to a row component `[= ..ρ]`, and then the tail is that `ρ`. The tail must lack the labels
 of `D̄`.
 
 **Functor signatures.** `[ρ̄ # L̄] (X : S₁) → S₂` elaborates `S₁` to `∃κ̄. Σ`, then `S₂` to `Ξ` with `X : Σ` in scope, and gives `∀κ̄ρ̄. Σ → Ξ`. Every `ρ`
 must be rooted in `Σ`.
 
-**Transparency.** `S where type p = T` requires that `p` is an abstract type of `S`, a component `[= α]` with `α` bound by the quantifier of `S`. It replaces `α` by
-`τ` everywhere and removes it from the quantifier. `S where row p = S'` does the same for a component `[= ..ρ]`. The row of `S'` must be plain and
+**Transparency.** `S where type p = T` replaces an abstract type of `S`, a component `[= α]` at `p`, by
+`τ` everywhere, and removes it from the quantifier. `S where row p = S'` does the same for a component `[= ..ρ]`. The row of `S'` must be plain and
 lack what `ρ` lacks.
 
 ### B.3 Operations
-
-All operations work on the fields and tails of two signatures whose quantifiers have been put side by side.
 
 | | Result | Condition |
 |---|---|---|
@@ -1106,7 +1039,7 @@ All operations work on the fields and tails of two signatures whose quantifiers 
 | `Ξ − p` | `Ξ` without the component at `p` | `p` names a component |
 | `Ξ₁ \\ Ξ₂` | the fields of `Ξ₁` that `Ξ₂` does not name | a tail of `Ξ₂` must be the tail of `Ξ₁`, and is then removed |
 
-A component that is only in a tail cannot be removed, since it has no name. For the tail of the right operand of `//` the condition is stronger than the table says: it
+For the tail of the right operand of `//` the condition is stronger than the table says: it
 must lack *all* labels of `Ξ₁`, also those that `Ξ₂` names itself.
 
 **Clean-up.** After `−`, `\\`, `//` and `with`, variables that no longer occur are dropped from the quantifier. (For `with` on modules, only row variables are, as in structures.) If a row variable still occurs but is no longer rooted, the
@@ -1116,19 +1049,17 @@ operation is undefined: its row could not be found by matching. For example, `SE
 **Theorem B.1.** On well-formed signatures the operations give well-formed signatures, when they are defined. `Ξ₁ + Ξ₂` is a subtype of `Ξ₁` and of `Ξ₂`, and `Ξ₁ // Ξ₂` of
 `Ξ₁`. `Ξ` is a subtype of `Ξ − p`, and `Ξ₁` of `Ξ₁ \\ Ξ₂`.
 
-**`with`.** `S with D̄` elaborates `D̄` in the scope of the components of `S`, and lets new declarations replace old ones. It differs from `//` in that `D̄` can refer to
-`S`. It differs from `where` in that nothing else changes: if `S` is `sig type t; val f : t → t end`, then `S with type t = int` has `t : [= int]`, but `f` still
+**`with`.** `S with D̄` elaborates `D̄` in the scope of the components of `S`, and lets new declarations replace old ones. It differs from `where` in that nothing else changes: if `S` is `sig type t; val f : t → t end`, then `S with type t = int` has `t : [= int]`, but `f` still
 has its old type, for a type that has lost its name.
 
-**Join.** `S₁ \/ S₂` has the components of both, where shared abstract types and hidden rows are identified. We do not need it in this paper, and refer to the Lean development.
+**Join.** `S₁ \/ S₂` has the components of both, where shared abstract types and hidden rows are identified. We refer to the Lean development.
 
 ### B.4 Modules
 
 A structure elaborates like a signature, with two differences. A later binding may replace an earlier one with the same label. And a type variable that no longer occurs
 stays in the quantifier, as in F-ing, while a row variable is dropped.
 
-* `structure l = M` requires that `M` is a structure or a functor. A path to a single value or type is not a module.
-* `row l = S` binds the row of `S`, which must not be abstract (Figure 3).
+* `structure l = M` requires that `M` is a structure or a functor, and `row l = S` that the row of `S` is not abstract.
 * `include M` adds the components of `M`, with its tail, if it has one.
 * A path looks up a component, also through nested tails. It fails for a component of which only the row variable is known.
 

@@ -184,7 +184,7 @@ Machine definitions checked against Pierce (POPL 1992), Definitions 7.1–7.5.
 
 The paper was reviewed against the Lean files by a reader who did not know the history. Five statements were false and are corrected; no proof was wrong.
 
-* *Stability under substitution* (3.1) and "free row variables stand for plain rows" (§5.1): only for plain rows. Applications put other rows there. The consequence, that typing is not stable under inlining, is now in §5.4, with a test.
+* *Stability under substitution* (3.1) and "free row variables stand for plain rows" (§5.1): only for plain rows. Applications put other rows there. The consequence, that typing is not stable under inlining, is now in §5.3, with a test.
 * *"Application is not restricted and needs no search"*: true for the rows of the applied functor, not for functors inside the argument.
 * *`Counted` is not a `MIDDLEWARE` "because it returns more"*: that is no reason; only the lacks constraint is.
 * *The test of §6.4* was described as more than it is: two shapes, hand-written lists, and the checker itself as the judge of what is solvable. Cases where a bound itself works are sampled, 1 in 40 and 1 in 30 (`Archive/InterpBrute.lean`).
@@ -194,3 +194,5 @@ New in Lean: a module has at most one signature by the full rules (`DeclM.unique
 
 *Bibliography.* Titles, venues and pages were looked up at Crossref, except: Wand 1987, Reynolds 1983, Lillibridge 1997, Russo 1998 and Gaster and Jones 1996 (from our other lists), and the two at ECOOP (titles checked at Dagstuhl). Fisher and Mitchell is cited for what the abstract of the 1996 report *Classes = Objects + Data Abstraction* says, as found by a search; the report itself was not obtained. It should be read before the
 paper is final, as should Rémy's *Programming objects with ML-ART* (TACS 1994), which has existential types and records in one language and is not cited yet. Rossberg's OCaml version of the loop (§4.1) has no reference.
+
+*Shortened* the same day, from 13,800 to 12,600 words, references included; no theorem was removed. Old §5.2 (the loop) is part of §5.1, so termination is §5.2 and the cost of the restriction §5.3. The long version is commit 27367a62.
