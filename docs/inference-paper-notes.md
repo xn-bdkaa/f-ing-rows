@@ -45,3 +45,17 @@ The language is larger: type constructors, polymorphic fields, marked rests, pur
   (1) Higher-order matching there finds *hidden types* of functor signatures; its equations are Miller's patterns, decidable and with one solution. It is not about types that inference leaves open. (2) Russo's inference is first-order, with a prefix of quantifiers. Rule C-10 generalises every binding, so open types do not arise. (3) Dreyer and Blume do not need higher-order unification either, in their final system. The draft made it look as if they did; corrected in §1 and §4.3.
   (4) `α = λβ. u` is Miller's raising. What remains as ours: with a new choice at every call this is all that is needed, so the type within System Fω works.
 * **Not measured:** what the second algorithm does for marked rests (§5.5).
+
+## Third draft (2026-12-27), after a second review
+
+The review was made by reading the paper against the Lean files, without knowing the history. What changed:
+
+* **Program 4.** The first version of `no_best_drop` asked for a type whose instances are *exactly* the possible types. That fails also for `(fun (X : {...}) => X) {a = 1; b = 2}`, where dropping does no harm, so it did not show the problem. Now it is about uses, as Theorem 1 is; *best type* is defined once, at the start of §2. `best_id` and `drop_uses` show that the notion separates the cases.
+* **Numbers.** Proposition 2 is new, the old Theorem 2 is 3, the old Lemma 3 has no number. The others are as before. Old §4.4 is in §5.4, old §4.5 is Appendix B.
+* **Names for new types.** The formal language wants an expression that makes types bound to a name (`Step`: `a.WF K` for fields and arguments, `OneML/Functors.lean`). The paper did not say so, and printed program 5 without the name.
+* **`...X` and large fields.** Large fields that a signature does not name are ignored, also before `...X` (`SigF.lows`, `WTy.Ends`). The paper said that nothing is dropped.
+* **Program 6** needs a marked rest, and in Lean `r.f` takes `{}`, so the examples in `OneML/Rests.lean` are not evidence for the argument in the text. The paper now says so.
+* **`inferFast`** is not proved to answer always; `principalFast` falls back to `principal`.
+* **New in §9, and how it was read:** Ohori 1995 and Chlipala 2010 (Ur) from the full texts, in parts; Morris and McKinna 2019 (Rose) from its abstract and from §2 of Hubers and Morris 2023, since the full text could not be fetched; Damas and Milner 1982 from its bibliographic record. Rose should be read before the paper is final: whether containment can say "contains the rest of `X`" is a guess.
+* **How we searched for earlier work** (moved from §9). We looked on 26 and 27 December 2026, by web searches and in the
+lists of citing papers at Semantic Scholar, by title, for Dreyer and Blume [2007], both papers on 1ML, Tofte [1994] and Cousot [1997]; and in the lists of publications by Dreyer and by Blume at Crossref. Such lists are incomplete.

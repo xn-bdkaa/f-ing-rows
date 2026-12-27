@@ -26,7 +26,7 @@ Both are types of the argument. Neither is better. This is program 4 again: the 
 
 The prototype takes the polymorphic one, and rejects `r.f {id = fun x => x + 1}` (`bad_p4mono`), although the program has a type: with the annotation `{id : int -> int}` on the argument it is accepted (`A_mono_ann`).
 
-In Lean (`OneML/Rests.lean`) the program says whether the field is polymorphic, so there are two programs. The algorithm finds that each allows a use that the other forbids. Program 4 is a theorem there (`no_best_drop`: if a call may drop fields of the argument, no type with unknowns has exactly the possible types as instances).
+In Lean (`OneML/Rests.lean`) the program says whether the field is polymorphic, so there are two programs. The algorithm finds that each allows a use that the other forbids. Program 4 is a theorem there (`no_best_drop`: if a call may drop fields of the argument, no type with unknowns allows both uses, `r.g.b` and `r.f {a = 1}`).
 
 **Rule G (proposal).** *A field that holds a value has its most general type.* An instance is chosen when the field is selected, or when the module is given to a function whose parameter has no signature. This is like `let`, where a name for a value is polymorphic,
 and like rule D: what a field is does not depend on what it is used for. The prototype behaves in this way already.
@@ -127,7 +127,7 @@ What is not proved, or left out:
 
 **The rest of an earlier parameter (done, 2026-12-27).** `{w : int; ...X}` has the field `w` and the fields of `X` that the signature of `X` does not name (`WTy.same x ls`: the fields of name `x` without `ls`). `X` must be declared with `... \ w`.
 
-* *Nothing may be dropped* when a module is matched against it (`WTy.Ends`). Inside `F (X : {... \ a})`, a function that took `{...X}` and also `{a : int; ...X}` would give `fun y => f y` no best type. The prototype did this already.
+* *No small field may be dropped* when a module is matched against it (`WTy.Ends`). Large fields that are not named are ignored, as elsewhere. Inside `F (X : {... \ a})`, a function that took `{...X}` and also `{a : int; ...X}` would give `fun y => f y` no best type. The prototype did this already.
 * All theorems hold with it: principal types, safety (`safe`, `run_safe`), `call_ok`, signatures, and the algorithm, which always stops. For `safe`, the meaning of a row now also says what the row means without some of its fields (`dropS`).
 
 **Pure functors (done, as a derived form).** The abstract types of the result of a pure functor are functions of the types of the argument. Signatures can hide such functions: they are type constructors. So
