@@ -2,7 +2,7 @@
 
 *The paper draft is [`inference-paper.md`](inference-paper.md). This file is the working log, with more detail.*
 
-Started 2026-12-26. Status (2026-12-27): with rests alone, no: counterexamples. With five rules about dropping, adding and including fields, every typable
+Started 2026-12-26. Status (2026-12-27): with rests alone, no: counterexamples. With five rules about dropping, adding and including fields (and a sixth for polymorphic fields, [`inference-parity.md`](inference-parity.md)), every typable
 program has a principal type, also with functors as values, and does not go wrong: **proved** in Lean (`principalTypesF`, `OneML/FunctorsProof.lean`; `safe`,
 `OneML/FunctorsSafe.lean`), also with references (`run_safe`, `OneML/References.lean`). An algorithm that computes the principal type and always stops is **proved** as well (`OneML/InferStops.lean`), so typing is decidable. The rules cost little in the 1ML prototype.
 

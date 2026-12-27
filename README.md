@@ -8,7 +8,7 @@ This is research, not a language to write programs in. It has two parts:
 
 * **Rows in ML signatures.** A functor can pass through components that it does not name, and a signature can hide which components exist.
   Lean: `RowModules/`. Paper draft: [`docs/paper.md`](docs/paper.md).
-* **Type inference for modules as records**, after Rossberg's 1ML. With rows and five rules on dropping and adding fields, every typable program has a best type, and an algorithm finds it.
+* **Type inference for modules as records**, after Rossberg's 1ML. With rows and six rules on fields, every typable program has a best type, and an algorithm finds it.
   Lean: `OneML/`. Paper draft: [`docs/inference-paper.md`](docs/inference-paper.md).
 
 What is proved, what is only tested, and what is open: [Results](https://xn-bdkaa.github.io/f-ing-rows/results/) and [Type Inference](https://xn-bdkaa.github.io/f-ing-rows/inference/).

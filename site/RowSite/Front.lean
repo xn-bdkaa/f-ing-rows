@@ -112,7 +112,7 @@ types: two modules with different abstract types need two rows.
 # Rows and type inference
 
 Rows have a second use. In Rossberg's 1ML, where modules are records, they were suggested as the way to
-make type inference complete. We tried: rows alone do not do it, but with five rules about dropping
+make type inference complete. We tried: rows alone do not do it, but with six rules about dropping
 and adding fields, every typable program has a best type, and an algorithm finds it. This is proved in Lean,
 for a separate and smaller language than 1ML. See [Type inference](inference/).
 

@@ -14,11 +14,11 @@ For [`inference-paper.md`](inference-paper.md): what has been checked, and how.
   (c) read at the source: Gelain et al. (all); Tofte (§1 to §3, §5, §6.3, §7); Wand's corrigendum (his announcement of 1988 on the types list, which has the example); the section on implicit references in GEDANKEN (report of 1969); quotations from Russo (in the edition of 2003), Dreyer and Blume, Vivien et al., Rossberg (draft of 2016 of the journal version); Tang et al. (§1, §2, §5.4, §6, §7, version 2 on arXiv; proofs not checked; the theorem numbers are the same in the published version); Cousot 1997 (§11 to §13, §17); Simon 2014 (abstract, introduction, §3 to §4 in part); Aponte 1993 (the report RR-1905: introduction, §1, §6.2 to §7, appendices B and C); O'Brien et al., version 3 (abstract, §1, §2.4, §2.5, §7);
   Cerna and Kutsia's survey of anti-unification (§5, applications: type *errors*, not type inference).
   Only abstract, introduction, or a search in the text: Garrigue (an earlier version of the 2015 paper), Gaster and Jones, MLstruct, FreezeML, O'Brien et al. Not read again, or known from others: MLsub, Makholm and Wells, Harper and Pierce and Rémy 1989 (from Gaster and Jones), Camarão and Figueiredo (from Gelain et al.), Wright, Wright and Felleisen, Ahmed et al. (from memory);
-  (d) that Theorem 7 has no counterpart in Tofte is our reading of the sections named; his Lemmas 6.13 and 6.14 are the closest; (e) Hindley's proof beyond §3;
+  (d) that Theorem 5 has no counterpart in Tofte is our reading of the sections named; his Lemmas 6.13 and 6.14 are the closest; (e) Hindley's proof beyond §3;
   (f) the sentence on what a method like §5 needs in general is an expectation.
-* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 14,000 lines include the version with named functors that the final one builds on; the algorithm is `OneML/Unify.lean`, `Answers.lean`, `Infer*.lean`.
-* **Cost in §5.4** (measured 2026-12-27): checked in `OneML/ExamplesPrincipal.lean`, except 1130 and the entry 18 (measured by runs). Running time with signatures, two calls: 5, 13, 36 ms at depths 4, 5, 6; the reason given for the growth is from the definition of environments, not from a profile.
-* **What a reviewer will ask first:** what is missing from 1ML (§8), then a type system with signatures only (§5.3), then running time (§5.4).
+* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 19,400 lines (`Principal*`, `Functors*`, `References`, `Unify`, `Answers`, `Infer*`, `Pure`) include the version with named functors that the final one builds on; the algorithm is `OneML/Unify.lean`, `Answers.lean`, `Infer*.lean`.
+* **Cost in §5.5** (measured 2026-12-27): checked in `OneML/ExamplesPrincipal.lean`, except 1130 and the entry 18 (measured by runs). Running time with signatures, two calls: 5, 13, 36 ms at depths 4, 5, 6; the reason given for the growth is from the definition of environments, not from a profile.
+* **What a reviewer will ask first:** what is missing from 1ML (§8), then a type system with signatures only (§5.3), then running time (§5.5).
 
 ## On `inference-paper-review.md` (2026-12-27)
 
@@ -29,3 +29,14 @@ Done, or answered:
 * *N2, N5, N6:* no earlier work found. For N5 also by title in the publications of Dreyer (102) and Blume (56) at Crossref: no follow-up to the 2007 paper. For N2 one search on "exact rows", without a useful result. One paragraph on the scope of the search instead of three footnotes (end of §9). New from the citing papers: **Aponte 1993**, modules typed with rows (§9).
 * *Weaknesses 1, 2, 3, 5, 7:* edited as proposed. 7: only one of the two lines is marked as an error, in the section on incompleteness of `paper.1ml`; the one in `test.1ml` is only commented out.
 * *Leijen 2005:* cited (§3). Known from its abstract and from others.
+
+## Second draft (2026-12-27)
+
+The language is larger: type constructors, polymorphic fields, marked rests, pure functors as a derived form. The draft before this is in the history (commit 4e2dff19).
+
+* **Numbers.** Old Theorem 5 is A.1, old 6 is A.2, old 7 is 5; Theorem 6 is new (`call_ok`); old 8, 9, 10 are 7, 8, 9. Old §5.4 is §5.5. Remarks further up on the review use the old numbers.
+* **Rule F** is called G in `inference-parity.md`. `inst` is `low` in Lean, `val l = v` is `extP`. Neither rule F nor program 6 is a theorem: the evidence is an argument by hand, the prototype (`bad_p4mono`, `A_mono_ann` in `1ml/rows/parity.txt`) and `inference/parity.py`.
+* **Conditions that were not needed before:** Theorem 4 for calls and Theorem 8 are without marked rests; Theorem 5 and A.1 are without hidden constructors in scope, and false otherwise; A.2 is without all the new features (`ExpF.FO`).
+* **§5.2, constructors:** the condition is `Uni` (`OneML/PrincipalFill.lean`), required in `Over.tc`. The reason given is a summary of the proof, not a lemma.
+* **Pure functors are not a contribution.** Read at the source: Shao 1999 (§1, §2, §6 of the conference version), F-ing modules (§7.1, §8, §11), the first page of Leroy 1995. Biswas and Russo's use of higher kinds are described as in F-ing modules. Shao says of both that their checking needs higher-order matching, which matters for §4.3 and has not been followed up.
+* **Not measured:** what the second algorithm does for marked rests (§5.5).

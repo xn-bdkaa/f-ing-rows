@@ -50,6 +50,7 @@ fields", and what is needed here is "`b`, or nothing".
 - `include` brings names into scope only if the type is written.
 - A rest is all of the rest.
 - If a rest is declared to lack a field, passing that field is an error.
+- A field that holds a value has its most general type.
 
 In our modified copy of the 1ML prototype, Rossberg's prelude, examples and tests run unchanged under
 these rules. Of our own 46 small programs with rows, 33 run as they are, and 11 more after a small change,
@@ -90,8 +91,9 @@ Our copy of the 1ML prototype has its own inference for a larger language. It is
 :::
 
 :::claim "open" "The rest of 1ML"
-Recursive types and sums are not covered. Pure functors are written with hidden type constructors (`pure_call`). Type constructors are, with one parameter, and so are
-polymorphic values in signatures, such as `id : 'a => a -> a`. A rest
+Recursive types and sums are not covered. Type constructors are, with one parameter, and so are
+polymorphic values in signatures, such as `id : 'a => a -> a`. Pure functors are written with hidden type constructors (`pure_call`);
+as in most ML systems, this can share types that should be different. A rest
 that is marked may hold all of these; checking the definition of a functor is then still enough for all its calls: `call_ok`. Inference
 always stops, also with these. An inferred type cannot
 contain a functor. Rests that are not marked stand for ordinary fields only.
