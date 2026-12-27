@@ -36,6 +36,8 @@ def showDen (l : List Nat) : Den → String
   | .field m d .nil => s!"{m} : {showDen l d}"
   | .field m d b => s!"{m} : {showDen l d}; {showDen l b}"
   | .fct _ _ _ => "functor"
+  | .poly (.anyV _ _) _ _ => "a value of a signature"
+  | .poly _ _ a => s!"all {showDen l a}"
   | _ => "?"
 
 /-- New abstract types, and the type (`fillIn .unk` puts the fields in order) -/
@@ -131,6 +133,15 @@ def within (n : Nat) : ExpF := .lam (.let_ (.fn sigE (.dot (.var 1) "a")) (chain
 #guard [1, 2].map (fun n => [makes₀ n, fields₀ n, within n].map fun e => unknowns (infer 60 e)) = [[some 268, some 320, some 67], [some 1738, some 2104, some 279]]
 #guard [1, 2].map (fun n => [makes₀ n, fields₀ n, within n].map fun e => unknowns (inferFast 60 e)) = [[some 46, some 60, some 20], [some 76, some 102, some 30]]
 
+/-- How a run of a program ends: the value, for numbers, truth values and records of them -/
+def showV : Store.V → String
+  | .int => "int" | .bool => "bool" | .tyv => "type" | .clo _ _ | .rd _ | .wr _ => "function"
+  | .rnil => "." | .rcons l v r => s!"{l} = {showV v}; {showV r}"
+
+def result (e : ExpF) (n : Nat := 30) : String :=
+  match Store.run n [] [] e with
+  | .val v σ => s!"{showV v} ({σ.length} cells)" | .wrong => "wrong" | .more => "more"
+
 /-! ## Type constructors -/
 
 /-- `{type t a; v : t int}` -/
@@ -168,16 +179,51 @@ def deep : ExpF := .ext (.ext (.ext (.ext .emp "t" (.tcon (.rcd (.cons "x" .bv .
 -- Constructors are not small: a function without a signature does not take them.
 #guard run (.app (.lam (.var 0)) box) = "no type"
 
+/-! ## Polymorphic fields -/
+
+/-- `{n = m.id 1; b = m.id true}`, where `m` is a name -/
+def useId (m : ExpF) : ExpF := .ext (.ext .emp "n" (.app (.dot m "id") .int)) "b" (.app (.dot m "id") .bool)
+/-- `{val id = fun x => x}` -/
+def idM : ExpF := .extP .emp "id" (.lam (.var 0))
+/-- `{id : 'a => a -> a}` -/
+def sigId : SigF := .val "id" 1 (.arr (.own 0) (.own 0)) (.base ⟨[], .nil, none⟩)
+#guard run idM = "{} + {id : all ('0 -> '0)}"
+#guard run (.app (.fn sigId (useId (.var 0))) idM) = "{b : bool; n : int}"
+#guard result (.app (.fn sigId (useId (.var 0))) idM) = "b = bool; n = int; . (0 cells)"
+-- `fun x => 1` has type `'a -> int`, which is not enough.
+#guard run (.app (.fn sigId (useId (.var 0))) (.extP .emp "id" (.lam .int))) = "no type"
+-- A field that is not polymorphic has one type.
+#guard run (.app (.fn sigId (useId (.var 0))) (.ext .emp "id" (.lam (.var 0)))) = "no type"
+-- `{id : int -> int}` takes an instance.
+#guard run (.app (.fn (.base ⟨[], .cons "id" (.arr .int .int) .nil, none⟩) (.app (.dot (.var 0) "id") .int)) idM) = "int"
+-- A signature keeps a value polymorphic, and so does a call: `(fun (X : {id : 'a => a -> a}) => X) M`.
+#guard run (.let_ (.seal idM sigId) (useId (.var 0))) = "{b : bool; n : int}"
+#guard run (.let_ (.app (.fn sigId (.var 0)) idM) (useId (.var 0))) = "{b : bool; n : int}"
+-- A function without a signature gets one instance.
+#guard run (.app (.lam (.app (.dot (.var 0) "id") .int)) (.low idM)) = "int"
+#guard run (.app (.lam (useId (.var 0))) (.low idM)) = "no type"
+-- Only values are polymorphic.
+#guard run (.extP .emp "id" ididF) = "no type"
+-- A module with polymorphic fields and a rest of small types: the rest has an instance.
+#guard run (.app (.fn (sigR ["w"]) (.drop (.var 0) "v")) (.extP plain "id" (.lam (.var 0)))) = "{id : ('0 -> '0); t : [= int]}"
+
+/-- `{type t a; mk : 'a => a -> t a; un : 'a => t a -> a}` -/
+def sigBox : SigF := .con "t" (.val "mk" 1 (.arr (.own 0) (.pathA 0 ["t"] (.own 0))) (.val "un" 1 (.arr (.pathA 0 ["t"] (.own 0)) (.own 0)) (.base ⟨[], .nil, none⟩)))
+/-- `{type t a = {x : a}; val mk = fun y => {x = y}; val un = fun b => b.x}` -/
+def boxM : ExpF := .extP (.extP (.ext .emp "t" (.tcon (.rcd (.cons "x" .bv .nil)))) "mk" (.lam (.ext .emp "x" (.var 0)))) "un" (.lam (.dot (.var 0) "x"))
+/-- `{n = B.un (B.mk 1); b = B.un (B.mk true)}` -/
+def useBox (m : ExpF) : ExpF := .ext (.ext .emp "n" (.app (.dot m "un") (.app (.dot m "mk") .int))) "b" (.app (.dot m "un") (.app (.dot m "mk") .bool))
+-- An abstract type constructor with polymorphic operations: hidden, but usable at all types.
+#guard run (.let_ (.seal boxM sigBox) (useBox (.var 0))) = "new 1. {b : bool; n : int}"
+#guard result (.let_ (.seal boxM sigBox) (useBox (.var 0))) = "b = bool; n = int; . (0 cells)"
+#guard run (.let_ (.seal boxM sigBox) (.dot (.app (.dot (.var 0) "mk") .int) "x")) = "no type"
+#guard run (.app (.fn sigBox (useBox (.var 0))) boxM) = "{b : bool; n : int}"
+-- `fun x => B.un x`: the hidden constructor is found.
+#guard run (.let_ (.seal boxM sigBox) (.lam (.app (.dot (.var 1) "un") (.var 0)))) = "new 1. ((t0 '0) -> '0)"
+-- `un` and `mk` for a constructor that forgets its parameter: `un` does not match.
+#guard run (.seal (.extP (.extP (.ext .emp "t" (.tcon .int)) "mk" (.lam .int)) "un" (.lam .int)) sigBox) = "no type"
+
 /-! ## References -/
-
-/-- How a run of a program ends: the value, for numbers, truth values and records of them -/
-def showV : Store.V → String
-  | .int => "int" | .bool => "bool" | .tyv => "type" | .clo _ _ | .rd _ | .wr _ => "function"
-  | .rnil => "." | .rcons l v r => s!"{l} = {showV v}; {showV r}"
-
-def result (e : ExpF) (n : Nat := 30) : String :=
-  match Store.run n [] [] e with
-  | .val v σ => s!"{showV v} ({σ.length} cells)" | .wrong => "wrong" | .more => "more"
 
 /-- `!e` and `e := e'` -/
 def get (e : ExpF) : ExpF := .app (.dot e "get") .emp

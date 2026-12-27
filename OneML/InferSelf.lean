@@ -84,6 +84,7 @@ namespace SigF
 def ArgsWF : SigF → Prop
   | .base _ => True
   | .func _ a _ s => a.WF ∧ s.ArgsWF
+  | .val _ _ _ s => s.ArgsWF
   | .con _ s => s.ArgsWF
 
 instance : (s : SigF) → Decidable s.WF := fun s =>
@@ -94,13 +95,13 @@ instance : (s : SigF) → Decidable s.WF := fun s =>
 def decArgs : (s : SigF) → Decidable s.ArgsWF
   | .base _ => .isTrue trivial
   | .func _ a _ s => @instDecidableAnd _ _ (inferInstanceAs (Decidable a.WF)) (decArgs s)
-  | .con _ s => decArgs s
+  | .con _ s | .val _ _ _ s => decArgs s
 
 instance (s : SigF) : Decidable s.ArgsWF := decArgs s
 
 theorem funs_labels (own : Nat → Ty) (Γ : Den) : ∀ (s : SigF) (m : Nat), (s.funs own Γ m).labels = s.funLabels
   | .base _, _ => rfl
-  | .func _ _ _ s, m => by simp [funs, Den.labels, funLabels, funs_labels own Γ s m]
+  | .func _ _ _ s, m | .val _ _ _ s, m => by simp [funs, Den.labels, funLabels, funs_labels own Γ s m]
   | .con _ s, m => by simp [funs, Den.labels, funLabels, funs_labels own Γ s (m + 1)]
 
 /-- What the constructors of a signature stand for, as patterns -/
@@ -117,24 +118,25 @@ theorem fill_body {n : Nat} {U : Unks} {K : List Kind} {θ : Nat → Ty} (hθ : 
 theorem funs_fill {n : Nat} {U : Unks} {K : List Kind} {θ : Nat → Ty} (hθ : Sol U θ) {own : Nat → Ty} (Γ : Den) : ∀ {s : SigF} {m : Nat}, ConP n U K own s m →
     (s.funs own Γ m).fillIn θ = s.funs (fun j => (own j).fillIn θ) (Γ.fillIn θ) m
   | .base _, _, _ => rfl
-  | .func _ _ _ s, m, h => by simp only [funs, Den.fillIn]; rw [funs_fill hθ Γ (s := s) h]
+  | .func _ _ _ s, m, h | .val _ _ _ s, m, h => by simp only [funs, Den.fillIn]; rw [funs_fill hθ Γ (s := s) h]
   | .con _ s, m, h => by simp only [funs, Den.fillIn]; rw [fill_body hθ h.head, funs_fill hθ Γ (s := s) h.tail]
 
 theorem consOf_fill {n : Nat} {U : Unks} {K : List Kind} {θ : Nat → Ty} (hθ : Sol U θ) {own : Nat → Ty} : ∀ {s : SigF} {m : Nat}, ConP n U K own s m →
     (s.consOf own m).fillIn θ = s.consOf (fun j => (own j).fillIn θ) m
   | .base _, _, _ => rfl
-  | .func _ _ _ s, m, h => consOf_fill hθ (s := s) h
+  | .func _ _ _ s, m, h | .val _ _ _ s, m, h => consOf_fill hθ (s := s) h
   | .con _ s, m, h => by simp only [consOf, Den.fillIn]; rw [fill_body hθ h.head, consOf_fill hθ (s := s) h.tail]
 
 theorem funs_PW {n : Nat} {U : Unks} {K : List Kind} {own : Nat → Ty} {Γ : Den} (hΓ : Γ.PW U K) : ∀ {s : SigF} {m : Nat}, ConP n U K own s m → s.ArgsWF → s.funLabels.Nodup →
     (s.funs own Γ m).PW U K
   | .base _, _, _, _, _ => trivial
   | .func _ _ _ s, _, hc, h, hn => ⟨by rw [funs_labels]; exact (List.nodup_cons.mp hn).1, ⟨h.1, hΓ⟩, funs_PW (s := s) hΓ hc h.2 (List.nodup_cons.mp hn).2⟩
+  | .val _ _ _ s, _, hc, h, hn => ⟨by rw [funs_labels]; exact (List.nodup_cons.mp hn).1, ⟨hΓ, trivial⟩, funs_PW (s := s) hΓ hc h (List.nodup_cons.mp hn).2⟩
   | .con _ s, _, hc, h, hn => ⟨by rw [funs_labels]; exact (List.nodup_cons.mp hn).1, PWF_appTy hc.head.1 (hc.head.3 rfl) rfl, funs_PW (s := s) hΓ hc.tail h (List.nodup_cons.mp hn).2⟩
 
 theorem consOf_PW {n : Nat} {U : Unks} {K : List Kind} {own : Nat → Ty} : ∀ {s : SigF} {m : Nat}, ConP n U K own s m → s.funLabels.Nodup → (s.consOf own m).PW U K
   | .base _, _, _, _ => trivial
-  | .func _ _ _ s, _, hc, hn => consOf_PW (s := s) hc (List.nodup_cons.mp hn).2
+  | .func _ _ _ s, _, hc, hn | .val _ _ _ s, _, hc, hn => consOf_PW (s := s) hc (List.nodup_cons.mp hn).2
   | .con _ s, _, hc, hn => ⟨fun h => (List.nodup_cons.mp hn).1 (consOf_labels.1 _ h), PWF_appTy hc.head.1 (hc.head.3 rfl) rfl, consOf_PW (s := s) hc.tail (List.nodup_cons.mp hn).2⟩
 
 theorem body_low {n : Nat} {U : Unks} {K : List Kind} {c : Ty} (h : Pat n U K c .con) : ∀ i ∈ (appTy c .bv).unks, i < n := fun i hi =>
@@ -143,16 +145,17 @@ theorem body_low {n : Nat} {U : Unks} {K : List Kind} {c : Ty} (h : Pat n U K c 
 theorem funs_low {n : Nat} {U : Unks} {K : List Kind} {own : Nat → Ty} {Γ : Den} (hΓ : Γ.Low n) : ∀ {s : SigF} {m : Nat}, ConP n U K own s m → (s.funs own Γ m).Low n
   | .base _, _, _ => trivial
   | .func _ _ _ s, _, h => ⟨hΓ, funs_low hΓ (s := s) h⟩
+  | .val _ _ _ s, _, h => ⟨⟨hΓ, trivial⟩, funs_low hΓ (s := s) h⟩
   | .con _ s, _, h => ⟨body_low h.head, funs_low hΓ (s := s) h.tail⟩
 
 theorem consOf_low {n : Nat} {U : Unks} {K : List Kind} {own : Nat → Ty} : ∀ {s : SigF} {m : Nat}, ConP n U K own s m → (s.consOf own m).Low n
   | .base _, _, _ => trivial
-  | .func _ _ _ s, _, h => consOf_low (s := s) h
+  | .func _ _ _ s, _, h | .val _ _ _ s, _, h => consOf_low (s := s) h
   | .con _ s, _, h => ⟨body_low h.head, consOf_low (s := s) h.tail⟩
 
 theorem consOf_congr {own own' : Nat → Ty} : ∀ {s : SigF} {m : Nat}, (∀ j, j < s.conKinds.length → own (m + j) = own' (m + j)) → s.consOf own m = s.consOf own' m
   | .base _, _, _ => rfl
-  | .func _ _ _ s, _, h => consOf_congr (s := s) h
+  | .func _ _ _ s, _, h | .val _ _ _ s, _, h => consOf_congr (s := s) h
   | .con _ s, m, h => by
     simp only [consOf]
     rw [show own m = own' m from h 0 (by simp [conKinds]), consOf_congr (own := own) (own' := own') (s := s) (m := m + 1) fun j hj => by
@@ -160,7 +163,7 @@ theorem consOf_congr {own own' : Nat → Ty} : ∀ {s : SigF} {m : Nat}, (∀ j,
 
 theorem funs_congr {own own' : Nat → Ty} {Γ : Den} : ∀ {s : SigF} {m : Nat}, (∀ j, j < s.conKinds.length → own (m + j) = own' (m + j)) → s.funs own Γ m = s.funs own' Γ m
   | .base _, _, _ => rfl
-  | .func _ _ _ s, _, h => by simp only [funs]; rw [funs_congr (s := s) h]
+  | .func _ _ _ s, _, h | .val _ _ _ s, _, h => by simp only [funs]; rw [funs_congr (s := s) h]
   | .con _ s, m, h => by
     simp only [funs]
     rw [show own m = own' m from h 0 (by simp [conKinds]), funs_congr (own := own) (own' := own') (s := s) (m := m + 1) fun j hj => by
@@ -169,7 +172,7 @@ theorem funs_congr {own own' : Nat → Ty} {Γ : Den} : ∀ {s : SigF} {m : Nat}
 theorem args_of_WF {K : List Kind} {own : Nat → Ty} {Γ : Den} : ∀ {s : SigF} {m : Nat}, (s.funs own Γ m).WF K → s.ArgsWF
   | .base _, _, _ => trivial
   | .func _ _ _ s, _, h => ⟨h.2.1.1, args_of_WF (s := s) h.2.2⟩
-  | .con _ s, _, h => args_of_WF (s := s) h.2.2
+  | .con _ s, _, h | .val _ _ _ s, _, h => args_of_WF (s := s) h.2.2
 
 theorem small_le (s : SigF) : s.sig.kinds.length ≤ s.kinds.length := by unfold kinds; simp
 
@@ -248,9 +251,6 @@ theorem typesOf_congr {s : SigF} {own own' : Nat → Ty} (h : ∀ i, i < s.kinds
   rw [typeFields_congr (own := own) (own' := own') (r := .nil) s.sig.types 0 fun i hi => by rw [Nat.zero_add]; exact h i (by omega),
     SigF.consOf_congr fun j hj => h _ (SigF.con_lt hj)]
 
-/-- New constants, numbered from `k` -/
-def news (k m : Nat) (i : Nat) : Ty := if i < m then .con (k + i) else .nil
-
 theorem con_PWF {κ : Kind} {i : Nat} (h : K[i]? = some κ) : PWF U K (.con i) κ := by
   cases κ with
   | ty | con => exact h
@@ -297,6 +297,7 @@ theorem selfOf_iff {s : SigF} (hs : s.WF) (hsc : s.Scoped) {Γ d : Den} (hΓ : �
       induction s' with
       | base _ => exact fun _ _ _ _ _ => trivial
       | func l a b s' _ _ ih => exact fun hΓ hc ho h hn => ⟨by rw [SigF.funs_labels]; exact (List.nodup_cons.mp hn).1, ⟨h.1, hΓ⟩, ih hΓ hc ho h.2 (List.nodup_cons.mp hn).2⟩
+      | val l n w s' ih => exact fun hΓ hc ho h hn => ⟨by rw [SigF.funs_labels]; exact (List.nodup_cons.mp hn).1, ⟨hΓ, trivial⟩, ih hΓ hc ho h (List.nodup_cons.mp hn).2⟩
       | con l s' ih =>
         exact fun hΓ hc ho h hn => ⟨by rw [SigF.funs_labels]; exact (List.nodup_cons.mp hn).1,
           appTy_WF (by have := fillIn_WF hsol hc.head.1; rwa [ho] at this) rfl, ih hΓ hc.tail ho h (List.nodup_cons.mp hn).2⟩

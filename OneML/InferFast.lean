@@ -292,7 +292,7 @@ def Algo.here (A : Algo) (e : ExpF) (K₀ ps : List Kind) (Γ₀ : Den) (hΓ : �
 
 /-- Values make no abstract types. -/
 theorem value_news : ∀ {e : ExpF} {K : List Kind} {Γ : Den} {ns : List Kind} {d : Den}, e.isValue → Typing.has e K Γ ns d → ns = []
-  | .var _, _, _, _, _, _, h | .tcon _, _, _, _, _, _, h | .int, _, _, _, _, _, h | .bool, _, _, _, _, _, h | .lam _, _, _, _, _, _, h | .emp, _, _, _, _, _, h | .typ _, _, _, _, _, _, h
+  | .var _, _, _, _, _, _, h | .extP _ _ _, _, _, _, _, _, h | .low _, _, _, _, _, _, h | .tcon _, _, _, _, _, _, h | .int, _, _, _, _, _, h | .bool, _, _, _, _, _, h | .lam _, _, _, _, _, _, h | .emp, _, _, _, _, _, h | .typ _, _, _, _, _, _, h
   | .fn _ _, _, _, _, _, _, h | .ext _ _ _, _, _, _, _, _, h | .drop _ _, _, _, _, _, _, h | .dot _ _, _, _, _, _, _, h => (has_iff.mp h).1
 
 /-- `{}` -/
@@ -350,6 +350,14 @@ def Den.fcts : Den → List (SigF × ExpF × Den)
   | .fct s e Γ => [(s, e, Γ)]
   | .mod _ b => b.fcts
   | .field _ d b => d.fcts ++ b.fcts
+  | .poly _ _ a => a.fcts
+  | _ => []
+
+/-- The polymorphic fields of a module -/
+def Den.vals : Den → List (ExpF × Den)
+  | .mod _ b => b.vals
+  | .field _ d b => d.vals ++ b.vals
+  | .poly e Γ a => (e, Γ) :: a.vals
   | _ => []
 
 def bodyC (A : Algo) (K₀ : List Kind) (s : SigF) (e : ExpF) (Γ₀ : Den) : Option Cached :=
@@ -367,7 +375,7 @@ def signatures (A : Algo) (U : Unks) (K : List Kind) (e : ExpF) (Γ a : Den) : L
   let K₀ := K ++ vs.map fun v => (U v).2
   let τ : Nat → Ty := fun v => .con (K.length + vs.idxOf v)
   let bodies := (a.fillIn τ).fcts.filterMap fun (s, e, Γ₀) => bodyC A K₀ s e Γ₀
-  (valueC (A.memo bodies) K₀ e (Γ.fillIn τ)).toList ++ bodies
+  (valueC (A.memo bodies) K₀ e (Γ.fillIn τ)).toList ++ (a.fillIn τ).vals.filterMap (fun (e, Γ₀) => valueC (A.memo bodies) K₀ e Γ₀) ++ bodies
 
 /-! ## The algorithm -/
 

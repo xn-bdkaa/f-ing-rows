@@ -72,14 +72,15 @@ def run : Nat → List V → List V → ExpF → R
       | .wr i => if i < σ.length then .val .rnil (σ.set i v) else .wrong
       | _ => .wrong
     | .emp => .val .rnil σ
-    | .ext e l e' => (run n env σ e).then fun u σ => (run n env σ e').then fun v σ => if u.isRec then .val (.rcons l v u) σ else .wrong
+    | .ext e l e' | .extP e l e' => (run n env σ e).then fun u σ => (run n env σ e').then fun v σ => if u.isRec then .val (.rcons l v u) σ else .wrong
     | .drop e l => (run n env σ e).then fun u σ => if u.isRec then .val (u.remove l) σ else .wrong
     | .dot e l => (run n env σ e).then fun u σ => match u.look l with | some w => .val w σ | none => .wrong
     | .typ _ | .tcon _ => .val .tyv σ
     | .seal e _ => run n env σ e
     | .let_ e e' => (run n env σ e).then fun v σ => run n (v :: env) σ e'
     | .ref e => (run n env σ e).then fun v σ => .val (.rcons "get" (.rd σ.length) (.rcons "set" (.wr σ.length) .rnil)) (σ ++ [v])
-    | .any _ => .more
+    | .low e => run n env σ e
+    | .any _ | .anyV _ _ => .more
 
 /-- What a syntactic value stands for: no steps and no store -/
 def value (env : List V) : ExpF → Option V
@@ -89,9 +90,10 @@ def value (env : List V) : ExpF → Option V
   | .lam e | .fn _ e => some (.clo env e)
   | .emp => some .rnil
   | .typ _ | .tcon _ => some .tyv
-  | .ext e l e' => (value env e).bind fun u => (value env e').bind fun v => if u.isRec then some (.rcons l v u) else none
+  | .ext e l e' | .extP e l e' => (value env e).bind fun u => (value env e').bind fun v => if u.isRec then some (.rcons l v u) else none
   | .drop e l => (value env e).bind fun u => if u.isRec then some (u.remove l) else none
   | .dot e l => (value env e).bind fun u => u.look l
+  | .low e => value env e
   | _ => none
 
 theorem run_value {env σ : List V} : ∀ {e : ExpF} {v : V} (n : Nat), e.isValue → value env e = some v → run n env σ e = .more ∨ run n env σ e = .val v σ
@@ -99,7 +101,8 @@ theorem run_value {env σ : List V} : ∀ {e : ExpF} {v : V} (n : Nat), e.isValu
   | .var x, v, n + 1, _, h => .inr (by simp only [value] at h; simp only [run, h])
   | .int, v, n + 1, _, h | .bool, v, n + 1, _, h | .lam _, v, n + 1, _, h | .fn _ _, v, n + 1, _, h | .emp, v, n + 1, _, h | .typ _, v, n + 1, _, h | .tcon _, v, n + 1, _, h => by
     simp only [value, Option.some.injEq] at h; subst h; exact .inr rfl
-  | .ext e l e', v, n + 1, hv, h => by
+  | .low e, v, n + 1, hv, h => run_value (e := e) n hv h
+  | .ext e l e', v, n + 1, hv, h | .extP e l e', v, n + 1, hv, h => by
     simp only [ExpF.isValue, Bool.and_eq_true] at hv
     simp only [value, Option.bind_eq_some_iff] at h
     obtain ⟨u, h₁, w, h₂, h₃⟩ := h
@@ -269,6 +272,9 @@ inductive Has (Ψ : List Ty) : List V → Den → Prop where
   | view {v : V} {s r : SigF} {Γ F p d : Den} {ms : List Kind} {own : Nat → Ty} (h : Has Ψ [v] F) (hF : F.WF []) (hr : r.WF) (hp : SelfF s [] Γ p) (hc : Call Typing F s.kinds p ms d)
       (hm : Typing.mat r (s.kinds ++ ms) (.bind p Γ) d own) : Has Ψ [v] (.fct s (.any r) Γ)
   | poly {v : V} {vs : List V} {e : ExpF} {Γ a : Den} (h : Has Ψ vs Γ) (hv : e.isValue) (he : value vs e = some v) : Has Ψ [v] (.poly e Γ a)
+  /-- a polymorphic value of a signature: it has each of its types -/
+  | all {v : V} {n : Nat} {w : WTy} {Γ a : Den} (h : ∀ us : Nat → Ty, (∀ i, i < n → (us i).WF [] .ty) → (∀ i, n ≤ i → us i = .nil) → ∀ t, w.Is [] (envOf Γ) us t → t.WF [] .ty → Has Ψ [v] (.sm t)) :
+      Has Ψ [v] (.poly (.anyV n w) Γ a)
   /-- no names; also no functor fields -/
   | nil (vs : List V) : Has Ψ vs .nil
   | bind {v : V} {vs : List V} {d Γ : Den} (h : Has Ψ [v] d) (h' : Has Ψ vs Γ) : Has Ψ (v :: vs) (.bind d Γ)
@@ -291,6 +297,7 @@ theorem Has.more {Ψ Ψ' : List Ty} (hp : Ψ <+: Ψ') {vs : List V} {d : Den} (h
   | fct _ ih => exact .fct ih
   | view _ hF hr hp hc hm ih => exact .view ih hF hr hp hc hm
   | poly _ hv he ih => exact .poly ih hv he
+  | all _ ih => exact .all ih
   | nil vs => exact .nil vs
   | bind _ _ ih ih' => exact .bind ih ih'
   | field hl _ _ ih ih' => exact .field hl ih ih'
@@ -409,61 +416,124 @@ theorem Mod.drop {u : V} {l : String} {d : Den} {r : Ty} {b : Den} (h : Mod Ψ u
     · rw [look_remove_ne fun e => by rw [e, hn] at h; cases h]; exact h₂ l' t' h
     · subst e; exact has_sound.without_self hwb h
 
-theorem Mod.dot {u : V} {l : String} {d : Den} {r : Ty} {b : Den} (h : Mod Ψ u r b) (hd : (∃ t, r.look l = some t ∧ d = .sm t) ∨ b.look l = some d) :
+theorem Mod.dot {u : V} {l : String} {d : Den} {r : Ty} {b : Den} {P : ExpF → Den → Prop} (h : Mod Ψ u r b)
+    (hd : (∃ t, r.look l = some t ∧ d = .sm t) ∨ ∃ E, b.look l = some E ∧ ((∃ e Γ₀ a, E = .poly e Γ₀ a ∧ P e Γ₀) ∨ ((∀ e Γ₀ a, E ≠ .poly e Γ₀ a) ∧ d = E)))
+    (use : ∀ e Γ₀ a w, b.look l = some (.poly e Γ₀ a) → Has Ψ [w] (.poly e Γ₀ a) → P e Γ₀ → Has Ψ [w] d) :
     ∃ w, u.look l = some w ∧ Has Ψ [w] d := by
-  rcases hd with ⟨t, h₁, rfl⟩ | h₁
+  rcases hd with ⟨t, h₁, rfl⟩ | ⟨E, h₁, h₂⟩
   · exact h.2.1 l t h₁
-  · exact big_look h.2.2.2 h₁
+  · obtain ⟨w, h₃, h₄⟩ := big_look h.2.2.2 h₁
+    refine ⟨w, h₃, ?_⟩
+    rcases h₂ with ⟨e, Γ₀, a, rfl, h₂⟩ | ⟨_, rfl⟩
+    · exact use e Γ₀ a w h₁ h₄ h₂
+    · exact h₄
+
+/-- Instances of the fields of a module are types of it. -/
+theorem low_has {R : Rel} (hR : R.Le Typing) (use : ∀ {d : Den} {t : Ty} {w : V}, R.has (.low (.var 0)) [] (.bind d .nil) [] (.sm t) → d.WF [] → Has Ψ [w] d → Has Ψ [w] (.sm t))
+    {p : String → Bool} {r : Ty} {v : V} (hr₀ : ∀ l t, r.look l = some t → ∃ w, v.look l = some w ∧ Has Ψ [w] (.sm t)) : ∀ {b : Den} {ls : List String} {r' : Ty}, b.WF [] → (∀ l ∈ b.labels, l ∉ ls) →
+    r.WF [] (.row (b.labels ++ ls)) → LowAt R [] p r b r' → Has Ψ [v] b → ∀ l t, r'.look l = some t → ∃ w, v.look l = some w ∧ Has Ψ [w] (.sm t)
+  | .nil, _, _, _, _, _, h, _ => by rw [show _ = _ from h]; exact hr₀
+  | .field l d b, ls, r', hw, hls, hr, h, hb => by
+    unfold LowAt at h; split at h
+    · obtain ⟨t, r₁, h₁, h₂, rfl⟩ := h
+      have hls' : ∀ l' ∈ b.labels, l' ∉ l :: ls := fun l' h' h => (List.mem_cons.mp h).elim (fun e => hw.1 (e ▸ h')) (hls l' (List.mem_cons_of_mem _ h'))
+      have hr' : r.WF [] (.row (b.labels ++ l :: ls)) := hr.mono_row fun l' h => by simp only [Den.labels, List.mem_append, List.mem_cons] at h ⊢; rcases h with h | h | h <;> simp [h]
+      have h₃ := low_WF hw.2.2 hls' hr' (LowAt_mono hR h₂)
+      cases hb with
+      | field hl hd hb =>
+        intro l' t' h
+        by_cases e : l' = l
+        · subst e; rw [look_insert (look_of_WF h₃ List.mem_cons_self)] at h; cases h; exact ⟨_, hl, use h₁ hw.2.1 hd⟩
+        · rw [look_insert_ne e] at h; exact low_has hR use hr₀ hw.2.2 hls' hr' h₂ hb l' t' h
+    · cases hb with
+      | field _ _ hb => exact low_has hR use hr₀ hw.2.2 (fun l' h' => hls l' (List.mem_cons_of_mem _ h')) (hr.mono_row fun l' h => List.mem_cons_of_mem _ h) h hb
+  | .sm _, _, _, _, _, _, h, _ | .tc _, _, _, _, _, _, h, _ | .mod _ _, _, _, _, _, _, h, _ | .fct _ _ _, _, _, _, _, _, h, _ | .poly _ _ _, _, _, _, _, _, h, _ | .bind _ _, _, _, _, _, _, h, _ => h.elim
+
+theorem low_use {R : Rel} (hR : R.Le Typing) (use : ∀ {d : Den} {t : Ty} {w : V}, R.has (.low (.var 0)) [] (.bind d .nil) [] (.sm t) → d.WF [] → Has Ψ [w] d → Has Ψ [w] (.sm t))
+    {m : Den} {t : Ty} {u : V} (hwm : m.WF []) (hd : m = .sm t ∨ ∃ r big r', m = .mod r big ∧ LowAt R [] (fun _ => true) r big r' ∧ t = .rcd r') (h₄ : Has Ψ [u] m) : Has Ψ [u] (.sm t) := by
+  rcases hd with rfl | ⟨r, big, r', rfl, h₅, rfl⟩
+  · exact h₄
+  · cases h₄ with
+    | mod h₆ hb h₇ =>
+      have h₆ := (mod_iff (.inl ⟨rfl, rfl⟩)).mp h₆
+      exact (mod_iff (.inl ⟨rfl, rfl⟩)).mpr ⟨h₆.1, low_has hR use h₆.2.1 hwm.2 (ls := []) (by simp) (by rw [List.append_nil]; exact hwm.1) h₅ h₇, trivial, .nil _⟩
 
 /-! ## Values without running -/
 
 theorem typing_iff {e : ExpF} {K : List Kind} {Γ : Den} {ns : List Kind} {d : Den} : Typing.has e K Γ ns d ↔ (Step Typing).has e K Γ ns d := ⟨typing_elim.1 _ _ _ _ _, typing_intro.1 _ _ _ _ _⟩
 
-theorem get_size : ∀ {Γ : Den} {x : Nat} {e : ExpF} {Γ₀ a : Den}, Γ.get x = some (.poly e Γ₀ a) → sizeOf Γ₀ < sizeOf Γ
-  | .bind _ _, 0, _, _, _, h => by cases h; simp; omega
-  | .bind _ Γ, x + 1, _, _, _, h => by have := get_size (Γ := Γ) (x := x) h; simp; omega
-  | .sm _, _, _, _, _, h | .tc _, _, _, _, _, h | .mod _ _, _, _, _, _, h | .fct _ _ _, _, _, _, _, h | .poly _ _ _, _, _, _, _, h | .nil, _, _, _, _, h | .field _ _ _, _, _, _, _, h => by cases h
+/-- A value that is used again -/
+theorem use_has {e : ExpF} {Γ₀ a d : Den} {v : V} (h : Has Ψ [v] (.poly e Γ₀ a)) (ht : Typing.has e [] Γ₀ [] d)
+    (ih : e.isValue → ∀ vs, Has Ψ vs Γ₀ → ∃ v, value vs e = some v ∧ Has Ψ [v] d) : Has Ψ [v] d := by
+  cases h with
+  | poly h₆ hv he => obtain ⟨v', h₇, h₈⟩ := ih hv _ h₆; rw [he] at h₇; cases h₇; exact h₈
+  | all h => obtain ⟨_, us, t, h₁, h₂, rfl, h₃, h₄⟩ := typing_iff.mp ht; exact h us h₁ h₂ t h₃ h₄
 
-/-- **A syntactic value has all its types**, in every store. -/
-theorem value_has : ∀ (Γ : Den) (e : ExpF) {vs : List V} {ns : List Kind} {d : Den}, e.isValue → Γ.WF [] → Has Ψ vs Γ → Typing.has e [] Γ ns d → ∃ v, value vs e = some v ∧ Has Ψ [v] d
-  | Γ, .var x, vs, ns, d, _, hΓ, h, ht => by
-    obtain ⟨_, E, h₁, h₂⟩ := typing_iff.mp ht
+/-- What is to be shown of a typing of a value -/
+def ValR (Ψ : List Ty) : Rel where
+  has e K Γ ns d := Typing.has e K Γ ns d ∧ (K = [] → e.isValue → Γ.WF [] → ∀ vs, Has Ψ vs Γ → ∃ v, value vs e = some v ∧ Has Ψ [v] d)
+  mat s K Γ a own := Typing.mat s K Γ a own
+
+theorem valR_le : (ValR Ψ).Le Typing := ⟨fun _ _ _ _ _ h => h.1, fun _ _ _ _ _ h => h⟩
+
+theorem value_step : (Step (ValR Ψ)).Le (ValR Ψ) := by
+  refine ⟨fun e K Γ ns d ht => ⟨typing_intro.1 _ _ _ _ _ ((Step_mono valR_le).1 _ _ _ _ _ ht), ?_⟩, fun s K Γ a own h => typing_intro.2 _ _ _ _ _ ((Step_mono valR_le).2 _ _ _ _ _ h)⟩
+  rintro rfl hv hΓ vs h
+  cases e with
+  | var x =>
+    obtain ⟨_, E, h₁, h₂⟩ := ht
     obtain ⟨v, h₃, h₄⟩ := get_has h h₁
     refine ⟨v, h₃, ?_⟩
     rcases h₂ with ⟨e, Γ₀, a, rfl, h₅⟩ | ⟨_, rfl⟩
-    · have := get_size h₁
-      cases h₄ with
-      | poly h₆ hv he =>
-        obtain ⟨v', h₇, h₈⟩ := value_has Γ₀ e hv (Den.get_WF hΓ h₁).1 h₆ h₅
-        rw [he] at h₇; cases h₇; exact h₈
+    · exact use_has h₄ h₅.1 fun hv => h₅.2 rfl hv (Den.get_WF hΓ h₁).1
     · exact h₄
-  | _, .int, _, _, _, _, _, _, ht => by obtain ⟨_, rfl⟩ := typing_iff.mp ht; exact ⟨_, rfl, .int⟩
-  | _, .bool, _, _, _, _, _, _, ht => by obtain ⟨_, rfl⟩ := typing_iff.mp ht; exact ⟨_, rfl, .bool⟩
-  | _, .emp, _, _, _, _, _, _, ht => by
-    obtain ⟨_, rfl⟩ := typing_iff.mp ht
-    exact ⟨_, rfl, (mod_iff (.inl ⟨rfl, rfl⟩)).mpr ⟨rfl, (fun _ _ h => by cases h), trivial, .nil _⟩⟩
-  | _, .typ _, _, _, _, _, _, _, ht => by obtain ⟨_, _, rfl, _⟩ := typing_iff.mp ht; exact ⟨_, rfl, .typ _ _⟩
-  | _, .tcon _, _, _, _, _, _, _, ht => by obtain ⟨_, _, rfl, _⟩ := typing_iff.mp ht; exact ⟨_, rfl, .tc _ _⟩
-  | _, .lam e, _, _, _, _, hΓ, h, ht => by obtain ⟨_, a, b, ms, rfl, _, h₁, hb⟩ := typing_iff.mp ht; exact ⟨_, rfl, .lam h hΓ h₁ hb (.refl _)⟩
-  | _, .fn s e, _, _, _, _, _, h, ht => by obtain ⟨_, rfl, _⟩ := typing_iff.mp ht; exact ⟨_, rfl, .fct h⟩
-  | Γ, .ext e l e', _, _, _, hv, hΓ, h, ht => by
+  | int => obtain ⟨_, rfl⟩ := ht; exact ⟨_, rfl, .int⟩
+  | bool => obtain ⟨_, rfl⟩ := ht; exact ⟨_, rfl, .bool⟩
+  | emp => obtain ⟨_, rfl⟩ := ht; exact ⟨_, rfl, (mod_iff (.inl ⟨rfl, rfl⟩)).mpr ⟨rfl, (fun _ _ h => by cases h), trivial, .nil _⟩⟩
+  | typ _ => obtain ⟨_, _, rfl, _⟩ := ht; exact ⟨_, rfl, .typ _ _⟩
+  | tcon _ => obtain ⟨_, _, rfl, _⟩ := ht; exact ⟨_, rfl, .tc _ _⟩
+  | lam e => obtain ⟨_, a, b, ms, rfl, _, h₁, hb⟩ := ht; exact ⟨_, rfl, .lam h hΓ h₁.1 hb (.refl _)⟩
+  | fn s e => obtain ⟨_, rfl, _⟩ := ht; exact ⟨_, rfl, .fct h⟩
+  | ext e l e' =>
     simp only [ExpF.isValue, Bool.and_eq_true] at hv
-    obtain ⟨_, m, r, big, a, ms, ms', h₁, hm, hwm, hr, hl, h₂, ha, hd⟩ := typing_iff.mp ht
-    obtain ⟨u, h₃, h₄⟩ := value_has Γ e hv.1 hΓ h h₁
-    obtain ⟨v, h₅, h₆⟩ := value_has Γ e' hv.2 hΓ h h₂
+    obtain ⟨_, m, r, big, a, ms, ms', h₁, hm, hwm, hr, hl, h₂, ha, hd⟩ := ht
+    obtain ⟨u, h₃, h₄⟩ := h₁.2 rfl hv.1 hΓ _ h
+    obtain ⟨v, h₅, h₆⟩ := h₂.2 rfl hv.2 hΓ _ h
     have h₇ := (mod_iff hm).mp h₄
     exact ⟨_, by simp only [value, h₃, h₅, Option.bind_some, h₇.1, ite_true], h₇.ext (look_of_WF hr List.mem_cons_self) hl h₆ hd⟩
-  | Γ, .drop e l, _, _, _, hv, hΓ, h, ht => by
-    obtain ⟨_, m, r, big, ms, h₁, hm, hwm, hd⟩ := typing_iff.mp ht
-    obtain ⟨u, h₃, h₄⟩ := value_has Γ e hv hΓ h h₁
+  | extP e l e' =>
+    simp only [ExpF.isValue, Bool.and_eq_true] at hv
+    obtain ⟨_, _, m, r, big, a, ms, h₁, hm, hwm, hr, hl, h₂, hd⟩ := ht
+    obtain ⟨u, h₃, h₄⟩ := h₁.2 rfl hv.1 hΓ _ h
+    obtain ⟨v, h₅, h₆⟩ := h₂.2 rfl hv.2 hΓ _ h
+    have h₇ := (mod_iff hm).mp h₄
+    exact ⟨_, by simp only [value, h₃, h₅, Option.bind_some, h₇.1, ite_true], h₇.ext (look_of_WF hr List.mem_cons_self) hl (.poly h hv.2 h₅) (.inr ⟨id, hd⟩)⟩
+  | drop e l =>
+    obtain ⟨_, m, r, big, ms, h₁, hm, hwm, hd⟩ := ht
+    obtain ⟨u, h₃, h₄⟩ := h₁.2 rfl hv hΓ _ h
     have h₇ := (mod_iff hm).mp h₄
     exact ⟨_, by simp only [value, h₃, Option.bind_some, h₇.1, ite_true], h₇.drop (hm.wf.mp hwm).1 (hm.wf.mp hwm).2 hd⟩
-  | Γ, .dot e l, _, _, _, hv, hΓ, h, ht => by
-    obtain ⟨_, m, r, big, ms, h₁, hm, hwm, hd⟩ := typing_iff.mp ht
-    obtain ⟨u, h₃, h₄⟩ := value_has Γ e hv hΓ h h₁
-    obtain ⟨w, h₅, h₆⟩ := ((mod_iff hm).mp h₄).dot hd
+  | dot e l =>
+    obtain ⟨_, m, r, big, ms, h₁, hm, hwm, hd⟩ := ht
+    obtain ⟨u, h₃, h₄⟩ := h₁.2 rfl hv hΓ _ h
+    obtain ⟨w, h₅, h₆⟩ := ((mod_iff hm).mp h₄).dot (P := fun e Γ₀ => (ValR Ψ).has e [] Γ₀ [] d) hd fun e Γ₀ a w hl hw ht => use_has hw ht.1 fun hv => ht.2 rfl hv (Den.look_WF (hm.wf.mp hwm).2 hl).1
     exact ⟨w, by simp only [value, h₃, Option.bind_some, h₅], h₆⟩
-termination_by Γ e => (sizeOf Γ, sizeOf e)
+  | low e =>
+    obtain ⟨_, m, ms, t, h₁, hwm, rfl, hd⟩ := ht
+    obtain ⟨u, h₃, h₄⟩ := h₁.2 rfl hv hΓ _ h
+    refine ⟨u, h₃, ?_⟩
+    refine low_use valR_le (fun {d t w} h hd hw => ?_) hwm hd h₄
+    obtain ⟨_, h₈, h₉⟩ := h.2 rfl rfl ⟨hd, trivial⟩ [w] (.bind hw (.nil _))
+    cases h₈; exact h₉
+  | app _ _ | «seal» _ _ | let_ _ _ | any _ | ref _ | anyV _ _ => cases hv
+
+/-- **A syntactic value has all its types**, in every store. -/
+theorem value_has (Γ : Den) (e : ExpF) {vs : List V} {ns : List Kind} {d : Den} (hv : e.isValue) (hΓ : Γ.WF []) (h : Has Ψ vs Γ) (ht : Typing.has e [] Γ ns d) :
+    ∃ v, value vs e = some v ∧ Has Ψ [v] d := ((typing_le value_step).1 _ _ _ _ _ ht).2 rfl hv hΓ vs h
+
+theorem inst_has {d : Den} {t : Ty} {w : V} (h : Typing.has (.low (.var 0)) [] (.bind d .nil) [] (.sm t)) (hd : d.WF []) (hw : Has Ψ [w] d) : Has Ψ [w] (.sm t) := by
+  obtain ⟨_, h₈, h₉⟩ := value_has _ _ (vs := [w]) rfl (show (Den.bind d .nil).WF [] from ⟨hd, trivial⟩) (.bind hw (.nil _)) h
+  cases h₈; exact h₉
 
 /-! ## Signatures -/
 
@@ -493,26 +563,57 @@ theorem self_at {s : SigF} {Γ p : Den} {own : Nat → Ty} (hs : s.WF) (hΓ : Γ
   · have := Ty.subst_WF (k := .row []) ho (hw.1.mono_row (by simp))
     rw [e₁] at this; exact this
 
-theorem funs_has {Γ big : Den} {v : V} (hb : big.WF []) (h : Has Ψ [v] big) {own : Nat → Ty} : ∀ {s : SigF} {n : Nat}, MatFuns Typing [] Γ big own s n → Big (s.funs own Γ n) ∧ Has Ψ [v] (s.funs own Γ n)
+theorem funs_has {Γ m₀ big : Den} {v : V} (hΓ : Γ.WF []) (hm₀ : m₀.WF []) (h₀ : Has Ψ [v] m₀) (hb : big.WF []) (h : Has Ψ [v] big) {own : Nat → Ty} : ∀ {s : SigF} {n : Nat}, MatFuns Typing [] Γ m₀ big own s n → Big (s.funs own Γ n) ∧ Has Ψ [v] (s.funs own Γ n)
   | .base _, _, _ => ⟨trivial, .nil _⟩
+  | .val l j w s, n, ⟨⟨t, h₁, h₂⟩, h₃⟩ => by
+    have ih := funs_has hΓ hm₀ h₀ hb h h₃
+    have hd : (Den.bind m₀ .nil).WF ([] ++ List.replicate j .ty) := ⟨hm₀.weaken _, trivial⟩
+    have ht := typing_WF h₁ hd
+    rw [List.append_nil] at ht
+    -- the value has the type for each choice
+    have key : ∀ us : Nat → Ty, (∀ i, i < j → (us i).WF [] .ty) → ∃ x, v.look l = some x ∧ Has Ψ [x] (.sm (t.subst us)) := fun us hus => by
+      have hr : Repl ([] ++ List.replicate j .ty) [] us := fun i k hi => by
+        simp only [List.nil_append] at hi
+        obtain ⟨h₄, h₅⟩ := List.getElem?_eq_some_iff.mp hi
+        simp at h₄ h₅; subst h₅; exact hus i h₄
+      have h₄ := typing_subst h₁ hr hd
+      rw [Den.subst_congr up_old (d := .sm t) ht, show (Den.bind m₀ .nil).subst us = .bind (m₀.subst us) .nil from rfl, closed_subst hm₀] at h₄
+      obtain ⟨x, h₅, h₆⟩ := value_has _ _ (vs := [v]) rfl (show (Den.bind m₀ .nil).WF [] from ⟨hm₀, trivial⟩) (.bind h₀ (.nil _)) h₄
+      exact ⟨x, h₅, h₆⟩
+    obtain ⟨x, hx, _⟩ := key (fun _ => .int) fun _ _ => trivial
+    refine ⟨ih.1, .field hx (.all fun us hus hnil t' ht' hw' => ?_) ih.2⟩
+    obtain ⟨x', hx', h₄⟩ := key us hus
+    obtain rfl : x = x' := Option.some.inj (hx.symm.trans hx')
+    have hr : Repl ([] ++ List.replicate j .ty) [] us := fun i k hi => by
+      simp only [List.nil_append] at hi
+      obtain ⟨h₄, h₅⟩ := List.getElem?_eq_some_iff.mp hi
+      simp at h₄ h₅; subst h₅; exact hus i h₄
+    have h₅ := Is_subst hr (hΓ.weaken _) hr (fun _ _ => rfl) (fun i => by unfold news; split; exact .inl ⟨_, rfl⟩; exact .inr ⟨.row [], trivial⟩) w (k := .ty) ht h₂
+    rw [closed_subst hΓ, show (fun i => (news ([] : List Kind).length j i).subst us) = us from funext fun i => by
+      unfold news; split
+      · simp [Ty.subst]
+      · next hi => exact (hnil i (Nat.le_of_not_lt hi)).symm] at h₅
+    rw [Is_one w ht' h₅]; exact h₄
   | .con l s, n, ⟨⟨b, h₁, _⟩, h₂⟩ => by
     obtain ⟨w, h₃, _⟩ := big_look h h₁
-    have := funs_has hb h h₂
+    have := funs_has hΓ hm₀ h₀ hb h h₂
     exact ⟨this.1, .field h₃ (.tc _ _) this.2⟩
   | .func l a b s, n, ⟨⟨F, p, ms, d, own', h₁, _, hr, hp, hc, hm⟩, h₂⟩ => by
     obtain ⟨w, h₃, h₄⟩ := big_look h h₁
-    have := funs_has hb h h₂
+    have := funs_has hΓ hm₀ h₀ hb h h₂
     exact ⟨this.1, .field h₃ (.view h₄ (Den.look_WF hb h₁) hr hp hc hm) this.2⟩
 
 /-- **A module that matches a signature is one of it.** -/
 theorem mat_has {s : SigF} {Γ a p : Den} {own : Nat → Ty} {v : V} (hs : s.WF) (hΓ : Γ.WF []) (ha : a.WF []) (hm : Typing.mat s [] Γ a own) (hp : SelfF s [] Γ p)
     (h : Has Ψ [v] a) : Has Ψ [v] (p.subst own) := by
   obtain ⟨r, h₁, h₂, h₃⟩ := self_at hs hΓ (mat_fits hm ha) hp
-  obtain ⟨r₀, big, h₄, h₅, _, h₆, _⟩ := typing_elim.2 _ _ _ _ _ hm
+  obtain ⟨r₀, big, r₁, h₄, hlow, h₅, h₆, _⟩ := typing_elim.2 _ _ _ _ _ hm
   have hv := (mod_iff h₄).mp h
-  have h₇ := hv.rcd.sub (Match_sub h₅ h₃ h₁)
+  have hwa := h₄.wf.mp ha
+  have hv₁ : Has Ψ [v] (.sm (.rcd r₁)) := (mod_iff (.inl ⟨rfl, rfl⟩)).mpr ⟨hv.1, low_has ⟨fun _ _ _ _ _ h => h, fun _ _ _ _ _ h => h⟩ (fun {d t w} h hd hw => inst_has h hd hw) hv.2.1 hwa.2 (ls := []) (by simp) (by rw [List.append_nil]; exact hwa.1) hlow hv.2.2.2, trivial, .nil _⟩
+  have h₇ := hv₁.sub (Match_sub h₅ h₃ h₁)
   have h₈ := (mod_iff (.inl ⟨rfl, rfl⟩)).mp h₇
-  have h₉ := funs_has (h₄.wf.mp ha).2 hv.2.2.2 h₆
+  have h₉ := funs_has (Γ := .bind (typesOf s own) Γ) ⟨typesOf_WF hs (mat_fits hm ha), hΓ⟩ ha h hwa.2 hv.2.2.2 h₆
   exact (mod_iff h₂).mpr ⟨h₈.1, h₈.2.1, h₉.1, h₉.2⟩
 
 /-! ## Safety -/
@@ -662,6 +763,22 @@ theorem run_fine : ∀ (n : Nat) {Ψ : List Ty} {e : ExpF} {Γ : Den} {ns : List
     | lam e => exact val rfl ht h.1 fun v hv => by cases hv; rfl
     | fn s e => exact val rfl ht h.1 fun v hv => by cases hv; rfl
     | any s => trivial
+    | anyV n w => trivial
+    | low e =>
+      obtain ⟨rfl, m, ms, t, h₁, hwm, rfl, hd⟩ := h
+      have := part (k := fun v σ => .val v σ) (d' := .sm t) (ns' := []) refl h₁ hwm ho fun Ψ₂ u σ hp ho₂ hu => .closed ho₂ hdw ?_
+      · show Fine Ψ [] _ (run n vs σ e)
+        cases hr : run n vs σ e <;> rw [hr] at this <;> exact this
+      · exact low_use (Ψ := Ψ₂) ⟨fun _ _ _ _ _ h => h, fun _ _ _ _ _ h => h⟩ (fun {d t w} h hd hw => inst_has h hd hw) hwm hd hu
+    | extP e l e' =>
+      obtain ⟨rfl, hv, m, r, big, a, ms, h₁, hm, hwm, hr, hl, h₂, hd⟩ := h
+      refine part refl h₁ hwm ho fun Ψ₂ u σ hp ho₂ hu => ?_
+      obtain ⟨v, h₃, _⟩ := value_has (Ψ := Ψ₂) Γ e' hv hΓ (henv.more hp) h₂
+      have h₄ := (mod_iff hm).mp hu
+      rcases run_value (σ := σ) n hv h₃ with hr' | hr'
+      · rw [hr']; trivial
+      · rw [hr']; simp only [R.then, h₄.1, ite_true]
+        exact .closed ho₂ hdw (h₄.ext (look_of_WF hr List.mem_cons_self) hl (.poly (henv.more hp) hv h₃) (.inr ⟨id, hd⟩))
     | app f e =>
       have split : ∀ {F a : Den} {ms ms' : List Kind}, Typing.has f [] Γ ms F → F.WF [] → Typing.has e [] Γ ms' a → a.WF [] →
           (∀ Ψ' u v σ, Ok Ψ' σ → Has Ψ' [u] F → Has Ψ' [v] a → Fine Ψ' ns d (applyV n u v σ)) → Fine Ψ ns d (run (n + 1) vs σ (.app f e)) := fun h₁ hF h₂ ha hk =>
@@ -703,7 +820,7 @@ theorem run_fine : ∀ (n : Nat) {Ψ : List Ty} {e : ExpF} {Γ : Den} {ns : List
     | dot e l =>
       obtain ⟨rfl, m, r, big, ms, h₁, hm, hwm, hd⟩ := h
       refine part refl h₁ hwm ho fun Ψ₂ u σ hp ho₂ hu => ?_
-      obtain ⟨w, h₃, h₄⟩ := ((mod_iff hm).mp hu).dot hd
+      obtain ⟨w, h₃, h₄⟩ := ((mod_iff hm).mp hu).dot (P := fun e Γ₀ => Typing.has e [] Γ₀ [] d) hd fun e Γ₀ a w hl hw ht => use_has hw ht fun hv vs h => value_has Γ₀ e hv (Den.look_WF (hm.wf.mp hwm).2 hl).1 h ht
       simp only [h₃]; exact .closed ho₂ hdw h₄
     | «seal» e s =>
       obtain ⟨rfl, hs, a, own, ms, h₁, ha, hm, hp⟩ := h

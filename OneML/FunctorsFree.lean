@@ -598,8 +598,9 @@ def SigF.FO : SigF → Prop
   | .base _ => True
   | .func _ _ _ _ => False
   | .con _ _ => False
+  | .val _ _ _ _ => False
 
-/-- No signature in the program has a functor field or a type constructor. Functors may return functors, and may be fields of modules. -/
+/-- No signature in the program has a functor field, a type constructor or a polymorphic value, and no field is polymorphic. Functors may return functors, and may be fields of modules. -/
 def ExpF.FO : ExpF → Prop
   | .lam e => e.FO
   | .app f e => f.FO ∧ e.FO
@@ -610,7 +611,7 @@ def ExpF.FO : ExpF → Prop
   | .fn s e => s.FO ∧ e.FO
   | .any s => s.FO
   | .ref e => e.FO
-  | .tcon _ => False
+  | .tcon _ | .extP _ _ _ | .low _ | .anyV _ _ => False
   | _ => True
 
 theorem self_FO {s : SigF} {K : List Kind} {Γ p : Den} (hs : s.FO) (h : SelfF s K Γ p) : ∃ t, p = .sm t := by
@@ -622,6 +623,7 @@ theorem self_FO {s : SigF} {K : List Kind} {Γ p : Den} (hs : s.FO) (h : SelfF s
     · exact absurd rfl h
   | func _ _ _ _ => exact hs.elim
   | con _ _ => exact hs.elim
+  | val _ _ _ _ => exact hs.elim
 
 theorem self_NoCon {s : SigF} (hs : s.FO) : NoCon s.kinds := fun k hk h => by
   subst h
@@ -633,6 +635,7 @@ theorem self_NoCon {s : SigF} (hs : s.FO) : NoCon s.kinds := fun k hk h => by
     · simp [SigF.conKinds] at hm
   | func _ _ _ _ => exact hs.elim
   | con _ _ => exact hs.elim
+  | val _ _ _ _ => exact hs.elim
 
 theorem Live.subst {K : List Kind} {d : Den} (h : Live K d) : ∀ {K₂ : List Kind} {r : Nat → Ty}, NoCon K₂ → Repl K K₂ r → d.WF K → Live K₂ (d.subst r) := by
   induction h with
@@ -785,9 +788,12 @@ theorem live_typing : ∀ (e : ExpF), e.FO → ∀ (K : List Kind) (Γ : Den), N
     rw [List.append_nil]
     have ih := live_typing e hf K Γ hK hΓ hw ms m h₁
     have hb := (ih.2.down (hK.append ih.1) hmw).big hm
-    rcases hd with ⟨_, _, rfl⟩ | hd
+    rcases hd with ⟨_, _, rfl⟩ | ⟨E, hd, h⟩
     · exact .sm _
-    · exact hb.look hd
+    · have := hb.look hd
+      rcases h with ⟨_, _, _, rfl, _⟩ | ⟨_, rfl⟩
+      · cases this
+      · exact this
   | .fn s e, hf, K, Γ, hK, hΓ, hw, ns, d, h => by
     obtain ⟨rfl, rfl, _, p, ms, b, hp, hb⟩ := has_iff'.mp h
     refine ⟨none_NoCon, ?_⟩

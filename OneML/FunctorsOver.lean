@@ -14,13 +14,15 @@ def SigF.All (L : List String) : SigF → Prop
   | .base s => s.All L
   | .func l a b s => l ∈ L ∧ a.All L ∧ b.All L ∧ s.All L
   | .con l s => l ∈ L ∧ s.All L
+  | .val l _ w s => l ∈ L ∧ w.All L ∧ s.All L
 
 def ExpF.All (L : List String) : ExpF → Prop
   | .lam e => e.All L
   | .app f e => f.All L ∧ e.All L
-  | .ext e l e' => l ∈ L ∧ e.All L ∧ e'.All L
+  | .ext e l e' | .extP e l e' => l ∈ L ∧ e.All L ∧ e'.All L
   | .drop e l | .dot e l => l ∈ L ∧ e.All L
-  | .typ w | .tcon w => w.All L
+  | .typ w | .tcon w | .anyV _ w => w.All L
+  | .low e => e.All L
   | .seal e s => e.All L ∧ s.All L
   | .let_ e e' => e.All L ∧ e'.All L
   | .fn s e => s.All L ∧ e.All L

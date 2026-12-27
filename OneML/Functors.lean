@@ -20,6 +20,8 @@ inductive SigF where
   | func (l : String) (arg res rest : SigF)
   /-- `type l a`: a type constructor. These are the last abstract types of the signature, in order. -/
   | con (l : String) (rest : SigF)
+  /-- `l : 'a₁ … 'aₙ => w`: a polymorphic value. In `w`, `own i` is `'aᵢ`, and name 0 stands for the abstract types of the signature. -/
+  | val (l : String) (n : Nat) (w : WTy) (rest : SigF)
 deriving Repr
 
 inductive ExpF where
@@ -43,12 +45,18 @@ inductive ExpF where
   | ref (e : ExpF)
   /-- `type a => t` -/
   | tcon (t : WTy)
+  /-- `{include e; val l = e'}`, where `e'` is a value: the field has its most general type (rule G) -/
+  | extP (e : ExpF) (l : String) (e' : ExpF)
+  /-- a module with polymorphic fields where a small type is needed: an instance of each -/
+  | low (e : ExpF)
+  /-- some value of type `'a₁ … 'aₙ => w` -/
+  | anyV (n : Nat) (w : WTy)
 deriving Repr
 
 def ExpF.isValue : ExpF → Bool
   | var _ | int | bool | lam _ | emp | typ _ | fn _ _ | tcon _ => true
-  | ext e _ e' => e.isValue && e'.isValue
-  | drop e _ | dot e _ => e.isValue
+  | ext e _ e' | extP e _ e' => e.isValue && e'.isValue
+  | drop e _ | dot e _ | low e => e.isValue
   | _ => false
 
 /-- References to `a`: `{get : {} -> a; set : a -> {}}` -/
@@ -60,17 +68,20 @@ def sig : SigF → Sig
   | base s => s
   | func _ _ _ s => s.sig
   | con _ s => s.sig
+  | val _ _ _ s => s.sig
 
 def funLabels : SigF → List String
   | base _ => []
   | func l _ _ s => l :: s.funLabels
   | con l s => l :: s.funLabels
+  | val l _ _ s => l :: s.funLabels
 
 /-- One for each type constructor -/
 def conKinds : SigF → List Kind
   | base _ => []
   | func _ _ _ s => s.conKinds
   | con _ s => .con :: s.conKinds
+  | val _ _ _ s => s.conKinds
 
 def kinds (s : SigF) : List Kind := s.sig.kinds ++ s.conKinds
 
@@ -190,14 +201,19 @@ def funs (own : Nat → Ty) (Γ : Den) : SigF → Nat → Den
   | base _, _ => .nil
   | func l a b s, n => .field l (.fct a (.any b) Γ) (s.funs own Γ n)
   | con l s, n => .field l (.tc ((own n).appTy .bv)) (s.funs own Γ (n + 1))
+  | val l m w s, n => .field l (.poly (.anyV m w) Γ .nil) (s.funs own Γ n)
 
 /-- The type constructors only -/
 def consOf (own : Nat → Ty) : SigF → Nat → Den
   | base _, _ => .nil
   | func _ _ _ s, n => s.consOf own n
   | con l s, n => .field l (.tc ((own n).appTy .bv)) (s.consOf own (n + 1))
+  | val _ _ _ s, n => s.consOf own n
 
 end SigF
+
+/-- New constants, numbered from `k` -/
+def news (k n : Nat) : Nat → Ty := fun i => if i < n then .con (k + i) else .nil
 
 /-- `{type t₁ = own 0; …}` -/
 def typesOf (s : SigF) (own : Nat → Ty) : Den := mkMod (Sig.typeFields own s.sig.types 0 .nil) (s.consOf own s.sig.kinds.length)
@@ -228,16 +244,28 @@ def Call (F : Den) (K : List Kind) (a : Den) (ns : List Kind) (d : Den) : Prop :
   ∃ s e Γ, F = .fct s e Γ ∧ ∃ own p b, R.mat s K Γ a own ∧ SelfF s K Γ p ∧ R.has e (K ++ s.kinds) (.bind p Γ) ns b ∧
     d = b.subst (fill K.length s.kinds.length own)
 
-/-- Functor fields match if they can be called with any argument of the expected signature, and the result matches. A type constructor is given by its field. -/
-def MatFuns (K : List Kind) (Γ big : Den) (own : Nat → Ty) : SigF → Nat → Prop
+/-- `r'` has the fields `r`, and an instance of each polymorphic field that `p` chooses. -/
+def LowAt (K : List Kind) (p : String → Bool) (r : Ty) : Den → Ty → Prop
+  | .nil, r' => r' = r
+  | .field l d b, r' => if p l then ∃ t r₁, R.has (.low (.var 0)) K (.bind d .nil) [] (.sm t) ∧ LowAt K p r b r₁ ∧ r' = r₁.insert l t else LowAt K p r b r'
+  | _, _ => False
+
+/-- The fields that are matched as small fields: those that the signature names, and all others if there is a rest -/
+def SigF.lows (s : SigF) (l : String) : Bool := !s.funLabels.contains l && (s.sig.rest.isSome || s.sig.labels.contains l)
+
+/-- Functor fields match if they can be called with any argument of the expected signature, and the result matches. A type constructor is given by its field.
+A polymorphic value must have the type for new constants `'aᵢ`. -/
+def MatFuns (K : List Kind) (Γ m big : Den) (own : Nat → Ty) : SigF → Nat → Prop
   | .base _, _ => True
   | .func l a b s, n => (∃ F p ms d own, big.look l = some F ∧ a.WF ∧ b.WF ∧ SelfF a K Γ p ∧ Call R F (K ++ a.kinds) p ms d ∧
-      R.mat b (K ++ a.kinds ++ ms) (.bind p Γ) d own) ∧ MatFuns K Γ big own s n
-  | .con l s, n => (∃ b, big.look l = some (.tc b) ∧ own n = .lam b) ∧ MatFuns K Γ big own s (n + 1)
+      R.mat b (K ++ a.kinds ++ ms) (.bind p Γ) d own) ∧ MatFuns K Γ m big own s n
+  | .con l s, n => (∃ b, big.look l = some (.tc b) ∧ own n = .lam b) ∧ MatFuns K Γ m big own s (n + 1)
+  | .val l j w s, n => (∃ t, R.has (.low (.dot (.var 0) l)) (K ++ List.replicate j .ty) (.bind m .nil) [] (.sm t) ∧
+      w.Is (K ++ List.replicate j .ty) (envOf Γ) (news K.length j) t) ∧ MatFuns K Γ m big own s n
 
 def Step : Rel where
-  mat s K Γ d own := ∃ r big, d.IsMod r big ∧ s.sig.Match K (envOf Γ) (.rcd r) own ∧
-    (s.sig.rest.isSome → ∀ l ∈ big.labels, l ∈ s.funLabels) ∧ MatFuns R K (.bind (typesOf s own) Γ) big own s s.sig.kinds.length ∧
+  mat s K Γ d own := ∃ r big r', d.IsMod r big ∧ LowAt R K s.lows r big r' ∧ s.sig.Match K (envOf Γ) (.rcd r') own ∧
+    MatFuns R K (.bind (typesOf s own) Γ) d big own s s.sig.kinds.length ∧
     ∀ j, s.kinds.length ≤ j → own j = .nil
   has e K Γ ns d :=
     match e with
@@ -253,12 +281,17 @@ def Step : Rel where
     | .drop e l => ns = [] ∧ ∃ m r big ms, R.has e K Γ ms m ∧ m.IsMod r big ∧ m.WF K ∧
         ((∃ t r', r = r'.insert l t ∧ r'.WF K (.row (l :: big.labels)) ∧ t.WF K .ty ∧ d.IsMod r' big) ∨
           ((big.look l).isSome ∧ d.IsMod r (big.without l)))
-    | .dot e l => ns = [] ∧ ∃ m r big ms, R.has e K Γ ms m ∧ m.IsMod r big ∧ m.WF K ∧ ((∃ t, r.look l = some t ∧ d = .sm t) ∨ big.look l = some d)
+    | .dot e l => ns = [] ∧ ∃ m r big ms, R.has e K Γ ms m ∧ m.IsMod r big ∧ m.WF K ∧ ((∃ t, r.look l = some t ∧ d = .sm t) ∨
+        ∃ E, big.look l = some E ∧ ((∃ e Γ₀ a, E = .poly e Γ₀ a ∧ R.has e K Γ₀ [] d) ∨ ((∀ e Γ₀ a, E ≠ .poly e Γ₀ a) ∧ d = E)))
     | .typ w => ns = [] ∧ ∃ a, d = .sm (.typ a) ∧ w.Is K (envOf Γ) (fun _ => .nil) a ∧ a.WF K .ty
     | .seal e s => ns = s.kinds ∧ s.WF ∧ ∃ a own ms, R.has e K Γ ms a ∧ a.WF K ∧ R.mat s K Γ a own ∧ SelfF s K Γ d
     | .any s => ns = s.kinds ∧ s.WF ∧ SelfF s K Γ d
     | .ref e => ns = [] ∧ ∃ a ms, d = .sm (refT a) ∧ R.has e K Γ ms (.sm a) ∧ a.WF K .ty
     | .tcon w => ns = [] ∧ ∃ b, d = .tc b ∧ w.Is K (envOf Γ) (fun _ => .nil) b ∧ b.WF K .ty true
+    | .extP e l e' => ns = [] ∧ e'.isValue ∧ ∃ m r big a ms, R.has e K Γ ms m ∧ m.IsMod r big ∧ m.WF K ∧ r.WF K (.row (l :: big.labels)) ∧ l ∉ big.labels ∧
+        R.has e' K Γ [] a ∧ d.IsMod r (.field l (.poly e' Γ a) big)
+    | .low e => ns = [] ∧ ∃ m ms t, R.has e K Γ ms m ∧ m.WF K ∧ d = .sm t ∧ (m = .sm t ∨ ∃ r big r', m = .mod r big ∧ LowAt R K (fun _ => true) r big r' ∧ t = .rcd r')
+    | .anyV n w => ns = [] ∧ ∃ us t, (∀ i, i < n → (us i).WF K .ty) ∧ (∀ i, n ≤ i → us i = .nil) ∧ d = .sm t ∧ w.Is K (envOf Γ) us t ∧ t.WF K .ty
     | .fn s e => ns = [] ∧ d = .fct s e Γ ∧ s.WF ∧ ∃ p ms b, SelfF s K Γ p ∧ R.has e (K ++ s.kinds) (.bind p Γ) ms b
     | .let_ e e' =>
       if e.isValue then ∃ a, R.has e K Γ [] a ∧ R.has e' K (.bind (.poly e Γ a) Γ) ns d
@@ -305,11 +338,21 @@ include h
 theorem Call_mono {F : Den} {K : List Kind} {a : Den} {ns : List Kind} {d : Den} : Call R F K a ns d → Call R' F K a ns d :=
   fun ⟨s, e, Γ, e₁, own, p, b, h₁, h₂, h₃, h₄⟩ => ⟨s, e, Γ, e₁, own, p, b, h.2 _ _ _ _ _ h₁, h₂, h.1 _ _ _ _ _ h₃, h₄⟩
 
-theorem MatFuns_mono {K : List Kind} {Γ big : Den} {own : Nat → Ty} : ∀ {s : SigF} {n : Nat}, MatFuns R K Γ big own s n → MatFuns R' K Γ big own s n
+theorem LowAt_mono {K : List Kind} {p : String → Bool} {r : Ty} : ∀ {b : Den} {r' : Ty}, LowAt R K p r b r' → LowAt R' K p r b r'
+  | .nil, _, h' => h'
+  | .field l d b, r', h' => by
+    unfold LowAt at h' ⊢
+    split
+    · next hp => rw [ite_eq_left hp] at h'; obtain ⟨t, r₁, h₁, h₂, h₃⟩ := h'; exact ⟨t, r₁, h.1 _ _ _ _ _ h₁, LowAt_mono h₂, h₃⟩
+    · next hp => rw [ite_eq_right hp] at h'; exact LowAt_mono h'
+  | .sm _, _, h' | .tc _, _, h' | .mod _ _, _, h' | .fct _ _ _, _, h' | .poly _ _ _, _, h' | .bind _ _, _, h' => h'
+
+theorem MatFuns_mono {K : List Kind} {Γ m big : Den} {own : Nat → Ty} : ∀ {s : SigF} {n : Nat}, MatFuns R K Γ m big own s n → MatFuns R' K Γ m big own s n
   | .base _, _, _ => trivial
   | .func _ _ _ _, _, ⟨⟨F, p, ms, d, own, h₁, h₂, h₂', h₃, h₄, h₅⟩, h₆⟩ =>
     ⟨⟨F, p, ms, d, own, h₁, h₂, h₂', h₃, Call_mono h h₄, h.2 _ _ _ _ _ h₅⟩, MatFuns_mono h₆⟩
   | .con _ _, _, ⟨h₁, h₂⟩ => ⟨h₁, MatFuns_mono h₂⟩
+  | .val _ _ _ _, _, ⟨⟨t, h₁, h₁'⟩, h₂⟩ => ⟨⟨t, h.1 _ _ _ _ _ h₁, h₁'⟩, MatFuns_mono h₂⟩
 
 theorem Step_mono : (Step R).Le (Step R') := by
   constructor
@@ -330,7 +373,16 @@ theorem Step_mono : (Step R).Le (Step R') := by
       obtain ⟨h₁, m, r, big, a, ms, ms', h₂, h₃, h₄, h₅, h₆, h₇, h₈⟩ := hd
       exact ⟨h₁, m, r, big, a, ms, ms', h.1 _ _ _ _ _ h₂, h₃, h₄, h₅, h₆, h.1 _ _ _ _ _ h₇, h₈⟩
     | drop e l => obtain ⟨h₁, m, r, big, ms, h₂, h₃⟩ := hd; exact ⟨h₁, m, r, big, ms, h.1 _ _ _ _ _ h₂, h₃⟩
-    | dot e l => obtain ⟨h₁, m, r, big, ms, h₂, h₃⟩ := hd; exact ⟨h₁, m, r, big, ms, h.1 _ _ _ _ _ h₂, h₃⟩
+    | dot e l =>
+      obtain ⟨h₁, m, r, big, ms, h₂, h₃, h₄, h₅⟩ := hd
+      exact ⟨h₁, m, r, big, ms, h.1 _ _ _ _ _ h₂, h₃, h₄, h₅.imp id fun ⟨E, h₆, h₇⟩ => ⟨E, h₆, h₇.imp (fun ⟨e, Γ₀, a, h₈, h₉⟩ => ⟨e, Γ₀, a, h₈, h.1 _ _ _ _ _ h₉⟩) id⟩⟩
+    | extP e l e' =>
+      obtain ⟨h₁, hv, m, r, big, a, ms, h₂, h₃, h₄, h₅, h₆, h₇, h₈⟩ := hd
+      exact ⟨h₁, hv, m, r, big, a, ms, h.1 _ _ _ _ _ h₂, h₃, h₄, h₅, h₆, h.1 _ _ _ _ _ h₇, h₈⟩
+    | low e =>
+      obtain ⟨h₁, m, ms, t, h₂, h₃, h₄, h₅⟩ := hd
+      exact ⟨h₁, m, ms, t, h.1 _ _ _ _ _ h₂, h₃, h₄, h₅.imp id fun ⟨r, big, r', h₆, h₇, h₈⟩ => ⟨r, big, r', h₆, LowAt_mono h h₇, h₈⟩⟩
+    | anyV n w => exact hd
     | typ w => obtain ⟨h₁, a, h₂, h₃, h₄⟩ := hd; exact ⟨h₁, a, h₂, h₃, h₄⟩
     | tcon w => obtain ⟨h₁, a, h₂, h₃, h₄⟩ := hd; exact ⟨h₁, a, h₂, h₃, h₄⟩
     | «seal» e s =>
@@ -344,8 +396,8 @@ theorem Step_mono : (Step R).Le (Step R') := by
       split at hd
       · next hv => rw [ite_eq_left hv]; obtain ⟨a, h₁, h₂⟩ := hd; exact ⟨a, h.1 _ _ _ _ _ h₁, h.1 _ _ _ _ _ h₂⟩
       · next hv => rw [ite_eq_right hv]; obtain ⟨ms, a, ns', h₁, h₂, h₃⟩ := hd; exact ⟨ms, a, ns', h₁, h.1 _ _ _ _ _ h₂, h.1 _ _ _ _ _ h₃⟩
-  · intro s K Γ d own ⟨r, big, h₁, h₂, h₃, h₄, h₅⟩
-    exact ⟨r, big, h₁, h₂, h₃, MatFuns_mono h h₄, h₅⟩
+  · intro s K Γ d own ⟨r, big, r', h₁, h₂, h₃, h₄, h₅⟩
+    exact ⟨r, big, r', h₁, LowAt_mono h h₂, h₃, MatFuns_mono h h₄, h₅⟩
 
 end
 

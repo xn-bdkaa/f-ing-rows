@@ -254,7 +254,7 @@ theorem typeFields_subst {ps ps₂ : List Kind} {s' : Nat → Ty} (hs' : Repl ps
 theorem consOf_subst {ps ps₂ : List Kind} {s' : Nat → Ty} (hs' : Repl ps ps₂ s') {own : Nat → Ty} : ∀ (g : SigF) (n : Nat), (∀ m, m < g.conKinds.length → (own (n + m)).WF ps .con) →
     (g.consOf own n).subst s' = g.consOf (fun j => (own j).subst s') n
   | .base _, _, _ => rfl
-  | .func _ _ _ g, n, h => consOf_subst hs' g n h
+  | .func _ _ _ g, n, h | .val _ _ _ g, n, h => consOf_subst hs' g n h
   | .con l g, n, h => by
     simp only [SigF.consOf, Den.subst]
     rw [subst_appTy hs' (h := own n) (h 0 (by simp [SigF.conKinds])), consOf_subst hs' g (n + 1) fun m hm => by
@@ -263,7 +263,7 @@ theorem consOf_subst {ps ps₂ : List Kind} {s' : Nat → Ty} (hs' : Repl ps ps�
 theorem funs_subst {ps ps₂ : List Kind} {s' : Nat → Ty} (hs' : Repl ps ps₂ s') {own : Nat → Ty} {Γ₁ : Den} : ∀ (g : SigF) (n : Nat), (∀ m, m < g.conKinds.length → (own (n + m)).WF ps .con) →
     (g.funs own Γ₁ n).subst s' = g.funs (fun j => (own j).subst s') (Γ₁.subst s') n
   | .base _, _, _ => rfl
-  | .func l a b g, n, h => by simp only [SigF.funs, Den.subst, funs_subst hs' g n h]
+  | .func _ _ _ g, n, h | .val _ _ _ g, n, h => by simp only [SigF.funs, Den.subst, funs_subst hs' g n h]
   | .con l g, n, h => by
     simp only [SigF.funs, Den.subst]
     rw [subst_appTy hs' (h := own n) (h 0 (by simp [SigF.conKinds])), funs_subst hs' g (n + 1) fun m hm => by
@@ -352,10 +352,55 @@ theorem call_subst {F a d : Den} {ns : List Kind} (h : Call Subst F K a ns d) (h
           show ¬ K₂.length + g.kinds.length + j < K₂.length + g.kinds.length by omega, ite_false]
         congr 1; omega
 
-theorem funs_subst_mat {big : Den} (hs : Repl K K₂ s) (hΓ : Γ.WF K) (hb : big.WF K) : ∀ {own : Nat → Ty} {g : SigF} {n : Nat}, MatFuns Subst K Γ big own g n →
-    MatFuns Typing K₂ (Γ.subst s) (big.subst s) (fun j => (own j).subst s) g n
+theorem news_subst {k₂ : Nat} (j : Nat) : (fun i => (news K.length j i).subst (up K.length k₂ s)) = news k₂ j := funext fun i => by
+  unfold news; split
+  · exact up_new i
+  · rfl
+
+/-- Using a name or a field again -/
+theorem use_subst {E d : Den} {k₂ : Nat → Ty} (hk : ∀ {d : Den}, d.WF K → d.subst k₂ = d.subst s) (hE : E.WF K)
+    (h : (∃ e Γ₀ a, E = .poly e Γ₀ a ∧ (Typing.has e K₂ (Γ₀.subst s) [] (d.subst k₂))) ∨ ((∀ e Γ₀ a, E ≠ .poly e Γ₀ a) ∧ d = E)) :
+    (∃ e Γ₀ a, E.subst s = .poly e Γ₀ a ∧ Typing.has e K₂ Γ₀ [] (d.subst k₂)) ∨ ((∀ e Γ₀ a, E.subst s ≠ .poly e Γ₀ a) ∧ d.subst k₂ = E.subst s) := by
+  rcases h with ⟨e, Γ₀, a, rfl, h⟩ | ⟨h, rfl⟩
+  · exact .inl ⟨e, _, _, rfl, h⟩
+  · refine .inr ⟨fun e Γ₀ a h' => ?_, hk hE⟩
+    cases d <;> first | exact h _ _ _ rfl | cases h'
+
+theorem low_subst (hs : Repl K K₂ s) {p : String → Bool} {r : Ty} : ∀ {b : Den} {ls : List String} {r' : Ty}, b.WF K → (∀ l ∈ b.labels, l ∉ ls) → r.WF K (.row (b.labels ++ ls)) →
+    LowAt Subst K p r b r' → LowAt Typing K₂ p (r.subst s) (b.subst s) (r'.subst s)
+  | .nil, _, _, _, _, _, h => by rw [show _ = _ from h]; exact rfl
+  | .field l d b, ls, r', hw, hls, hr, h => by
+    simp only [Den.subst]; unfold LowAt at h ⊢; split at h
+    · next hp =>
+      rw [ite_eq_left hp]
+      obtain ⟨t, r₁, h₁, h₂, rfl⟩ := h
+      have hls' : ∀ l' ∈ b.labels, l' ∉ l :: ls := fun l' h' h => (List.mem_cons.mp h).elim (fun e => hw.1 (e ▸ h')) (hls l' (List.mem_cons_of_mem _ h'))
+      have hr' : r.WF K (.row (b.labels ++ l :: ls)) := hr.mono_row fun l' h => by simp only [Den.labels, List.mem_append, List.mem_cons] at h ⊢; rcases h with h | h | h <;> simp [h]
+      have h₃ := low_WF hw.2.2 hls' hr' (LowAt_mono subst_le h₂)
+      have hd : (Den.bind d .nil).WF K := ⟨hw.2.1, trivial⟩
+      have ht := typing_WF h₁.1 hd
+      rw [List.append_nil] at ht
+      have h₄ := h₁.2 K₂ s hs hd
+      rw [Den.subst_congr up_old (d := .sm t) ht] at h₄
+      exact ⟨_, _, h₄, low_subst hs hw.2.2 hls' hr' h₂, insert_subst s (look_of_WF h₃ List.mem_cons_self)⟩
+    · next hp => rw [ite_eq_right hp]; exact low_subst hs hw.2.2 (fun l' h' => hls l' (List.mem_cons_of_mem _ h')) (hr.mono_row fun l' h => List.mem_cons_of_mem _ h) h
+  | .sm _, _, _, _, _, _, h | .tc _, _, _, _, _, _, h | .mod _ _, _, _, _, _, _, h | .fct _ _ _, _, _, _, _, _, h | .poly _ _ _, _, _, _, _, _, h | .bind _ _, _, _, _, _, _, h => h.elim
+
+theorem funs_subst_mat {m₀ big : Den} (hs : Repl K K₂ s) (hΓ : Γ.WF K) (hm₀ : m₀.WF K) (hb : big.WF K) : ∀ {own : Nat → Ty} {g : SigF} {n : Nat}, MatFuns Subst K Γ m₀ big own g n →
+    MatFuns Typing K₂ (Γ.subst s) (m₀.subst s) (big.subst s) (fun j => (own j).subst s) g n
   | _, .base _, _, _ => trivial
-  | _, .con l g, _, ⟨⟨b, h₁, h₂⟩, h₃⟩ => ⟨⟨_, by rw [Den.look_subst, h₁]; rfl, by simp only [h₂]; rfl⟩, funs_subst_mat hs hΓ hb h₃⟩
+  | _, .con l g, _, ⟨⟨b, h₁, h₂⟩, h₃⟩ => ⟨⟨_, by rw [Den.look_subst, h₁]; rfl, by simp only [h₂]; rfl⟩, funs_subst_mat hs hΓ hm₀ hb h₃⟩
+  | _, .val l j w g, _, ⟨⟨t, h₁, h₂⟩, h₃⟩ => by
+    refine ⟨?_, funs_subst_mat hs hΓ hm₀ hb h₃⟩
+    have hs' := hs.up (List.replicate j .ty)
+    have hd : (Den.bind m₀ .nil).WF (K ++ List.replicate j .ty) := ⟨hm₀.weaken _, trivial⟩
+    have ht := typing_WF h₁.1 hd
+    rw [List.append_nil] at ht
+    have h₄ := h₁.2 _ _ hs' hd
+    rw [Den.subst_congr up_old (d := .sm t) ht, show (Den.bind m₀ .nil).subst _ = .bind (m₀.subst _) .nil from rfl, Den.subst_congr up_old hm₀] at h₄
+    have h₅ := Is_subst hs' (hΓ.weaken _) hs' (fun _ _ => rfl) (fun i => by unfold news; split; exact .inl ⟨_, rfl⟩; exact .inr ⟨.row [], trivial⟩) w (k := .ty) ht h₂
+    rw [news_subst, Den.subst_congr up_old hΓ] at h₅
+    exact ⟨_, h₄, h₅⟩
   | _, .func l a b g, _, ⟨⟨F, p, ms, d, own, h₁, ha, hb', h₂, h₃, h₄⟩, h₅⟩ => by
     have hF := Den.look_WF hb h₁
     have hp : p.WF (K ++ a.kinds) := h₂.choose_spec.2.2
@@ -365,7 +410,7 @@ theorem funs_subst_mat {big : Den} (hs : Repl K K₂ s) (hΓ : Γ.WF K) (hb : bi
     have h₆ := call_subst h₃ (hF.weaken _) hp hs'
     rw [Den.subst_congr up_old hF] at h₆
     have h₇ := h₄.2 _ _ (hs'.up ms) ⟨hp.weaken _, (hΓ.weaken _).weaken _⟩ hb' hd
-    refine ⟨⟨_, _, ms, _, fun j => (own j).subst (up (K ++ a.kinds).length (K₂ ++ a.kinds).length (up K.length K₂.length s)), by rw [Den.look_subst, h₁]; rfl, ha, hb', SelfF_subst hs hΓ ha h₂, h₆, ?_⟩, funs_subst_mat hs hΓ hb h₅⟩
+    refine ⟨⟨_, _, ms, _, fun j => (own j).subst (up (K ++ a.kinds).length (K₂ ++ a.kinds).length (up K.length K₂.length s)), by rw [Den.look_subst, h₁]; rfl, ha, hb', SelfF_subst hs hΓ ha h₂, h₆, ?_⟩, funs_subst_mat hs hΓ hm₀ hb h₅⟩
     rwa [Den.subst, Den.subst_congr (fun i hi => up_old i hi) hp,
       Den.subst_congr (fun i hi => (up_old i (by simp; omega)).trans (up_old i hi)) hΓ] at h₇
 
@@ -383,10 +428,7 @@ theorem subst_step : (Step Subst).Le Subst := by
       obtain ⟨rfl, E, h₁, h₂⟩ := h
       have hE := Den.get_WF hΓ h₁
       refine ⟨rfl, _, by rw [get_subst, h₁]; rfl, ?_⟩
-      rcases h₂ with ⟨e, Γ₀, a, rfl, h₃⟩ | ⟨h₃, rfl⟩
-      · exact .inl ⟨e, _, _, rfl, h₃.2 K₂ s hs hE.1⟩
-      · refine .inr ⟨fun e Γ₀ a h => ?_, old (ns := []) hE⟩
-        cases d <;> first | exact h₃ _ _ _ rfl | cases h
+      exact use_subst (fun h => old (ns := []) h) hE (h₂.imp (fun ⟨e, Γ₀, a, h₃, h₄⟩ => ⟨e, Γ₀, a, h₃, h₄.2 K₂ s hs (by subst h₃; exact hE.1)⟩) id)
     | int => obtain ⟨rfl, rfl⟩ := h; exact ⟨rfl, rfl⟩
     | bool => obtain ⟨rfl, rfl⟩ := h; exact ⟨rfl, rfl⟩
     | emp => obtain ⟨rfl, rfl⟩ := h; exact ⟨rfl, rfl⟩
@@ -434,11 +476,36 @@ theorem subst_step : (Step Subst).Le Subst := by
       obtain ⟨rfl, m, r, big, ms, h₁, hm, hwm, hd⟩ := h
       have h₃ := h₁.2 K₂ s hs hΓ
       rw [old (ns := []) hwm] at h₃
-      rw [old (ns := []) (by simpa using hw)]
       refine ⟨rfl, _, _, _, ms, h₃, Den.isMod_subst s hm, Den.subst_WF hs hwm, ?_⟩
-      rcases hd with ⟨t, h₅, rfl⟩ | h₅
-      · exact .inl ⟨_, Ty.look_subst hs (hm.wf.mp hwm).1 h₅, rfl⟩
-      · exact .inr (by rw [Den.look_subst, h₅]; rfl)
+      rcases hd with ⟨t, h₅, rfl⟩ | ⟨E, h₅, h₆⟩
+      · exact .inl ⟨_, Ty.look_subst hs (hm.wf.mp hwm).1 h₅, by rw [old (ns := []) (by simpa using hw)]; rfl⟩
+      · have hE := Den.look_WF (hm.wf.mp hwm).2 h₅
+        exact .inr ⟨_, by rw [Den.look_subst, h₅]; rfl, use_subst (fun h => old (ns := []) h) hE (h₆.imp (fun ⟨e, Γ₀, a, h₃, h₄⟩ => ⟨e, Γ₀, a, h₃, h₄.2 K₂ s hs (by subst h₃; exact hE.1)⟩) id)⟩
+    | extP e l e' =>
+      obtain ⟨rfl, hv, m, r, big, a, ms, h₁, hm, hwm, hr, hl, h₂, hd⟩ := h
+      have h₃ := h₁.2 K₂ s hs hΓ
+      have h₄ := h₂.2 K₂ s hs hΓ
+      have ha : a.WF K := by have := typing_WF h₂.1 hΓ; simpa using this
+      rw [old (ns := []) hwm] at h₃
+      rw [old (ns := []) ha] at h₄
+      rw [old (ns := []) (by simpa using hw)]
+      exact ⟨rfl, hv, _, _, _, _, ms, h₃, Den.isMod_subst s hm, Den.subst_WF hs hwm, by rw [Den.subst_labels]; exact Ty.subst_WF hs hr,
+        by rw [Den.subst_labels]; exact hl, h₄, Den.isMod_subst s hd⟩
+    | low e =>
+      obtain ⟨rfl, m, ms, t, h₁, hwm, rfl, h₂⟩ := h
+      have h₃ := h₁.2 K₂ s hs hΓ
+      rw [old (ns := []) hwm] at h₃
+      rw [old (ns := []) (by simpa using hw)]
+      refine ⟨rfl, _, ms, _, h₃, Den.subst_WF hs hwm, rfl, ?_⟩
+      rcases h₂ with rfl | ⟨r, big, r', rfl, h₄, rfl⟩
+      · exact .inl rfl
+      · exact .inr ⟨_, _, _, rfl, low_subst hs hwm.2 (ls := []) (by simp) (by rw [List.append_nil]; exact hwm.1) h₄, rfl⟩
+    | anyV n w =>
+      obtain ⟨rfl, us, t, h₁, h₂, rfl, h₃, ht⟩ := h
+      refine ⟨rfl, _, _, fun i hi => Ty.subst_WF hs (h₁ i hi), fun i hi => by rw [h₂ i hi]; rfl, by simp only [Den.subst, oldt ht], Is_subst hs hΓ hs (fun _ _ => rfl) (fun i => ?_) w (k := .ty) ht h₃, Ty.subst_WF hs ht⟩
+      by_cases hi : i < n
+      · exact .inr ⟨_, h₁ i hi⟩
+      · rw [h₂ i (Nat.le_of_not_lt hi)]; exact .inr ⟨.row [], trivial⟩
     | typ w =>
       obtain ⟨rfl, a, rfl, h₁, ha⟩ := h
       exact ⟨rfl, a.subst s, by simp only [Den.subst, Ty.subst, oldt ha],
@@ -489,15 +556,15 @@ theorem subst_step : (Step Subst).Le Subst := by
     have hle : Subst.Le Sound := ⟨fun e K Γ ns d h => typing_sound.1 _ _ _ _ _ h.1, fun s K Γ d own h => h.1⟩
     refine ⟨mat_sound ((Step_mono hle).2 _ _ _ _ _ h), fun K₂ s hs hΓ hg ha => typing_intro.2 _ _ _ _ _ ?_⟩
     have hfit := (mat_sound ((Step_mono hle).2 _ _ _ _ _ h)).2.1 ha
-    obtain ⟨r, big, h₁, h₂, h₃, h₄, h₅⟩ := h
+    obtain ⟨r, big, r', h₁, h₃, h₂, h₄, h₅⟩ := h
     have hw := h₁.wf.mp ha
-    have hwr : r.WF K (.row []) := hw.1.mono_row (by simp)
+    have hwr : r'.WF K (.row []) := low_WF' hw.2 hw.1 (LowAt_mono subst_le h₃)
     have hof : OwnFine K own := fun j => by
       cases hj : g.kinds[j]? with
       | none => rw [h₅ j (List.getElem?_eq_none_iff.mp hj)]; exact .inr ⟨.row [], trivial⟩
       | some k => exact .inr ⟨k, hfit j k hj⟩
-    refine ⟨_, _, Den.isMod_subst s h₁, Match_subst hs hΓ hg.1 hof hwr h₂, by rw [Den.subst_labels]; exact h₃, ?_, fun j hj => by simp only [h₅ j hj]; rfl⟩
-    have := funs_subst_mat (Γ := .bind (typesOf g own) Γ) hs ⟨typesOf_WF hg hfit, hΓ⟩ hw.2 h₄
+    refine ⟨_, _, _, Den.isMod_subst s h₁, low_subst hs hw.2 (ls := []) (by simp) (by rw [List.append_nil]; exact hw.1) h₃, Match_subst hs hΓ hg.1 hof hwr h₂, ?_, fun j hj => by simp only [h₅ j hj]; rfl⟩
+    have := funs_subst_mat (Γ := .bind (typesOf g own) Γ) hs ⟨typesOf_WF hg hfit, hΓ⟩ ha hw.2 h₄
     rwa [Den.subst, typesOf_subst hg hs hfit] at this
 
 end
