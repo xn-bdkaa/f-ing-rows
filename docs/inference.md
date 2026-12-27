@@ -142,7 +142,7 @@ An answer is valid if it keeps what the members have in common: the kind, the sc
 
 The scheme can be read off the overlay because it asks finitely many questions (`finite_questions`).
 
-We have not found this way to prove principal types elsewhere (five searches and Hindley's proof, 2026-12-27). Hindley [1969] goes through Robinson's unification, the dual notion. The survey of
+**Corrected 2026-12-27:** the idea is known. Cousot (*Types as abstract interpretations*, POPL 1997, §12 and §13) defines the principal type as the least general generalisation of all monotypes and proves it exact, with unifiers; Simon (PLDI 2014) does this with rows. Ours is a direct proof, without unifiers, for a larger language. Hindley [1969] goes through Robinson's unification, the dual notion. The survey of
 anti-unification by Cerna and Kutsia [2023] does not mention types of programs as an application. The nearest use found: Gelain, Vasconcellos, Camarão, Ribeiro [2015] compute types of overloaded symbols by anti-unification of their definitions' types (search summary only).
 
 ### Functors as values
@@ -254,6 +254,9 @@ Added 2026-12-27:
 | Wand, 1987, corrigendum 1988 *(announcement read)* | program 2: adding or replacing a field, no principal type (found by Ohori) | – |
 | Gaster, Jones, 1996 *(read in part)* | lacks constraints, sound and complete inference: rule B in substance | modules, abstract types |
 
+| Cousot, 1997 *(§11 to §13 read)*; Simon, 2014 *(read in part)* | principal type = generalisation of all monotypes; for records with rows (Simon) | modules, abstract types; a proof without unifiers |
+| Aponte, 1993 *(main parts of the report read)* | Standard ML's structures typed with Rémy's rows; principal signatures by unification | types and values in structures; rows in the language: what a signature does not name is lost |
+
 **What we may claim**, as far as we found: the first principal types result for a language where modules are ordinary records, a function on modules needs no
 signature, and hidden types travel through inferred rests. Also: a proof, machine-checked, of a kind of statement that Russo and Vivien et al.
 leave as conjectures (for our language, not theirs).
@@ -261,6 +264,7 @@ leave as conjectures (for our language, not theirs).
 **What we may not claim.**
 * That program 5 can be solved, or the type with `α : Ω → Ω`: both are in Dreyer and Blume. What is left: it works by first-order unification, within System Fω.
 * Machine-checked principality for rows as such (Garrigue), or inference with extensible records (Wand, Rémy, Gaster and Jones).
+* That a principal type is the generalisation of all types (Cousot). Typing modules with rows as such (Aponte).
 * Program 2 (Wand, Ohori), and that signatures must be stable under replacement (Tofte).
 * That rows are not enough, as a phenomenon (Tang et al., Theorems 5.4 and 6.2: with inference, rows do replace record subtyping if no record type is to the left of two arrows; program 1 has one there). Ours is the instance for inference and for 1ML's suggestion.
 

@@ -8,9 +8,9 @@ In 1ML, modules are records, functors are functions, and one language replaces t
 programs have several types and no best one. The main cause named by its author is that fields of a record may be dropped silently, and the suggested remedy is row
 polymorphism, where a function on records says "and other fields". We ask whether the remedy works. Alone it does not: a function of two lines has two types, and no
 type with rows covers both. We then give a few rules on where fields may be dropped, added, replaced and included, under which every typable
-program has a principal type, also with abstract types, signatures with an unknown rest, and functors that make new types. The proof that it exists uses no unification. It takes all typings of
-a program, overlays them, and shows that every instance of the overlay is a typing. In the same way, every functor gets a principal signature, which is found once, where the functor is defined, and stays right when hidden types become known. An algorithm with first-order unification computes the principal type, and always stops, so typing is decidable. Typable programs are also shown not to go wrong, also with references. All results are mechanized in Lean 4.
-A prototype, a modification of Rossberg's, runs his prelude and examples unchanged under these rules, and accepts two programs whose failure he had marked as a known limit.
+program has a principal type, also with abstract types, signatures with an unknown rest, and functors that make new types. The proof that it exists starts from an observation of Cousot: a principal type is the least general generalisation of all
+types of a program. We overlay all typings, and show directly, without unification, that every instance of the overlay is a typing. In the same way, every functor gets a principal signature, which is found once, where the functor is defined, and stays right when hidden types become known. An algorithm with first-order unification computes the principal type, and always stops, so typing is decidable. Typable programs are also shown not to go wrong, also with references. All results are mechanized in Lean 4.
+A prototype, a modification of Rossberg's, runs his prelude and examples unchanged under these rules, and accepts two lines in his own files that were commented out, because the implementation could not type them.
 
 ## 1. Introduction
 
@@ -52,8 +52,8 @@ affect programs that write their signatures, and most of what they cost is one w
 
 * Five small programs without a principal type, in a language with rows. For the first we prove that rows do not help (§2).
 * A language with modules as records, abstract types, signatures with a rest, and functors as values, and rules under which every typable program has a **principal type** (§3, §4).
-* A proof of this by *overlaying* all typings of a program (§5). It has no unification in it. One induction covers rows, abstract types and functors. We have not found this way to
-  prove principal types elsewhere.
+* A direct proof of this, by *overlaying* all typings of a program (§5). That a principal type is the generalisation of all types is known [Cousot 1997]. What we add is an induction that shows that typings are closed under overlays, without unification, for
+  rows, abstract types and functors at once.
 * An answer to a problem of Dreyer and Blume [2007]: a functor that hides a type and leaves another open has no principal type in ML. They considered letting the open type be a
   function of the hidden one, and gave it up since it seemed to need higher-order unification. We show that it does not (§4.3).
 * Principal signatures for functors: a definition can be replaced by a signature, once, for all later calls. This includes functors that return functors, since the signatures stay right when hidden types become known (§5.3).
@@ -70,7 +70,7 @@ record, as in 1ML, and which has rests.
 
 **1. A function on records, as an argument.** This is `both` above.
 
-> **Theorem 1** (`no_best_type`). Let `σ` be a small type, with type variables and rests, such that `h x` is typable for `x : σ → int`. Then there are no two instances of `σ → int` such that one
+> **Theorem 1** (`no_best_type`). In the language of this section, where fields can be dropped at every use, let `σ` be a small type, with type variables and rests, such that `h x` is typable for `x : σ → int`. Then there are no two instances of `σ → int` such that one
 > can be applied to `{}` and the other can be the type of a function that needs `b`.
 
 The reason is short. Since `σ → int` fits `{b : int} → int`, the record `{b : int}` fits `σ`, so `σ` is a closed record type: a rest would have to be part of `{b : int}`, for all its
@@ -78,6 +78,8 @@ instances. If `σ` has the field `b`, then so do all its instances, and `{}` doe
 
 How far rows can stand in for subtyping has been studied by Tang et al. [2023], for simply typed calculi. If no record type is to the left of two arrows, then uses of record subtyping can be erased, and inference with rows makes up for them (their Theorem 6.2). In the type of `h`, `{b : int}` is to the left of two arrows, so
 our program is just beyond this limit. Without the limit, no translation that changes only the types of a program replaces record subtyping by row and presence polymorphism (their Theorem 5.4). Their question is what can be encoded; ours is whether there is a best type, in a language that keeps subtyping.
+
+The theorem is about the language *before* the rules of §3. Rule A removes the problem, not the theorem: under it, `h x` accepts only functions on `{b : int}`, and `both` has a best type.
 
 **2. Adding a field that may be there already.**
 
@@ -97,6 +99,7 @@ g = fun x => {include x; z = y}
 
 Is `y` the outer one, or a field of `x`? Here nothing fails: `g` has two types because it has two meanings. In a straightforward implementation, ours at first, it depends on
 whether something earlier in the program has revealed that `x` has a `y`. Rossberg expected `include` to be a difficulty for rows.
+This program is of another kind than the others. In our formal language names are resolved before typing, so it is excluded by assumption, and not by a theorem.
 
 **4. A rest that is not all of the rest.** Let `F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}`, and apply it to `{a = 1; b = 2}`. If the rest is `{a; b}`, the result's `g` has both fields, and
 `f` needs both. If it is only `{a}`, then `f` can be applied to `{a = 1}`, but `g.b` is lost.
@@ -134,6 +137,15 @@ signatures by matching. So `r.b` still works for any record with a `b`, through 
 function on `{b : int}` into something else. The second half of the rule is necessary: `fun x => {a = (x : {b : int} -> int); b = x}` is program 1 with a written type.
 
 *Rule C* says that names are resolved before types are known. In the formal language, names are resolved, so this rule is an assumption of our theorem and not a part of it.
+
+**Other ways.** Each rule could be replaced by a stronger type system or a cleverer inference.
+
+* *For A:* types that say "`b`, or nothing", with variables for the presence of a field [Rémy 1989], might type program 1, if the type of `h` has them too. Types become larger, and rows with presence still do not replace all of subtyping [Tang et al. 2023]. With unions and intersections, subtyping can be kept [Dolan and Mycroft 2017; Parreaux and Chau 2022]. We do not
+  know how that would go with abstract types and signature matching.
+* *For B:* with scoped labels [Leijen 2005], a field can always be added, and a record may have the same label twice, the older one hidden. For modules we would not want this: a hidden type component could be the only name of an abstract type.
+* *For C:* inference could wait until the type of `x` is known. Omnidirectional inference [O'Brien et al. 2025] does so for overloaded labels of nominal records. It would have to be extended to names that come into scope.
+
+We chose rules that a programmer can check by looking at the program, and that keep inference first-order.
 
 What the rules exclude can be written differently. If two branches of a conditional return records with different fields, a type has to be written. If a function on `{}` is to be
 passed where one on `{b : int}` is expected, it has to be wrapped.
@@ -228,7 +240,9 @@ scopes for unknowns, matching with several kinds of unknowns at once, open types
 
 ### 5.1 The overlay
 
-Take all typings of the program at once. They form a family `(dᵢ)`, possibly infinite. Now *overlay* them: where all members agree, keep what they have in common, and where they differ, put an unknown. Unknowns are the same if the
+That a principal type can be seen as a generalisation of *all* types of a program is an observation of Cousot [1997]: his principal type is, by definition, the least general generalisation of the set of its monotypes, and what has to be shown is that nothing is lost.
+
+So take all typings of the program at once. They form a family `(dᵢ)`, possibly infinite. Now *overlay* them: where all members agree, keep what they have in common, and where they differ, put an unknown. Unknowns are the same if the
 members differ in the same way.
 
 ```
@@ -261,7 +275,7 @@ The proof of Lemma 3 is by induction over the typing rules, for whole families o
   answer is about types that mention the parameters and the new types `β`, while `φ` is about types where they have been filled in. The answer for the body is: *whatever `φ` gives for the filled-in types*, `u = φ⟨tᵢ[θᵢ]⟩`, read as a type
   in the scope of the body. It is `λβ. u` again. That this answer is valid, and that filling in the parameters gives back `φ⟨dᵢ⟩`, is the main lemma (`merge_subst`).
 
-The induction needs no case for unknowns, substitutions or their composition, since there are none in the rules. We think the method may be of use elsewhere. It applies when types are first-order terms with a well-behaved theory of equality, and when the typing rules use *equality* between guessed types, not an
+The induction needs no case for unknowns, substitutions or their composition, since there are none in the rules. We think that this way of proving it may be of use elsewhere. It applies when types are first-order terms with a well-behaved theory of equality, and when the typing rules use *equality* between guessed types, not an
 order. What it does not give is an algorithm; that is §5.4.
 
 ### 5.3 Principal signatures
@@ -331,7 +345,7 @@ The table shows the number of unknowns made for a chain of functors, where each 
 | bodies inferred at every call | 14 | 66 | 278 | 1130 | not run |
 | with signatures | 6 | 10 | 14 | 18 | 26 |
 
-The same happens for functors that make types, functors in modules, and functors that use a variable whose type is not known yet. Still, this is not an algorithm for a compiler. In the formalization every name carries a copy of its environment, so environments, and with them the running time, grow about threefold with every `let`, also with signatures. And in `let x = e in e'`, `e` is
+The same happens for functors that make types, functors in modules, and functors that use a variable whose type is not known yet. We have no bound on the running time. A good bound cannot be expected in the worst case, since typability is complete for exponential time already for ML's `let` [Mairson 1990]. The table counts unknowns, not time. Still, this is not an algorithm for a compiler. In the formalization every name carries a copy of its environment, so environments, and with them the running time, grow about threefold with every `let`, also with signatures. And in `let x = e in e'`, `e` is
 inferred about twice, so the cost doubles with the depth of `let` within `e`. Both are matters of representation, but we have not removed them.
 
 ## 6. Typable programs do not go wrong
@@ -397,21 +411,29 @@ of open types in program 5, only by programs generated for that purpose. Two rea
 [2007] have a sound and complete algorithm for functors, sealing and the value restriction, checked by hand; modules are second-class, and there are no rows. Vivien et al. [2024] add functions on first-class modules to OCaml. The signature is written, and principality is
 "just a conjecture for the moment". Makholm and Wells [2005] infer principal typings for first-class mixin modules with row variables. They have no type components, and say that more work is needed to add them.
 
+The first to type modules with rows was Aponte [1993]. She represents the structures of Standard ML by Rémy's extensible record types, turns signature matching and sharing into unification, and obtains principal signatures. Parameters of functors have written signatures, and what a signature does not name is lost at a call; types and values inside structures are left out. The rows
+are a means for checking there. Here they are in the language, and stand for the rest of a module.
+
 **Inference with rows and subtyping.** Rows are due to Wand [1987]. In his system adding a field may also replace one, and principal types fail (program 2). Rémy [1989] regains them by saying of every label whether it is present. Harper and Pierce [1991] have predicates on rows, without inference; from these Gaster and Jones [1996] make
 "lacks" constraints, with inference that is sound and complete and finds principal types. Our kinds of rests, and rule B, are theirs in substance. Garrigue [2010, 2015] proves principality for ML with structural polymorphism in Coq; there are no
 modules. Rémy's presence variables can say "`b`, or nothing", and might do without a part of rule A, though not all of it: with rows, they do not replace full record subtyping either [Tang et al. 2023]. Types also become larger. MLsub [Dolan and Mycroft 2017] and MLstruct [Parreaux and Chau 2022] keep subtyping and have principal types, by adding unions and intersections (and, in MLstruct, negations). They have no abstract
 types or functors. Tang et al. [2023] show how far rows and presence can replace subtyping (§2).
 
-**Keeping principality.** FreezeML [Emrich et al. 2020] and the omnidirectional inference of O'Brien, Rémy and Scherer [2025] recover principal types for first-class polymorphism and overloading. The latter delays decisions until enough is known. It might replace our rules B
-and C, where we ask the programmer to decide.
+**Keeping principality.** FreezeML [Emrich et al. 2020] and the omnidirectional inference of O'Brien, Rémy and Scherer [2025] recover principal types for first-class polymorphism and overloading. The latter delays decisions until enough is known. Its records are nominal; of row polymorphism it says that it "does not threaten principality". Waiting in this way might replace our rule C (§3).
 
-**Principal types without unification.** Hindley's proof [1969] rests on Robinson's unification: the principal type of an application is found from the most general common *instance* of two types. We take the least general *generalisation* of all types. Both notions are
-old, and dual. We have looked for proofs of principality by generalisation, and found none. Anti-unification has been used *in* type inference. In System CT [Camarão and Figueiredo 1999], as described by Gelain et al. [2015], the principal type of an overloaded symbol
-is *defined* as the least general generalisation of the types of its definitions. Gelain et al. treat the branches of a function on GADTs in this way, and say that the result need not be principal. There, the family is a finite set of types that are already inferred. Here, it is the set of all typings of a program, and what has to be shown is that its generalisation is a typing.
+**Principal types as generalisations.** Cousot [1997] derives type systems as abstractions of a semantics. In his account, Hindley's principal type of a program is by definition the least general generalisation of the set of its monotypes, and it is principal because the abstraction is exact: the set of its instances is the set we started from. This is the view that §5 starts from.
+His proof of exactness, for a language of functions, integers and recursion, goes by rewriting to a formula with most general unifiers, which is then the algorithm. Simon [2014] uses the same view for records with rows, where it gives an inference that is optimal in a precise sense, again with unifiers. Neither has modules or abstract types. Ours proves exactness without unifiers, as a closure property of the typing rules, for a language where the generalisation also has to
+respect kinds of rows and scopes of abstract types; and the algorithm is a separate matter (§5.4).
+
+Hindley's own proof [1969] rests on Robinson's unification: the principal type of an application is found from the most general common *instance* of two types, the dual notion. Generalisation is also used to *compute* types. In System CT [Camarão and Figueiredo 1999], as described by Gelain et al. [2015], the principal type of an overloaded symbol
+is defined as the least general generalisation of the types of its definitions. Gelain et al. treat the branches of a function on GADTs in this way, and say that the result need not be principal. There, the family is a finite set of types that are already inferred.
 
 **Principal signatures.** Tofte [1994] proves that signature expressions have principal signatures, in a language with higher-order functors that follows Standard ML. The signatures are written, not found; there are no types and no functor calls, and the question is which structures a signature forces to be shared. But one difficulty is the same as in §5.3. Functor
 signatures occur inside signatures, where the context is not fully known yet. So he asks of a principal signature that it covers all elaborations *also when names of the context have been replaced* (his Definition 8), and proves that elaboration is stable under such replacements (his Theorem 5.1), as we do for typing. He remarks that principality is not preserved in this way in
 Standard ML, and designs his rules so that it is. Our Theorem 5 is the counterpart for signatures of functor *bodies*, with open types that may depend on hidden ones. Theorem 7 has no counterpart there, as far as we see: it says that for our schemes the stronger demand follows from the weaker one.
+
+**What we searched.** Three of our claims rest on not having found earlier work: that the problem of Dreyer and Blume needs only first-order unification (§4.3), Theorem 7, and the combination of rows, abstract types and functors as values in Theorem 2. We looked on 26 and 27 December 2026, by web searches and in the
+lists of citing papers at Semantic Scholar, by title, for Dreyer and Blume [2007], both papers on 1ML, Tofte [1994] and Cousot [1997]. Such lists are incomplete.
 
 ## 10. Conclusion
 
@@ -421,7 +443,9 @@ no signatures, abstract types pass through, and every program has a best type.
 ## References
 
 * A. Ahmed, D. Dreyer, A. Rossberg. *State-dependent representation independence.* POPL 2009, 340–353.
+* M. V. Aponte. *Extending record typing to type parametric modules with sharing.* POPL 1993, 465–478.
 * C. Camarão, L. Figueiredo. *Type inference for overloading without restrictions, declarations or annotations.* FLOPS 1999, LNCS 1722, 37–52.
+* P. Cousot. *Types as abstract interpretations.* POPL 1997, 316–331.
 * S. Dolan, A. Mycroft. *Polymorphism, subtyping, and type inference in MLsub.* POPL 2017, 60–72.
 * D. Dreyer, M. Blume. *Principal type schemes for modular programs.* ESOP 2007, LNCS 4421, 441–457.
 * F. Emrich, S. Lindley, J. Stolarek, J. Cheney, J. Coates. *FreezeML: complete and easy type inference for first-class polymorphism.* PLDI 2020, 423–437.
@@ -431,8 +455,10 @@ no signatures, abstract types pass through, and every program has a best type.
 * A. Gelain, C. Vasconcellos, C. Camarão, R. Ribeiro. *Type inference for GADTs and anti-unification.* SBLP 2015, LNCS 9325, 16–30.
 * R. Harper, B. Pierce. *A record calculus based on symmetric concatenation.* POPL 1991, 131–142.
 * R. Hindley. *The principal type-scheme of an object in combinatory logic.* Transactions of the AMS 146, 1969, 29–60.
+* D. Leijen. *Extensible records with scoped labels.* Trends in Functional Programming, 2005.
+* H. Mairson. *Deciding ML typability is complete for deterministic exponential time.* POPL 1990, 382–401.
 * H. Makholm, J. Wells. *Type inference, principal typings, and let-polymorphism for first-class mixin modules.* ICFP 2005, 156–167.
-* A. O'Brien, D. Rémy, G. Scherer. *Omnidirectional type inference for ML: principality any way.* arXiv 2511.10343, 2025.
+* A. O'Brien, D. Rémy, G. Scherer. *Omnidirectional type inference for ML: principality any way.* arXiv 2511.10343, 2025 (version 3, 2026).
 * L. Parreaux, C. Y. Chau. *MLstruct: principal type inference in a Boolean algebra of structural types.* Proc. ACM Program. Lang. 6 (OOPSLA2), 2022, article 141.
 * G. Plotkin. *A note on inductive generalization.* Machine Intelligence 5, 1970, 153–163.
 * D. Rémy. *Type checking records and variants in a natural extension of ML.* POPL 1989, 77–88.
@@ -441,6 +467,7 @@ no signatures, abstract types pass through, and every program has a best type.
 * A. Rossberg. *1ML – core and modules united (F-ing first-class modules).* ICFP 2015, 35–47.
 * A. Rossberg. *1ML – core and modules united.* Journal of Functional Programming 28, e22, 2018.
 * C. Russo. *Types for modules.* PhD thesis, University of Edinburgh, 1998 (ECS-LFCS-98-389). Also: Electronic Notes in Theoretical Computer Science 60, 2003.
+* A. Simon. *Optimal inference of fields in row-polymorphic records.* PLDI 2014, 100–111.
 * W. Tang, D. Hillerström, J. McKinna, M. Steuwer, O. Dardha, R. Fu, S. Lindley. *Structural subtyping as parametric polymorphism.* Proc. ACM Program. Lang. 7 (OOPSLA2), 2023, article 260.
 * M. Tofte. *Principal signatures for higher-order program modules.* Journal of Functional Programming 4(3), 1994, 285–335.
 * S. Vivien, D. Rémy, T. Refis, G. Scherer. *On the design and implementation of modular explicits.* OCaml workshop, 2024.

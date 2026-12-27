@@ -61,7 +61,7 @@ The language has modules as records, abstract types, signatures with a rest, fun
 polymorphic `let` and references. What is marked "proved" is proved in Lean, without `sorry`.
 
 :::claim "proved" "Every typable program has a principal type"
-The proof does not use unification. It overlays _all_ types of a program, and shows that every
+The proof overlays _all_ types of a program, an idea of Cousot's (1997), and shows directly, without unification, that every
 instance of the overlay is a type of it. `principalTypesF`.
 :::
 

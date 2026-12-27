@@ -72,7 +72,11 @@ his logical relation coincides with contextual equivalence. All is mechanized. O
 rows can be hidden and that their choice has no effect. Coherence by a logical relation has been shown, also in Coq, for calculi with
 disjoint intersection types [Bi et al. 2018], where the ambiguity comes from merging values.
 
-*To our knowledge, no other system has variables for the remaining components of ML signatures with abstract types.*
+**Rows for checking modules.** Aponte [1993] represents the structures and signatures of Standard ML by Rémy's extensible record types, and turns signature
+matching and sharing into unification. Her rows are a means of checking: programs cannot name the rest of a structure, and a functor's result does
+not keep it.
+
+*To our knowledge, no other system lets programs name the remaining components of ML signatures with abstract types.*
 
 ## 10. Limits and future work
 

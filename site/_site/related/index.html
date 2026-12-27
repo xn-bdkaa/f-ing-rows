@@ -116,8 +116,11 @@
     --verso-code-hover-bg-color: #eeeeee;
 }
 </style><link rel="stylesheet" href="-verso-data/katex/katex.css"/><script defer="defer" src="-verso-data/katex/katex.js"></script><script defer="defer" src="-verso-data/katex/math.js"></script><link rel="stylesheet" href="static/style.css"/></head><body><header class="site-header"><div class="inner"><a class="brand" href=".">F-ing Rows</a><nav class="top" role="navigation"><ol><li><a href="tour/">Tour</a></li><li><a href="semantics/">Calculus</a></li><li><a href="results/">Results</a></li><li><a href="inference/">Type Inference</a></li><li><a href="related/">Related Work</a></li></ol></nav></div></header><main class="inner"><article><h1>Related Work</h1><p>To our knowledge, no published work gives ML signatures with abstract types row variables. The
-closest systems have rows without abstract types, or ML modules without rows.</p><section><h2>The closest</h2><ul><li><p><strong>Rossberg, Russo, Dreyer: F-ing Modules</strong> (TLDI 2010, JFP 2014). Our base. ML modules as System Fω,
-with abstract types in an outer quantifier. It covers more than our fragment.</p></li><li><p><strong>Rossberg: 1ML</strong> (ICFP 2015, JFP 2018). Modules as ordinary values. It names row polymorphism as
+closest systems have rows without abstract types, ML modules without rows, or rows only inside the checker.</p><section><h2>The closest</h2><ul><li><p><strong>Rossberg, Russo, Dreyer: F-ing Modules</strong> (TLDI 2010, JFP 2014). Our base. ML modules as System Fω,
+with abstract types in an outer quantifier. It covers more than our fragment.</p></li><li><p><strong>Aponte: <a href="https://inria.hal.science/inria-00074768">Extending Record Typing to Type Parametric Modules with Sharing</a></strong>
+(POPL 1993). Standard ML's structures and signatures as record types with rows, so that matching
+becomes unification. Programs have no row variables, and a functor still loses what its
+signature does not name.</p></li><li><p><strong>Rossberg: 1ML</strong> (ICFP 2015, JFP 2018). Modules as ordinary values. It names row polymorphism as
 future work, to make type inference complete; <a href="inference/">this</a> is what we found. It stays decidable by splitting types into small
 and large, a two-level version of our idea.</p></li><li><p><strong>Harper, Lillibridge</strong> (POPL 1994); <strong>Lillibridge: Translucent Sums</strong> (thesis, 1997). Matching is
 undecidable once signatures can be abstracted. Our proof carries Lillibridge's encoding of
@@ -138,7 +141,8 @@ name as further work.</p></li></ul><details class="more"><summary>Type inference
 restriction, for modules that are not values. Our fifth problem is theirs.</p></li><li><p><strong>Russo: Types for Modules</strong> (thesis, 1998). Inference with higher-order and first-class modules. A function on
 modules names a signature. The proofs are left as future work.</p></li><li><p><strong>Tofte: Principal Signatures for Higher-Order Program Modules</strong> (JFP 1994). For written signatures, without types.
 That they must stay right when hidden names become known is his point; we show it for signatures that are inferred.</p></li><li><p><strong>Wand</strong> (LICS 1987, corrigendum 1988) and <strong>Gaster, Jones</strong> (1996). Adding or replacing a field: the problem, and
-the "lacks" constraints behind our second rule.</p></li><li><p><strong>Garrigue: A Certified Implementation of ML with Structural Polymorphism and Recursive Types</strong> (MSCS 2015).
+the "lacks" constraints behind our second rule.</p></li><li><p><strong>Cousot: Types as Abstract Interpretations</strong> (POPL 1997). A principal type is the common generalisation of all types
+of a program. Our proof starts from this, and shows it without unification.</p></li><li><p><strong>Garrigue: A Certified Implementation of ML with Structural Polymorphism and Recursive Types</strong> (MSCS 2015).
 Machine-checked principal types for objects and variants, without modules.</p></li><li><p><strong>Vivien, Rémy, Refis, Scherer: Modular Explicits</strong> (2024). Functions on first-class modules in OCaml. The signature is
 written, and principal types are a conjecture.</p></li></ul></details><details class="more"><summary>Limits of rows</summary><p><strong>Tang and others: <a href="https://arxiv.org/abs/2304.08267">Structural Subtyping as Parametric Polymorphism</a></strong>
 (OOPSLA 2023). Rows cannot replace subtyping in full. This is why we keep both.</p></details><details class="more"><summary>Theories of rows</summary><ul><li><p><strong>Morris, McKinna: Rows by Any Other Name</strong> (POPL 2019). Rose: a general theory of rows, translated to

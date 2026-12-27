@@ -27,7 +27,7 @@ Read for this check: Blaudeau's thesis (§2.4, §4.5, ch. 6 and 7), Mackay et al
 Mackay et al. POPL 2020, DeYoung et al., Toohey et al. (the last five: introduction and a search for our terms).
 Not obtained: Shao 1999, Leijen 2005 in full, *Zippers* (POPL 2025).
 
-**Verdict.** No paper found has row variables over ML signature components. The gap is narrower than we wrote:
+**Verdict.** No paper found has row variables over ML signature components *in the language* (for rows as a means of checking modules, see Aponte 1993 below, found 2026-12-27). The gap is narrower than we wrote:
 one neighbour, Blaudeau's thesis, is closer than anything listed before, and in one respect goes further than we do.
 
 | Our claim | Closest work | What is left as ours |
@@ -83,6 +83,12 @@ disjoint intersection types. Records only: no modules, no existentials.
 
 **White. *Girard's paradox in OCaml modules*** ([code](https://github.com/lpw25/girards-paradox)). Unrestricted abstract
 module types also type a program of the absurd type.
+
+**Aponte. *Extending Record Typing to Type Parametric Modules with Sharing.* POPL 1993; INRIA report RR-1905** *(report: introduction, §1, §6.2 to §7 and the
+type rules read, 2026-12-27)*. Missed until now, and must be cited. She represents Standard ML's structures and signatures by Rémy's extensible record types, with row
+variables, and turns matching and sharing into unification. Principal signatures follow. The rows are a means of checking. A signature written by the user has no row
+variable, and the type of a functor's result does not depend on what matching drops: the lost components stay lost. Value and type components are left
+out. So "rows for ML modules" as such is hers; row variables in signatures, for keeping and hiding the rest, next to abstract types, are not.
 
 ## 1. The F-ing / 1ML line (the base of this design)
 

@@ -148,7 +148,8 @@ that you may not see". In OCaml, an abstract module type cannot be included next
 back, without seeing the rest.</p><details class="more"><summary>What we ran</summary><p>The OCaml programs on OCaml 5.5.2, with <code>include X  include F (X)</code> for <code>include functor F</code>. In
 OCaml, the hidden part can go in a submodule of its own, if every wrapper takes its signature as an
 extra argument. The row versions are tests of the Lean elaborator.</p></details></section><section><h2>The answer</h2><ul><li><p>A functor can pass through components it does not know: <code>∀ρ</code>.</p></li><li><p>A signature can hide <em>which</em> components exist, while the implementation still uses them: <code>∃ρ</code>.</p></li><li><p>ML's abstract types work as before, also inside a row.</p></li></ul><p>It is an extension of F-ing modules (Rossberg, Russo, Dreyer) and elaborates to plain System Fω. To
-our knowledge, no published system combines rows with ML signatures that have abstract types.</p></section><section><h2>What is known about it</h2><p>Machine-checked in Lean 4: accepted programs have well-typed translations, checking always
+our knowledge, no published system lets ML signatures with abstract types have row variables. (Aponte used rows
+to <em>check</em> modules in 1993; programs could not name the rest.)</p></section><section><h2>What is known about it</h2><p>Machine-checked in Lean 4: accepted programs have well-typed translations, checking always
 terminates, and hidden types and rows cannot be observed. One restriction makes checking
 terminate: when signatures are compared, a row may not contain row-polymorphic functors, unless
 annotated. Without any such restriction, subtyping is undecidable.</p><p>The main limits: the checker may reject programs that the specification allows, and the core

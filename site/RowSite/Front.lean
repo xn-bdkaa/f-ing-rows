@@ -94,7 +94,8 @@ extra argument. The row versions are tests of the Lean elaborator.
 - ML's abstract types work as before, also inside a row.
 
 It is an extension of F-ing modules (Rossberg, Russo, Dreyer) and elaborates to plain System Fω. To
-our knowledge, no published system combines rows with ML signatures that have abstract types.
+our knowledge, no published system lets ML signatures with abstract types have row variables. (Aponte used rows
+to _check_ modules in 1993; programs could not name the rest.)
 
 # What is known about it
 

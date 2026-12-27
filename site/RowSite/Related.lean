@@ -5,12 +5,17 @@ open Verso Genre Blog
 #doc (Page) "Related Work" =>
 
 To our knowledge, no published work gives ML signatures with abstract types row variables. The
-closest systems have rows without abstract types, or ML modules without rows.
+closest systems have rows without abstract types, ML modules without rows, or rows only inside the checker.
 
 # The closest
 
 - *Rossberg, Russo, Dreyer: F-ing Modules* (TLDI 2010, JFP 2014). Our base. ML modules as System Fω,
   with abstract types in an outer quantifier. It covers more than our fragment.
+
+- *Aponte: [Extending Record Typing to Type Parametric Modules with Sharing](https://inria.hal.science/inria-00074768)*
+  (POPL 1993). Standard ML's structures and signatures as record types with rows, so that matching
+  becomes unification. Programs have no row variables, and a functor still loses what its
+  signature does not name.
 
 - *Rossberg: 1ML* (ICFP 2015, JFP 2018). Modules as ordinary values. It names row polymorphism as
   future work, to make type inference complete; [this](inference/) is what we found. It stays decidable by splitting types into small
@@ -54,6 +59,8 @@ closest systems have rows without abstract types, or ML modules without rows.
   That they must stay right when hidden names become known is his point; we show it for signatures that are inferred.
 - *Wand* (LICS 1987, corrigendum 1988) and *Gaster, Jones* (1996). Adding or replacing a field: the problem, and
   the "lacks" constraints behind our second rule.
+- *Cousot: Types as Abstract Interpretations* (POPL 1997). A principal type is the common generalisation of all types
+  of a program. Our proof starts from this, and shows it without unification.
 - *Garrigue: A Certified Implementation of ML with Structural Polymorphism and Recursive Types* (MSCS 2015).
   Machine-checked principal types for objects and variants, without modules.
 - *Vivien, Rémy, Refis, Scherer: Modular Explicits* (2024). Functions on first-class modules in OCaml. The signature is
