@@ -68,7 +68,7 @@ This is a type of System Fω. `C.f C.M.v` uses `α = λβ. β`, a call that need
 This observation is not very encouraging, though, since it only seems to lead us back to the need for higher-order unification." They turn to
 another construct, types that exist before they are defined, which leaves System Fω.
 
-**It does not need higher-order unification.** That is our observation; we have not found it elsewhere (searched 2026-12-26). It follows from combining it with
+**It does not need higher-order unification.** That it is so for calls that choose `α` again is our observation; we have not found it elsewhere (searched 2026-12-26). The step from `u` to `λβ. u` itself is Miller's *raising* (1992, Theorem 5.1). It follows from combining it with
 their own first idea, that every call of a functor chooses its open types again. Then `α` is used at one place only, `α β` with the new
 `β`, and inference does not have to guess functions on types: the unknown is generalised together with the parameters and new types that are in scope where it arises, and each call replaces it by a
 fresh ordinary unknown `u`, which may mention `β`. When `u` is solved, `α = λβ. u`. In the rules this is one line: each call may use another type of the body.

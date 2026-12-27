@@ -64,8 +64,8 @@ For these the parameter needs an annotation, `(X : {... large \ total})`, and th
 * A language with modules as records, and rules under which every typable program has a **principal type** (§3, §4).
 * A direct proof of this, by *overlaying* all typings of a program (§5). That a principal type is the generalisation of all types is known [Cousot 1997]. What we add is an induction that shows that typings are closed under overlays, without unification, for
   rows, abstract types and functors at once.
-* An answer to a problem of Dreyer and Blume [2007]: a functor that hides a type and leaves another open has no principal type in ML. They considered letting the open type be a
-  function of the hidden one, and gave it up since it seemed to need higher-order unification. We show that it does not (§4.3).
+* An answer to a problem of Dreyer and Blume [2007]: a functor that hides a type and leaves another open has no principal type in ML. They solve it with a type system
+  outside System Fω, after setting aside a simpler type because it seemed to need higher-order unification. We show that the simpler type works, with first-order unification (§4.3).
 * Principal signatures for functors: a definition can be replaced by a signature, found once, for all later calls, also when hidden types become known (§5.3).
 * Rests that may hold everything a module can have, with a proof that a functor with such a rest needs to be checked only where it is defined (§5.4).
 * An algorithm that computes the principal type, or tells that there is none, and always stops; so typing is decidable (§5.5).
@@ -243,10 +243,10 @@ G : ∀α : Ω → Ω. int → ∃β. {M : {t : [= β]; v : β}; f : α β → �
 ```
 
 Dreyer and Blume considered this type, and turned to a type system outside System Fω instead: "This observation is not very encouraging, though, since it only seems to lead us back to the need for higher-order
-unification" [2007, §1.2]. Unifying types that contain `α β` would indeed be that. But if every call chooses `α` again, which is their own first idea, then a call needs `α β` only for *its* `β`. Inference uses an ordinary unknown `u`
-for it, and `u` may mention `β`. When `u` is known, `α` is `λβ. u`. Our prototype does this, and its checker for the System Fω output accepts the result. The same choice, `λβ. u`, will appear in the proof.
+unification" [2007, §1.2]. If one `α` had to serve several calls, this would be right: they give the example `α(int) = int` and `α(bool) = bool`, where `α` must be the identity. But if every call chooses `α` again, which is their own first idea, then a call needs `α β` only for *its* `β`, a new constant. Such equations are harmless. Inference can use an ordinary unknown `u`
+instead of `α β`, where `u` may mention `β`, and when `u` is known, `α` is `λβ. u`. That the two problems have the same solutions is known: going from `u` to `α` is *raising* [Miller 1992, Theorem 5.1]. What we add is that calls that choose again never need more than this, so that the type above, with ordinary quantifiers, is enough. Our prototype does this, and its checker for the System Fω output accepts the result. The same choice, `λβ. u`, will appear in the proof.
 
-One of their examples is still rejected: an open type that arises *before* the abstract type that it should mention. Standard ML rejects it too.
+One of their examples is still rejected: an open type that arises *before* the abstract type that it should mention. Standard ML rejects it too; their system accepts it.
 
 **A functor type** `(X : S) → S′` as a field of a signature stands for a functor whose body is some module of signature `S′`, about which nothing else is known. This needs no further rules. A functor *matches*
 `(X : S) → S′` if it can be called with a parameter of signature `S`, and the result matches `S′`.
@@ -459,7 +459,7 @@ of open types in program 5, only by programs generated for that purpose. Two rea
 
 ## 9. Related work
 
-**Inference with modules.** Russo's thesis [1998, ch. 8] has an algorithm for ML with higher-order and first-class modules, which keeps track of scopes by quantifier prefixes. Soundness and completeness are stated, and their
+**Inference with modules.** Russo's thesis [1998, ch. 8] has an algorithm for ML with higher-order and first-class modules, which keeps track of scopes by quantifier prefixes, in "a first-order variant of Miller's more general algorithm" [1992]. Unknowns with scopes are used in the same way here (§5.5). Every binding is generalised there, also if it is not a value, so a functor never leaves a type open and program 5 does not arise. Soundness and completeness are stated, and their
 "verification is left to future work"; for first-class modules he conjectures "that every typable expression has a principal type". Modules are packed and unpacked with a signature, so that a function on modules always names one. Dreyer and Blume
 [2007] have a sound and complete algorithm for functors, sealing and the value restriction, checked by hand; modules are second-class, and there are no rows. Vivien et al. [2024] add functions on first-class modules to OCaml. The signature is written, and principality is
 "just a conjecture for the moment". Makholm and Wells [2005] infer principal typings for first-class mixin modules with row variables. They have no type components, and say that more work is needed to add them.
@@ -468,7 +468,7 @@ The first to type modules with rows was Aponte [1993]. She represents the struct
 are a means for checking there. Here they are in the language, and stand for the rest of a module.
 
 **Applicative functors.** Leroy [1995] lets a functor give equal types for equal arguments. Biswas [1995] expresses the dependency by type variables of higher kind, and Russo [1998] uses them for hidden types as well. Shao [1999] obtains such functors by sealing with a transparent signature, as we do (§4.5). Rossberg et al. [2014] take "applicative" to mean "pure", and show what the sharing of types can break;
-1ML follows them. What we add is only that such functors do not disturb inference.
+1ML follows them. Matching has to find such type functions, but only from equations of a simple form, which Russo shows to be Miller's patterns, with at most one solution. In our version there is nothing to find, since the programmer writes the function. What we add is only that such functors do not disturb inference.
 
 **Inference with rows and subtyping.** Rows are due to Wand [1987]. In his system adding a field may also replace one, and principal types fail (program 2). Rémy [1989] regains them by saying of every label whether it is present. Harper and Pierce [1991] have predicates on rows, without inference; from these Gaster and Jones [1996] make
 "lacks" constraints, with inference that is sound and complete and finds principal types. Our kinds of rests, and rule B, are theirs in substance. Garrigue [2010, 2015] proves principality for ML with structural polymorphism in Coq; there are no
@@ -488,7 +488,7 @@ is defined as the least general generalisation of the types of its definitions. 
 signatures occur inside signatures, where the context is not fully known yet. So he asks of a principal signature that it covers all elaborations *also when names of the context have been replaced* (his Definition 8), and proves that elaboration is stable under such replacements (his Theorem 5.1), as we do for typing. He remarks that principality is not preserved in this way in
 Standard ML, and designs his rules so that it is. Our Theorem A.1 is the counterpart for signatures of functor *bodies*, with open types that may depend on hidden ones. Theorem 5 has no counterpart there, as far as we see: it says that for our schemes the stronger demand follows from the weaker one.
 
-**What we searched.** Three of our claims rest on not having found earlier work: that the problem of Dreyer and Blume needs only first-order unification (§4.3), Theorem 5, and the combination of rows, abstract types and functors as values in Theorem 2. We looked on 26 and 27 December 2026, by web searches and in the
+**What we searched.** Three of our claims rest on not having found earlier work: that the problem of Dreyer and Blume can be solved within System Fω and with first-order unification (§4.3), Theorem 5, and the combination of rows, abstract types and functors as values in Theorem 2. We looked on 26 and 27 December 2026, by web searches and in the
 lists of citing papers at Semantic Scholar, by title, for Dreyer and Blume [2007], both papers on 1ML, Tofte [1994] and Cousot [1997]; and in the lists of publications by Dreyer and by Blume at Crossref. Such lists are incomplete.
 
 ## 10. Conclusion
@@ -533,6 +533,7 @@ So functors may return functors, and be fields of modules, and calls of all of t
 * X. Leroy. *Applicative functors and fully transparent higher-order modules.* POPL 1995, 142–153.
 * H. Mairson. *Deciding ML typability is complete for deterministic exponential time.* POPL 1990, 382–401.
 * H. Makholm, J. Wells. *Type inference, principal typings, and let-polymorphism for first-class mixin modules.* ICFP 2005, 156–167.
+* D. Miller. *Unification under a mixed prefix.* Journal of Symbolic Computation 14, 1992, 321–358.
 * A. O'Brien, D. Rémy, G. Scherer. *Omnidirectional type inference for ML: principality any way.* arXiv 2511.10343, 2025 (version 3, 2026).
 * L. Parreaux, C. Y. Chau. *MLstruct: principal type inference in a Boolean algebra of structural types.* Proc. ACM Program. Lang. 6 (OOPSLA2), 2022, article 141.
 * G. Plotkin. *A note on inductive generalization.* Machine Intelligence 5, 1970, 153–163.
