@@ -45,7 +45,8 @@ For [`paper.md`](paper.md), by section: where the claims are in the Lean develop
 | `δ : κ̄` | `Subst2.WitSpec` (`SubW.lean`), `Tail2.FitsK` (`Wf2.lean`) |
 | Fig. 2 | `SubWH`, `ASubWH`; Theorem 3.1: `SubW.trans`, `SubW.subst` |
 | Fig. 3 | `DeclM`, `DeclB` with `wfRel` (`Decl2.lean`, `SubWSound.lean`); remainder: `rowWit`, `Row2.rem`; "determines": `Sig2.detVars` |
-| Theorems 3.2, 3.3 | `DeclM.det` (for `exactRel`), `DeclM.ok` |
+| Theorems 3.2, 3.3 | `DeclM.unique` (`Unique.lean`; before, only for exact subtyping: `DeclM.det`), `DeclM.ok` |
+| The place of the remainder | `Sig2.rowRoot`, `pathMin` (`Match2.lean`) |
 | Operations | `ASig2.ext`, `ASig2.override`, `ASig2.close` |
 | Fig. 4 | `Sig2.tr` (`Translate2.lean`); substitution: `Sig2.tr_subst` |
 | Theorem 3.4 | `elabModule_typed`, `elabModule_declW` |
@@ -96,7 +97,9 @@ Machine definitions checked against Pierce (POPL 1992), Definitions 7.1–7.5.
 | The table, and annotations at callers | `RealExamplesTests.lean`, "What a row of level 0 may contain" |
 | No loop | `TermLoop.piece_level`, `TermLoop.not_subXH` |
 | The measure | `mvec`, `muS`, `Sig2.cn`, `Sig2.bn`, `Sig2.ssz`; the steps: `mvec_level`, `mvec_bn`, `mvec_size` |
-| Theorem 5.1 | `subtypeB`, `elabModule` are definitions; `subtypeB_complete`, `subtypeB_soundW`; the guard is in `Interp.fns` |
+| Theorem 5.1 | `subtypeB` is a definition; `subtypeB_complete`, `subtypeB_soundW`; the guard is in `Interp.fns` |
+| Theorem 5.2 | `elabModule`, `elabModule_complete` |
+| Eta-expansion for functor arguments; `W` | `RealExamplesTests.lean`, "What the comparisons of functors do, and do not" |
 | The checker with exact rows only | `subTW`, `subTD` (`StratRowsW.lean`, `StratRowsWEq.lean`) |
 | A halting machine is rejected | `stops_accepted` and the `#guard` after it (`Undecidable.lean`) |
 
@@ -176,3 +179,18 @@ Machine definitions checked against Pierce (POPL 1992), Definitions 7.1–7.5.
 
 * The concrete syntax is for the paper. Lean has abstract syntax only.
 * Results of `with` and `where row` on signatures are put into normal form in Lean. No rule depends on it.
+
+## References and the review of 2026-12-27
+
+The paper was reviewed against the Lean files by a reader who did not know the history. Five statements were false and are corrected; no proof was wrong.
+
+* *Stability under substitution* (3.1) and "free row variables stand for plain rows" (§5.1): only for plain rows. Applications put other rows there. The consequence, that typing is not stable under inlining, is now in §5.4, with a test.
+* *"Application is not restricted and needs no search"*: true for the rows of the applied functor, not for functors inside the argument.
+* *`Counted` is not a `MIDDLEWARE` "because it returns more"*: that is no reason; only the lacks constraint is.
+* *The test of §6.4* was described as more than it is: two shapes, hand-written lists, and the checker itself as the judge of what is solvable. Cases where a bound itself works are sampled, 1 in 40 and 1 in 30 (`Archive/InterpBrute.lean`).
+* *The exact remainder* with several roots: the place is fixed by `Sig2.rowRoot`.
+
+New in Lean: a module has at most one signature by the full rules (`DeclM.unique`); before, the paper had a condition.
+
+*Bibliography.* Titles, venues and pages were looked up at Crossref, except: Wand 1987, Reynolds 1983, Lillibridge 1997, Russo 1998 and Gaster and Jones 1996 (from our other lists), and the two at ECOOP (titles checked at Dagstuhl). Fisher and Mitchell is cited for what the abstract of the 1996 report *Classes = Objects + Data Abstraction* says, as found by a search; the report itself was not obtained. It should be read before the
+paper is final, as should Rémy's *Programming objects with ML-ART* (TACS 1994), which has existential types and records in one language and is not cited yet. Rossberg's OCaml version of the loop (§4.1) has no reference.

@@ -189,6 +189,43 @@ def onCarry (r : RowE) : SigE2 := .fct [] "H" (carry r) (carry r)
 #guard !ok (.seal Timed₂ (onCarry ["serve"]))
 #guard ok (.seal (mw [("ρ", { lacks := ["serve"], lv := 1 })] (some "ρ")) (onCarry ["serve"]))
 
+/-! ### What the comparisons of functors do, and do not (review of 2026-12-27) -/
+
+/-- Middleware for handlers without a `count` -/
+def mwNoCount : SigE2 := mwSig [("ρ", ["serve", "count"])] (some "ρ")
+-- `Counted` is one: that it returns more does not matter, only that it refuses a `count` does
+#guard ok (.seal Counted mwNoCount)
+/-- `Compose` for such middleware, applied to `Counted`, `Timed` and `My` -/
+def composeNoCount (more : List BindE2) : Bool :=
+  let r : List (String × RowE) := [("ρ", ["serve", "count"])]
+  ok (.struct (binds ([.module "My" My, .module "Compose" (compose r (some "ρ")), .module "Counted" Counted, .module "Timed" Timed₂,
+    .module "C" (.app ["Compose"] ["Counted"]), .module "D" (.app ["C"] ["Timed"]), .module "R" (.app ["D"] ["My"])] ++ more)))
+-- `metrics` passes through, and the new `count` is forgotten
+#guard composeNoCount [.val "m" (.path ["R", "Outer", "metrics"])] && !composeNoCount [.val "c" (.path ["R", "Outer", "count"])]
+
+-- An application compares functors if the argument has functors: `P (F : (H : CARRY) → CARRY)` does not take `Timed`, but its eta-expansion.
+def takesOnCarry (e : List BindE2) (f : String) : Bool :=
+  ok (.struct (binds ([.module "P" (.fct [] "F" (onCarry ["serve"]) (.struct .nil)), .module "Timed" Timed₂] ++ e ++ [.module "R" (.app ["P"] [f])])))
+#guard !takesOnCarry [] "Timed" && takesOnCarry [.module "E" (.fct [] "H" (carry ["serve"]) (.app ["Timed"] ["H"]))] "E"
+
+/-- `functor W [ρ # {serve}] (X : {serve, ..ρ}) = struct structure L = Timed :> (H : {serve, ..ρ}) → {serve, ..ρ} end` -/
+def Wrap : ModE2 :=
+  let s : SigE2 := .decls (decls [serveD]) (some "ρ")
+  .fct openMw "X" s (.struct (binds [.module "L" (.seal (.path ["Timed"]) (.fct [] "H" s s))]))
+-- Typing is not stable under inlining: applied to a handler that carries middleware, `W` gives what `Timed :> (H : CARRY) → CARRY` does not.
+#guard ok (.struct (binds [.module "Timed" Timed₂, .module "W" Wrap,
+  .module "A" (.struct (binds [.val "serve" (.lam "r" .int (.path ["r"])), .module "M" Timed₂])),
+  .module "R" (.app ["W"] ["A"]), .module "Q" (.seal (.path ["R", "L"]) (onCarry ["serve"]))]))
+
+/-- `functor F [ρ] (X : sig structure a : sig ..ρ end; structure b : sig ..ρ end end)`, applied to structures with the components `p` and `q` -/
+def twoRoots (p q : List String) : Bool :=
+  let st (l : List String) : ModE2 := .struct (binds (l.map fun x => .val x (.lit 1)))
+  ok (.struct (binds [.module "F" (.fct [("ρ", ([] : List Label))] "X" (.decls (decls [.module "a" (.decls .nil (some "ρ")),
+      .module "b" (.decls .nil (some "ρ"))]) none) (.path ["X", "a"])),
+    .module "A" (.struct (binds [.module "a" (st p), .module "b" (st q)])), .module "R" (.app ["F"] ["A"])]))
+-- The remainder is taken at the first place.
+#guard twoRoots ["x"] ["x"] && twoRoots ["x"] ["x", "y"] && !twoRoots ["x", "y"] ["x"]
+
 /-! ### What a row of level 0 may contain (`docs/paper.md`)
 
 `Timed` is sealed with `(H : E) → E`, where `E` is `serve` and one more component, which `ρ` has to stand for. -/
