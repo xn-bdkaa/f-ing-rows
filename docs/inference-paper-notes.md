@@ -26,6 +26,6 @@ Done, or answered:
 * *N4, anti-unification.* The survey does not mention type inference, contrary to the review. But the claim was wrong for another reason: **Cousot 1997** defines the principal type as the generalisation of all monotypes, and Simon 2014 does so with rows. Corrected in the abstract, §1, §5.1 and §9. What is left as ours: the proof without unifiers, and the language.
 * *N7, omnidirectional inference, version 3.* It is about overloaded labels of *nominal* records, and calls row polymorphism robust and orthogonal. No change to rule C, but it is discussed as an alternative (§3).
 * *N1, theorem numbers:* the same in the published version.
-* *N2, N5, N6:* no earlier work found. One paragraph on the scope of the search instead of three footnotes (end of §9). New from the citing papers: **Aponte 1993**, modules typed with rows (§9).
+* *N2, N5, N6:* no earlier work found. For N5 also by title in the publications of Dreyer (102) and Blume (56) at Crossref: no follow-up to the 2007 paper. For N2 one search on "exact rows", without a useful result. One paragraph on the scope of the search instead of three footnotes (end of §9). New from the citing papers: **Aponte 1993**, modules typed with rows (§9).
 * *Weaknesses 1, 2, 3, 5, 7:* edited as proposed. 7: only one of the two lines is marked as an error, in the section on incompleteness of `paper.1ml`; the one in `test.1ml` is only commented out.
 * *Leijen 2005:* cited (§3). Known from its abstract and from others.

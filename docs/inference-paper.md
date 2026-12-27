@@ -433,7 +433,7 @@ signatures occur inside signatures, where the context is not fully known yet. So
 Standard ML, and designs his rules so that it is. Our Theorem 5 is the counterpart for signatures of functor *bodies*, with open types that may depend on hidden ones. Theorem 7 has no counterpart there, as far as we see: it says that for our schemes the stronger demand follows from the weaker one.
 
 **What we searched.** Three of our claims rest on not having found earlier work: that the problem of Dreyer and Blume needs only first-order unification (§4.3), Theorem 7, and the combination of rows, abstract types and functors as values in Theorem 2. We looked on 26 and 27 December 2026, by web searches and in the
-lists of citing papers at Semantic Scholar, by title, for Dreyer and Blume [2007], both papers on 1ML, Tofte [1994] and Cousot [1997]. Such lists are incomplete.
+lists of citing papers at Semantic Scholar, by title, for Dreyer and Blume [2007], both papers on 1ML, Tofte [1994] and Cousot [1997]; and in the lists of publications by Dreyer and by Blume at Crossref. Such lists are incomplete.
 
 ## 10. Conclusion
 
