@@ -26,7 +26,7 @@ def unks : Den → List Nat
   | .mod r b => r.unks ++ b.unks
   | .fct _ _ Γ => Γ.unks
   | .poly _ Γ a => Γ.unks ++ a.unks
-  | .nil => []
+  | .nil | .tail _ => []
   | .bind d Γ => d.unks ++ Γ.unks
   | .field _ d b => d.unks ++ b.unks
 
@@ -36,7 +36,7 @@ def belowB (n : Nat) : Den → Bool
   | .mod r b => r.belowB n && b.belowB n
   | .fct _ _ Γ => Γ.belowB n
   | .poly _ Γ a => Γ.belowB n && a.belowB n
-  | .nil => true
+  | .nil | .tail _ => true
   | .bind d Γ => d.belowB n && Γ.belowB n
   | .field _ d b => d.belowB n && b.belowB n
 
@@ -46,7 +46,7 @@ theorem low_iff {n : Nat} : ∀ {d : Den}, d.Low n ↔ ∀ i ∈ d.unks, i < n
   | .mod _ b => by simp only [Low, unks, List.mem_append, or_imp, forall_and, low_iff (d := b)]
   | .fct _ _ Γ => low_iff (d := Γ)
   | .poly _ Γ a => by simp only [Low, unks, List.mem_append, or_imp, forall_and, low_iff (d := Γ), low_iff (d := a)]
-  | .nil => by simp [Low, unks]
+  | .nil | .tail _ => by simp [Low, unks]
   | .bind d Γ => by simp only [Low, unks, List.mem_append, or_imp, forall_and, low_iff (d := d), low_iff (d := Γ)]
   | .field _ d b => by simp only [Low, unks, List.mem_append, or_imp, forall_and, low_iff (d := d), low_iff (d := b)]
 
@@ -60,7 +60,7 @@ theorem below_of_fill {θ : Nat → Ty} {n : Nat} : ∀ {d : Den}, (d.fillIn θ)
   | .poly _ Γ a, h => by
     have h₁ := below_of_fill (d := Γ) h.1; have h₂ := below_of_fill (d := a) h.2
     exact ⟨by simp [belowB, h₁.1, h₂.1], fun i hi => (List.mem_append.mp hi).elim (h₁.2 i) (h₂.2 i)⟩
-  | .nil, _ => ⟨rfl, by simp [unks]⟩
+  | .nil, _ | .tail _, _ => ⟨rfl, by simp [unks]⟩
   | .bind d Γ, h => by
     have h₁ := below_of_fill (d := d) h.1; have h₂ := below_of_fill (d := Γ) h.2
     exact ⟨by simp [belowB, h₁.1, h₂.1], fun i hi => (List.mem_append.mp hi).elim (h₁.2 i) (h₂.2 i)⟩
@@ -75,7 +75,7 @@ theorem unk_info {U : Unks} {K : List Kind} {k : Nat} : ∀ {d : Den}, d.PW U K 
   | .mod _ _, h, h' => (List.mem_append.mp h').elim (fun h' => (Principal.unk_info h.1 h').1) fun h' => unk_info h.2 h'
   | .fct _ _ Γ, h, h' => unk_info (d := Γ) h.2 h'
   | .poly _ _ _, h, h' => (List.mem_append.mp h').elim (unk_info h.1) (unk_info h.2)
-  | .nil, _, h' => by simp [unks] at h'
+  | .nil, _, h' | .tail _, _, h' => by simp [unks] at h'
   | .bind _ _, h, h' => (List.mem_append.mp h').elim (unk_info h.1) (unk_info h.2)
   | .field _ _ _, h, h' => (List.mem_append.mp h').elim (unk_info h.2.1) (unk_info h.2.2)
 
@@ -90,7 +90,7 @@ theorem PW.shrink {U U' : Unks} {K K' : List Kind} (hK : K' <+: K) : ∀ {d : De
   | .poly _ _ _, h, hb, hu => by
     simp only [belowB, Bool.and_eq_true] at hb
     exact ⟨h.1.shrink hK hb.1 fun k hk => hu k (List.mem_append_left _ hk), h.2.shrink hK hb.2 fun k hk => hu k (List.mem_append_right _ hk)⟩
-  | .nil, _, _, _ => trivial
+  | .nil, _, _, _ | .tail _, _, _, _ => trivial
   | .bind _ _, h, hb, hu => by
     simp only [belowB, Bool.and_eq_true] at hb
     exact ⟨h.1.shrink hK hb.1 fun k hk => hu k (List.mem_append_left _ hk), h.2.shrink hK hb.2 fun k hk => hu k (List.mem_append_right _ hk)⟩
@@ -344,21 +344,21 @@ end
 theorem get_fill (θ : Nat → Ty) : ∀ (Γ : Den) (x : Nat), (Γ.fillIn θ).get x = (Γ.get x).map (Den.fillIn θ)
   | .bind _ _, 0 => rfl
   | .bind _ Γ, x + 1 => get_fill θ Γ x
-  | .sm _, _ | .tc _, _ | .mod _ _, _ | .fct _ _ _, _ | .poly _ _ _, _ | .nil, _ | .field _ _ _, _ => by simp [Den.fillIn, Den.get]
+  | .sm _, _ | .tc _, _ | .mod _ _, _ | .fct _ _ _, _ | .poly _ _ _, _ | .nil, _ | .tail _, _ | .field _ _ _, _ => by simp [Den.fillIn, Den.get]
 
 theorem view_fill (θ : Nat → Ty) : ∀ d : Den, (d.fillIn θ).view = d.view.map (fillIn θ)
   | .poly _ _ a => by cases a <;> rfl
-  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .nil | .bind _ _ | .field _ _ _ => rfl
+  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .nil | .tail _ | .bind _ _ | .field _ _ _ => rfl
 
 theorem get_PW {U : Unks} {K : List Kind} {E : Den} : ∀ {Γ : Den} {x : Nat}, Γ.PW U K → Γ.get x = some E → E.PW U K
   | .bind _ _, 0, h, h' => by cases h'; exact h.1
   | .bind _ Γ, x + 1, h, h' => get_PW (Γ := Γ) (x := x) h.2 h'
-  | .sm _, _, _, h | .tc _, _, _, h | .mod _ _, _, _, h | .fct _ _ _, _, _, h | .poly _ _ _, _, _, h | .nil, _, _, h | .field _ _ _, _, _, h => by cases h
+  | .sm _, _, _, h | .tc _, _, _, h | .mod _ _, _, _, h | .fct _ _ _, _, _, h | .poly _ _ _, _, _, h | .nil, _, _, h | .tail _, _, _, h | .field _ _ _, _, _, h => by cases h
 
 theorem get_low {n : Nat} {E : Den} : ∀ {Γ : Den} {x : Nat}, Γ.Low n → Γ.get x = some E → E.Low n
   | .bind _ _, 0, h, h' => by cases h'; exact h.1
   | .bind _ Γ, x + 1, h, h' => get_low (Γ := Γ) (x := x) h.2 h'
-  | .sm _, _, _, h | .tc _, _, _, h | .mod _ _, _, _, h | .fct _ _ _, _, _, h | .poly _ _ _, _, _, h | .nil, _, _, h | .field _ _ _, _, _, h => by cases h
+  | .sm _, _, _, h | .tc _, _, _, h | .mod _ _, _, _, h | .fct _ _ _, _, _, h | .poly _ _ _, _, _, h | .nil, _, _, h | .tail _, _, _, h | .field _ _ _, _, _, h => by cases h
 
 theorem small_PW {U : Unks} {K : List Kind} {n : Nat} {d : Den} {t : Ty} (h : d.PW U K) (hl : d.Low n) (h' : d.small = some t) : PWF U K t .ty ∧ ∀ i ∈ t.unks, i < n := by
   cases d with
@@ -375,21 +375,21 @@ theorem view_PW {U : Unks} {K : List Kind} {n : Nat} {d : Den} {t : Ty} (h : d.P
 
 theorem look_fillD (θ : Nat → Ty) (l : String) : ∀ b : Den, (b.fillIn θ).look l = (b.look l).map (Den.fillIn θ)
   | .field l' d b => by by_cases e : l = l' <;> simp [Den.fillIn, Den.look, e, look_fillD θ l b]
-  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .bind _ _ => rfl
+  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .bind _ _ => rfl
 
 theorem look_PWD {U : Unks} {K : List Kind} {l : String} {d' : Den} : ∀ {d : Den}, d.PW U K → d.look l = some d' → d'.PW U K
   | .field l' d b, h, h' => by
     by_cases e : l = l'
     · simp only [Den.look, e, ite_true, Option.some.injEq] at h'; exact h' ▸ h.2.1
     · simp only [Den.look, e, ite_false] at h'; exact look_PWD h.2.2 h'
-  | .sm _, _, h | .tc _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .bind _ _, _, h => by cases h
+  | .sm _, _, h | .tc _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .tail _, _, h | .bind _ _, _, h => by cases h
 
 theorem look_lowD {n : Nat} {l : String} {d' : Den} : ∀ {d : Den}, d.Low n → d.look l = some d' → d'.Low n
   | .field l' d b, h, h' => by
     by_cases e : l = l'
     · simp only [Den.look, e, ite_true, Option.some.injEq] at h'; exact h' ▸ h.1
     · simp only [Den.look, e, ite_false] at h'; exact look_lowD h.2 h'
-  | .sm _, _, h | .tc _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .bind _ _, _, h => by cases h
+  | .sm _, _, h | .tc _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .tail _, _, h | .bind _ _, _, h => by cases h
 
 theorem conAt_fill (θ : Nat → Ty) : ∀ (ls : List String) (d : Den), (d.fillIn θ).conAt ls = (d.conAt ls).map (fillIn θ)
   | [], d => by cases d <;> rfl
@@ -411,6 +411,7 @@ theorem conV_fill (θ : Nat → Ty) (ls : List String) (d : Den) : (d.fillIn θ)
   | mod r b => exact conAt_fill θ ls (.mod r b)
   | fct g e Γ => exact conAt_fill θ ls (.fct g e Γ)
   | nil => exact conAt_fill θ ls .nil
+  | tail k => exact conAt_fill θ ls (.tail k)
   | bind d Γ => exact conAt_fill θ ls (.bind d Γ)
   | field l d b => exact conAt_fill θ ls (.field l d b)
 
@@ -430,6 +431,7 @@ theorem conV_PW {U : Unks} {K : List Kind} {n : Nat} {b : Ty} {ls : List String}
   | mod r b => exact conAt_PW ls (d := .mod r b) h hl h'
   | fct s e Γ => exact conAt_PW ls (d := .fct s e Γ) h hl h'
   | nil => exact conAt_PW ls (d := .nil) h hl h'
+  | tail k => exact conAt_PW ls (d := .tail k) h hl h'
   | bind d Γ => exact conAt_PW ls (d := .bind d Γ) h hl h'
   | field l d b => exact conAt_PW ls (d := .field l d b) h hl h'
 

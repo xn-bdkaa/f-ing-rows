@@ -7,7 +7,7 @@ What is proved is in the last section; the rest is not. Tools: programs for the 
 
 | Feature | Does the theorem survive? | Evidence |
 |---|---|---|
-| Polymorphic values in signatures | **Not without a new rule**, G below | a counterexample; with rule G proved in Lean, but not yet for rests that hold them (last section) |
+| Polymorphic values in signatures | **Not without a new rule**, G below | a counterexample; with rule G proved in Lean, also for rests that hold them (last section) |
 | Type constructors, abstract or not | **yes**, no new rule | proved in Lean, with one parameter (last section) |
 | Pure functors | seems so | a dozen programs only, not in the model |
 | Purity of functions | seems so, if a rest keeps purity as it is | programs; the prototype does it differently (below) |
@@ -91,7 +91,7 @@ Points that came up:
   `type t a = bool`, then `'a` can be anything, and the inner functor has more types than its signature says. Best types still exist, since a call types the body again; only the short cut is lost. `inferFast` does not take it in such scopes.
 * *A constructor is known once its module is known.* So a constructor is never an unknown for the solver, and unification stays first-order. This is what makes constructors harmless for inference.
 
-**Polymorphic fields with rule G (done, except in rests).** `{include e; val l = v}` makes a field that stands for the value `v`. The value is typed again at each use, as for names bound by `let`. Signatures may ask for `l : 'a₁ … 'aₙ => t`; a module matches if its field has type `t` for new constants `'aᵢ`.
+**Polymorphic fields with rule G (done).** `{include e; val l = v}` makes a field that stands for the value `v`. The value is typed again at each use, as for names bound by `let`. Signatures may ask for `l : 'a₁ … 'aₙ => t`; a module matches if its field has type `t` for new constants `'aᵢ`.
 Where a small type is needed, `low e` takes an instance of each polymorphic field. A signature with a small field `l : int -> int` takes an instance by itself. Principal types, safety (also with a store), the algorithm and its termination are proved with these.
 Programs: `OneML/ExamplesPrincipal.lean`, section "Polymorphic fields". With type constructors this gives abstract types as ML programs use them: `{type t a; mk : 'a => a -> t a; un : 'a => t a -> a}`.
 
@@ -99,7 +99,22 @@ How the core language is meant to be used: `l = v` in a program is `val l = v` i
 
 What is left out:
 
-* *Rests.* A rest is a row of small types, so it holds one instance of a polymorphic field that is left over. Program 6 is therefore not a program of the Lean language yet; the counterexample and the search are the evidence that rule G is needed there. The plan: a rest may be declared large. The body of a functor is checked
-  with a large rest that is not known, and a call types it with the fields that are there. To prove: a body that is typed for an unknown large rest is typed for each one.
 * The type of a polymorphic field in a signature is a small type, and a type field inside a polymorphic field cannot be reached by a path.
 * The theorems on signatures of whole programs in later scopes (`program_signature`) are for programs without polymorphic fields in signatures.
+
+**Rests with large fields (done, except that inference stops).** A rest may be marked, `{...; ... large \ ls}` (`SigF.large`). It then holds every field that is left over: also polymorphic values, type constructors and functors. The opening example works for a real module: `withTotal` as a functor with such a rest takes a module with
+`id`, `type u a` and a functor, and all three can be used afterwards. Programs: `OneML/ExamplesPrincipal.lean`, section "Rests with large fields".
+
+*The rule.* The body of the functor is checked for a parameter whose large fields are not known (`Den.tail false`): they cannot be used, and the module does not count as small. A call types the body again, now with the large fields that the argument has. This fits the rest of the language, where a call types the body again anyway
+(program 5).
+
+* **The definition is enough** (`call_ok`, `OneML/FunctorsLarge.lean`): if the definition has a type and the argument matches, the call has a type. So an error in the body is found where the functor is defined, and never at a call. This needed the condition that new labels are only labels that the rest was not said to lack; it is what `\ ls` is for.
+* Principal types, safety with a store (`run_safe`), and the answers of the algorithm (`infer_some`, `infer_none`) hold with large rests. No new typing rule was needed besides G.
+
+What is not proved, or left out:
+
+* *Inference stops.* `stops` and `principal` are for programs without large rests. The proof follows the skeleton of the environment, and a call with a large rest checks the body for a new skeleton each time. The examples stop. A proof seems possible along the lines of `call_ok`: the body does the same steps, since it cannot use the new fields.
+* *Meanings of types* (`safe`) and signatures found once (`call_signature`) are for programs without large rests. For all programs there is `run_safe`.
+* *Program 6* is still not a program of the Lean language: a signature cannot refer to the rest of an earlier parameter, `(Y : {...X})`.
+* A module with a large rest is not small, so a function without a signature does not take it. If the rest is known, `low e` makes it small.
+* Sealing with a large rest hides the large fields: they can be passed on, but not used.

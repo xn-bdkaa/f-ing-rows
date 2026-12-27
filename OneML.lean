@@ -35,6 +35,7 @@ import OneML.FunctorsOver
 import OneML.FunctorsProof
 import OneML.FunctorsSafe
 import OneML.FunctorsSubst
+import OneML.FunctorsLarge
 import OneML.References
 import OneML.FunctorsSig
 import OneML.Unify

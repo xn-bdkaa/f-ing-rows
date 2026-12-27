@@ -104,7 +104,7 @@ theorem Den.PW.change {U U' : Unks} {K : List Kind} : ∀ {d : Den}, d.PW U K �
   | .mod _ _, h, hl => ⟨h.1.change fun i hi => hl i (List.mem_append_left _ hi), h.2.change fun i hi => hl i (List.mem_append_right _ hi)⟩
   | .fct _ _ Γ, h, hl => ⟨h.1, PW.change (d := Γ) h.2 hl⟩
   | .poly _ _ _, h, hl => ⟨h.1.change fun i hi => hl i (List.mem_append_left _ hi), h.2.change fun i hi => hl i (List.mem_append_right _ hi)⟩
-  | .nil, _, _ => trivial
+  | .nil, _, _ | .tail _, _, _ => trivial
   | .bind _ _, h, hl => ⟨h.1.change fun i hi => hl i (List.mem_append_left _ hi), h.2.change fun i hi => hl i (List.mem_append_right _ hi)⟩
   | .field _ _ _, h, hl => ⟨h.1, h.2.1.change fun i hi => hl i (List.mem_append_left _ hi), h.2.2.change fun i hi => hl i (List.mem_append_right _ hi)⟩
 
@@ -114,7 +114,7 @@ theorem Den.fill_congr {S S' : Nat → Ty} : ∀ {d : Den}, (∀ i ∈ d.unks, S
   | .mod _ _, h => by simp only [fillIn]; rw [Ty.fill_congr fun i hi => h i (List.mem_append_left _ hi), fill_congr fun i hi => h i (List.mem_append_right _ hi)]
   | .fct _ _ Γ, h => by simp only [fillIn, fill_congr (d := Γ) h]
   | .poly _ _ _, h => by simp only [fillIn]; rw [fill_congr fun i hi => h i (List.mem_append_left _ hi), fill_congr fun i hi => h i (List.mem_append_right _ hi)]
-  | .nil, _ => rfl
+  | .nil, _ | .tail _, _ => rfl
   | .bind _ _, h => by simp only [fillIn]; rw [fill_congr fun i hi => h i (List.mem_append_left _ hi), fill_congr fun i hi => h i (List.mem_append_right _ hi)]
   | .field _ _ _, h => by simp only [fillIn]; rw [fill_congr fun i hi => h i (List.mem_append_left _ hi), fill_congr fun i hi => h i (List.mem_append_right _ hi)]
 
@@ -262,7 +262,7 @@ theorem Rescope.pw (h : Rescope U U' K K' σ) : ∀ {d : Den}, d.PW U K → (d.s
   | .mod _ _, h' => ⟨by rw [Den.subst_labels]; exact h.pwf h'.1, h.pw h'.2⟩
   | .fct _ _ Γ, h' => ⟨h'.1, h.pw (d := Γ) h'.2⟩
   | .poly _ _ _, h' => ⟨h.pw h'.1, h.pw h'.2⟩
-  | .nil, _ => trivial
+  | .nil, _ | .tail _, _ => trivial
   | .bind _ _, h' => ⟨h.pw h'.1, h.pw h'.2⟩
   | .field _ _ _, h' => ⟨by rw [Den.subst_labels]; exact h'.1, h.pw h'.2.1, h.pw h'.2.2⟩
 
@@ -273,7 +273,7 @@ theorem Rescope.fillD (h : Rescope U U' K K' σ) {θ θ' τ : Nat → Ty} (hθ :
   | .mod _ _, h' => by simp only [Den.subst, Den.fillIn, h.fill hθ hθ' hc hu h'.1, h.fillD hθ hθ' hc hu h'.2]
   | .fct _ _ Γ, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hθ' hc hu (d := Γ) h'.2]
   | .poly _ _ _, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hθ' hc hu h'.1, h.fillD hθ hθ' hc hu h'.2]
-  | .nil, _ => rfl
+  | .nil, _ | .tail _, _ => rfl
   | .bind _ _, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hθ' hc hu h'.1, h.fillD hθ hθ' hc hu h'.2]
   | .field _ _ _, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hθ' hc hu h'.2.1, h.fillD hθ hθ' hc hu h'.2.2]
 
@@ -285,7 +285,7 @@ theorem substD_low {n : Nat} {s : Nat → Ty} (hs : ∀ j, ∀ i ∈ (s j).unks,
   | .mod _ _, h => ⟨fun i hi => (subst_unks hi).elim (h.1 i) fun ⟨j, h⟩ => hs j i h, substD_low hs h.2⟩
   | .fct _ _ Γ, h => substD_low (d := Γ) hs h
   | .poly _ _ _, h => ⟨substD_low hs h.1, substD_low hs h.2⟩
-  | .nil, _ => trivial
+  | .nil, _ | .tail _, _ => trivial
   | .bind _ _, h => ⟨substD_low hs h.1, substD_low hs h.2⟩
   | .field _ _ _, h => ⟨substD_low hs h.1, substD_low hs h.2⟩
 

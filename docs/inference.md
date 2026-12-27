@@ -227,9 +227,10 @@ the other fields. A module that matches a signature is in the meaning of the sig
 ### What it does not say
 * *The prototype* (`1ml/`) has its own inference, for a larger language; it is tested, not verified.
 * *A smaller language than 1ML.* The parameter of a functor is a module, not another functor directly (wrap it in a module). An unannotated parameter cannot be, or
-  contain, a functor (as in 1ML). A rest cannot stand for functors, though `OneML/` allows it for declared rests. Abstract types of a signature are declared at its top,
+  contain, a functor (as in 1ML). Abstract types of a signature are declared at its top,
   not in nested signatures. Type constructors are covered with one parameter (`type t a`, as hidden fields of signatures; see [`inference-parity.md`](inference-parity.md)).
-  Polymorphic values in signatures (`id : 'a => a -> a`) are covered, but a rest cannot hold them: it holds an instance.
+  Polymorphic values in signatures (`id : 'a => a -> a`) are covered. A rest holds small types, unless it is marked: then it
+  may also hold polymorphic values, type constructors and functors (`call_ok`, `OneML/FunctorsLarge.lean`). With marked rests, the answers of the algorithm are proved right, but not that it always stops.
   No pure functions, recursive types or sums.
 * *Rule C* is assumed: names are resolved before typing.
 
@@ -281,7 +282,7 @@ Not obtained: Russo, *First-class structures for Standard ML* (2000). Not search
 2. Signatures with functor fields.
 3. Running time of `inferFast`: environments are copied with every name; share them.
 
-4. The features of 1ML that are missing: [`inference-parity.md`](inference-parity.md). Polymorphic fields need a sixth rule; type constructors do not. Both are proved in Lean, except polymorphic fields in rests. Pure functors are open.
+4. The features of 1ML that are missing: [`inference-parity.md`](inference-parity.md). Polymorphic fields need a sixth rule; type constructors do not. Both are proved in Lean, also with rests that hold such fields. Pure functors are open.
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.

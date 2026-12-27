@@ -46,18 +46,18 @@ theorem envRel : ∀ {Γ : I → Den} {Γ' : Den}, Over L φ Γ Γ' → (∀ i, 
         ⟨fun i => (Den.view_WF (hw i).1 (ht i)).weaken ms, (hd.agree hag fun i => (hw i).1).view ht⟩) fun ls b hb => by
           obtain ⟨⟨K₀, h₁⟩, h₂⟩ := hd.conV hb
           exact ⟨h₁.scope fun i => Den.conV_WF (hw i).1 (hb i), h₂⟩
-  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | tc _ _ h _ | field _ _ _ _ h _ _ => intro _ x; exact .none fun i => by simp [h i, envOf]
+  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | tail _ h | tc _ _ h _ | field _ _ _ _ h _ _ => intro _ x; exact .none fun i => by simp [h i, envOf]
 
 /-! ## Signatures -/
 
 theorem SigF.sig_all : ∀ {s : SigF}, s.All L → s.sig.All L
-  | .base _, h => h
+  | .base _, h | .large _ _ _, h => h
   | .func _ _ _ s, h => sig_all (s := s) h.2.2.2
   | .con _ s, h => sig_all (s := s) h.2
   | .val _ _ _ s, h => sig_all (s := s) h.2.2
 
 theorem SigF.funLabels_all : ∀ {s : SigF}, s.All L → ∀ l ∈ s.funLabels, l ∈ L
-  | .base _, _, _, h => by simp [funLabels] at h
+  | .base _, _, _, h | .large _ _ _, _, _, h => by simp [funLabels] at h
   | .func l _ _ s, h, l', h' => by
     rcases List.mem_cons.mp h' with rfl | h'
     · exact h.1
@@ -111,7 +111,7 @@ theorem conKinds_con : ∀ {s : SigF} {m : Nat} {k : Kind}, s.conKinds[m]? = som
   | .val _ _ _ s, _, _, h => conKinds_con (s := s) h
   | .con _ s, 0, _, h => by simp [SigF.conKinds] at h; exact h.symm
   | .con _ s, m + 1, _, h => conKinds_con (s := s) (m := m) (by simpa [SigF.conKinds] using h)
-  | .base _, _, _, h => by simp [SigF.conKinds] at h
+  | .base _, _, _, h | .large _ _ _, _, _, h => by simp [SigF.conKinds] at h
 
 theorem kinds_con {s : SigF} {m : Nat} (h : m < s.conKinds.length) : s.kinds[s.sig.kinds.length + m]? = some .con := by
   unfold SigF.kinds; rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left, List.getElem?_eq_getElem h]
@@ -150,7 +150,7 @@ theorem ConFam.body {f : I → Ty} (h : ConFam L K f) (φ : (I → Ty) → Ty) :
 
 theorem consOf_over {φ : (I → Ty) → Ty} {own : I → Nat → Ty} : ∀ {s : SigF} {n : Nat}, s.All L → (∀ m, m < s.conKinds.length → ConFam L K fun i => own i (n + m)) →
     Over L φ (fun i => s.consOf (own i) n) (s.consOf (fun j => merge L φ fun i => own i j) n)
-  | .base _, _, _, _ => .nil fun _ => rfl
+  | .base _, _, _, _ | .large _ _ _, _, _, _ => .nil fun _ => rfl
   | .func _ _ _ s, n, hs, h => consOf_over (s := s) hs.2.2.2 h
   | .val _ _ _ s, n, hs, h => consOf_over (s := s) hs.2.2 h
   | .con l s, n, hs, h => by
@@ -161,21 +161,22 @@ theorem consOf_over {φ : (I → Ty) → Ty} {own : I → Nat → Ty} : ∀ {s :
     rw [show (merge L φ fun i => own i n).appTy .bv = merge L φ fun i => (own i n).appTy .bv from h₂.symm]
     exact .tc _ K (fun _ => rfl) h₁
 
-theorem funs_over {φ : (I → Ty) → Ty} {Γ : I → Den} {Γ' : Den} (h : Over L φ Γ Γ') {own : I → Nat → Ty} : ∀ {s : SigF} {n : Nat}, s.All L →
-    (∀ m, m < s.conKinds.length → ConFam L K fun i => own i (n + m)) → Over L φ (fun i => s.funs (own i) (Γ i) n) (s.funs (fun j => merge L φ fun i => own i j) Γ' n)
+theorem funs_over {φ : (I → Ty) → Ty} {Γ : I → Den} {Γ' : Den} (h : Over L φ Γ Γ') {β : I → Den} {β' : Den} (hβ : Over L φ β β') {own : I → Nat → Ty} : ∀ {s : SigF} {n : Nat}, s.All L →
+    (∀ m, m < s.conKinds.length → ConFam L K fun i => own i (n + m)) → Over L φ (fun i => s.funs (own i) (Γ i) (β i) n) (s.funs (fun j => merge L φ fun i => own i j) Γ' β' n)
   | .base _, _, _, _ => .nil fun _ => rfl
-  | .func l a b s, n, hs, hc => .field l (fun i => .fct a (.any b) (Γ i)) _ hs.1 (fun _ => rfl) (.fct a (.any b) Γ hs.2.1 hs.2.2.1 (fun _ => rfl) h) (funs_over h hs.2.2.2 hc)
-  | .val l m w s, n, hs, hc => .field l (fun i => .poly (.anyV m w) (Γ i) .nil) _ hs.1 (fun _ => rfl) (.poly (.anyV m w) Γ (fun _ => .nil) hs.2.1 (fun _ => rfl) h (.nil fun _ => rfl)) (funs_over h hs.2.2 hc)
+  | .large _ _ _, _, _, _ => hβ
+  | .func l a b s, n, hs, hc => .field l (fun i => .fct a (.any b) (Γ i)) _ hs.1 (fun _ => rfl) (.fct a (.any b) Γ hs.2.1 hs.2.2.1 (fun _ => rfl) h) (funs_over h hβ hs.2.2.2 hc)
+  | .val l m w s, n, hs, hc => .field l (fun i => .poly (.anyV m w) (Γ i) .nil) _ hs.1 (fun _ => rfl) (.poly (.anyV m w) Γ (fun _ => .nil) hs.2.1 (fun _ => rfl) h (.nil fun _ => rfl)) (funs_over h hβ hs.2.2 hc)
   | .con l s, n, hs, hc => by
     obtain ⟨h₁, h₂⟩ := (hc 0 (by simp [SigF.conKinds])).body φ
-    have ih := funs_over (φ := φ) h (s := s) (n := n + 1) hs.2 fun m hm => by
+    have ih := funs_over (φ := φ) h hβ (s := s) (n := n + 1) hs.2 fun m hm => by
       have := hc (m + 1) (by simpa [SigF.conKinds] using hm); rwa [show n + (m + 1) = n + 1 + m by omega] at this
     refine .field l _ _ hs.1 (fun _ => rfl) ?_ ih
     rw [show (merge L φ fun i => own i n).appTy .bv = merge L φ fun i => (own i n).appTy .bv from h₂.symm]
     exact .tc _ K (fun _ => rfl) h₁
 
 theorem SigF.consOf_labels {own : Nat → Ty} : ∀ {s : SigF} {n : Nat}, (∀ l ∈ (s.consOf own n).labels, l ∈ s.funLabels) ∧ (s.funLabels.Nodup → (s.consOf own n).labels.Nodup)
-  | .base _, _ => ⟨fun _ h => h, fun h => h⟩
+  | .base _, _ | .large _ _ _, _ => ⟨fun _ h => h, fun h => h⟩
   | .func _ _ _ s, n | .val _ _ _ s, n => ⟨fun l h => List.mem_cons_of_mem _ ((consOf_labels (s := s) (n := n)).1 l h), fun h => (consOf_labels (s := s) (n := n)).2 (List.nodup_cons.mp h).2⟩
   | .con l s, n => by
     have ih := consOf_labels (own := own) (s := s) (n := n + 1)
@@ -183,7 +184,7 @@ theorem SigF.consOf_labels {own : Nat → Ty} : ∀ {s : SigF} {n : Nat}, (∀ l
       fun h => List.nodup_cons.mpr ⟨fun h' => (List.nodup_cons.mp h).1 (ih.1 _ h'), ih.2 (List.nodup_cons.mp h).2⟩⟩
 
 theorem consOf_WF {own : Nat → Ty} : ∀ {s : SigF} {n : Nat}, s.funLabels.Nodup → (∀ m, m < s.conKinds.length → (own (n + m)).WF K .con) → (s.consOf own n).WF K
-  | .base _, _, _, _ => trivial
+  | .base _, _, _, _ | .large _ _ _, _, _, _ => trivial
   | .func _ _ _ s, n, hn, h | .val _ _ _ s, n, hn, h => consOf_WF (s := s) (List.nodup_cons.mp hn).2 h
   | .con l s, n, hn, h => ⟨fun h' => (List.nodup_cons.mp hn).1 (SigF.consOf_labels.1 _ h'), appTy_WF (h 0 (by simp [SigF.conKinds])) rfl,
       consOf_WF (s := s) (List.nodup_cons.mp hn).2 fun m hm => by
@@ -207,8 +208,8 @@ theorem typesOf_over {φ : (I → Ty) → Ty} {s : SigF} (hs : s.WF) (hL : s.All
 
 /-- Parameters of a signature overlay to a parameter of the signature. -/
 theorem selfC {s : SigF} (hs : s.All L) (hs' : s.WF) (hv : Valid L φ K b₀) (hΓ : Over L φ Γ Γ') (hw : ∀ i, (Γ i).WF K) {φ' : (I → Ty) → Ty}
-    (hv' : Valid L φ' (K ++ s.kinds) b₀) (hag : Agree L K φ φ') {p : I → Den} (hp : ∀ i, SelfF s K (Γ i) (p i)) :
-    ∃ p', Over L φ' p p' ∧ SelfF s K Γ' p' := by
+    (hv' : Valid L φ' (K ++ s.kinds) b₀) (hag : Agree L K φ φ') {β : I → Den} {β' : Den} (hβ : Over L φ β β') (hwβ : ∀ i, (β i).WF K) {p : I → Den}
+    (hp : ∀ i, SelfF s K (Γ i) (p i) (β i)) : ∃ p', Over L φ' p p' ∧ SelfF s K Γ' p' β' := by
   obtain ⟨r, hr⟩ := ch hp
   have hwr : ∀ i, (Ty.rcd (r i)).WF (K ++ s.kinds) .ty := fun i => ((hr i).2.1.wf.mp (hr i).2.2).1.mono_row (by simp)
   have h₁ := Self_merge (envRel hΓ hw) hv (ps := s.kinds) hv' hag (SigF.sig_all hs) hwr fun i => (hr i).1
@@ -220,7 +221,7 @@ theorem selfC {s : SigF} (hs : s.All L) (hs' : s.WF) (hv : Valid L φ K b₀) (h
   rw [eo] at ht
   have hΓ₁ : Over L φ' (fun i => .bind (typesOf s fun j => .con (K.length + j)) (Γ i)) (.bind (typesOf s fun j => .con (K.length + j)) Γ') :=
     .bind _ _ (fun _ => rfl) ht (hΓ.agree hag hw)
-  have hf := funs_over (K := K ++ s.kinds) hΓ₁ (own := fun (_ : I) j => .con (K.length + j)) (n := s.sig.kinds.length) hs fun m hm => hc _ (kinds_con hm)
+  have hf := funs_over (K := K ++ s.kinds) hΓ₁ (hβ.agree hag hwβ) (own := fun (_ : I) j => .con (K.length + j)) (n := s.sig.kinds.length) hs fun m hm => hc _ (kinds_con hm)
   rw [eo] at hf
   obtain ⟨p', h₂, h₃⟩ := hf.mk fun i => (hr i).2.1
   rw [merge_rcd] at h₁
@@ -238,36 +239,49 @@ theorem callC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K b₀) {F a : I 
     have hwF := fun i => by have := hwF i; rw [hF i] at this; exact this
     have hs' := (hwF pick).1
     have hwΓ := fun i => (hwF i).2
-    have : ∀ i, ∃ q : (Nat → Ty) × Den × Den, (Q i).mat s K (Γ i) (a i) q.1 ∧ SelfF s K (Γ i) q.2.1 ∧
-        (Q i).has e (K ++ s.kinds) (.bind q.2.1 (Γ i)) (ns i) q.2.2 ∧ t i = q.2.2.subst (fill K.length s.kinds.length q.1) := fun i => by
-      obtain ⟨s₂, e₂, Γ₂, h₁, own, p, b, h₂⟩ := h i
-      rw [hF i] at h₁; obtain ⟨rfl, rfl, h₅⟩ := Den.fct.inj h₁; rw [← h₅] at h₂
+    -- the large fields in the rest have the same labels
+    have hβ := ha.bigOf.others s
+    have hwβ : ∀ i, (s.others (a i).bigOf).WF K := fun i => SigF.others_WF (bigOf_WF (hwa i))
+    have hok : s.Ok a'.bigOf := by
+      obtain ⟨_, _, _, h₁, h₂, _⟩ := h pick
+      rw [hF pick] at h₁; obtain ⟨rfl, _, _⟩ := Den.fct.inj h₁
+      unfold SigF.Ok at h₂ ⊢; rwa [hβ.labels.1 pick] at h₂
+    have eat : ∀ i, s.at (a i).bigOf = s.at a'.bigOf := fun i => by unfold SigF.at; rw [hβ.labels.1 i]
+    let s₀ := s
+    have hs₀ := hs
+    generalize hs₁ : s.at a'.bigOf = s₁ at eat
+    have this : ∀ i, ∃ q : (Nat → Ty) × Den × Den, (Q i).mat s₁ K (Γ i) (a i) q.1 ∧ SelfF s₁ K (Γ i) q.2.1 (s.others (a i).bigOf) ∧
+        (Q i).has e (K ++ s₁.kinds) (.bind q.2.1 (Γ i)) (ns i) q.2.2 ∧ t i = q.2.2.subst (fill K.length s₁.kinds.length q.1) := fun i => by
+      obtain ⟨s₂, e₂, Γ₂, h₁, _, own, p, b, h₂⟩ := h i
+      rw [hF i] at h₁; obtain ⟨rfl, rfl, h₅⟩ := Den.fct.inj h₁; rw [← h₅, eat i] at h₂
       exact ⟨(own, p, b), h₂⟩
+    have hs : s₁.All L := by rw [← hs₁]; exact SigF.wide_All hβ.labels.2 hs₀
+    have hs' : s₁.WF := by rw [← hs₁]; exact SigF.wide_WF hs'
     obtain ⟨q, hq⟩ := ch this
-    obtain ⟨ho, hou, hmat⟩ := hM s K φ Γ _ _ hs hs' hv hΓ hwΓ a a' (fun i => (q i).1) ha hwa fun i => (hq i).1
-    have hwp : ∀ i, (Den.bind (q i).2.1 (Γ i)).WF (K ++ s.kinds) := fun i => ⟨(hq i).2.1.choose_spec.2.2, (hwΓ i).weaken _⟩
-    have body : ∀ {φ₁ : (I → Ty) → Ty}, Valid L φ₁ (K ++ s.kinds) b₀ → Agree L K φ φ₁ → ∃ p', SelfF s K _ p' ∧ _ := fun {φ₁} hv₁ hag₁ => by
-      obtain ⟨p', h₁, h₂⟩ := selfC hs hs' hv hΓ hwΓ hv₁ hag₁ fun i => (hq i).2.1
-      exact ⟨p', h₂, hQ e (K ++ s.kinds) φ₁ _ _ _ he hv₁ (.bind _ _ (fun _ => rfl) h₁ (hΓ.agree hag₁ hwΓ)) hwp ns _ fun i => (hq i).2.2.1⟩
-    obtain ⟨φ₁, hv₁, hag₁⟩ := hv.extend s.kinds
+    obtain ⟨ho, hou, hmat⟩ := hM s₁ K φ Γ _ _ hs hs' hv hΓ hwΓ a a' (fun i => (q i).1) ha hwa fun i => (hq i).1
+    have hwp : ∀ i, (Den.bind (q i).2.1 (Γ i)).WF (K ++ s₁.kinds) := fun i => ⟨(hq i).2.1.choose_spec.2.2, (hwΓ i).weaken _⟩
+    have body : ∀ {φ₁ : (I → Ty) → Ty}, Valid L φ₁ (K ++ s₁.kinds) b₀ → Agree L K φ φ₁ → ∃ p', SelfF s₁ K _ p' (s.others a'.bigOf) ∧ _ := fun {φ₁} hv₁ hag₁ => by
+      obtain ⟨p', h₁, h₂⟩ := selfC hs hs' hv hΓ hwΓ hv₁ hag₁ hβ hwβ fun i => (hq i).2.1
+      exact ⟨p', h₂, hQ e (K ++ s₁.kinds) φ₁ _ _ _ he hv₁ (.bind _ _ (fun _ => rfl) h₁ (hΓ.agree hag₁ hwΓ)) hwp ns _ fun i => (hq i).2.2.1⟩
+    obtain ⟨φ₁, hv₁, hag₁⟩ := hv.extend s₁.kinds
     obtain ⟨_, _, n, hn, hwb, _⟩ := body hv₁ hag₁
-    have et : t = fun i => (q i).2.2.subst (fill K.length s.kinds.length (q i).1) := funext fun i => (hq i).2.2.2
+    have et : t = fun i => (q i).2.2.subst (fill K.length s₁.kinds.length (q i).1) := funext fun i => (hq i).2.2.2
     subst et
     refine ⟨n, hn, fun i => Den.subst_WF (fill_WF (ho i)) (hwb i), fun φ' hv' hag => ?_⟩
-    have hv₂ := pull_valid (ps := s.kinds) hv.base hv' ho
+    have hv₂ := pull_valid (ps := s₁.kinds) hv.base hv' ho
     have hag₂ : Agree L K φ _ := hag.trans (ms := []) (by simpa using pull_agree hv.base hv' ho)
     obtain ⟨p', hp', n', hn', _, hb⟩ := body (hv₂.prefix (by have := hv.base; simp; omega)) hag₂
     have : n' = n := (hn' pick).symm.trans (hn pick)
     subst this
     obtain ⟨b', hb₁, hb₂⟩ := hb _ hv₂ (Agree.refl _ _)
-    refine ⟨_, hb₁.subst hv.base hv' ho hou (own' := fun j => merge L φ fun i => (q i).1 j) (fun j hj => ?_) hwb, s, e, _, rfl, _, p', b', hmat, hp', hb₂, rfl⟩
+    refine ⟨_, hb₁.subst hv.base hv' ho hou (own' := fun j => merge L φ fun i => (q i).1 j) (fun j hj => ?_) hwb, s, e, _, rfl, hok, by rw [hs₁]; exact ⟨_, p', b', hmat, hp', hb₂, rfl⟩⟩
     have hj' := List.getElem?_eq_getElem hj
     rcases kinds_cases hj' with h | ⟨m, _, _, h⟩
     · exact (hag _ _ (kinds_all (SigF.sig_all hs) j _ h) fun i => ho i j _ hj').symm
     · obtain ⟨b, hb, hu⟩ := hou j (hj'.trans (congrArg some h))
       show merge L φ (fun i => (q i).1 j) = merge L φ' fun i => (q i).1 j
       simp only [hb, merge_lam, merge_uni_agree hag hu]
-  | sm _ h' | tc _ _ h' _ | mod _ _ h' _ | poly _ _ _ _ h' _ _ | nil h' | bind _ _ h' _ _ | field _ _ _ _ h' _ _ =>
+  | sm _ h' | tc _ _ h' _ | mod _ _ h' _ | poly _ _ _ _ h' _ _ | nil h' | tail _ h' | bind _ _ h' _ _ | field _ _ _ _ h' _ _ =>
     obtain ⟨_, _, _, h, _⟩ := h pick; rw [h' pick] at h; cases h
 
 /-! ## Matching -/
@@ -275,7 +289,7 @@ theorem callC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K b₀) {F a : I 
 theorem funsC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K b₀) (hΓ : Over L φ Γ Γ') (hwΓ : ∀ i, (Γ i).WF K) {big : I → Den} {big' : Den}
     (hb : Over L φ big big') (hwb : ∀ i, (big i).WF K) {m : I → Den} {m' : Den} (hm : Over L φ m m') (hwm : ∀ i, (m i).WF K) {own : I → Nat → Ty} : ∀ {s : SigF} {n : Nat}, s.All L →
     (∀ i, MatFuns (Q i) K (Γ i) (m i) (big i) (own i) s n) → MatFuns Typing K Γ' m' big' (fun j => merge L φ fun i => own i j) s n
-  | .base _, _, _, _ => trivial
+  | .base _, _, _, _ | .large _ _ _, _, _, _ => trivial
   | .val l j w s, n, hs, h => by
     refine ⟨?_, funsC hQ hM hv hΓ hwΓ hb hwb hm hwm hs.2.2 fun i => (h i).2⟩
     obtain ⟨t, ht⟩ := ch fun i => (h i).1
@@ -305,11 +319,11 @@ theorem funsC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K b₀) (hΓ : Ov
       refine ⟨_, h₂, ?_⟩
       show merge L φ (fun i => own i n) = _
       rw [show (fun i => own i n) = fun i => .lam (c i) from funext fun i => (hc i).2, merge_lam]
-    | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | bind _ _ h _ _ | field _ _ _ _ h _ _ => have := h pick; cases this
+    | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | tail _ h | bind _ _ h _ _ | field _ _ _ _ h _ _ => have := h pick; cases this
   | .func l a b s, n, hs, h => by
     refine ⟨?_, funsC hQ hM hv hΓ hwΓ hb hwb hm hwm hs.2.2.2 fun i => (h i).2⟩
     have : ∀ i, ∃ q : Den × Den × List Kind × Den × (Nat → Ty), (big i).look l = some q.1 ∧ a.WF ∧ b.WF ∧ SelfF a K (Γ i) q.2.1 ∧
-        Call (Q i) q.1 (K ++ a.kinds) q.2.1 q.2.2.1 q.2.2.2.1 ∧ (Q i).mat b (K ++ a.kinds ++ q.2.2.1) (.bind q.2.1 (Γ i)) q.2.2.2.1 q.2.2.2.2 := fun i => by
+        Call (Q i) q.1 (K ++ a.kinds) q.2.1 q.2.2.1 q.2.2.2.1 ∧ b.Ok q.2.2.2.1.bigOf ∧ (Q i).mat b (K ++ a.kinds ++ q.2.2.1) (.bind q.2.1 (Γ i)) q.2.2.2.1 q.2.2.2.2 := fun i => by
       obtain ⟨F, p, ms, d, own, h⟩ := (h i).1; exact ⟨(F, p, ms, d, own), h⟩
     obtain ⟨q, hq⟩ := ch this
     have ha := (hq pick).2.1
@@ -319,7 +333,7 @@ theorem funsC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K b₀) (hΓ : Ov
     obtain rfl : F = fun i => (q i).1 := funext fun i => by have := (h₁ i).symm.trans (hq i).1; exact Option.some.inj this
     have hwF := fun i => Den.look_WF (hwb i) (hq i).1
     obtain ⟨φ₁, hv₁, hag₁⟩ := hv.extend a.kinds
-    obtain ⟨p', hp, hp'⟩ := selfC hs.2.1 ha hv hΓ hwΓ hv₁ hag₁ fun i => (hq i).2.2.2.1
+    obtain ⟨p', hp, hp'⟩ := selfC hs.2.1 ha hv hΓ hwΓ hv₁ hag₁ (.tail false fun _ => rfl) (fun _ => trivial) fun i => (hq i).2.2.2.1
     have hwp : ∀ i, (q i).2.1.WF (K ++ a.kinds) := fun i => (hq i).2.2.2.1.choose_spec.2.2
     obtain ⟨n, hn, hwd, hc⟩ := callC hQ hM hv₁ (hF.agree hag₁ hwF) (fun i => (hwF i).weaken _) hp hwp fun i => (hq i).2.2.2.2.1
     obtain ⟨φ₂, hv₂, hag₂⟩ := hv₁.extend n
@@ -327,13 +341,13 @@ theorem funsC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K b₀) (hΓ : Ov
     have hΓ₂ : Over L φ₂ (fun i => .bind (q i).2.1 (Γ i)) (.bind p' Γ') :=
       .bind _ _ (fun _ => rfl) (hp.agree hag₂ hwp) ((hΓ.agree hag₁ hwΓ).agree hag₂ fun i => (hwΓ i).weaken _)
     have hm := (hM b (K ++ a.kinds ++ n) φ₂ _ _ _ hs.2.2.1 hbw hv₂ hΓ₂ (fun i => ⟨(hwp i).weaken _, ((hwΓ i).weaken _).weaken _⟩) _ d' (fun i => (q i).2.2.2.2)
-      hd hwd fun i => by have := (hq i).2.2.2.2.2; rwa [hn i] at this).2.2
-    exact ⟨F', p', n, d', _, h₂, ha, hbw, hp', hd', hm⟩
+      hd hwd fun i => by have := (hq i).2.2.2.2.2.2; rwa [hn i] at this).2.2
+    exact ⟨F', p', n, d', _, h₂, ha, hbw, hp', hd', by have := (hq pick).2.2.2.2.2.1; unfold SigF.Ok at this ⊢; rwa [(hd.bigOf.others b).labels.1 pick] at this, hm⟩
 
 /-- What is given for the constructors of a signature -/
 theorem conOwn {R : I → Rel} {Γ m₀ : I → Den} {big : I → Den} {big' : Den} (hb : Over L φ big big') (hwb : ∀ i, (big i).WF K) {own : I → Nat → Ty} : ∀ {s : SigF} {n : Nat},
     (∀ i, MatFuns (R i) K (Γ i) (m₀ i) (big i) (own i) s n) → ∀ m, m < s.conKinds.length → ∃ b, (∀ i, own i (n + m) = .lam (b i)) ∧ Uni L K b .ty
-  | .base _, _, _, m, hm => by simp [SigF.conKinds] at hm
+  | .base _, _, _, m, hm | .large _ _ _, _, _, m, hm => by simp [SigF.conKinds] at hm
   | .func _ _ _ s, n, h, m, hm | .val _ _ _ s, n, h, m, hm => conOwn hb hwb (s := s) (fun i => (h i).2) m hm
   | .con l s, n, h, 0, _ => by
     obtain ⟨c, hc⟩ := ch fun i => (h i).1
@@ -345,13 +359,13 @@ theorem conOwn {R : I → Rel} {Γ m₀ : I → Den} {big : I → Den} {big' : D
     | tc b K₀ h hu =>
       obtain rfl : c = b := funext fun i => Den.tc.inj (h i)
       exact hu.scope fun i => Den.look_WF (hwb i) (hc i).1
-    | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | bind _ _ h _ _ | field _ _ _ _ h _ _ => have := h pick; cases this
+    | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | tail _ h | bind _ _ h _ _ | field _ _ _ _ h _ _ => have := h pick; cases this
   | .con l s, n, h, m + 1, hm => by
     rw [show n + (m + 1) = n + 1 + m by omega]
     exact conOwn hb hwb (s := s) (fun i => (h i).2) m (by simpa [SigF.conKinds] using hm)
 
 /-- Instances of the polymorphic fields of a family of modules overlay. -/
-theorem lowC (hQ : HasC L Q) (hv : Valid L φ K b₀) {p : String → Bool} {r : I → Ty} {big : I → Den} {big' : Den} (hb : Over L φ big big') : (∀ i, (big i).WF K) →
+theorem lowC (hQ : HasC L Q) (hv : Valid L φ K b₀) {p : Option String → Bool} {r : I → Ty} {big : I → Den} {big' : Den} (hb : Over L φ big big') : (∀ i, (big i).WF K) →
     ∀ (ls : List String), (∀ l ∈ ls, l ∈ L) → (∀ l ∈ big'.labels, l ∉ ls) → (∀ i, (r i).WF K (.row (big'.labels ++ ls))) → ∀ r₁ : I → Ty, (∀ i, LowAt (Q i) K p (r i) (big i) (r₁ i)) →
       (∀ i, (r₁ i).WF K (.row ls)) ∧ LowAt Typing K p (merge L φ r) big' (merge L φ r₁) := by
   induction hb with
@@ -359,13 +373,23 @@ theorem lowC (hQ : HasC L Q) (hv : Valid L φ K b₀) {p : String → Bool} {r :
     intro _ ls _ _ hr r₁ h₁
     obtain rfl : r₁ = r := funext fun i => by have := h₁ i; rw [h i] at this; exact this
     exact ⟨hr, rfl⟩
+  | tail k h =>
+    intro _ ls _ _ hr r₁ h₁
+    cases k with
+    | true =>
+      obtain rfl : r₁ = r := funext fun i => by have := h₁ i; rw [h i] at this; exact this
+      exact ⟨hr, rfl⟩
+    | false =>
+      have h₁ := fun i => by have := h₁ i; rw [h i] at this; exact this
+      obtain rfl : r₁ = r := funext fun i => (h₁ i).2
+      exact ⟨hr, (h₁ pick).1, rfl⟩
   | field l d b hl h hd hb _ ih =>
     intro hw ls hL hls hr r₁ h₁
     have hw := fun i => by have := hw i; rw [h i] at this; exact this
     have h₁ := fun i => by have := h₁ i; rw [h i] at this; unfold LowAt at this; exact this
     have hlb : l ∉ (Den.labels _) := fun h' => (hw pick).1 (by rw [hb.labels.1 pick]; exact h')
     unfold LowAt
-    by_cases hp : p l
+    by_cases hp : p (some l)
     · simp only [hp, ite_true] at h₁ ⊢
       have : ∀ i, ∃ q : Ty × Ty, (Q i).has (.low (.var 0)) K (.bind (d i) .nil) [] (.sm q.1) ∧ LowAt (Q i) K p (r i) (b i) q.2 ∧ r₁ i = q.2.insert l q.1 := fun i => by
         obtain ⟨t, r₁, h⟩ := h₁ i; exact ⟨(t, r₁), h⟩
@@ -465,7 +489,7 @@ theorem useC (hQ : HasC L Q) (hv : Valid L φ K b₀) {g : I → Den} {g' : Den}
     simp only [List.append_nil] at hwd h₃
     obtain ⟨d', h₄, h₅⟩ := h₃ φ hv (Agree.refl _ _)
     exact ⟨hwd, d', h₄, .inl ⟨e, _, _, rfl, h₅⟩⟩
-  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | nil h | tc _ _ h _ | bind _ _ h _ _ | field _ _ _ _ h _ _ =>
+  | sm _ h | mod _ _ h _ | fct _ _ _ _ _ h _ | nil h | tail _ h | tc _ _ h _ | bind _ _ h _ _ | field _ _ _ _ h _ _ =>
     obtain rfl := other fun i e Γ₀ a h'' => by rw [h i] at h''; cases h''
     exact ⟨hwg, _, hg₀, .inr ⟨fun e Γ₀ a h => (by cases h), rfl⟩⟩
 
@@ -662,7 +686,7 @@ theorem has_step (hQ : HasC L Q) (hM : MatC L Q) : HasC L fun i => Step (Q i) :=
         obtain ⟨hwr, hlow⟩ := lowC hQ hv hb (fun i => (hwq i).2) [] (by simp) (by simp) (fun i => by rw [List.append_nil, ← hb.labels.1 i]; exact (hwq i).1) _ fun i => (hq i).2.1
         exact nil_caseF (fun i => (h i).1) (fun i => by rw [(hp i).2.2.1, (hq i).2.2]; exact hwr i)
           ⟨_, .sm _ fun i => by rw [(hp i).2.2.1, (hq i).2.2], rfl, _, m, _, h₁, hwM, rfl, .inr ⟨_, _, _, rfl, hlow, merge_rcd _ _⟩⟩
-      | sm _ h | tc _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | bind _ _ h _ _ | field _ _ _ _ h _ _ => have := (h pick).symm.trans (hq pick).1; cases this
+      | sm _ h | tc _ _ h _ | fct _ _ _ _ _ h _ | poly _ _ _ _ h _ _ | nil h | tail _ h | bind _ _ h _ _ | field _ _ _ _ h _ _ => have := (h pick).symm.trans (hq pick).1; cases this
   | anyV n w =>
     have : ∀ i, ∃ p : (Nat → Ty) × Ty, (∀ j, j < n → (p.1 j).WF K .ty) ∧ (∀ j, n ≤ j → p.1 j = .nil) ∧ d i = .sm p.2 ∧ w.Is K (envOf (Γ i)) p.1 p.2 ∧ p.2.WF K .ty := fun i => by
       obtain ⟨_, us, t, h⟩ := h i; exact ⟨(us, t), h⟩
@@ -687,19 +711,19 @@ theorem has_step (hQ : HasC L Q) (hM : MatC L Q) : HasC L fun i => Step (Q i) :=
     rw [show (fun _ : Nat => merge L φ fun _ : I => Ty.nil) = fun _ => .nil from funext fun _ => merge_atom φ trivial] at this
     exact nil_caseF (fun i => (h i).1) (fun i => by rw [(ha i).1]; exact hwa i) ⟨_, .tc _ K (fun i => (ha i).1) hu, rfl, _, rfl, this, merge_uni hv hu⟩
   | «seal» e s =>
-    have : ∀ i, ∃ p : Den × (Nat → Ty) × List Kind, (Q i).has e K (Γ i) p.2.2 p.1 ∧ p.1.WF K ∧ (Q i).mat s K (Γ i) p.1 p.2.1 ∧ SelfF s K (Γ i) (d i) := fun i => by
+    have : ∀ i, ∃ p : Den × (Nat → Ty) × List Kind, (Q i).has e K (Γ i) p.2.2 p.1 ∧ p.1.WF K ∧ s.Ok p.1.bigOf ∧ (Q i).mat s K (Γ i) p.1 p.2.1 ∧ SelfF s K (Γ i) (d i) := fun i => by
       obtain ⟨_, _, a, own, ms, h⟩ := h i; exact ⟨(a, own, ms), h⟩
     obtain ⟨p, hp⟩ := ch this
     have hs := (h pick).2.1
     obtain ⟨m, a', ha, h₁⟩ := hQ.pure he.1 hv hΓ hw (fun i => (hp i).1) fun i => (hp i).2.1
-    obtain ⟨_, _, h₂⟩ := hM s K φ Γ Γ' _ he.2 hs hv hΓ hw _ a' (fun i => (p i).2.1) ha (fun i => (hp i).2.1) fun i => (hp i).2.2.1
-    refine ⟨s.kinds, fun i => (h i).1, fun i => (hp i).2.2.2.choose_spec.2.2, fun φ' hv' hag => ?_⟩
-    obtain ⟨d', h₃, h₄⟩ := selfC he.2 hs hv hΓ hw hv' hag fun i => (hp i).2.2.2
-    exact ⟨d', h₃, typing_intro.1 _ _ _ _ _ ⟨rfl, hs, a', _, m, h₁, ha.wf hv fun i => (hp i).2.1, h₂, h₄⟩⟩
+    obtain ⟨_, _, h₂⟩ := hM s K φ Γ Γ' _ he.2 hs hv hΓ hw _ a' (fun i => (p i).2.1) ha (fun i => (hp i).2.1) fun i => (hp i).2.2.2.1
+    refine ⟨s.kinds, fun i => (h i).1, fun i => (hp i).2.2.2.2.choose_spec.2.2, fun φ' hv' hag => ?_⟩
+    obtain ⟨d', h₃, h₄⟩ := selfC he.2 hs hv hΓ hw hv' hag (.tail false fun _ => rfl) (fun _ => trivial) fun i => (hp i).2.2.2.2
+    exact ⟨d', h₃, typing_intro.1 _ _ _ _ _ ⟨rfl, hs, a', _, m, h₁, ha.wf hv fun i => (hp i).2.1, by have := (hp pick).2.2.1; unfold SigF.Ok at this ⊢; rwa [(ha.bigOf.others s).labels.1 pick] at this, h₂, h₄⟩⟩
   | any s =>
     have hs := (h pick).2.1
     refine ⟨s.kinds, fun i => (h i).1, fun i => (h i).2.2.choose_spec.2.2, fun φ' hv' hag => ?_⟩
-    obtain ⟨d', h₃, h₄⟩ := selfC he hs hv hΓ hw hv' hag fun i => (h i).2.2
+    obtain ⟨d', h₃, h₄⟩ := selfC he hs hv hΓ hw hv' hag (.tail false fun _ => rfl) (fun _ => trivial) fun i => (h i).2.2
     exact ⟨d', h₃, typing_intro.1 _ _ _ _ _ ⟨rfl, hs, h₄⟩⟩
   | ref e =>
     have : ∀ i, ∃ p : Ty × List Kind, d i = .sm (refT p.1) ∧ (Q i).has e K (Γ i) p.2 (.sm p.1) ∧ p.1.WF K .ty := fun i => by
@@ -715,7 +739,7 @@ theorem has_step (hQ : HasC L Q) (hM : MatC L Q) : HasC L fun i => Step (Q i) :=
       obtain ⟨_, _, _, p, ms, b, h⟩ := h i; exact ⟨(p, ms, b), h⟩
     obtain ⟨p, hp⟩ := ch this
     obtain ⟨φ₁, hv₁, hag₁⟩ := hv.extend s.kinds
-    obtain ⟨p', h₁, h₂⟩ := selfC he.1 hs hv hΓ hw hv₁ hag₁ fun i => (hp i).1
+    obtain ⟨p', h₁, h₂⟩ := selfC he.1 hs hv hΓ hw hv₁ hag₁ (.tail false fun _ => rfl) (fun _ => trivial) fun i => (hp i).1
     obtain ⟨n, _, _, h₃⟩ := hQ e (K ++ s.kinds) φ₁ _ _ _ he.2 hv₁ (.bind _ _ (fun _ => rfl) h₁ (hΓ.agree hag₁ hw))
       (fun i => ⟨(hp i).1.choose_spec.2.2, (hw i).weaken _⟩) _ _ fun i => (hp i).2
     obtain ⟨φ₂, hv₂, hag₂⟩ := hv₁.extend n
@@ -809,6 +833,7 @@ theorem typing_merges (L : List String) (I : Type) [Nonempty I] : HasC L (fun _ 
 
 def SigF.collect : SigF → List String
   | .base s => s.collect
+  | .large ts w ls => (⟨ts, w, some ls⟩ : Sig).collect
   | .func l a b s => l :: (a.collect ++ (b.collect ++ s.collect))
   | .con l s => l :: s.collect
   | .val l _ w s => l :: (w.collect ++ s.collect)
@@ -828,7 +853,7 @@ def ExpF.collect : ExpF → List String
   | _ => []
 
 theorem SigF.all_of {L : List String} : ∀ {s : SigF}, (∀ l ∈ s.collect, l ∈ L) → s.All L
-  | .base _, h => Sig.all_of h
+  | .base _, h | .large _ _ _, h => Sig.all_of h
   | .con _ _, h => ⟨h _ List.mem_cons_self, all_of fun l hl => h l (List.mem_cons_of_mem _ hl)⟩
   | .val _ _ _ _, h => ⟨h _ List.mem_cons_self, WTy.all_of fun l hl => h l (List.mem_cons_of_mem _ (List.mem_append_left _ hl)), all_of fun l hl => h l (List.mem_cons_of_mem _ (List.mem_append_right _ hl))⟩
   | .func _ _ _ _, h => ⟨h _ List.mem_cons_self, all_of fun l hl => h l (List.mem_cons_of_mem _ (List.mem_append_left _ hl)),
@@ -951,7 +976,7 @@ private theorem body1 {K : List Kind} {Γ : Den} : HasDen (.ext .emp "v" .int) K
 /-- It has type `int`. -/
 theorem higher_ty : HasDen higher [] .nil [] (.sm .int) := by
   -- the parameter `P`
-  let P : Den := .mod .nil (sMk.funs (fun i => .con i) (.bind (typesOf sMk fun i => .con i) .nil) 0)
+  let P : Den := .mod .nil (sMk.funs (fun i => .con i) (.bind (typesOf sMk fun i => .con i) .nil) (.tail false) 0)
   have hP : SelfF sMk [] .nil P := by
     refine ⟨.nil, ⟨.nil, rfl, rfl⟩, .inr ⟨?_, by simp [sMk, SigF.funs]⟩, trivial, by simp [sEmp, SigF.funs, Den.labels], ⟨wf_emp, trivial, trivial⟩, trivial⟩
     simp only [P, List.length_nil, Nat.zero_add]; rfl
@@ -959,7 +984,7 @@ theorem higher_ty : HasDen higher [] .nil [] (.sm .int) := by
   -- the body: `(P.mk {}).v`
   have hbody : HasDen (.dot (.app (.dot (.var 0) "mk") .emp) "v") [] (.bind P .nil) [] (.sm .int) := by
     refine has_intro ⟨rfl, .sm (.rcd recV), recV, .nil, [], has_intro (.inr ⟨.fct sEmp (.any sV) (.bind (typesOf sMk fun i => .con i) .nil), .sm (.rcd .nil), [], [], ?_, ⟨wf_emp, trivial, trivial⟩, emp_ty, trivial,
-      sEmp, .any sV, _, rfl, fun _ => .nil, _, .sm (.rcd recV), mat_emp, self_emp, has_intro ⟨rfl, wf_v, self_v⟩, rfl⟩), .inl ⟨rfl, rfl⟩,
+      sEmp, .any sV, _, rfl, (fun h => by cases h), fun _ => .nil, _, .sm (.rcd recV), mat_emp, self_emp, has_intro ⟨rfl, wf_v, self_v⟩, rfl⟩), .inl ⟨rfl, rfl⟩,
       ⟨by simp, trivial, trivial, trivial⟩, .inl ⟨.int, rfl, rfl⟩⟩
     exact has_intro ⟨rfl, P, .nil, _, [], has_intro ⟨rfl, P, rfl, .inr ⟨fun _ _ _ h => (nomatch (show Den.mod _ _ = Den.poly _ _ _ from h)), rfl⟩⟩, .inr ⟨rfl, by simp [sMk, SigF.funs]⟩, wP, .inr ⟨_, rfl, .inr ⟨fun _ _ _ h => (by cases h), rfl⟩⟩⟩
   -- the argument
@@ -967,11 +992,11 @@ theorem higher_ty : HasDen higher [] .nil [] (.sm .int) := by
     has_intro ⟨rfl, .sm (.rcd .nil), .nil, .nil, .fct sEmp (.ext .emp "v" .int) .nil, [], [], emp_ty, .inl ⟨rfl, rfl⟩, trivial, trivial, by simp [Den.labels],
       has_intro ⟨rfl, rfl, wf_emp, _, [], _, self_emp, body1⟩, ⟨wf_emp, trivial⟩, .inr ⟨id, .inr ⟨rfl, by simp⟩⟩⟩
   refine has_intro (.inr ⟨.fct sMk _ .nil, _, [], [], has_intro ⟨rfl, rfl, wf_mk, P, [], _, hP, hbody⟩, ⟨wf_mk, trivial⟩, harg,
-    ⟨trivial, by simp [Den.labels], ⟨wf_emp, trivial⟩, trivial⟩, sMk, _, .nil, rfl, fun _ => .nil, P, .sm .int, ?_, hP, hbody, rfl⟩)
+    ⟨trivial, by simp [Den.labels], ⟨wf_emp, trivial⟩, trivial⟩, sMk, _, .nil, rfl, (fun h => by cases h), fun _ => .nil, P, .sm .int, ?_, hP, hbody, rfl⟩)
   -- the argument matches: `mk` can be called and gives `{v : int}`
-  refine typing_intro.2 _ _ _ _ _ ⟨.nil, _, .nil, .inr ⟨rfl, by simp⟩, rfl, ⟨.nil, rfl, fun i l h => by simp [sMk, sEmp, SigF.sig] at h, trivial, fun ls h => (by cases h)⟩,
+  refine typing_intro.2 _ _ _ _ _ ⟨.nil, _, .nil, .inr ⟨rfl, by simp⟩, rfl, ⟨.nil, rfl, fun i l h => by simp [sMk, sEmp, SigF.sig, SigF.at, SigF.wide] at h, trivial, fun ls h => (by cases h)⟩,
     ⟨⟨_, .sm (.rcd .nil), [], .sm (.rcd recV), fun _ => .nil, rfl, wf_emp, wf_v, self_emp,
-      ⟨sEmp, _, _, rfl, fun _ => .nil, .sm (.rcd .nil), .sm (.rcd recV), mat_emp, self_emp, body1, rfl⟩, ?_⟩, trivial⟩, fun _ _ => rfl⟩
+      ⟨sEmp, _, _, rfl, (fun h => by cases h), fun _ => .nil, .sm (.rcd .nil), .sm (.rcd recV), mat_emp, self_emp, body1, rfl⟩, (fun h => by cases h), ?_⟩, trivial⟩, fun _ _ => rfl⟩
   exact typing_intro.2 _ _ _ _ _ ⟨recV, .nil, recV, .inl ⟨rfl, rfl⟩, rfl, ⟨recV, rfl, fun i l h => by simp [sV, SigF.sig] at h, ⟨⟨.int, rfl, rfl⟩, trivial⟩, fun ls h => (by cases h)⟩,
     trivial, fun _ _ => rfl⟩
 

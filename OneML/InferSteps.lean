@@ -188,7 +188,7 @@ theorem mod_some {ls : List String} {d : Den} {hd : d.PW U K} {hl : d.Low n} : (
     · exact Ask.congr_some (Ask.expect_some fun _ _ _ _ _ _ _ _ _ _ _ => rfl)
   | _ => rfl
 
-theorem self_some {s : SigF} {hs : s.WF} {hsc : s.Scoped} {Γ : Den} {hΓ : Γ.PW U K} {hΓl : Γ.Low n} : (selfA s hs hsc Γ hΓ hΓl).isSome := by
+theorem self_some {s : SigF} {hs : s.WF} {hsc : s.Scoped} {Γ : Den} {hΓ : Γ.PW U K} {hΓl : Γ.Low n} {β : Den} {hβ : β.PW U K} {hβl : β.Low n} : (selfA s hs hsc Γ hΓ hΓl β hβ hβl).isSome := by
   unfold selfA; split
   · exact Ask.congr_some (AskT.next_some (resolve_some _) fun _ _ _ _ _ _ _ _ => rfl)
   · rfl

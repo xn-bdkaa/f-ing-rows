@@ -121,6 +121,7 @@ theorem over_repl (hK : NoCon K) {φ : (I → Ty) → Ty} {r : I → Choice [] K
   | .fct s e Γ, h, hl => .fct s e _ hl.1 hl.2.1 (fun _ => rfl) (over_repl hK hr hφ h.2 hl.2.2)
   | .poly e Γ a, h, hl => .poly e _ _ hl.1 (fun _ => rfl) (over_repl hK hr hφ h.1 hl.2.1) (over_repl hK hr hφ h.2 hl.2.2)
   | .nil, _, _ => .nil fun _ => rfl
+  | .tail k, _, _ => .tail k fun _ => rfl
   | .bind _ _, h, hl => .bind _ _ (fun _ => rfl) (over_repl hK hr hφ h.1 hl.1) (over_repl hK hr hφ h.2 hl.2)
   | .field l _ _, h, hl => .field l _ _ hl.1 (fun _ => rfl) (over_repl hK hr hφ h.2.1 hl.2.1) (over_repl hK hr hφ h.2.2 hl.2.2)
 
@@ -158,7 +159,7 @@ theorem stable_signature {s : SigF} {e : ExpF} {Γ : Den} {K : List Kind} (hK : 
   -- all types of the body for all replacements by closed types
   let I := { q : Choice [] K × List Kind × Den // Body s e (Γ.subst q.1.1) [] q.2.1 q.2.2 }
   have hall : ∀ c : Choice [] K, ∃ i : I, i.1.1 = c := fun c => by
-    have h₁ := SelfF_subst c.repl hΓ hs hself₀
+    have h₁ := SelfF_subst c.repl hΓ hs (β := .tail false) trivial hself₀
     have h₂ := typing_subst hty₀ (Repl.up c.repl s.kinds) ⟨hwp₀₀, hΓ.weaken _⟩
     rw [Den.subst, Den.subst_congr up_old hΓ] at h₂
     exact ⟨⟨(c, _, _), _, h₁, h₂⟩, rfl⟩
@@ -174,7 +175,7 @@ theorem stable_signature {s : SigF} {e : ExpF} {Γ : Den} {K : List Kind} (hK : 
   let φ₀ : (I → Ty) → Ty := fun f => f pick
   have hv₀ : ∀ K', Valid L φ₀ K' := fun K' => ⟨Nat.zero_le _, fun f k _ h => h pick, fun f n _ h => h pick⟩
   obtain ⟨Γ₀, hΓ₀⟩ : ∃ Γ₀, Over L φ₀ (fun i => Γ.subst (rr i).1) Γ₀ := ⟨_, over_repl (φ := φ₀) hK (s := (rr pick).1) hall (fun _ _ => rfl) hΓ hΓL⟩
-  obtain ⟨p₀, hp₀, _⟩ := selfC hsL hs (hv₀ []) hΓ₀ hΓi (hv₀ _) (Agree.refl _ _) fun i => (hp i).1
+  obtain ⟨p₀, hp₀, _⟩ := selfC hsL hs (hv₀ []) hΓ₀ hΓi (hv₀ _) (Agree.refl _ _) (.tail false fun _ => rfl) (fun _ => trivial) fun i => (hp i).1
   obtain ⟨n, hn, hw, h₁⟩ := typing_merges L I e ([] ++ s.kinds) φ₀ (fun i => .bind (p i) (Γ.subst (rr i).1)) _ 0 heL (hv₀ _) (.bind _ _ (fun _ => rfl) hp₀ hΓ₀)
     (fun i => ⟨hwp i, (hΓi i).weaken _⟩) (fun i => i.1.2.1) (fun i => i.1.2.2) fun i => (hp i).2
   obtain ⟨D₀, hD₀, _⟩ := h₁ φ₀ (hv₀ _) (Agree.refl _ _)
@@ -257,7 +258,7 @@ theorem stable_signature {s : SigF} {e : ExpF} {Γ : Den} {K : List Kind} (hK : 
     let comp : Choice [] K₂ → Choice [] K := fun t => ⟨fun i => (r i).subst t.1, fun i k hi => ⟨Ty.subst_WF t.repl (hr i k hi), (Ty.subst_WF t.repl (hr i k hi)).good (hK.at hi)⟩⟩
     have hΓs : ∀ t : Choice [] K₂, (Γ.subst r).subst t.1 = Γ.subst (comp t).1 := fun t => Den.subst_subst hr t.repl hΓ
     have mem : ∀ t : Choice [] K₂, Body s e (Γ.subst (comp t).1) [] ns (b.subst (up (K₂ ++ s.kinds).length ([] ++ s.kinds).length (up K₂.length 0 t.1))) := fun t => by
-      have h₂ := SelfF_subst (hs₁ t) hΓr hs hself
+      have h₂ := SelfF_subst (hs₁ t) hΓr hs (β := .tail false) trivial hself
       have h₃ := typing_subst hty ((hs₁ t).up s.kinds) ⟨hwp', hΓr.weaken _⟩
       rw [hΓs] at h₂
       rw [Den.subst, Den.subst_congr up_old hΓr, hΓs] at h₃
@@ -355,7 +356,7 @@ theorem stable_signature {s : SigF} {e : ExpF} {Γ : Den} {K : List Kind} (hK : 
     have hcon : Repl [] K₂ (fun i => .con i) := fun i k hi => by simp at hi
     have hΓc : ∀ i : I, (Γ.subst (rr i).1).subst (fun i => .con i) = Γ.subst (rr i).1 := fun i => Den.subst_id (K := []) (fun _ _ => rfl) (hΓi i)
     let p₂ : I → Den := fun i => (p i).subst (up ([] : List Kind).length K₂.length fun i => .con i)
-    have hp₂ : ∀ i, SelfF s K₂ (Γ.subst (rr i).1) (p₂ i) := fun i => by have := SelfF_subst hcon (hΓi i) hs (hp i).1; rwa [hΓc] at this
+    have hp₂ : ∀ i, SelfF s K₂ (Γ.subst (rr i).1) (p₂ i) := fun i => by have := SelfF_subst hcon (hΓi i) hs (β := .tail false) trivial (hp i).1; rwa [hΓc] at this
     have hwp₂ : ∀ i, (p₂ i).WF (K₂ ++ s.kinds) := fun i => (hp₂ i).choose_spec.2.2
     have hb₂ : ∀ i : I, Typing.has e (K₂ ++ s.kinds) (.bind (p₂ i) (Γ.subst (rr i).1)) i.1.2.1 (i.1.2.2.subst (ren (toCall 0 m w))) := fun i => by
       have h₃ := typing_subst (hp i).2 (hcon.up s.kinds) ⟨hwp i, (hΓi i).weaken _⟩
@@ -429,7 +430,7 @@ theorem stable_signature {s : SigF} {e : ExpF} {Γ : Den} {K : List Kind} (hK : 
     have hv₂ := hvφ.prefix hbase
     have hΓ' : Over L φ (fun i => Γ.subst (rr i).1) (Γ.subst r) := over_repl hK hall hφv hΓ hΓL
     have hwΓ₂ : ∀ i : I, (Γ.subst (rr i).1).WF K₂ := fun i => by have := (hΓi i).weaken K₂; simpa using this
-    obtain ⟨p', hp', hself'⟩ := selfC hsL hs (hv₂.prefix (Nat.le_refl _)) hΓ' hwΓ₂ hv₂ (Agree.refl _ _) hp₂
+    obtain ⟨p', hp', hself'⟩ := selfC hsL hs (hv₂.prefix (Nat.le_refl _)) hΓ' hwΓ₂ hv₂ (Agree.refl _ _) (.tail false fun _ => rfl) (fun _ => trivial) hp₂
     obtain ⟨n', hn', _, h₂⟩ := typing_merges L I e (K₂ ++ s.kinds) φ (fun i => .bind (p₂ i) (Γ.subst (rr i).1)) _ K₂.length heL hv₂ (.bind _ _ (fun _ => rfl) hp' hΓ')
       (fun i => ⟨hwp₂ i, (hwΓ₂ i).weaken _⟩) (fun i => i.1.2.1) _ hb₂
     obtain rfl : n' = ns := (hn' pick).symm.trans (hn pick)

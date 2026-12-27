@@ -140,10 +140,12 @@ complete. <code>infer_stops</code>, <code>principal_some</code>, <code>principal
 declare.</p></details><details class="claim"><summary><span class="status yes">proved</span> The type of a functor is found once</summary><p>A signature that is right where the functor is defined is right at every later call, also when
 hidden types become known. So a call does not look at the body again. <code>right_once</code>.</p><p>A second algorithm uses this: <code>fast_some</code>, <code>fast_none</code>. In a chain of functors where each calls the one before
 twice, the unknowns grow by four per functor, and no longer fourfold. The running time still grows about threefold
-with every <code>let</code>. It is a proof of concept, not a compiler.</p></details><details class="claim"><summary><span class="status yes">proved</span> Typable programs do not go wrong, also with references</summary><p><code>run_safe</code>. Only values are polymorphic, as in ML. For programs without references, a client's typing
+with every <code>let</code>. It is a proof of concept, not a compiler.</p></details><details class="claim"><summary><span class="status yes">proved</span> Typable programs do not go wrong, also with references</summary><p><code>run_safe</code>. Only values are polymorphic, as in ML. For programs without references and marked rests, a client's typing
 holds for any choice of values behind an abstract type: <code>safe</code>.</p></details><details class="claim"><summary><span class="status part">tested</span> The prototype</summary><p>Our copy of the 1ML prototype has its own inference for a larger language. It is tested, not verified.</p></details><details class="claim"><summary><span class="status no">open</span> The rest of 1ML</summary><p>Pure functors, recursive types and sums are not covered. Type constructors are, with one parameter, and so are
-polymorphic values in signatures, such as <code>id : 'a =&gt; a -&gt; a</code>; a rest holds only an instance of them. An inferred type cannot
-contain a functor. Rests stand for ordinary fields, not for functors.</p></details></section><section><h2>More</h2><p>The <a href="https://github.com/xn-bdkaa/f-ing-rows/blob/main/docs/inference-paper.md">paper draft</a> has the rules, the
+polymorphic values in signatures, such as <code>id : 'a =&gt; a -&gt; a</code>. A rest
+that is marked may hold all of these; checking the definition of a functor is then still enough for all its calls: <code>call_ok</code>.
+That inference always stops is not proved for marked rests. An inferred type cannot
+contain a functor. Rests that are not marked stand for ordinary fields only.</p></details></section><section><h2>More</h2><p>The <a href="https://github.com/xn-bdkaa/f-ing-rows/blob/main/docs/inference-paper.md">paper draft</a> has the rules, the
 proofs in outline, and related work. The
 <a href="https://github.com/xn-bdkaa/f-ing-rows/blob/main/docs/inference.md">notes</a> have the details. The Lean files are in
 <a href="https://github.com/xn-bdkaa/f-ing-rows/tree/main/OneML">OneML</a>, and

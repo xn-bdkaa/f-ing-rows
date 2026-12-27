@@ -29,7 +29,7 @@ def Den.Low (n : Nat) : Den → Prop
   | .mod r b => (∀ i ∈ r.unks, i < n) ∧ b.Low n
   | .fct _ _ Γ => Γ.Low n
   | .poly _ Γ a => Γ.Low n ∧ a.Low n
-  | .nil => True
+  | .nil | .tail _ => True
   | .bind d Γ => d.Low n ∧ Γ.Low n
   | .field _ d b => d.Low n ∧ b.Low n
 
@@ -40,7 +40,7 @@ def Den.PW (U : Unks) (K : List Kind) : Den → Prop
   | .mod r b => PWF U K r (.row b.labels) ∧ b.PW U K
   | .fct s _ Γ => s.WF ∧ Γ.PW U K
   | .poly _ Γ a => Γ.PW U K ∧ a.PW U K
-  | .nil => True
+  | .nil | .tail _ => True
   | .bind d Γ => d.PW U K ∧ Γ.PW U K
   | .field l d b => l ∉ b.labels ∧ d.PW U K ∧ b.PW U K
 
@@ -81,7 +81,7 @@ theorem Den.fill_low {n : Nat} {θ θ' : Nat → Ty} (h : ∀ i, i < n → θ i 
   | .mod _ _, hd => by simp only [fillIn, Principal.fill_low hd.1 h, fill_low h hd.2]
   | .fct _ _ Γ, hd => by simp only [fillIn, fill_low (d := Γ) h hd]
   | .poly _ _ _, hd => by simp only [fillIn, fill_low h hd.1, fill_low h hd.2]
-  | .nil, _ => rfl
+  | .nil, _ | .tail _, _ => rfl
   | .bind _ _, hd => by simp only [fillIn, fill_low h hd.1, fill_low h hd.2]
   | .field _ _ _, hd => by simp only [fillIn, fill_low h hd.1, fill_low h hd.2]
 
@@ -213,7 +213,7 @@ theorem Den.sub_PW (hS : IsSub n U n' U' S) {K : List Kind} : ∀ {d : Den}, d.P
   | .mod _ _, h, hl => ⟨by rw [fillIn_labels]; exact sub_PWF hS h.1 hl.1, sub_PW hS h.2 hl.2⟩
   | .fct _ _ Γ, h, hl => ⟨h.1, sub_PW (d := Γ) hS h.2 hl⟩
   | .poly _ _ _, h, hl => ⟨sub_PW hS h.1 hl.1, sub_PW hS h.2 hl.2⟩
-  | .nil, _, _ => trivial
+  | .nil, _, _ | .tail _, _, _ => trivial
   | .bind _ _, h, hl => ⟨sub_PW hS h.1 hl.1, sub_PW hS h.2 hl.2⟩
   | .field _ _ _, h, hl => ⟨by rw [fillIn_labels]; exact h.1, sub_PW hS h.2.1 hl.1, sub_PW hS h.2.2 hl.2⟩
 
@@ -223,7 +223,7 @@ theorem Den.sub_low (hS : IsSub n U n' U' S) : ∀ {d : Den}, d.Low n → (d.fil
   | .mod _ _, hl => ⟨Principal.sub_low hS hl.1, sub_low hS hl.2⟩
   | .fct _ _ Γ, hl => sub_low (d := Γ) hS hl
   | .poly _ _ _, hl => ⟨sub_low hS hl.1, sub_low hS hl.2⟩
-  | .nil, _ => trivial
+  | .nil, _ | .tail _, _ => trivial
   | .bind _ _, hl => ⟨sub_low hS hl.1, sub_low hS hl.2⟩
   | .field _ _ _, hl => ⟨sub_low hS hl.1, sub_low hS hl.2⟩
 
@@ -233,7 +233,7 @@ theorem Den.fill_after (hS : IsSub n U n' U' S) (θ' : Nat → Ty) {K : List Kin
   | .mod _ _, h, hl => by simp only [fillIn, Ans.fill_after (n' := n') (fun i hi => (hS i hi).1) θ' h.1 hl.1, fill_after hS θ' h.2 hl.2]
   | .fct _ _ Γ, h, hl => by simp only [fillIn, fill_after (d := Γ) hS θ' h.2 hl]
   | .poly _ _ _, h, hl => by simp only [fillIn, fill_after hS θ' h.1 hl.1, fill_after hS θ' h.2 hl.2]
-  | .nil, _, _ => rfl
+  | .nil, _, _ | .tail _, _, _ => rfl
   | .bind _ _, h, hl => by simp only [fillIn, fill_after hS θ' h.1 hl.1, fill_after hS θ' h.2 hl.2]
   | .field _ _ _, h, hl => by simp only [fillIn, fill_after hS θ' h.2.1 hl.1, fill_after hS θ' h.2.2 hl.2]
 
@@ -243,7 +243,7 @@ theorem Den.fill_WF {θ : Nat → Ty} (hθ : Sol U θ) {K : List Kind} : ∀ {d 
   | .mod _ _, h => ⟨by rw [fillIn_labels]; exact fillIn_WF hθ h.1, fill_WF hθ h.2⟩
   | .fct _ _ Γ, h => ⟨h.1, fill_WF (d := Γ) hθ h.2⟩
   | .poly _ _ _, h => ⟨fill_WF hθ h.1, fill_WF hθ h.2⟩
-  | .nil, _ => trivial
+  | .nil, _ | .tail _, _ => trivial
   | .bind _ _, h => ⟨fill_WF hθ h.1, fill_WF hθ h.2⟩
   | .field _ _ _, h => ⟨by rw [fillIn_labels]; exact h.1, fill_WF hθ h.2.1, fill_WF hθ h.2.2⟩
 
@@ -253,7 +253,7 @@ theorem Den.PW.of_prefix {K K' : List Kind} (hK : K <+: K') : ∀ {d : Den}, d.P
   | .mod _ _, h => ⟨PWF.of_prefix hK h.1, h.2.of_prefix hK⟩
   | .fct _ _ Γ, h => ⟨h.1, PW.of_prefix (d := Γ) hK h.2⟩
   | .poly _ _ _, h => ⟨h.1.of_prefix hK, h.2.of_prefix hK⟩
-  | .nil, _ => trivial
+  | .nil, _ | .tail _, _ => trivial
   | .bind _ _, h => ⟨h.1.of_prefix hK, h.2.of_prefix hK⟩
   | .field _ _ _, h => ⟨h.1, h.2.1.of_prefix hK, h.2.2.of_prefix hK⟩
 

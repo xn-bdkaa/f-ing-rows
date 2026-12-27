@@ -31,7 +31,7 @@ theorem fill_agree {k m : Nat} {own own' : Nat → Ty} (h : ∀ i, i < m → own
     · rfl
 
 theorem mat_list {s : SigF} {K : List Kind} {Γ a : Den} (ha : a.WF K) {own : Nat → Ty} (h : Typing.mat s K Γ a own) : ∃ L, WFs K L s.kinds ∧ ownL L = own := by
-  have hfit := (typing_sound.2 _ _ _ _ _ h).2.1 ha
+  have hfit := mat_fit h ha
   obtain ⟨r, big, _, _, _, _, _, hn⟩ := mat_iff.mp h
   have hget : ownL ((List.range s.kinds.length).map own) = own := funext fun i => by
     unfold ownL
@@ -49,24 +49,80 @@ variable {n : Nat} {U : Unks} {K : List Kind}
 
 theorem inside_PW {d : Den} (h : d.PW U K) : d.PW (inside U K) K := h.change fun i hi => by simp [inside, Den.unk_info h hi]
 
+theorem others_fill (θ : Nat → Ty) (s : SigF) : ∀ b : Den, s.others (b.fillIn θ) = (s.others b).fillIn θ
+  | .field l d b => by by_cases e : s.names l <;> simp [Den.fillIn, SigF.others, e, others_fill θ s b]
+  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .bind _ _ => rfl
+
+theorem others_PW {s : SigF} : ∀ {b : Den}, b.PW U K → (s.others b).PW U K
+  | .field l' d b, h => by
+    by_cases e : s.names l'
+    · simp only [SigF.others, e, ite_true]; exact others_PW h.2.2
+    · simp only [SigF.others, e]; exact ⟨fun h' => h.1 (SigF.others_labels h').1, h.2.1, others_PW h.2.2⟩
+  | .sm _, _ | .tc _, _ | .mod _ _, _ | .fct _ _ _, _ | .poly _ _ _, _ | .nil, _ | .tail _, _ | .bind _ _, _ => trivial
+
+theorem others_low {s : SigF} : ∀ {b : Den}, b.Low n → (s.others b).Low n
+  | .field l' d b, h => by
+    by_cases e : s.names l'
+    · simp only [SigF.others, e, ite_true]; exact others_low h.2
+    · simp only [SigF.others, e]; exact ⟨h.1, others_low h.2⟩
+  | .sm _, _ | .tc _, _ | .mod _ _, _ | .fct _ _ _, _ | .poly _ _ _, _ | .nil, _ | .tail _, _ | .bind _ _, _ => trivial
+
+instance (s : SigF) (b : Den) : Decidable (s.Ok b) :=
+  decidable_of_iff (s.isLarge = false ∨ ∀ l ∈ (s.others b).labels, ∀ ls ∈ s.sig.rest.toList, l ∉ ls) (by
+    unfold SigF.Ok
+    cases s.isLarge <;> simp [Option.mem_toList])
+
+theorem ok_fillIn (θ : Nat → Ty) {s : SigF} {a : Den} : s.Ok (a.fillIn θ).bigOf ↔ s.Ok a.bigOf := by
+  unfold SigF.Ok; rw [bigOf_fill, others_fill, Den.fillIn_labels]
+
+theorem at_fillIn (θ : Nat → Ty) (s : SigF) (a : Den) : s.at (a.fillIn θ).bigOf = s.at a.bigOf := by
+  unfold SigF.at; rw [bigOf_fill, others_fill, Den.fillIn_labels]
+
+theorem scoped_wide {s : SigF} (h : s.Scoped) (ls : List String) : (s.wide ls).Scoped := by
+  have := kinds_same s [] ls
+  rw [wide_nil] at this
+  unfold SigF.Scoped; rw [(SigF.wide_labels ls s).2.2.2.1, ← this]; exact h
+
+/-- Which large fields the rest has does not depend on the unknowns. -/
+theorem call_fillIn {s : SigF} {e : ExpF} {Γ a d : Den} {ns : List Kind} (θ : Nat → Ty) : Call Typing ((Den.fct s e Γ).fillIn θ) K (a.fillIn θ) ns d ↔
+    s.Ok a.bigOf ∧ ∃ own p b, Typing.mat (s.at a.bigOf) K (Γ.fillIn θ) (a.fillIn θ) own ∧ SelfF (s.at a.bigOf) K (Γ.fillIn θ) p ((s.others a.bigOf).fillIn θ) ∧
+      Typing.has e (K ++ (s.at a.bigOf).kinds) (.bind p (Γ.fillIn θ)) ns b ∧ d = b.subst (fill K.length (s.at a.bigOf).kinds.length own) := by
+  constructor
+  · rintro ⟨_, _, _, h, h₁, h₂⟩
+    cases h
+    rw [at_fillIn, bigOf_fill, others_fill] at h₂
+    exact ⟨(ok_fillIn θ).mp h₁, h₂⟩
+  · rintro ⟨h₁, h₂⟩
+    refine ⟨s, e, _, rfl, (ok_fillIn θ).mpr h₁, ?_⟩
+    rw [at_fillIn, bigOf_fill, others_fill]; exact h₂
+
 def callA (A : Algo) (F a : Den) (hF : F.PW U K) (hFl : F.Low n) (ha : a.PW U K) (hal : a.Low n) :
     AskR n U (HasShape K) fun θ ns d => Call Typing (F.fillIn θ) K (a.fillIn θ) ns d :=
   match F, hF, hFl with
-  | .fct s e Γ, hF, hFl =>
-    if hsc : s.Scoped then
+  | .fct s₀ e Γ, hF, hFl =>
+    if hsc₀ : s₀.Scoped then
+      if hok : s₀.Ok a.bigOf then
+      let s := s₀.at a.bigOf
+      have hs : s.WF := SigF.wide_WF hF.1
+      have hsc : s.Scoped := scoped_wide hsc₀ _
+      let β := s₀.others a.bigOf
+      have hβ₀ : β.PW U K := others_PW (bigOf_PW ha)
+      have hβl : β.Low n := others_low (bigOf_low hal)
+      have hβ := inside_PW hβ₀
       have hΓ := inside_PW hF.2
       have hFl' : Γ.Low n := hFl
       have ha' := inside_PW ha
       let U₀ := inside U K
       -- what the abstract types stand for, and the body
-      let r : AskR n U₀ (BodyShape K s.kinds) fun θ ns g => ∃ L, WFs K L s.kinds ∧ Typing.mat s K (Γ.fillIn θ) (a.fillIn θ) (ownL L) ∧ ∃ p, SelfF s K (Γ.fillIn θ) p ∧
+      let r : AskR n U₀ (BodyShape K s.kinds) fun θ ns g => ∃ L, WFs K L s.kinds ∧ Typing.mat s K (Γ.fillIn θ) (a.fillIn θ) (ownL L) ∧ ∃ p, SelfF s K (Γ.fillIn θ) p (β.fillIn θ) ∧
           ∃ ms b, Typing.has e (K ++ s.kinds) (.bind p (Γ.fillIn θ)) ms b ∧ ns = ms ∧ g = .bind (encL L) b :=
-        .list (P₂ := fun θ L ns g => ∃ p, SelfF s K (Γ.fillIn θ) p ∧ ∃ ms b, Typing.has e (K ++ s.kinds) (.bind p (Γ.fillIn θ)) ms b ∧ ns = ms ∧ g = .bind (encL L) b)
-          (A.mat s hF.1 K Γ a hΓ hFl' ha' hal) (fun L θ θ₂ ns g he h => by dsimp only; rw [← Den.fill_low he hFl']; exact h) fun n₁ U₁ S₁ L _ hS₁ hL =>
+        .list (P₂ := fun θ L ns g => ∃ p, SelfF s K (Γ.fillIn θ) p (β.fillIn θ) ∧ ∃ ms b, Typing.has e (K ++ s.kinds) (.bind p (Γ.fillIn θ)) ms b ∧ ns = ms ∧ g = .bind (encL L) b)
+          (A.mat s hs K Γ a hΓ hFl' ha' hal) (fun L θ θ₂ ns g he h => by dsimp only; rw [← Den.fill_low he hFl', ← Den.fill_low he hβl]; exact h) fun n₁ U₁ S₁ L _ hS₁ hL =>
         have hΓ₁ := Den.sub_PW hS₁ hΓ hFl'; have hl₁ := Den.sub_low hS₁ hFl'
-        Option.bind (selfA s hF.1 hsc (Γ.fillIn S₁) hΓ₁ hl₁) fun sa =>
-        AskR.congr (Q := fun θ ns g => ∃ p, SelfF s K ((Γ.fillIn S₁).fillIn θ) p ∧ ∃ ms b, Typing.has e (K ++ s.kinds) (.bind p ((Γ.fillIn S₁).fillIn θ)) ms b ∧ ns = ms ∧
-            g = .bind (encL (L.map (fillIn θ))) b) (fun θ ns g _ => by rw [Den.fill_after hS₁ θ hΓ hFl']) <|
+        have hβ₁ := Den.sub_PW hS₁ hβ hβl; have hβl₁ := Den.sub_low hS₁ hβl
+        Option.bind (selfA s hs hsc (Γ.fillIn S₁) hΓ₁ hl₁ (β.fillIn S₁) hβ₁ hβl₁) fun sa =>
+        AskR.congr (Q := fun θ ns g => ∃ p, SelfF s K ((Γ.fillIn S₁).fillIn θ) p ((β.fillIn S₁).fillIn θ) ∧ ∃ ms b, Typing.has e (K ++ s.kinds) (.bind p ((Γ.fillIn S₁).fillIn θ)) ms b ∧ ns = ms ∧
+            g = .bind (encL (L.map (fillIn θ))) b) (fun θ ns g _ => by rw [Den.fill_after hS₁ θ hΓ hFl', Den.fill_after hS₁ θ hβ hβl]) <|
         .after (P₂ := fun θ p ns g => ∃ ms b, Typing.has e (K ++ s.kinds) (.bind p ((Γ.fillIn S₁).fillIn θ)) ms b ∧ ns = ms ∧ g = .bind (encL (L.map (fillIn θ))) b)
           (fun p θ θ₂ ns g he h => by dsimp only; rw [← Den.fill_low he hl₁, ← hL.local he]; exact h) sa fun n₂ U₂ S₂ p _ hS₂ hp hpl =>
         have hΓ₂ := Den.sub_PW hS₂ hΓ₁ hl₁; have hl₂ := Den.sub_low hS₂ hl₁; have hL₂ := hL.sub hS₂
@@ -81,16 +137,16 @@ def callA (A : Algo) (F a : Den) (hF : F.PW U K) (hFl : F.Low n) (ha : a.PW U K)
       -- the parameters are filled in
       r.map fun r => ⟨r.ns, focus K (fun U U' n n' d hn h hl he => h.change fun i hi => he i (Den.low_iff.mp hl i hi))
           (fun θ θ₂ g he h => by
-            have e₁ : (Den.fct s e Γ).fillIn θ = (Den.fct s e Γ).fillIn θ₂ := Den.fill_congr fun i hi => he i ((Den.low_iff (d := .fct s e Γ)).mp hFl i hi) (Den.unk_info (d := .fct s e Γ) hF hi)
+            have e₁ : (Den.fct s₀ e Γ).fillIn θ = (Den.fct s₀ e Γ).fillIn θ₂ := Den.fill_congr fun i hi => he i ((Den.low_iff (d := .fct s₀ e Γ)).mp hFl i hi) (Den.unk_info (d := .fct s₀ e Γ) hF hi)
             have e₂ : a.fillIn θ = a.fillIn θ₂ := Den.fill_congr fun i hi => he i (Den.low_iff.mp hal i hi) (Den.unk_info ha hi)
             rw [← e₁, ← e₂]; exact h)
           ((rescope (fun i _ => inside_flat U K i) r.ans).congr fun θ g hθ => by
             constructor
             · rintro ⟨L, b, ⟨L', hL', h₁, p, h₂, ms, b', h₃, e₁, e₂⟩, rfl⟩
               subst e₁; obtain ⟨e₃, rfl⟩ := Den.bind.inj e₂; obtain rfl := encL_inj e₃
-              exact ⟨s, e, _, rfl, _, p, b, h₁, h₂, h₃, rfl⟩
-            · rintro ⟨_, _, _, e', own, p, b, h₁, h₂, h₃, rfl⟩
-              cases e'
+              exact (call_fillIn θ).mpr ⟨hok, _, p, b, h₁, h₂, h₃, rfl⟩
+            · intro h
+              obtain ⟨_, own, p, b, h₁, h₂, h₃, rfl⟩ := (call_fillIn θ).mp h
               obtain ⟨L, hL, h₄⟩ := mat_list (Den.fill_WF hθ ha') h₁
               subst h₄
               exact ⟨L, b, ⟨L, hL, h₁, p, h₂, _, b, h₃, rfl, rfl⟩, rfl⟩),
@@ -101,16 +157,16 @@ def callA (A : Algo) (F a : Den) (hF : F.PW U K) (hFl : F.Low n) (ha : a.PW U K)
             unfold inside; by_cases h : (U i).1 <+: K
             · simp only [θ₂, h, ite_true]; exact hθ i
             · simp only [θ₂, h, ite_false]; trivial
-          have e₁ : (Den.fct s e Γ).fillIn θ = (Den.fct s e Γ).fillIn θ₂ := Den.fill_congr fun i hi => by simp [θ₂, Den.unk_info (d := .fct s e Γ) hF hi]
+          have e₁ : (Den.fct s₀ e Γ).fillIn θ = (Den.fct s₀ e Γ).fillIn θ₂ := Den.fill_congr fun i hi => by simp [θ₂, Den.unk_info (d := .fct s₀ e Γ) hF hi]
           have e₂ : a.fillIn θ = a.fillIn θ₂ := Den.fill_congr fun i hi => by simp [θ₂, Den.unk_info ha hi]
           rw [e₁, e₂] at h
-          obtain ⟨_, _, _, e', own, p, b, h₁, h₂', h₃, rfl⟩ := h
-          cases e'
+          obtain ⟨_, own, p, b, h₁, h₂', h₃, rfl⟩ := (call_fillIn θ₂).mp h
           obtain ⟨L, hL, h₄⟩ := mat_list (Den.fill_WF h₂ ha') h₁
           subst h₄
           exact r.uniq θ₂ ns _ h₂ ⟨L, hL, h₁, p, h₂', _, b, h₃, rfl, rfl⟩⟩
+      else .no fun θ ns d _ h => hok ((call_fillIn θ).mp h).1
     else none
-  | .sm _, _, _ | .tc _, _, _ | .mod _ _, _, _ | .poly _ _ _, _, _ | .nil, _, _ | .bind _ _, _, _ | .field _ _ _, _, _ => .no fun θ ns d _ ⟨_, _, _, e, _⟩ => by cases e
+  | .sm _, _, _ | .tc _, _, _ | .mod _ _, _, _ | .poly _ _ _, _, _ | .nil, _, _ | .tail _, _, _ | .bind _ _, _, _ | .field _ _ _, _, _ => .no fun θ ns d _ ⟨_, _, _, e, _⟩ => by cases e
 
 end
 
@@ -133,7 +189,7 @@ def hasT (A : Algo) (e : ExpF) (K : List Kind) {n : Nat} {U : Unks} (Γ : Den) (
     | .sm t, hd, hdl =>
       have hd : PWF U₁ K t .ty := by have : (Den.sm t).PW U₁ (K ++ ms) := hd; rw [hm, List.append_nil] at this; exact this
       .pure (.sm t) ⟨t, rfl, hd⟩ hdl fun θ g hθ => ⟨fun ⟨_, _, h, _, e⟩ => by rw [e, ← h], fun e => ⟨hm, _, rfl, fillIn_WF hθ hd, e⟩⟩
-    | .tc _, _, _ | .mod _ _, _, _ | .fct _ _ _, _, _ | .poly _ _ _, _, _ | .nil, _, _ | .bind _ _, _, _ | .field _ _ _, _, _ => .no fun _ _ _ ⟨_, _, h, _⟩ => by cases h
+    | .tc _, _, _ | .mod _ _, _, _ | .fct _ _ _, _, _ | .poly _ _ _, _, _ | .nil, _, _ | .tail _, _, _ | .bind _ _, _, _ | .field _ _ _, _, _ => .no fun _ _ _ ⟨_, _, h, _⟩ => by cases h
   else .no fun _ _ _ h => hm h.1
 
 /-- What a name or a field gives when it is used -/
@@ -151,17 +207,19 @@ def useA (A : Algo) {n : Nat} {U : Unks} (E : Den) (hE : E.PW U K) (hEl : E.Low 
           · exact absurd rfl (h' _ _ _)) <|
     AskR.thenA (P₂ := fun _ ms d' d => ms = [] ∧ d = d') (A.has e K Γ₀ hE.1 hEl.1) (fun _ _ _ _ _ _ h => h) fun ms n₁ U₁ S₁ d _ _ hd hdl =>
       if hm : ms = [] then .pure d (by subst hm; have : d.PW U₁ (K ++ []) := hd; rwa [List.append_nil] at this) hdl fun θ g _ => ⟨(·.2), fun h => ⟨hm, h⟩⟩ else .no fun _ _ _ h => hm h.1
-  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .nil | .bind _ _ | .field _ _ _ =>
+  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .nil | .tail _ | .bind _ _ | .field _ _ _ =>
     .pure E (by subst hp; exact hE) (by subst hp; exact hEl) fun θ g _ => by
       subst hp
       exact ⟨fun h => h.elim (fun ⟨_, _, _, e', _⟩ => by cases e') (·.2), fun h => .inr ⟨fun _ _ _ h => (by cases h), h⟩⟩
 
 /-- An instance of each polymorphic field that `p` chooses, put into the row `r` -/
-def lowA (A : Algo) (p : String → Bool) : (b : Den) → {n : Nat} → {U : Unks} → (r : Ty) → (ls : List String) → b.PW U K → b.Low n → PWF U K r (.row (b.labels ++ ls)) → (∀ i ∈ r.unks, i < n) →
+def lowA (A : Algo) (p : Option String → Bool) : (b : Den) → {n : Nat} → {U : Unks} → (r : Ty) → (ls : List String) → b.PW U K → b.Low n → PWF U K r (.row (b.labels ++ ls)) → (∀ i ∈ r.unks, i < n) →
     (∀ l ∈ b.labels, l ∉ ls) → AskT n U K (.row ls) fun θ r' => LowAt Typing K p (r.fillIn θ) (b.fillIn θ) r'
-  | .nil, _, _, r, _, _, _, hr, hrl, _ => .known r hr hrl fun _ _ _ _ => Iff.rfl
+  | .nil, _, _, r, _, _, _, hr, hrl, _ | .tail true, _, _, r, _, _, _, hr, hrl, _ => .known r hr hrl fun _ _ _ _ => Iff.rfl
+  | .tail false, _, _, r, _, _, _, hr, hrl, _ =>
+    if hp : p none = false then .known r hr hrl fun _ _ _ _ => ⟨(·.2), fun h => ⟨hp, h⟩⟩ else .no fun _ _ _ _ h => hp h.1
   | .field l d b, n, U, r, ls, hb, hbl, hr, hrl, hd =>
-    if hp : p l then
+    if hp : p (some l) then
       have hl : l ∉ ls := hd l List.mem_cons_self
       Ask.congr (P := fun θ g => ∃ r₁ : Ty, r₁.WF K (.row (l :: ls)) ∧ LowAt Typing K p (r.fillIn θ) (b.fillIn θ) r₁ ∧ ∃ t : Ty, t.WF K .ty ∧ Typing.has (.low (.var 0)) K (.bind (d.fillIn θ) .nil) [] (.sm t) ∧ g = .sm (r₁.insert l t))
         (fun θ g _ => by
@@ -202,8 +260,8 @@ def freshL (K : List Kind) : (j : Nat) → {n : Nat} → {U : Unks} → Ask n U 
 
 /-- Functor fields and polymorphic values, without the type constructors -/
 def FunFits (K : List Kind) (Γ m big : Den) : SigF → Prop
-  | .base _ => True
-  | .func l a b s => (∃ F p ms d own, big.look l = some F ∧ a.WF ∧ b.WF ∧ SelfF a K Γ p ∧ Call Typing F (K ++ a.kinds) p ms d ∧
+  | .base _ | .large _ _ _ => True
+  | .func l a b s => (∃ F p ms d own, big.look l = some F ∧ a.WF ∧ b.WF ∧ SelfF a K Γ p ∧ Call Typing F (K ++ a.kinds) p ms d ∧ b.Ok d.bigOf ∧
       Typing.mat b (K ++ a.kinds ++ ms) (.bind p Γ) d own) ∧ FunFits K Γ m big s
   | .con _ s => FunFits K Γ m big s
   | .val l j w s => (∃ t, Typing.has (.low (.dot (.var 0) l)) (K ++ List.replicate j .ty) (.bind m .nil) [] (.sm t) ∧
@@ -211,25 +269,25 @@ def FunFits (K : List Kind) (Γ m big : Den) : SigF → Prop
 
 /-- The type constructors -/
 def ConFits (big : Den) (own : Nat → Ty) : SigF → Nat → Prop
-  | .base _, _ => True
+  | .base _, _ | .large _ _ _, _ => True
   | .func _ _ _ s, m | .val _ _ _ s, m => ConFits big own s m
   | .con l s, m => (∃ b, big.look l = some (.tc b) ∧ own m = .lam b) ∧ ConFits big own s (m + 1)
 
 theorem matFuns_iff {Γ m₀ big : Den} {own : Nat → Ty} : ∀ {s : SigF} {m : Nat}, MatFuns Typing K Γ m₀ big own s m ↔ ConFits big own s m ∧ FunFits K Γ m₀ big s
-  | .base _, _ => ⟨fun _ => ⟨trivial, trivial⟩, fun _ => trivial⟩
+  | .base _, _ | .large _ _ _, _ => ⟨fun _ => ⟨trivial, trivial⟩, fun _ => trivial⟩
   | .func _ _ _ s, m | .val _ _ _ s, m => by simp only [MatFuns, ConFits, FunFits, matFuns_iff (s := s) (m := m)]; exact ⟨fun ⟨a, b, c⟩ => ⟨b, a, c⟩, fun ⟨b, a, c⟩ => ⟨a, b, c⟩⟩
   | .con _ s, m => by simp only [MatFuns, ConFits, FunFits, matFuns_iff (s := s) (m := m + 1), and_assoc]
 
 /-- What a module gives for the constructors of a signature -/
 def consL (big : Den) : SigF → Option (List Ty)
-  | .base _ => some []
+  | .base _ | .large _ _ _ => some []
   | .func _ _ _ s | .val _ _ _ s => consL big s
   | .con l s => match big.look l with
     | some (.tc b) => (consL big s).map (.lam b :: ·)
     | _ => none
 
 theorem consL_pats {n : Nat} {U : Unks} {big : Den} (hb : big.PW U K) (hl : big.Low n) : ∀ {s : SigF} {C : List Ty}, consL big s = some C → Pats n U K C s.conKinds
-  | .base _, _, h => by cases h; trivial
+  | .base _, _, h | .large _ _ _, _, h => by cases h; trivial
   | .func _ _ _ s, _, h | .val _ _ _ s, _, h => consL_pats hb hl (s := s) h
   | .con l s, C, h => by
     unfold consL at h; split at h
@@ -240,7 +298,7 @@ theorem consL_pats {n : Nat} {U : Unks} {big : Den} (hb : big.PW U K) (hl : big.
 
 theorem consL_some {big : Den} (θ : Nat → Ty) {own : Nat → Ty} : ∀ {s : SigF} {C : List Ty} {m : Nat}, consL big s = some C →
     (ConFits (big.fillIn θ) own s m ↔ ∀ j, j < C.length → own (m + j) = ownL (C.map (fillIn θ)) j)
-  | .base _, _, _, h => by cases h; exact ⟨fun _ _ h => absurd h (Nat.not_lt_zero _), fun _ => trivial⟩
+  | .base _, _, _, h | .large _ _ _, _, _, h => by cases h; exact ⟨fun _ _ h => absurd h (Nat.not_lt_zero _), fun _ => trivial⟩
   | .func _ _ _ s, _, m, h | .val _ _ _ s, _, m, h => consL_some θ (s := s) (m := m) h
   | .con l s, C, m, h => by
     unfold consL at h; split at h
@@ -259,7 +317,7 @@ theorem consL_some {big : Den} (θ : Nat → Ty) {own : Nat → Ty} : ∀ {s : S
     · cases h
 
 theorem consL_none {big : Den} (θ : Nat → Ty) {own : Nat → Ty} : ∀ {s : SigF} {m : Nat}, consL big s = none → ¬ ConFits (big.fillIn θ) own s m
-  | .base _, _, h => by cases h
+  | .base _, _, h | .large _ _ _, _, h => by cases h
   | .func _ _ _ s, m, h | .val _ _ _ s, m, h => consL_none θ (s := s) (m := m) h
   | .con l s, m, h => fun ⟨⟨b, h₁, _⟩, h₂⟩ => by
     unfold consL at h; split at h
@@ -275,7 +333,7 @@ theorem consL_none {big : Den} (θ : Nat → Ty) {own : Nat → Ty} : ∀ {s : S
 /-- Functor fields and polymorphic values -/
 def funsA (A : Algo) : (s : SigF) → {n : Nat} → {U : Unks} → (Γ m big : Den) → Γ.PW U K → Γ.Low n → m.PW U K → m.Low n → big.PW U K → big.Low n →
     AskC n U fun θ => FunFits K (Γ.fillIn θ) (m.fillIn θ) (big.fillIn θ) s
-  | .base _, _, _, _, _, _, _, _, _, _, _, _ => .true fun _ _ => trivial
+  | .base _, _, _, _, _, _, _, _, _, _, _, _ | .large _ _ _, _, _, _, _, _, _, _, _, _, _, _ => .true fun _ _ => trivial
   | .con _ s, _, _, Γ, m, big, hΓ, hΓl, hm, hml, hb, hbl => funsA A s Γ m big hΓ hΓl hm hml hb hbl
   | .val l j w s, n, U, Γ, m, big, hΓ, hΓl, hm, hml, hb, hbl =>
     let K' := K ++ List.replicate j .ty
@@ -302,38 +360,40 @@ def funsA (A : Algo) : (s : SigF) → {n : Nat} → {U : Unks} → (Γ m big : D
     if hab : a.WF ∧ b.WF then
       if hsc : a.Scoped ∧ b.Scoped then
         have hFp := look_PWD hb hF; have hFl := look_lowD hbl hF
-        let one : AskC n U fun θ => ∃ p ms d own, SelfF a K (Γ.fillIn θ) p ∧ Call Typing (F.fillIn θ) (K ++ a.kinds) p ms d ∧ Typing.mat b (K ++ a.kinds ++ ms) (.bind p (Γ.fillIn θ)) d own :=
+        let one : AskC n U fun θ => ∃ p ms d own, SelfF a K (Γ.fillIn θ) p ∧ Call Typing (F.fillIn θ) (K ++ a.kinds) p ms d ∧ b.Ok d.bigOf ∧ Typing.mat b (K ++ a.kinds ++ ms) (.bind p (Γ.fillIn θ)) d own :=
           Option.bind (selfA a hab.1 hsc.1 Γ hΓ hΓl) fun sa =>
           Ask.congr (P := fun θ g => ∃ p, SelfF a K (Γ.fillIn θ) p ∧ ∃ ms d, Call Typing (F.fillIn θ) (K ++ a.kinds) p ms d ∧ d.WF (K ++ a.kinds ++ ms) ∧
-              g = .nil ∧ ∃ own, Typing.mat b (K ++ a.kinds ++ ms) (.bind p (Γ.fillIn θ)) d own)
-            (fun θ g hθ => ⟨fun ⟨p, h₁, ms, d, h₂, _, e, own, h₃⟩ => ⟨e, p, ms, d, own, h₁, h₂, h₃⟩, fun ⟨e, p, ms, d, own, h₁, h₂, h₃⟩ => ⟨p, h₁, ms, d, h₂,
-                call_WF h₂ ((Den.fill_WF hθ hFp).weaken _) (by obtain ⟨_, _, _, h⟩ := h₁; exact h), e, own, h₃⟩⟩) <|
-          .after (P₂ := fun θ p g => ∃ ms d, Call Typing (F.fillIn θ) (K ++ a.kinds) p ms d ∧ d.WF (K ++ a.kinds ++ ms) ∧ g = .nil ∧ ∃ own, Typing.mat b (K ++ a.kinds ++ ms) (.bind p (Γ.fillIn θ)) d own)
+              g = .nil ∧ b.Ok d.bigOf ∧ ∃ own, Typing.mat b (K ++ a.kinds ++ ms) (.bind p (Γ.fillIn θ)) d own)
+            (fun θ g hθ => ⟨fun ⟨p, h₁, ms, d, h₂, _, e, hk, own, h₃⟩ => ⟨e, p, ms, d, own, h₁, h₂, hk, h₃⟩, fun ⟨e, p, ms, d, own, h₁, h₂, hk, h₃⟩ => ⟨p, h₁, ms, d, h₂,
+                call_WF h₂ ((Den.fill_WF hθ hFp).weaken _) (by obtain ⟨_, _, _, h⟩ := h₁; exact h), e, hk, own, h₃⟩⟩) <|
+          .after (P₂ := fun θ p g => ∃ ms d, Call Typing (F.fillIn θ) (K ++ a.kinds) p ms d ∧ d.WF (K ++ a.kinds ++ ms) ∧ g = .nil ∧ b.Ok d.bigOf ∧ ∃ own, Typing.mat b (K ++ a.kinds ++ ms) (.bind p (Γ.fillIn θ)) d own)
             (fun p θ θ₂ g he h => by dsimp only; rw [← Den.fill_low he hΓl, ← Den.fill_low he hFl]; exact h) sa fun n₁ U₁ S₁ p _ hS₁ hp hpl =>
           have hΓ₁ := Den.sub_PW hS₁ hΓ hΓl; have hl₁ := Den.sub_low hS₁ hΓl
           have hF₁ := (Den.sub_PW hS₁ hFp hFl).of_prefix (List.prefix_append K a.kinds); have hFl₁ := Den.sub_low hS₁ hFl
-          Ask.congr (P := fun θ g => ∃ ms d, Call Typing ((F.fillIn S₁).fillIn θ) (K ++ a.kinds) (p.fillIn θ) ms d ∧ d.WF (K ++ a.kinds ++ ms) ∧ g = .nil ∧
+          Ask.congr (P := fun θ g => ∃ ms d, Call Typing ((F.fillIn S₁).fillIn θ) (K ++ a.kinds) (p.fillIn θ) ms d ∧ d.WF (K ++ a.kinds ++ ms) ∧ g = .nil ∧ b.Ok d.bigOf ∧
               ∃ own, Typing.mat b (K ++ a.kinds ++ ms) ((Den.bind p (Γ.fillIn S₁)).fillIn θ) d own)
             (fun θ g _ => by rw [Den.fillIn, Den.fill_after hS₁ θ hΓ hΓl, Den.fill_after hS₁ θ hFp hFl]) <|
-          AskR.thenA (P₂ := fun θ ms d g => d.WF (K ++ a.kinds ++ ms) ∧ g = .nil ∧ ∃ own, Typing.mat b (K ++ a.kinds ++ ms) ((Den.bind p (Γ.fillIn S₁)).fillIn θ) d own)
+          AskR.thenA (P₂ := fun θ ms d g => d.WF (K ++ a.kinds ++ ms) ∧ g = .nil ∧ b.Ok d.bigOf ∧ ∃ own, Typing.mat b (K ++ a.kinds ++ ms) ((Den.bind p (Γ.fillIn S₁)).fillIn θ) d own)
             (callA A _ p hF₁ hFl₁ hp hpl) (fun ms d θ θ₂ g he h => by dsimp only; rw [← Den.fill_low (d := .bind p (Γ.fillIn S₁)) he ⟨hpl, hl₁⟩]; exact h) fun ms n₂ U₂ S₂ d _ hS₂ hd hdl =>
           have hB₁ : (Den.bind p (Γ.fillIn S₁)).PW U₁ (K ++ a.kinds) := ⟨hp, hΓ₁.of_prefix (List.prefix_append _ _)⟩
           have hBl₁ : (Den.bind p (Γ.fillIn S₁)).Low n₁ := ⟨hpl, hl₁⟩
+          if hk : b.Ok d.bigOf then
           Ask.congr (P := fun θ g => ∃ L, WFs (K ++ a.kinds ++ ms) L b.kinds ∧ Typing.mat b (K ++ a.kinds ++ ms) (((Den.bind p (Γ.fillIn S₁)).fillIn S₂).fillIn θ) (d.fillIn θ) (ownL L) ∧ g = .nil)
             (fun θ g hθ => by
               have hdw := Den.fill_WF hθ hd
               rw [Den.fill_after hS₂ θ hB₁ hBl₁]
-              exact ⟨fun ⟨L, _, h, e⟩ => ⟨hdw, e, _, h⟩, fun ⟨_, e, own, h⟩ => by obtain ⟨L, hL, e'⟩ := mat_list hdw h; subst e'; exact ⟨L, hL, h, e⟩⟩) <|
+              exact ⟨fun ⟨L, _, h, e⟩ => ⟨hdw, e, (ok_fillIn θ).mpr hk, _, h⟩, fun ⟨_, e, _, own, h⟩ => by obtain ⟨L, hL, e'⟩ := mat_list hdw h; subst e'; exact ⟨L, hL, h, e⟩⟩) <|
           .list (P₂ := fun _ _ g => g = .nil) (A.mat b hab.2 (K ++ a.kinds ++ ms) _ d ((Den.sub_PW hS₂ hB₁ hBl₁).of_prefix (List.prefix_append _ _)) (Den.sub_low hS₂ hBl₁) hd hdl)
             (fun _ _ _ _ _ h => h) fun _ _ _ _ _ _ _ => .pure .nil rfl trivial fun _ _ _ => Iff.rfl
-        Ask.congr (P := fun θ g => (∃ p ms d own, SelfF a K (Γ.fillIn θ) p ∧ Call Typing (F.fillIn θ) (K ++ a.kinds) p ms d ∧ Typing.mat b (K ++ a.kinds ++ ms) (.bind p (Γ.fillIn θ)) d own) ∧
+          else .no fun θ g _ h => hk ((ok_fillIn θ).mp h.2.2.1)
+        Ask.congr (P := fun θ g => (∃ p ms d own, SelfF a K (Γ.fillIn θ) p ∧ Call Typing (F.fillIn θ) (K ++ a.kinds) p ms d ∧ b.Ok d.bigOf ∧ Typing.mat b (K ++ a.kinds ++ ms) (.bind p (Γ.fillIn θ)) d own) ∧
             g = .nil ∧ FunFits K (Γ.fillIn θ) (m.fillIn θ) (big.fillIn θ) s)
           (fun θ g _ => by
             have hl : (big.fillIn θ).look l = some (F.fillIn θ) := by rw [look_fillD, hF]; rfl
             constructor
-            · rintro ⟨⟨p, ms, d, own, h₁, h₂, h₃⟩, e, h₄⟩; exact ⟨e, ⟨_, p, ms, d, own, hl, hab.1, hab.2, h₁, h₂, h₃⟩, h₄⟩
-            · rintro ⟨e, ⟨F', p, ms, d, own, hl', _, _, h₁, h₂, h₃⟩, h₄⟩
-              rw [hl] at hl'; cases hl'; exact ⟨⟨p, ms, d, own, h₁, h₂, h₃⟩, e, h₄⟩) <|
+            · rintro ⟨⟨p, ms, d, own, h₁, h₂, hk, h₃⟩, e, h₄⟩; exact ⟨e, ⟨_, p, ms, d, own, hl, hab.1, hab.2, h₁, h₂, hk, h₃⟩, h₄⟩
+            · rintro ⟨e, ⟨F', p, ms, d, own, hl', _, _, h₁, h₂, hk, h₃⟩, h₄⟩
+              rw [hl] at hl'; cases hl'; exact ⟨⟨p, ms, d, own, h₁, h₂, hk, h₃⟩, e, h₄⟩) <|
         .check one (fun θ θ₂ g he h => by rw [← Den.fill_low he hΓl, ← Den.fill_low he hbl, ← Den.fill_low he hml]; exact h) fun n₁ U₁ S₁ _ hS₁ =>
         (funsA A s _ _ _ (Den.sub_PW hS₁ hΓ hΓl) (Den.sub_low hS₁ hΓl) (Den.sub_PW hS₁ hm hml) (Den.sub_low hS₁ hml) (Den.sub_PW hS₁ hb hbl) (Den.sub_low hS₁ hbl)).congr fun θ g _ => by
           dsimp only
@@ -421,7 +481,7 @@ def Ask.small {n : Nat} {U : Unks} {O : Shape} {P₂ : (Nat → Ty) → Ty → D
     Ask n U O fun θ g => ∃ t, d.fillIn θ = .sm t ∧ P₂ θ t g :=
   match d, k with
   | .sm t, k => (k t rfl).congr fun θ g _ => ⟨fun h => ⟨_, rfl, h⟩, fun ⟨_, e, h⟩ => by cases e; exact h⟩
-  | .tc _, _ | .mod _ _, _ | .fct _ _ _, _ | .poly _ _ _, _ | .nil, _ | .bind _ _, _ | .field _ _ _, _ => .no fun θ g _ ⟨_, e, _⟩ => by cases e
+  | .tc _, _ | .mod _ _, _ | .fct _ _ _, _ | .poly _ _ _, _ | .nil, _ | .tail _, _ | .bind _ _, _ | .field _ _ _, _ => .no fun θ g _ ⟨_, e, _⟩ => by cases e
 
 /-- Abstract types made before -/
 def AskR.prepend {n : Nat} {U : Unks} {K : List Kind} (ms : List Kind) {Q : QuestR} (r : AskR n U (HasShape (K ++ ms)) Q) :
@@ -551,7 +611,7 @@ def appA (A : Algo) (f e : ExpF) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) 
     .down (P₂ := fun θ a ns d => Call Typing (((Den.fct s e₀ Γ₀).fillIn S₃).fillIn θ) K a ns d) a (List.prefix_append K ms') ha hal
       (fun a θ θ₂ ns g he h => by dsimp only; rw [← Den.fill_low he hFl₃]; exact h) fun n₄ U₄ S₄ a _ hS₄ ha hal =>
     (callA A _ a (Den.sub_PW hS₄ hF₃ hFl₃) (Den.sub_low hS₄ hFl₃) ha hal).congr fun θ ns d _ => by rw [Den.fill_after hS₄ θ hF₃ hFl₃]
-  | .tc _, _, _ | .mod _ _, _, _ | .poly _ _ _, _, _ | .nil, _, _ | .bind _ _, _, _ | .field _ _ _, _, _ => .no fun θ ns d _ h => by
+  | .tc _, _, _ | .mod _ _, _, _ | .poly _ _ _, _, _ | .nil, _, _ | .tail _, _, _ | .bind _ _, _, _ | .field _ _ _, _, _ => .no fun θ ns d _ h => by
       rcases h with ⟨_, _, e', _⟩ | ⟨_, _, _, _, _, _, _, e', _⟩ <;> cases e'
 
 /-- An expression that must be a module in scope `K`, and what to do with it. The new abstract types are forgotten. -/
@@ -628,21 +688,21 @@ def extA (A : Algo) (e : ExpF) (l : String) (e' : ExpF) (Γ : Den) (hΓ : Γ.PW 
 
 theorem without_fillD (θ : Nat → Ty) (l : String) : ∀ b : Den, (b.fillIn θ).without l = (b.without l).fillIn θ
   | .field l' d b => by by_cases e : l = l' <;> simp [Den.fillIn, Den.without, e, without_fillD θ l b]
-  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .bind _ _ => rfl
+  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .bind _ _ => rfl
 
 theorem without_PWD {l : String} : ∀ {b : Den}, b.PW U K → (b.without l).PW U K
   | .field m d b, h => by
     by_cases e : l = m
     · simp only [Den.without, e, ite_true]; exact h.2.2
     · simp only [Den.without, e, ite_false]; exact ⟨fun h' => h.1 (Den.without_labels h'), h.2.1, without_PWD h.2.2⟩
-  | .sm _, h | .tc _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .bind _ _, h => h
+  | .sm _, h | .tc _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .tail _, h | .bind _ _, h => h
 
 theorem without_lowD {l : String} : ∀ {b : Den}, b.Low n → (b.without l).Low n
   | .field m d b, h => by
     by_cases e : l = m
     · simp only [Den.without, e, ite_true]; exact h.2
     · simp only [Den.without, e, ite_false]; exact ⟨h.1, without_lowD h.2⟩
-  | .sm _, h | .tc _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .bind _ _, h => h
+  | .sm _, h | .tc _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .tail _, h | .bind _ _, h => h
 
 def dropA (A : Algo) (e : ExpF) (l : String) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) : AskR n U (HasShape K) fun θ ns d => Typing.has (.drop e l) K (Γ.fillIn θ) ns d :=
   let R : Den → Ty → Den → Prop := fun m r d => (∃ t r', r = r'.insert l t ∧ r'.WF K (.row (l :: m.bigOf.labels)) ∧ t.WF K .ty ∧ d.IsMod r' m.bigOf) ∨
@@ -767,7 +827,7 @@ def lowEA (A : Algo) (e : ExpF) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) :
         cases h₁; subst h₃; have := Den.fill_WF hθ hm; exact ⟨r', low_WF' this.2 this.1 h₂, h₂, e⟩⟩) <|
     AskT.next (P₂ := fun _ r' d => d = .sm (.rcd r')) (lowA A (fun _ => true) b r [] hm.2 hml.2 (by rw [List.append_nil]; exact hm.1) hml.1 (by simp)) (fun _ _ _ _ _ h => h) fun n₂ U₂ S₂ r' _ _ hr hrl =>
     .pure (.sm (.rcd r')) hr hrl fun _ _ _ => Iff.rfl
-  | .tc _, _, _ | .fct _ _ _, _, _ | .poly _ _ _, _, _ | .nil, _, _ | .bind _ _, _, _ | .field _ _ _, _, _ => .no fun θ d _ ⟨_, _, h⟩ => h.elim (fun h => by cases h) fun ⟨_, _, _, h, _⟩ => by cases h
+  | .tc _, _, _ | .fct _ _ _, _, _ | .poly _ _ _, _, _ | .nil, _, _ | .tail _, _, _ | .bind _ _, _, _ | .field _ _ _, _, _ => .no fun θ d _ ⟨_, _, h⟩ => h.elim (fun h => by cases h) fun ⟨_, _, _, h, _⟩ => by cases h
 
 /-- Some value of a type `'a₁ … 'aₙ => w` -/
 def anyVA (j : Nat) (w : WTy) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) : AskR n U (HasShape K) fun θ ns d => Typing.has (.anyV j w) K (Γ.fillIn θ) ns d :=
@@ -814,21 +874,23 @@ def anyA (s : SigF) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) : AskR n U (H
 def sealA (A : Algo) (e : ExpF) (s : SigF) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) : AskR n U (HasShape K) fun θ ns d => Typing.has (.seal e s) K (Γ.fillIn θ) ns d :=
   if hs : s.WF then
     if hsc : s.Scoped then
-      AskR.congr (Q := fun θ ns d => ns = s.kinds ∧ ∃ ms a, Typing.has e K (Γ.fillIn θ) ms a ∧ a.WF K ∧ ∃ L, WFs K L s.kinds ∧ Typing.mat s K (Γ.fillIn θ) a (ownL L) ∧ SelfF s K (Γ.fillIn θ) d)
+      AskR.congr (Q := fun θ ns d => ns = s.kinds ∧ ∃ ms a, Typing.has e K (Γ.fillIn θ) ms a ∧ a.WF K ∧ s.Ok a.bigOf ∧ ∃ L, WFs K L s.kinds ∧ Typing.mat s K (Γ.fillIn θ) a (ownL L) ∧ SelfF s K (Γ.fillIn θ) d)
         (fun θ ns d _ => by
           constructor
-          · rintro ⟨h, ms, a, h₁, ha, L, _, h₂, h₃⟩; exact has_iff.mpr ⟨h, hs, a, _, ms, h₁, ha, h₂, h₃⟩
+          · rintro ⟨h, ms, a, h₁, ha, hk, L, _, h₂, h₃⟩; exact has_iff.mpr ⟨h, hs, a, _, ms, h₁, ha, hk, h₂, h₃⟩
           · intro h
-            obtain ⟨h, _, a, own, ms, h₁, ha, h₂, h₃⟩ := has_iff.mp h
+            obtain ⟨h, _, a, own, ms, h₁, ha, hk, h₂, h₃⟩ := has_iff.mp h
             obtain ⟨L, hL, e⟩ := mat_list ha h₂; subst e
-            exact ⟨h, ms, a, h₁, ha, L, hL, h₂, h₃⟩) <|
-      .const s.kinds <| moduleA A e Γ hΓ hΓl (fun Γ a d => ∃ L, WFs K L s.kinds ∧ Typing.mat s K Γ a (ownL L) ∧ SelfF s K Γ d) fun n₁ U₁ S₁ a _ hS₁ ha hal =>
+            exact ⟨h, ms, a, h₁, ha, hk, L, hL, h₂, h₃⟩) <|
+      .const s.kinds <| moduleA A e Γ hΓ hΓl (fun Γ a d => s.Ok a.bigOf ∧ ∃ L, WFs K L s.kinds ∧ Typing.mat s K Γ a (ownL L) ∧ SelfF s K Γ d) fun n₁ U₁ S₁ a _ hS₁ ha hal =>
       have hΓ₁ := Den.sub_PW hS₁ hΓ hΓl; have hl₁ := Den.sub_low hS₁ hΓl
+      if hk : s.Ok a.bigOf then
       Ask.congr (P := fun θ d => ∃ L, WFs K L s.kinds ∧ Typing.mat s K ((Γ.fillIn S₁).fillIn θ) (a.fillIn θ) (ownL L) ∧ SelfF s K ((Γ.fillIn S₁).fillIn θ) d)
-        (fun θ g _ => by rw [Den.fill_after hS₁ θ hΓ hΓl]) <|
+        (fun θ g _ => by rw [Den.fill_after hS₁ θ hΓ hΓl]; exact ⟨fun h => ⟨(ok_fillIn θ).mpr hk, h⟩, (·.2)⟩) <|
       .list (P₂ := fun θ _ d => SelfF s K ((Γ.fillIn S₁).fillIn θ) d) (A.mat s hs K _ a hΓ₁ hl₁ ha hal) (fun _ θ θ₂ g he h => by dsimp only; rw [← Den.fill_low he hl₁]; exact h)
         fun n₂ U₂ S₂ L _ hS₂ _ =>
-      (selfA s hs hsc _ (Den.sub_PW hS₂ hΓ₁ hl₁) (Den.sub_low hS₂ hl₁)).congr fun θ g _ => by rw [Den.fill_after hS₂ θ hΓ₁ hl₁]
+      (selfA s hs hsc _ (Den.sub_PW hS₂ hΓ₁ hl₁) (Den.sub_low hS₂ hl₁)).congr fun θ g _ => by rw [Den.fill_after hS₂ θ hΓ₁ hl₁]; exact Iff.rfl
+      else .no fun θ g _ h => hk ((ok_fillIn θ).mp h.1)
     else none
   else .no fun θ ns d _ h => hs (has_iff.mp h).2.1
 

@@ -81,7 +81,7 @@ with every `let`. It is a proof of concept, not a compiler.
 :::
 
 :::claim "proved" "Typable programs do not go wrong, also with references"
-`run_safe`. Only values are polymorphic, as in ML. For programs without references, a client's typing
+`run_safe`. Only values are polymorphic, as in ML. For programs without references and marked rests, a client's typing
 holds for any choice of values behind an abstract type: `safe`.
 :::
 
@@ -91,8 +91,10 @@ Our copy of the 1ML prototype has its own inference for a larger language. It is
 
 :::claim "open" "The rest of 1ML"
 Pure functors, recursive types and sums are not covered. Type constructors are, with one parameter, and so are
-polymorphic values in signatures, such as `id : 'a => a -> a`; a rest holds only an instance of them. An inferred type cannot
-contain a functor. Rests stand for ordinary fields, not for functors.
+polymorphic values in signatures, such as `id : 'a => a -> a`. A rest
+that is marked may hold all of these; checking the definition of a functor is then still enough for all its calls: `call_ok`.
+That inference always stops is not proved for marked rests. An inferred type cannot
+contain a functor. Rests that are not marked stand for ordinary fields only.
 :::
 
 # More

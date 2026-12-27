@@ -17,6 +17,8 @@ namespace OneML.Principal
 and name 1 stands for them. -/
 inductive SigF where
   | base (s : Sig)
+  /-- a signature whose rest may also hold large fields: polymorphic values, type constructors, functors -/
+  | large (types : List String) (fields : WTy) (rest : List String)
   | func (l : String) (arg res rest : SigF)
   /-- `type l a`: a type constructor. These are the last abstract types of the signature, in order. -/
   | con (l : String) (rest : SigF)
@@ -66,24 +68,42 @@ namespace SigF
 
 def sig : SigF → Sig
   | base s => s
+  | large ts w ls => ⟨ts, w, some ls⟩
   | func _ _ _ s => s.sig
   | con _ s => s.sig
   | val _ _ _ s => s.sig
 
 def funLabels : SigF → List String
-  | base _ => []
+  | base _ | large _ _ _ => []
   | func l _ _ s => l :: s.funLabels
   | con l s => l :: s.funLabels
   | val l _ _ s => l :: s.funLabels
 
 /-- One for each type constructor -/
 def conKinds : SigF → List Kind
-  | base _ => []
+  | base _ | large _ _ _ => []
   | func _ _ _ s => s.conKinds
   | con _ s => .con :: s.conKinds
   | val _ _ _ s => s.conKinds
 
 def kinds (s : SigF) : List Kind := s.sig.kinds ++ s.conKinds
+
+/-- May the rest hold large fields? -/
+def isLarge : SigF → Bool
+  | base _ => false
+  | large _ _ _ => true
+  | func _ _ _ s | con _ s | val _ _ _ s => s.isLarge
+
+/-- The rest does not have the labels `ls` either. -/
+def wide (ls : List String) : SigF → SigF
+  | base s => base s
+  | large ts w ls₀ => large ts w (ls₀ ++ ls)
+  | func l a b s => func l a b (s.wide ls)
+  | con l s => con l (s.wide ls)
+  | val l n w s => val l n w (s.wide ls)
+
+/-- The signature has a field `l`. -/
+def names (s : SigF) (l : String) : Bool := s.funLabels.contains l || s.sig.labels.contains l
 
 /-- Labels differ, and a rest does not have those of functor fields and type constructors. -/
 def WF (s : SigF) : Prop :=
@@ -104,6 +124,8 @@ inductive Den where
   /-- a name bound to a value: typed again at each use; `a` is one of its types, for paths `x.t` -/
   | poly (e : ExpF) (Γ a : Den)
   | nil
+  /-- in modules, after the large fields that are known: there are no others (`true`), or there may be others (`false`) -/
+  | tail (known : Bool)
   /-- in environments -/
   | bind (d Γ : Den)
   /-- in modules -/
@@ -118,6 +140,7 @@ def subst (s : Nat → Ty) : Den → Den
   | fct g e Γ => fct g e (Γ.subst s)
   | poly e Γ a => poly e (Γ.subst s) (a.subst s)
   | nil => nil
+  | tail k => tail k
   | bind d Γ => bind (d.subst s) (Γ.subst s)
   | field l d b => field l (d.subst s) (b.subst s)
 
@@ -128,6 +151,7 @@ def fillIn (s : Nat → Ty) : Den → Den
   | fct g e Γ => fct g e (Γ.fillIn s)
   | poly e Γ a => poly e (Γ.fillIn s) (a.fillIn s)
   | nil => nil
+  | tail k => tail k
   | bind d Γ => bind (d.fillIn s) (Γ.fillIn s)
   | field l d b => field l (d.fillIn s) (b.fillIn s)
 
@@ -154,7 +178,7 @@ def WF (K : List Kind) : Den → Prop
   | mod r b => r.WF K (.row b.labels) ∧ b.WF K
   | fct s _ Γ => s.WF ∧ Γ.WF K
   | poly _ Γ a => Γ.WF K ∧ a.WF K
-  | nil => True
+  | nil | tail _ => True
   | bind d Γ => d.WF K ∧ Γ.WF K
   | field l d b => l ∉ b.labels ∧ d.WF K ∧ b.WF K
 
@@ -171,6 +195,11 @@ def small : Den → Option Ty
 def view : Den → Option Ty
   | poly _ _ a => a.small
   | d => d.small
+
+/-- The fields that are not small -/
+def bigOf : Den → Den
+  | mod _ b => b
+  | _ => nil
 
 /-- The body of the type constructor at a path -/
 def conAt : List String → Den → Option Ty
@@ -196,19 +225,32 @@ def mkMod (r : Ty) : Den → Den
 
 namespace SigF
 
-/-- The functor fields and type constructors of a module of the signature. `Γ` has the abstract types of the signature as name 0; the constructors are `own n`, …. -/
-def funs (own : Nat → Ty) (Γ : Den) : SigF → Nat → Den
+/-- The functor fields and type constructors of a module of the signature. `β` is what a large rest holds. `Γ` has the abstract types of the signature as name 0; the constructors are `own n`, …. -/
+def funs (own : Nat → Ty) (Γ : Den) (β : Den := .tail false) : SigF → Nat → Den
   | base _, _ => .nil
-  | func l a b s, n => .field l (.fct a (.any b) Γ) (s.funs own Γ n)
-  | con l s, n => .field l (.tc ((own n).appTy .bv)) (s.funs own Γ (n + 1))
-  | val l m w s, n => .field l (.poly (.anyV m w) Γ .nil) (s.funs own Γ n)
+  | large _ _ _, _ => β
+  | func l a b s, n => .field l (.fct a (.any b) Γ) (s.funs own Γ β n)
+  | con l s, n => .field l (.tc ((own n).appTy .bv)) (s.funs own Γ β (n + 1))
+  | val l m w s, n => .field l (.poly (.anyV m w) Γ .nil) (s.funs own Γ β n)
 
 /-- The type constructors only -/
 def consOf (own : Nat → Ty) : SigF → Nat → Den
-  | base _, _ => .nil
+  | base _, _ | large _ _ _, _ => .nil
   | func _ _ _ s, n => s.consOf own n
   | con l s, n => .field l (.tc ((own n).appTy .bv)) (s.consOf own (n + 1))
   | val _ _ _ s, n => s.consOf own n
+
+/-- The large fields that go into the rest. If all are known, that is noted, so that the module does not count as small. -/
+def others (s : SigF) : Den → Den
+  | .field l d b => if s.names l then s.others b else .field l d (s.others b)
+  | .tail k => .tail k
+  | _ => .tail true
+
+/-- The rest does not have the labels that it must not have. -/
+def Ok (s : SigF) (big : Den) : Prop := s.isLarge → ∀ l ∈ (s.others big).labels, ∀ ls, s.sig.rest = some ls → l ∉ ls
+
+/-- The signature for a call: it is known which large fields the rest has. -/
+def «at» (s : SigF) (big : Den) : SigF := s.wide (s.others big).labels
 
 end SigF
 
@@ -232,32 +274,35 @@ def envOf : Den → Env
   | _ => []
 
 /-- `d` is what a parameter of signature `s` stands for, with abstract types numbered from `K.length`. -/
-def SelfF (s : SigF) (K : List Kind) (Γ : Den) (d : Den) : Prop :=
+def SelfF (s : SigF) (K : List Kind) (Γ : Den) (d : Den) (β : Den := .tail false) : Prop :=
   let own := fun i => Ty.con (K.length + i)
-  ∃ r, s.sig.Self K (envOf Γ) own (.rcd r) (K ++ s.kinds) ∧ d.IsMod r (s.funs own (.bind (typesOf s own) Γ) s.sig.kinds.length) ∧ d.WF (K ++ s.kinds)
+  ∃ r, s.sig.Self K (envOf Γ) own (.rcd r) (K ++ s.kinds) ∧ d.IsMod r (s.funs own (.bind (typesOf s own) Γ) β s.sig.kinds.length) ∧ d.WF (K ++ s.kinds)
 
 section
 variable (R : Rel)
 
-/-- Calling a functor: the argument matches, and the body has a type; the parameters are filled in there. -/
+/-- Calling a functor: the argument matches, and the body has a type; the parameters are filled in there. The large fields in the rest are known now. -/
 def Call (F : Den) (K : List Kind) (a : Den) (ns : List Kind) (d : Den) : Prop :=
-  ∃ s e Γ, F = .fct s e Γ ∧ ∃ own p b, R.mat s K Γ a own ∧ SelfF s K Γ p ∧ R.has e (K ++ s.kinds) (.bind p Γ) ns b ∧
-    d = b.subst (fill K.length s.kinds.length own)
+  ∃ s e Γ, F = .fct s e Γ ∧ s.Ok a.bigOf ∧ ∃ own p b, R.mat (s.at a.bigOf) K Γ a own ∧ SelfF (s.at a.bigOf) K Γ p (s.others a.bigOf) ∧
+    R.has e (K ++ (s.at a.bigOf).kinds) (.bind p Γ) ns b ∧ d = b.subst (fill K.length (s.at a.bigOf).kinds.length own)
 
-/-- `r'` has the fields `r`, and an instance of each polymorphic field that `p` chooses. -/
-def LowAt (K : List Kind) (p : String → Bool) (r : Ty) : Den → Ty → Prop
-  | .nil, r' => r' = r
-  | .field l d b, r' => if p l then ∃ t r₁, R.has (.low (.var 0)) K (.bind d .nil) [] (.sm t) ∧ LowAt K p r b r₁ ∧ r' = r₁.insert l t else LowAt K p r b r'
+/-- `r'` has the fields `r`, and an instance of each polymorphic field that `p` chooses. If `p none`, there must not be fields that are not known. -/
+def LowAt (K : List Kind) (p : Option String → Bool) (r : Ty) : Den → Ty → Prop
+  | .nil, r' | .tail true, r' => r' = r
+  | .tail false, r' => p none = false ∧ r' = r
+  | .field l d b, r' => if p (some l) then ∃ t r₁, R.has (.low (.var 0)) K (.bind d .nil) [] (.sm t) ∧ LowAt K p r b r₁ ∧ r' = r₁.insert l t else LowAt K p r b r'
   | _, _ => False
 
-/-- The fields that are matched as small fields: those that the signature names, and all others if there is a rest -/
-def SigF.lows (s : SigF) (l : String) : Bool := !s.funLabels.contains l && (s.sig.rest.isSome || s.sig.labels.contains l)
+/-- The fields that are matched as small fields: those that the signature names, and all others if there is a rest of small types -/
+def SigF.lows (s : SigF) : Option String → Bool
+  | none => s.sig.rest.isSome && !s.isLarge
+  | some l => !s.funLabels.contains l && ((s.sig.rest.isSome && !s.isLarge) || s.sig.labels.contains l)
 
 /-- Functor fields match if they can be called with any argument of the expected signature, and the result matches. A type constructor is given by its field.
 A polymorphic value must have the type for new constants `'aᵢ`. -/
 def MatFuns (K : List Kind) (Γ m big : Den) (own : Nat → Ty) : SigF → Nat → Prop
-  | .base _, _ => True
-  | .func l a b s, n => (∃ F p ms d own, big.look l = some F ∧ a.WF ∧ b.WF ∧ SelfF a K Γ p ∧ Call R F (K ++ a.kinds) p ms d ∧
+  | .base _, _ | .large _ _ _, _ => True
+  | .func l a b s, n => (∃ F p ms d own, big.look l = some F ∧ a.WF ∧ b.WF ∧ SelfF a K Γ p ∧ Call R F (K ++ a.kinds) p ms d ∧ b.Ok d.bigOf ∧
       R.mat b (K ++ a.kinds ++ ms) (.bind p Γ) d own) ∧ MatFuns K Γ m big own s n
   | .con l s, n => (∃ b, big.look l = some (.tc b) ∧ own n = .lam b) ∧ MatFuns K Γ m big own s (n + 1)
   | .val l j w s, n => (∃ t, R.has (.low (.dot (.var 0) l)) (K ++ List.replicate j .ty) (.bind m .nil) [] (.sm t) ∧
@@ -284,7 +329,7 @@ def Step : Rel where
     | .dot e l => ns = [] ∧ ∃ m r big ms, R.has e K Γ ms m ∧ m.IsMod r big ∧ m.WF K ∧ ((∃ t, r.look l = some t ∧ d = .sm t) ∨
         ∃ E, big.look l = some E ∧ ((∃ e Γ₀ a, E = .poly e Γ₀ a ∧ R.has e K Γ₀ [] d) ∨ ((∀ e Γ₀ a, E ≠ .poly e Γ₀ a) ∧ d = E)))
     | .typ w => ns = [] ∧ ∃ a, d = .sm (.typ a) ∧ w.Is K (envOf Γ) (fun _ => .nil) a ∧ a.WF K .ty
-    | .seal e s => ns = s.kinds ∧ s.WF ∧ ∃ a own ms, R.has e K Γ ms a ∧ a.WF K ∧ R.mat s K Γ a own ∧ SelfF s K Γ d
+    | .seal e s => ns = s.kinds ∧ s.WF ∧ ∃ a own ms, R.has e K Γ ms a ∧ a.WF K ∧ s.Ok a.bigOf ∧ R.mat s K Γ a own ∧ SelfF s K Γ d
     | .any s => ns = s.kinds ∧ s.WF ∧ SelfF s K Γ d
     | .ref e => ns = [] ∧ ∃ a ms, d = .sm (refT a) ∧ R.has e K Γ ms (.sm a) ∧ a.WF K .ty
     | .tcon w => ns = [] ∧ ∃ b, d = .tc b ∧ w.Is K (envOf Γ) (fun _ => .nil) b ∧ b.WF K .ty true
@@ -336,10 +381,10 @@ variable {R R' : Rel} (h : R.Le R')
 include h
 
 theorem Call_mono {F : Den} {K : List Kind} {a : Den} {ns : List Kind} {d : Den} : Call R F K a ns d → Call R' F K a ns d :=
-  fun ⟨s, e, Γ, e₁, own, p, b, h₁, h₂, h₃, h₄⟩ => ⟨s, e, Γ, e₁, own, p, b, h.2 _ _ _ _ _ h₁, h₂, h.1 _ _ _ _ _ h₃, h₄⟩
+  fun ⟨s, e, Γ, e₁, ho, own, p, b, h₁, h₂, h₃, h₄⟩ => ⟨s, e, Γ, e₁, ho, own, p, b, h.2 _ _ _ _ _ h₁, h₂, h.1 _ _ _ _ _ h₃, h₄⟩
 
-theorem LowAt_mono {K : List Kind} {p : String → Bool} {r : Ty} : ∀ {b : Den} {r' : Ty}, LowAt R K p r b r' → LowAt R' K p r b r'
-  | .nil, _, h' => h'
+theorem LowAt_mono {K : List Kind} {p : Option String → Bool} {r : Ty} : ∀ {b : Den} {r' : Ty}, LowAt R K p r b r' → LowAt R' K p r b r'
+  | .nil, _, h' | .tail true, _, h' | .tail false, _, h' => h'
   | .field l d b, r', h' => by
     unfold LowAt at h' ⊢
     split
@@ -348,9 +393,9 @@ theorem LowAt_mono {K : List Kind} {p : String → Bool} {r : Ty} : ∀ {b : Den
   | .sm _, _, h' | .tc _, _, h' | .mod _ _, _, h' | .fct _ _ _, _, h' | .poly _ _ _, _, h' | .bind _ _, _, h' => h'
 
 theorem MatFuns_mono {K : List Kind} {Γ m big : Den} {own : Nat → Ty} : ∀ {s : SigF} {n : Nat}, MatFuns R K Γ m big own s n → MatFuns R' K Γ m big own s n
-  | .base _, _, _ => trivial
-  | .func _ _ _ _, _, ⟨⟨F, p, ms, d, own, h₁, h₂, h₂', h₃, h₄, h₅⟩, h₆⟩ =>
-    ⟨⟨F, p, ms, d, own, h₁, h₂, h₂', h₃, Call_mono h h₄, h.2 _ _ _ _ _ h₅⟩, MatFuns_mono h₆⟩
+  | .base _, _, _ | .large _ _ _, _, _ => trivial
+  | .func _ _ _ _, _, ⟨⟨F, p, ms, d, own, h₁, h₂, h₂', h₃, h₄, ho, h₅⟩, h₆⟩ =>
+    ⟨⟨F, p, ms, d, own, h₁, h₂, h₂', h₃, Call_mono h h₄, ho, h.2 _ _ _ _ _ h₅⟩, MatFuns_mono h₆⟩
   | .con _ _, _, ⟨h₁, h₂⟩ => ⟨h₁, MatFuns_mono h₂⟩
   | .val _ _ _ _, _, ⟨⟨t, h₁, h₁'⟩, h₂⟩ => ⟨⟨t, h.1 _ _ _ _ _ h₁, h₁'⟩, MatFuns_mono h₂⟩
 
@@ -386,8 +431,8 @@ theorem Step_mono : (Step R).Le (Step R') := by
     | typ w => obtain ⟨h₁, a, h₂, h₃, h₄⟩ := hd; exact ⟨h₁, a, h₂, h₃, h₄⟩
     | tcon w => obtain ⟨h₁, a, h₂, h₃, h₄⟩ := hd; exact ⟨h₁, a, h₂, h₃, h₄⟩
     | «seal» e s =>
-      obtain ⟨h₁, h₂, a, own, ms, h₃, h₄, h₅, h₆⟩ := hd
-      exact ⟨h₁, h₂, a, own, ms, h.1 _ _ _ _ _ h₃, h₄, h.2 _ _ _ _ _ h₅, h₆⟩
+      obtain ⟨h₁, h₂, a, own, ms, h₃, h₄, ho, h₅, h₆⟩ := hd
+      exact ⟨h₁, h₂, a, own, ms, h.1 _ _ _ _ _ h₃, h₄, ho, h.2 _ _ _ _ _ h₅, h₆⟩
     | any s => exact ⟨hd.1, hd.2.1, hd.2.2⟩
     | ref e => obtain ⟨h₁, a, ms, h₂, h₃, h₄⟩ := hd; exact ⟨h₁, a, ms, h₂, h.1 _ _ _ _ _ h₃, h₄⟩
     | fn s e => obtain ⟨h₁, h₂, h₃, p, ms, b, h₄, h₅⟩ := hd; exact ⟨h₁, h₂, h₃, p, ms, b, h₄, h.1 _ _ _ _ _ h₅⟩

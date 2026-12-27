@@ -88,7 +88,7 @@ def Den.consts : Den → List Nat
   | .mod r b => r.consts ++ b.consts
   | .fct _ _ Γ => Γ.consts
   | .poly _ Γ a => Γ.consts ++ a.consts
-  | .nil => []
+  | .nil | .tail _ => []
   | .bind d Γ => d.consts ++ Γ.consts
   | .field _ d b => d.consts ++ b.consts
 
@@ -111,6 +111,7 @@ def Den.shift (k : Nat) (c u : Nat → Nat) : Den → Den
   | .fct s e Γ => .fct s e (Γ.shift k c u)
   | .poly e Γ a => .poly e (Γ.shift k c u) (a.shift k c u)
   | .nil => .nil
+  | .tail k => .tail k
   | .bind d Γ => .bind (d.shift k c u) (Γ.shift k c u)
   | .field l d b => .field l (d.shift k c u) (b.shift k c u)
 
@@ -160,7 +161,7 @@ theorem Den.shift_fill {U : Unks} {K : List Kind} {k : Nat} {c u : Nat → Nat} 
     have h₁ := shift_fill hk (d := Γ) h.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj))
     have h₂ := shift_fill hk (d := a) h.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))
     simp only [at_, Den.shift, Den.subst, Den.fillIn] at h₁ h₂ ⊢; rw [h₁, h₂]
-  | .nil, _, _, _ => rfl
+  | .nil, _, _, _ | .tail _, _, _, _ => rfl
   | .bind d Γ, h, h', hc => by
     have h₁ := shift_fill hk (d := d) h.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj))
     have h₂ := shift_fill hk (d := Γ) h.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))
@@ -202,7 +203,7 @@ theorem Den.cs_of_belowB {n : Nat} : ∀ {d : Den}, d.belowB n = true → d.Cs (
   | .mod _ _, h => by simp only [Den.belowB, Bool.and_eq_true] at h; exact ⟨Ty.cs_of_belowB h.1, cs_of_belowB h.2⟩
   | .fct _ _ Γ, h => cs_of_belowB (d := Γ) h
   | .poly _ _ _, h => by simp only [Den.belowB, Bool.and_eq_true] at h; exact ⟨cs_of_belowB h.1, cs_of_belowB h.2⟩
-  | .nil, _ => trivial
+  | .nil, _ | .tail _, _ => trivial
   | .bind _ _, h => by simp only [Den.belowB, Bool.and_eq_true] at h; exact ⟨cs_of_belowB h.1, cs_of_belowB h.2⟩
   | .field _ _ _, h => by simp only [Den.belowB, Bool.and_eq_true] at h; exact ⟨cs_of_belowB h.1, cs_of_belowB h.2⟩
 
@@ -330,7 +331,7 @@ def Here.body {s : SigF} {e : ExpF} {K₀ : List Kind} {Γ₀ p : Den} (H : Here
     ⟨fun ⟨_, h, h'⟩ => by rw [← Store.Self_one h hq]; exact h', fun h => ⟨_, hq, h⟩⟩
   ⟨e, K₀, s.kinds, .bind p Γ₀, H.us, H.news, H.D, H.noCon, ⟨hpw, hΓ.weaken _⟩, H.us_wf, H.pw, H.low, fun K₂ r hr ns b => by
     have := right_once H.noCon H.us_kind hs hΓ H.us_wf H.cs H.gen (fun ns b => (hb hp ns b).trans (H.right ns b)) K₂ r hr ns b
-    rw [Den.subst, Den.subst_congr up_old hΓ, ← hb (SelfF_subst hr hΓ hs hp)]
+    rw [Den.subst, Den.subst_congr up_old hΓ, ← hb (SelfF_subst hr hΓ hs (β := .tail false) trivial hp)]
     exact this⟩
 
 /-- The parameter, for an environment without unknowns -/

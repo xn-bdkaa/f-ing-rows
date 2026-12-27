@@ -75,7 +75,7 @@ def Den.wfB (K : List Kind) : Den → Bool
   | .mod r b => r.wfB K (.row b.labels) && b.wfB K
   | .fct s _ Γ => decide s.WF && Γ.wfB K
   | .poly _ Γ a => Γ.wfB K && a.wfB K
-  | .nil => true
+  | .nil | .tail _ => true
   | .bind d Γ => d.wfB K && Γ.wfB K
   | .field l d b => decide (l ∉ b.labels) && (d.wfB K && b.wfB K)
 
@@ -85,7 +85,7 @@ theorem Den.wfB_ok {K : List Kind} : ∀ {d : Den}, d.wfB K = true → d.WF K
   | .mod _ _, h => by simp only [wfB, Bool.and_eq_true] at h; exact ⟨Ty.wfB_ok h.1, wfB_ok h.2⟩
   | .fct _ _ _, h => by simp only [wfB, Bool.and_eq_true, decide_eq_true_eq] at h; exact ⟨h.1, wfB_ok h.2⟩
   | .poly _ _ _, h => by simp only [wfB, Bool.and_eq_true] at h; exact ⟨wfB_ok h.1, wfB_ok h.2⟩
-  | .nil, _ => trivial
+  | .nil, _ | .tail _, _ => trivial
   | .bind _ _, h => by simp only [wfB, Bool.and_eq_true] at h; exact ⟨wfB_ok h.1, wfB_ok h.2⟩
   | .field _ _ _, h => by simp only [wfB, Bool.and_eq_true, decide_eq_true_eq] at h; exact ⟨h.1, wfB_ok h.2.1, wfB_ok h.2.2⟩
 
@@ -127,7 +127,7 @@ def Den.pwB (U : Unks) (K : List Kind) : Den → Bool
   | .mod r b => r.pwB U K (.row b.labels) && b.pwB U K
   | .fct s _ Γ => decide s.WF && Γ.pwB U K
   | .poly _ Γ a => Γ.pwB U K && a.pwB U K
-  | .nil => true
+  | .nil | .tail _ => true
   | .bind d Γ => d.pwB U K && Γ.pwB U K
   | .field l d b => decide (l ∉ b.labels) && (d.pwB U K && b.pwB U K)
 
@@ -137,7 +137,7 @@ theorem Den.pwB_ok {U : Unks} {K : List Kind} : ∀ {d : Den}, d.pwB U K = true 
   | .mod _ _, h => by simp only [pwB, Bool.and_eq_true] at h; exact ⟨Ty.pwB_ok h.1, pwB_ok h.2⟩
   | .fct _ _ _, h => by simp only [pwB, Bool.and_eq_true, decide_eq_true_eq] at h; exact ⟨h.1, pwB_ok h.2⟩
   | .poly _ _ _, h => by simp only [pwB, Bool.and_eq_true] at h; exact ⟨pwB_ok h.1, pwB_ok h.2⟩
-  | .nil, _ => trivial
+  | .nil, _ | .tail _, _ => trivial
   | .bind _ _, h => by simp only [pwB, Bool.and_eq_true] at h; exact ⟨pwB_ok h.1, pwB_ok h.2⟩
   | .field _ _ _, h => by simp only [pwB, Bool.and_eq_true, decide_eq_true_eq] at h; exact ⟨h.1, pwB_ok h.2.1, pwB_ok h.2.2⟩
 
@@ -169,7 +169,7 @@ theorem Den.WF.pw {U : Unks} {K : List Kind} : ∀ {d : Den}, d.WF K → d.PW U 
   | .mod _ _, h => ⟨h.1.pwf, h.2.pw⟩
   | .fct _ _ Γ, h => ⟨h.1, WF.pw (d := Γ) h.2⟩
   | .poly _ _ _, h => ⟨h.1.pw, h.2.pw⟩
-  | .nil, _ => trivial
+  | .nil, _ | .tail _, _ => trivial
   | .bind _ _, h => ⟨h.1.pw, h.2.pw⟩
   | .field _ _ _, h => ⟨h.1, h.2.1.pw, h.2.2.pw⟩
 
@@ -179,7 +179,7 @@ theorem Den.WF.unks {K : List Kind} : ∀ {d : Den}, d.WF K → d.unks = []
   | .mod _ _, h => by simp [Den.unks, h.1.unks, h.2.unks]
   | .fct _ _ Γ, h => WF.unks (d := Γ) h.2
   | .poly _ _ _, h => by simp [Den.unks, h.1.unks, h.2.unks]
-  | .nil, _ => rfl
+  | .nil, _ | .tail _, _ => rfl
   | .bind _ _, h => by simp [Den.unks, h.1.unks, h.2.unks]
   | .field _ _ _, h => by simp [Den.unks, h.2.1.unks, h.2.2.unks]
 
@@ -201,7 +201,7 @@ theorem Den.fill_closed {K : List Kind} (θ : Nat → Ty) : ∀ {d : Den}, d.WF 
   | .mod _ _, h => by simp only [fillIn, Principal.fill_closed h.1 θ, fill_closed θ h.2]
   | .fct _ _ Γ, h => by simp only [fillIn, fill_closed (d := Γ) θ h.2]
   | .poly _ _ _, h => by simp only [fillIn, fill_closed θ h.1, fill_closed θ h.2]
-  | .nil, _ => rfl
+  | .nil, _ | .tail _, _ => rfl
   | .bind _ _, h => by simp only [fillIn, fill_closed θ h.1, fill_closed θ h.2]
   | .field _ _ _, h => by simp only [fillIn, fill_closed θ h.2.1, fill_closed θ h.2.2]
 

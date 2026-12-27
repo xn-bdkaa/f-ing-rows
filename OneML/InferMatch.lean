@@ -1,3 +1,4 @@
+import OneML.FunctorsLarge
 import OneML.InferTools
 
 /-!
@@ -496,11 +497,6 @@ end
 
 /-! ## Modules -/
 
-/-- The fields that are not small -/
-def Den.bigOf : Den → Den
-  | .mod _ b => b
-  | _ => .nil
-
 theorem bigOf_fill (θ : Nat → Ty) (d : Den) : (d.fillIn θ).bigOf = d.bigOf.fillIn θ := by cases d <;> rfl
 
 theorem IsMod.big {d : Den} {r : Ty} {b : Den} (h : d.IsMod r b) : b = d.bigOf := by
@@ -550,7 +546,7 @@ def modA (ls : List String) (d : Den) (hd : d.PW U K) (hl : d.Low n) : AskT n U 
         · exact (Den.mod.inj h).1), e⟩⟩) <|
     .expect (P₂ := fun _ a _ g => g = .sm a) K K (.row []) (.row ls) .ty r (fun a _ => a) (fun a _ => a) (hd.1.mono_row (by simp)) hl.1 (fun _ _ _ h _ => h.mono_row (by simp)) (fun _ _ _ h => .inl h) (fun _ _ _ => rfl)
       (fun _ _ _ _ _ _ h => h) fun n' U' S a c _ _ ha _ hla _ => .pure (.sm a) ⟨a, rfl, ha⟩ hla fun _ _ _ => Iff.rfl
-  | .tc _, _, _ | .fct _ _ _, _, _ | .poly _ _ _, _, _ | .nil, _, _ | .bind _ _, _, _ | .field _ _ _, _, _ => .no fun θ _ t _ h => by
+  | .tc _, _, _ | .fct _ _ _, _, _ | .poly _ _ _, _, _ | .nil, _, _ | .tail _, _, _ | .bind _ _, _, _ | .field _ _ _, _, _ => .no fun θ _ t _ h => by
       rcases h with ⟨h, _⟩ | ⟨h, _⟩ <;> cases h
 
 end
