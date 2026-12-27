@@ -279,6 +279,8 @@ Not obtained: Russo, *First-class structures for Standard ML* (2000). Not search
 2. Signatures with functor fields.
 3. Running time of `inferFast`: environments are copied with every name; share them.
 
+4. The features of 1ML that are missing: [`inference-parity.md`](inference-parity.md). Polymorphic fields need a sixth rule; type constructors and pure functors seem not to.
+
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.
 * Tang, Hillerström, McKinna, Steuwer, Dardha, Fu, Lindley, OOPSLA 2023: full structural subtyping cannot be encoded by row or presence

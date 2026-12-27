@@ -1,0 +1,73 @@
+# name | program: polymorphic fields, type constructors, pure functors; see docs/inference-parity.md
+# CASES=rows/parity.txt rows/run.sh ./1ml -c -strict.   lim_*: rejected, but should have a type or be possible
+# the opening example on modules with polymorphic values or constructors
+wt_small | withTotal = fun x => {include x; total = x.rate}; M = {type t = int; rate = 3; z = true}; A = withTotal M; b = A.z;
+lim_wtpoly | withTotal = fun x => {include x; total = x.rate}; M = {rate = 3; id = fun (a : type) (y : a) => y}; A = withTotal M; n = A.id int 1;
+wt_impl  | withTotal = fun x => {include x; total = x.rate}; M = {rate = 3; id 'a (y : a) = y}; A = withTotal M; n = A.id 1;
+wt_impl2 | withTotal = fun x => {include x; total = x.rate}; M = {rate = 3; id 'a (y : a) = y}; A = withTotal M; n = A.id 1; b = A.id true;
+lim_wtcon | withTotal = fun x => {include x; total = x.rate}; M = {rate = 3; type t a = {v : a}}; A = withTotal M; type u = A.t int;
+lim_wtabs | withTotal = fun x => {include x; total = x.rate}; M = {rate = 3; type t a = {v : a}; mk 'a (y : a) = {v = y}} :> {rate : int; type t a; mk 'a : a -> t a}; A = withTotal M; n = A.total;
+sel_poly | f = fun x => x.rate; M = {rate = 3; id 'a (y : a) = y}; n = f M;
+lim_selcon | f = fun x => x.rate; M = {rate = 3; type t a = {v : a}}; n = f M;
+# the same with a functor
+fu_poly  | WithTotal (X : {rate : int; ... \ total}) = {include X; total = X.rate}; M = {rate = 3; id 'a (y : a) = y}; A = WithTotal M; n = A.id 1; b = A.id true;
+fu_con   | WithTotal (X : {rate : int; ... \ total}) = {include X; total = X.rate}; M = {rate = 3; type t a = {v : a}}; A = WithTotal M; type u = A.t int; w : u = {v = 1};
+fu_conabs| WithTotal (X : {rate : int; ... \ total}) = {include X; total = X.rate}; M = {rate = 3; type t a = {v : a}; mk 'a (y : a) = {v = y}} :> {rate : int; type t a; mk 'a : a -> t a}; A = WithTotal M; w : M.t int = A.mk 1;
+# polymorphic specifications
+sp_ok    | F (X : {id 'a : a -> a}) = {n = X.id 1; b = X.id true}; A = F {id = fun x => x}; k = A.n;
+sp_let   | F (X : {id 'a : a -> a}) = {n = X.id 1; b = X.id true}; M = {id = fun x => x}; A = F M; k = A.n;
+bad_sp   | F (X : {id 'a : a -> a}) = {n = X.id 1}; A = F {id = fun x => x + 1};
+sp_mono  | F (X : {id : int -> int}) = {n = X.id 1}; M = {id = fun x => x}; A = F M; k = A.n; b = M.id true;
+sp_seal  | M = {id = fun x => x} :> {id 'a : a -> a}; n = M.id 1; b = M.id true;
+sp_infer | f = fun x => x.id 1; M = {id = fun x => x} :> {id 'a : a -> a}; n = f M;
+sp_infer2| f = fun x => {n = x.id 1; m = x}; M = {id = fun x => x} :> {id 'a : a -> a}; r = f M; b = r.m.id 2;
+bad_infr | f = fun x => {n = x.id 1; b = x.id true}; M = {id = fun x => x}; r = f M;
+# program 4 with a polymorphic field: is the rest polymorphic or not?
+p4_poly  | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F {id = fun x => x}; n = r.g.id 1; b = r.g.id true;
+bad_p4mono | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F {id = fun x => x}; n = r.f {id = fun x => x + 1};
+bad_p4both | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F {id = fun x => x}; n = r.g.id 1; b = r.g.id true; m = r.f {id = fun x => x + 1};
+bad_p4name | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; M = {id = fun x => x}; r = F M; n = r.f {id = fun x => x + 1};
+p4_named2| F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; M = {id = fun x => x}; r = F M; n = r.g.id 1; b = r.g.id true;
+# type constructors
+tc_ok    | type C = {type t a; mk 'a : a -> t a; un 'a : t a -> a}; F (X : C) = {n = X.un (X.mk 1)}; A = F {type t a = {v : a}; mk x = {v = x}; un x = x.v}; k = A.n;
+tc_infer | type C = {type t a; mk 'a : a -> t a; un 'a : t a -> a}; F (X : C) = {f = fun x => X.un x}; A = F {type t a = {v : a}; mk x = {v = x}; un x = x.v}; k = A.f {v = 3}; b = A.f {v = true};
+tc_const | type C = {type t a; mk 'a : a -> t a}; F (X : C) = {f = fun x => X.mk x}; A = F {type t a = int; mk x = 0}; k = A.f true + 1;
+tc_open  | type C = {type t a; mk 'a : a -> t a}; id 'a (x : a) = x; F (X : C) = {f = id (fun x => X.mk x)}; A = F {type t a = int; mk x = 0}; k = A.f true + 1;
+tc_seal  | M = {type t a = {v : a}; mk x = {v = x}; un x = x.v} :> {type t a; mk 'a : a -> t a; un 'a : t a -> a}; n = M.un (M.mk 1); b = M.un (M.mk true); f = fun x => M.un x;
+# is the mono reading a type of the same functor and argument?  (should pass; the same without the annotation is p4_mono)
+A_mono_ann | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F ({id = fun x => x} : {id : int -> int}); n = r.f {id = fun x => x + 1};
+A_poly     | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F {id = fun x => x}; n = r.g.id 1; b = r.g.id true;
+bad_A_mono | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F {id = fun x => x}; n = r.f {id = fun x => x + 1};
+A_mono_dr  | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F {id = fun x => x}; n = r.f {id = fun x => x};
+# purity instead of polymorphism: imp is an impure function
+B_pure     | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F {inc = fun (x : int) => x + 1}; n = r.f {inc = fun (x : int) => x + 2};
+B_imp      | imp : int -> int = fun x => x; F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F {inc = fun (x : int) => x + 1}; n = r.f {inc = imp};
+B_imp_ann  | imp : int -> int = fun x => x; F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F ({inc = fun (x : int) => x + 1} : {inc : int -> int}); n = r.f {inc = imp};
+lim_Buse    | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F {inc = fun (x : int) => x + 1}; h (g : int => int) = g 1; n = h (r.g.inc);
+bad_Buse_a  | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F ({inc = fun (x : int) => x + 1} : {inc : int -> int}); h (g : int => int) = g 1; n = h (r.g.inc);
+# without any rest: unannotated functions
+C_k_poly   | f = fun k => {p = k {id = fun x => x}; q = k {id = fun x => x + 1}};
+C_k_poly2  | f = fun k => {q = k {id = fun x => x + 1}; p = k {id = fun x => x}};
+C_name     | M = {id = fun x => x}; f = fun k => {p = k M; q = k {id = fun x => x + 1}};
+C_br1      | f = fun (c : bool) => if c then {id = fun x => x} else {id = fun x => x + 1};
+C_seal     | M = {id = fun x => x} :> {id 'a : a -> a}; f = fun k => {p = k M; q = k {id = fun x => x + 1}};
+# impure: polymorphism lost through an unannotated function, kept by an annotated one
+bad_D_lost | wt : _ = fun x => {include x; total = x.rate}; M = {rate = 3; id 'a (y : a) = y}; w : _ -> _ = wt; A = w M; n = A.id 1; b = A.id true;
+D_mono     | wt = fun x => {include x; total = x.rate}; M = {rate = 3; id 'a (y : a) = y}; w : _ -> _ = wt; A = w M; n = A.id 1;
+# functors as fields, constructors
+lim_E_fct  | f = fun x => x.rate; M = {rate = 3; G (X : {type t}) = {type u = X.t}}; n = f M;
+lim_E_kfct | G (X : {type t}) = {type u = X.t}; f = fun k => {p = k {G = G}; q = k {G = G}};
+E_con2     | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F {type t a = {v : a}}; n = r.f {type t a = {v : a}}; type u = r.g.t int;
+bad_E_con2 | F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}; r = F {type t a = {v : a}}; bad = r.f {type t a = int};
+# pure functors: hidden types that depend on the argument, next to rests and open types
+F_pure    | F = (fun (X : {type t}) => {type u = X.t; f = fun (x : u) => x}) :> (X : {type t}) => {type u; f : u -> u}; A = F {type t = int}; B = F {type t = int}; h = fun (x : A.u) => B.f x;
+F_pure2   | F = (fun (X : {type t}) => {type u = X.t; f = fun (x : u) => x}) :> (X : {type t}) => {type u; f : u -> u}; A = F {type t = int}; B = F {type t = bool}; h = fun (x : A.u) => A.f x;
+bad_pure3 | F = (fun (X : {type t}) => {type u = X.t; f = fun (x : u) => x}) :> (X : {type t}) => {type u; f : u -> u}; A = F {type t = int}; B = F {type t = bool}; h = fun (x : A.u) => B.f x;
+F_infer   | F = (fun (X : {type t}) => {type u = X.t; f = fun (x : u) => x}) :> (X : {type t}) => {type u; f : u -> u}; A = F {type t = int}; h = fun x => A.f x; k = fun x => {y = A.f x; z = x};
+F_rest    | F = (fun (X : {type t; ...}) => {type u = X.t; r = X}) :> (X : {type t; ...}) => {type u; r : {type t = X.t; ...X}}; A = F {type t = int; b = 1}; n = A.r.b;
+F_param   | G (F : (X : {type t}) => {type u; mk : X.t -> u}) = {A = F {type t = int}; B = F {type t = int}; h = fun (x : A.u) => x : B.u};
+F_open    | id 'a (x : a) = x; G (F : (X : {type t}) => {type u; mk : X.t -> u}) (X : {type t; v : t}) = {A = F X; f = id id}; 
+F_open2   | id 'a (x : a) = x; Mk = (fun (X : {type t; v : t}) => {type u = X.t; w = X.v}) :> (X : {type t; v : t}) => {type u; w : u}; G (X : {type t; v : t}) = {A = Mk X; f = id id}; C = G {type t = int; v = 1}; w = C.f (C.A.w);
+F_two     | id 'a (x : a) = x; Mk = (fun (X : {type t; v : t}) => {type u = X.t; w = X.v}) :> (X : {type t; v : t}) => {type u; w : u}; M = {type t = int; v = 1}; A = Mk M; B = Mk M; g = fun x => {p = x; q = (x : A.u)}; r = g (B.w);
+F_unk     | Mk = (fun (X : {type t; v : t}) => {type u = X.t; w = X.v}) :> (X : {type t; v : t}) => {type u; w : u}; f = fun k => {p = k ((Mk {type t = int; v = 1}).w); q = k ((Mk {type t = int; v = 2}).w)};
+bad_Funk2 | Mk = (fun (X : {type t; v : t}) => {type u = X.t; w = X.v}) :> (X : {type t; v : t}) => {type u; w : u}; f = fun k => {p = k ((Mk {type t = int; v = 1}).w); q = k ((Mk {type t = bool; v = true}).w)};
