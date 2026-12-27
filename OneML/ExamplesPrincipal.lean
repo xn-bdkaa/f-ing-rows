@@ -225,15 +225,7 @@ def useBox (m : ExpF) : ExpF := .ext (.ext .emp "n" (.app (.dot m "un") (.app (.
 -- `un` and `mk` for a constructor that forgets its parameter: `un` does not match.
 #guard run (.seal (.extP (.extP (.ext .emp "t" (.tcon .int)) "mk" (.lam .int)) "un" (.lam .int)) sigBox) = "no type"
 
-/-! ## Rests with large fields
-
-`{…; ... large \\ ls}`. The theorem that calls always stop is not for these, so the programs run with a bound on the number of rounds. An answer is right (`infer_some`, `fast_some`). -/
-
-/-- The answers of both algorithms, if they stop within the bound -/
-def runL (e : ExpF) (f : Nat := 60) : String :=
-  match infer f e, inferFast f e with
-  | some a, some b => if showS b = showS a then showS a else s!"{showS a}, but fast: {showS b}"
-  | _, _ => "gave up"
+/-! ## Rests with large fields: `{…; ... large \\ ls}` -/
 
 /-- `{... large \\ ls}` -/
 def sigL (ls : List String) : SigF := .large [] .nil ls
@@ -242,28 +234,28 @@ def lib : ExpF := .ext (.ext (.extP plain "id" (.lam (.var 0))) "u" (.tcon (.rcd
 /-- `withTotal = fun (X : {... large \\ total}) => {include X; total = 1}` -/
 def withTotal : ExpF := .fn (sigL ["total"]) (.ext (.var 0) "total" .int)
 -- Everything comes out again: the polymorphic value, the type constructor and the functor.
-#guard runL (.app withTotal lib) = "{t : [= int]; total : int; v : int} + {f : functor; u : type a => {x : a}; id : all ('0 -> '0)}"
+#guard run (.app withTotal lib) = "{t : [= int]; total : int; v : int} + {f : functor; u : type a => {x : a}; id : all ('0 -> '0)}"
 -- They can be used: `let A = withTotal lib in {n = A.id 1; b = A.id true}`, `A.f A`
-#guard runL (.let_ (.app withTotal lib) (useId (.var 0))) = "{b : bool; n : int}"
-#guard runL (.let_ (.app withTotal lib) (.app (.dot (.var 0) "f") (.var 0))) = "int"
+#guard run (.let_ (.app withTotal lib) (useId (.var 0))) = "{b : bool; n : int}"
+#guard run (.let_ (.app withTotal lib) (.app (.dot (.var 0) "f") (.var 0))) = "int"
 -- `{w = {x = 1}} :> {w : A.u int}`
-#guard runL (.let_ (.app withTotal lib) (.seal (.ext .emp "w" (.ext .emp "x" .int)) (.base ⟨[], .cons "w" (.pathA 0 ["u"] .int) .nil, none⟩))) = "{w : {x : int}}"
+#guard run (.let_ (.app withTotal lib) (.seal (.ext .emp "w" (.ext .emp "x" .int)) (.base ⟨[], .cons "w" (.pathA 0 ["u"] .int) .nil, none⟩))) = "{w : {x : int}}"
 #guard result (.let_ (.app withTotal lib) (.app (.dot (.var 0) "f") (.var 0))) = "int (0 cells)"
 -- A module that has `total` already, also as a large field, does not fit.
-#guard runL (.app withTotal (.extP plain "total" (.lam (.var 0)))) = "no type"
+#guard run (.app withTotal (.extP plain "total" (.lam (.var 0)))) = "no type"
 -- Without `\\ total` the definition is wrong.
-#guard runL (.fn (sigL []) (.ext (.var 0) "total" .int)) = "no type"
--- The body does not see the fields in the rest: checked at the definition, not at the call.
-#guard runL (.app (.fn (sigL []) (.dot (.var 0) "id")) lib) = "no type"
+#guard run (.fn (sigL []) (.ext (.var 0) "total" .int)) = "no type"
+-- The body does not see the fields in the rest: that is checked at the definition, and is then enough for all calls (`call_ok`).
+#guard run (.app (.fn (sigL []) (.dot (.var 0) "id")) lib) = "no type"
 -- A module with an unknown rest is not small; if the rest is known, `low` makes it small.
-#guard runL (.fn (sigL []) (.low (.var 0))) = "no type"
-#guard runL (.low (.app withTotal (.extP plain "id" (.lam (.var 0))))) = "{id : ('0 -> '0); t : [= int]; total : int; v : int}"
+#guard run (.fn (sigL []) (.low (.var 0))) = "no type"
+#guard run (.low (.app withTotal (.extP plain "id" (.lam (.var 0))))) = "{id : ('0 -> '0); t : [= int]; total : int; v : int}"
 -- Through two functors: `fun (X : {... large \\ total}) => withTotal X`
-#guard runL (.let_ withTotal (.let_ (.app (.fn (sigL ["total"]) (.app (.var 1) (.var 0))) idM) (useId (.var 0)))) = "{b : bool; n : int}"
+#guard run (.let_ withTotal (.let_ (.app (.fn (sigL ["total"]) (.app (.var 1) (.var 0))) idM) (useId (.var 0)))) = "{b : bool; n : int}"
 -- `\\ total` is passed on: without it, `withTotal X` is wrong at the definition.
-#guard runL (.let_ withTotal (.fn (sigL []) (.app (.var 1) (.var 0)))) = "no type"
+#guard run (.let_ withTotal (.fn (sigL []) (.app (.var 1) (.var 0)))) = "no type"
 -- Sealing with a large rest hides what the rest has.
-#guard runL (.let_ (.seal lib (sigL [])) (.dot (.var 0) "id")) = "no type"
+#guard run (.let_ (.seal lib (sigL [])) (.dot (.var 0) "id")) = "no type"
 
 /-! ## References -/
 

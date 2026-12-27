@@ -102,7 +102,7 @@ What is left out:
 * The type of a polymorphic field in a signature is a small type, and a type field inside a polymorphic field cannot be reached by a path.
 * The theorems on signatures of whole programs in later scopes (`program_signature`) are for programs without polymorphic fields in signatures.
 
-**Rests with large fields (done, except that inference stops).** A rest may be marked, `{...; ... large \ ls}` (`SigF.large`). It then holds every field that is left over: also polymorphic values, type constructors and functors. The opening example works for a real module: `withTotal` as a functor with such a rest takes a module with
+**Rests with large fields (done).** A rest may be marked, `{...; ... large \ ls}` (`SigF.large`). It then holds every field that is left over: also polymorphic values, type constructors and functors. The opening example works for a real module: `withTotal` as a functor with such a rest takes a module with
 `id`, `type u a` and a functor, and all three can be used afterwards. Programs: `OneML/ExamplesPrincipal.lean`, section "Rests with large fields".
 
 *The rule.* The body of the functor is checked for a parameter whose large fields are not known (`Den.tail false`): they cannot be used, and the module does not count as small. A call types the body again, now with the large fields that the argument has. This fits the rest of the language, where a call types the body again anyway
@@ -110,10 +110,11 @@ What is left out:
 
 * **The definition is enough** (`call_ok`, `OneML/FunctorsLarge.lean`): if the definition has a type and the argument matches, the call has a type. So an error in the body is found where the functor is defined, and never at a call. This needed the condition that new labels are only labels that the rest was not said to lack; it is what `\ ls` is for.
 * Principal types, safety with a store (`run_safe`), and the answers of the algorithm (`infer_some`, `infer_none`) hold with large rests. No new typing rule was needed besides G.
+* **Inference always stops**, also with large rests (`stops`, `principal`, `typable`). A call checks the body again for the large fields of the argument, so for a new environment each time, and the old proof did not cover that. It holds for the same reason as `call_ok`: if the body has a type when the
+  tail is not known, then the algorithm does the same steps whatever the tail is (`stop_typing`, by induction on the typing).
 
 What is not proved, or left out:
 
-* *Inference stops.* `stops` and `principal` are for programs without large rests. The proof follows the skeleton of the environment, and a call with a large rest checks the body for a new skeleton each time. The examples stop. A proof seems possible along the lines of `call_ok`: the body does the same steps, since it cannot use the new fields.
 * *Meanings of types* (`safe`) and signatures found once (`call_signature`) are for programs without large rests. For all programs there is `run_safe`.
 * *Program 6* is still not a program of the Lean language: a signature cannot refer to the rest of an earlier parameter, `(Y : {...X})`.
 * A module with a large rest is not small, so a function without a signature does not take it. If the rest is known, `low e` makes it small.

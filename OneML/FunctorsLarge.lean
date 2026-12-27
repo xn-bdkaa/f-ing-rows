@@ -767,26 +767,22 @@ theorem self_fill₀ {s : SigF} (hs : s.WF) (hK : KLe K K₂) (hΓ : Fill N B Γ
 theorem kinds_same (s : SigF) (L₁ L₂ : List String) : (s.wide L₁).kinds.length = (s.wide L₂).kinds.length := by
   have := (kinds_le s (L₁ := []) (L₂ := L₁) (by simp)).1; have := (kinds_le s (L₁ := []) (L₂ := L₂) (by simp)).1; omega
 
-/-- **Calls**: if more is known about the functor and the argument, there still is a call. -/
-theorem call_fill (hB : B <+: K₂) (hK : KLe K K₂) (hN : FillInv K N) {F F' a a' d : Den} {ns : List Kind} (h : Call FillR F K a ns d) (hF : F.WF K) (hF' : F'.WF K₂) (ha : a.WF K) (ha' : a'.WF K₂) (hf : Fill N B F F') (hfa : Fill N B a a') :
-    ∃ d', Call Typing F' K₂ a' ns d' ∧ Fill N B d d' := by
-  obtain ⟨s, e, Γ, rfl, hok, own, p, b, h₁, h₂, h₃, rfl⟩ := h
-  cases hf with
-  | @fct _ _ _ Γ' hΓ =>
-  have hs : s.WF := hF.1
-  obtain ⟨r, hm⟩ := mat_isMod h₁.1
+/-- The parameter for a call, if more is known about the functor and the argument -/
+theorem call_open (hK : KLe K K₂) (hN : FillInv K N) {s : SigF} {Γ Γ' a a' p : Den} {own : Nat → Ty} (hs : s.WF) (hΓ' : Γ'.WF K₂) (ha : a.WF K) (ha' : a'.WF K₂) (hok : s.Ok a.bigOf)
+    (h₁ : Typing.mat (s.at a.bigOf) K Γ a own) (h₂ : SelfF (s.at a.bigOf) K Γ p (s.others a.bigOf)) (hΓ : Fill N B Γ Γ') (hfa : Fill N B a a') :
+    s.Ok a'.bigOf ∧ (∀ l ∈ (s.others a.bigOf).labels, l ∈ (s.others a'.bigOf).labels) ∧ ∃ N' p', (∀ i, ∀ l ∈ N i, l ∈ N' i) ∧ FillInv (K ++ (s.at a.bigOf).kinds) N' ∧
+      SelfF (s.at a'.bigOf) K₂ Γ' p' (s.others a'.bigOf) ∧ Fill N' B p p' ∧ (∀ i l, l ∈ N' i → ∃ i', (fill K.length (s.at a.bigOf).kinds.length own i).tailCon = some i' ∧ l ∈ N i') := by
+  obtain ⟨r, hm⟩ := mat_isMod h₁
   obtain ⟨big', hm', hfb, hnew⟩ := hfa.isMod hm
   have eb := bigOf_mod hm'
   have hw := hm.wf.mp ha
   have hw' := hm'.wf.mp ha'
   -- the large fields of the rest
   have hnames : ∀ l ∈ big'.labels, l ∉ a.bigOf.labels → s.names l = false := fun l h h' => by
-    have := new_names h₁.1 hm hm' ha' l h h'; rwa [SigF.at, wide_names] at this
+    have := new_names h₁ hm hm' ha' l h h'; rwa [SigF.at, wide_names] at this
   have hβ := hfb.others s hw'.2 hnames
   have hwβ : (s.others big').WF K₂ := SigF.others_WF hw'.2
-  have hok' : s.Ok a'.bigOf := ok_fill hN h₁.1 ha' hfa hok
-  -- the argument matches
-  have hmat := mat_wide (L₂ := (s.others a'.bigOf).labels) ha' (h₁.2 K₂ B N Γ' a' hB (SigF.wide_WF hs) hK hN hF.2 hF'.2 ha ha' hΓ hfa) fun _ h => h
+  have hok' : s.Ok a'.bigOf := ok_fill hN h₁ ha' hfa hok
   -- the parameter
   let q := K.length + s.sig.types.length
   let N' : Nat → List String := fun i => if i < K.length then N i else if i = q ∧ s.isLarge then (s.others big').labels.filter (fun l => !(s.others a.bigOf).labels.contains l) else []
@@ -799,7 +795,7 @@ theorem call_fill (hB : B <+: K₂) (hK : KLe K K₂) (hN : FillInv K N) {F F' a
     · next h => simpa [h] using hl
     · simp at hl
   have hL : ∀ l ∈ (s.others a.bigOf).labels, l ∈ (s.others a'.bigOf).labels := by rw [eb]; exact hβ.labels
-  obtain ⟨p', h₄, h₅⟩ := self_fill (L₁ := (s.others a.bigOf).labels) (L₂ := (s.others a'.bigOf).labels) (N := N') hs hL hK (hΓ.mono hold) hF'.2 (hβ.mono hold) hwβ (fun _ l h => (SigF.others_labels h).2)
+  obtain ⟨p', h₄, h₅⟩ := self_fill (L₁ := (s.others a.bigOf).labels) (L₂ := (s.others a'.bigOf).labels) (N := N') hs hL hK (hΓ.mono hold) hΓ' (hβ.mono hold) hwβ (fun _ l h => (SigF.others_labels h).2)
     (fun hl l h h' => ⟨by rw [eb]; exact h, by
       simp only [N', q, show ¬ K.length + s.sig.types.length < K.length by omega, ite_false, true_and, hl, ite_true, List.mem_filter]; exact ⟨h, by simpa using h'⟩⟩) h₂
   have hinv : FillInv (K ++ (s.wide (s.others a.bigOf).labels).kinds) N' := fun i l hl => by
@@ -820,14 +816,7 @@ theorem call_fill (hB : B <+: K₂) (hK : KLe K K₂) (hN : FillInv K N) {F F' a
         · exact hok' g₃ l (by rw [eb]; exact g₁) ls hls h
         · exact g₂ h
       · simp [N', hi, hq] at hl
-  have hp : p.WF (K ++ (s.at a.bigOf).kinds) := h₂.choose_spec.2.2
-  have hp' : p'.WF (K₂ ++ (s.at a'.bigOf).kinds) := h₄.choose_spec.2.2
-  obtain ⟨b', h₆, h₇⟩ := h₃.2 _ B N' (.bind p' Γ') (hB.trans (List.prefix_append _ _)) (hK.append (kinds_le s hL)) hinv ⟨hp, hF.2.weaken _⟩ ⟨hp', hF'.2.weaken _⟩ (.bind h₅ (hΓ.mono hold))
-  refine ⟨_, ⟨s, e, Γ', rfl, hok', own, p', b', hmat, by rw [eb]; rw [eb] at h₄; exact h₄, h₆, rfl⟩, ?_⟩
-  have hb := typing_WF h₃.1 (show (Den.bind p Γ).WF _ from ⟨hp, hF.2.weaken _⟩)
-  have elen : (s.at a'.bigOf).kinds.length = (s.at a.bigOf).kinds.length := kinds_same s _ _
-  rw [elen, ← hK.1]
-  refine h₇.subst (fun i hi => by have := hB.length_le; simp only [fill, show i < K.length by have := hK.1; omega, ite_true]) (fun i l hi hl => ?_) hb
+  refine ⟨hok', hL, N', p', hold, hinv, by rw [eb] at h₄ ⊢; exact h₄, h₅, fun i l hl => ?_⟩
   by_cases hi' : i < K.length
   · simp only [N', hi', ite_true] at hl
     exact ⟨i, by simp [fill, hi', Ty.tailCon], hl⟩
@@ -837,7 +826,7 @@ theorem call_fill (hB : B <+: K₂) (hK : KLe K K₂) (hN : FillInv K N) {F F' a
       obtain ⟨ls, hls⟩ := large_rest g₃
       have g₄ := SigF.others_labels g₁
       obtain ⟨i', g₅, g₆⟩ := hnew l g₄.1 fun h => g₂ (others_mem g₄.2 h)
-      have g₇ := (mat_rest hm h₁.1 (ls := ls ++ (s.others a.bigOf).labels) (by rw [SigF.at, SigF.wide_rest, ite_eq_left g₃, hls]; rfl)).1
+      have g₇ := (mat_rest hm h₁ (ls := ls ++ (s.others a.bigOf).labels) (by rw [SigF.at, SigF.wide_rest, ite_eq_left g₃, hls]; rfl)).1
       rw [SigF.at, (SigF.wide_labels _ s).2.2.1] at g₇
       have hlt : s.sig.types.length < (s.at a.bigOf).kinds.length := by
         have := (List.getElem?_eq_some_iff.mp (rest_kind hls)).1
@@ -847,6 +836,23 @@ theorem call_fill (hB : B <+: K₂) (hK : KLe K K₂) (hN : FillInv K N) {F F' a
       simp only [fill, q, show ¬ K.length + s.sig.types.length < K.length by omega, show K.length + s.sig.types.length < K.length + (s.at a.bigOf).kinds.length by omega, ite_true, ite_false, Nat.add_sub_cancel_left]
       exact g₇.trans g₅
     · simp [N', hi', hq] at hl
+
+/-- **Calls**: if more is known about the functor and the argument, there still is a call. -/
+theorem call_fill (hB : B <+: K₂) (hK : KLe K K₂) (hN : FillInv K N) {F F' a a' d : Den} {ns : List Kind} (h : Call FillR F K a ns d) (hF : F.WF K) (hF' : F'.WF K₂) (ha : a.WF K) (ha' : a'.WF K₂)
+    (hf : Fill N B F F') (hfa : Fill N B a a') : ∃ d', Call Typing F' K₂ a' ns d' ∧ Fill N B d d' := by
+  obtain ⟨s, e, Γ, rfl, hok, own, p, b, h₁, h₂, h₃, rfl⟩ := h
+  cases hf with
+  | @fct _ _ _ Γ' hΓ =>
+  obtain ⟨hok', hL, N', p', hold, hinv, h₄, h₅, htail⟩ := call_open hK hN hF.1 hF'.2 ha ha' hok h₁.1 h₂ hΓ hfa
+  have hmat := mat_wide (L₂ := (s.others a'.bigOf).labels) ha' (h₁.2 K₂ B N Γ' a' hB (SigF.wide_WF hF.1) hK hN hF.2 hF'.2 ha ha' hΓ hfa) fun _ h => h
+  have hp : p.WF (K ++ (s.at a.bigOf).kinds) := h₂.choose_spec.2.2
+  have hp' : p'.WF (K₂ ++ (s.at a'.bigOf).kinds) := h₄.choose_spec.2.2
+  obtain ⟨b', h₆, h₇⟩ := h₃.2 _ B N' (.bind p' Γ') (hB.trans (List.prefix_append _ _)) (hK.append (kinds_le s hL)) hinv ⟨hp, hF.2.weaken _⟩ ⟨hp', hF'.2.weaken _⟩ (.bind h₅ (hΓ.mono hold))
+  refine ⟨_, ⟨s, e, Γ', rfl, hok', own, p', b', hmat, h₄, h₆, rfl⟩, ?_⟩
+  have hb := typing_WF h₃.1 (show (Den.bind p Γ).WF _ from ⟨hp, hF.2.weaken _⟩)
+  have elen : (s.at a'.bigOf).kinds.length = (s.at a.bigOf).kinds.length := kinds_same s _ _
+  rw [elen, ← hK.1]
+  exact h₇.subst (fun i hi => by have := hB.length_le; simp only [fill, show i < K.length by have := hK.1; omega, ite_true]) (fun i l _ hl => htail i l hl) hb
 
 theorem funs_step (hB : B <+: K₂) (hK : KLe K K₂) (hN : FillInv K N) {m m' big big' : Den} (hΓ : Fill N B Γ Γ') (hm : Fill N B m m') (hb : Fill N B big big') (hw : Γ.WF K) (hw' : Γ'.WF K₂) (hwm : m.WF K) (hwm' : m'.WF K₂) (hwb : big.WF K) (hwb' : big'.WF K₂)
     {own : Nat → Ty} : ∀ {s : SigF} {n : Nat}, MatFuns FillR K Γ m big own s n → MatFuns Typing K₂ Γ' m' big' own s n

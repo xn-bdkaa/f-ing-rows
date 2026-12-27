@@ -230,7 +230,7 @@ the other fields. A module that matches a signature is in the meaning of the sig
   contain, a functor (as in 1ML). Abstract types of a signature are declared at its top,
   not in nested signatures. Type constructors are covered with one parameter (`type t a`, as hidden fields of signatures; see [`inference-parity.md`](inference-parity.md)).
   Polymorphic values in signatures (`id : 'a => a -> a`) are covered. A rest holds small types, unless it is marked: then it
-  may also hold polymorphic values, type constructors and functors (`call_ok`, `OneML/FunctorsLarge.lean`). With marked rests, the answers of the algorithm are proved right, but not that it always stops.
+  may also hold polymorphic values, type constructors and functors (`call_ok`, `OneML/FunctorsLarge.lean`).
   No pure functions, recursive types or sums.
 * *Rule C* is assumed: names are resolved before typing.
 
