@@ -214,6 +214,14 @@ theorem nil_caseF {e : ExpF} {ns : I → List Kind} {d : I → Den} (hns : ∀ i
   obtain ⟨d', h₁, h₂⟩ := h
   exact ⟨[], hns, fun i => (hw i).weaken [], fun φ' _ hag => ⟨d', h₁.agree hag hw, typing_intro.1 _ _ _ _ _ h₂⟩⟩
 
+omit [Nonempty I] in
+theorem refT_eq (a : Ty) : refT a = .rcd ((Ty.nil.insert "set" (.arr a (.rcd .nil))).insert "get" (.arr (.rcd .nil) a)) := by
+  simp [refT, Ty.insert, show ("get" : String) < "set" by decide]
+
+theorem refT_merge (φ : (I → Ty) → Ty) (h₁ : "get" ∈ L) (h₂ : "set" ∈ L) (a : I → Ty) : merge L φ (fun i => refT (a i)) = refT (merge L φ a) := by
+  simp only [refT_eq]
+  rw [merge_rcd, merge_insert φ h₁ fun i => by simp [Ty.insert, Ty.look], merge_insert φ h₂ fun i => rfl, merge_arr, merge_arr, merge_rcd, merge_atom φ (c := .nil) trivial]
+
 theorem has_step (hQ : HasC L Q) (hM : MatC L Q) : HasC L fun i => Step (Q i) := by
   intro e K φ Γ Γ' b₀ he hv hΓ hw ns d h
   cases e with
@@ -400,6 +408,14 @@ theorem has_step (hQ : HasC L Q) (hM : MatC L Q) : HasC L fun i => Step (Q i) :=
     refine ⟨s.kinds, fun i => (h i).1, fun i => (h i).2.2.choose_spec.2.2, fun φ' hv' hag => ?_⟩
     obtain ⟨d', h₃, h₄⟩ := selfC he hs hv hΓ hw hv' hag fun i => (h i).2.2
     exact ⟨d', h₃, typing_intro.1 _ _ _ _ _ ⟨rfl, hs, h₄⟩⟩
+  | ref e =>
+    have : ∀ i, ∃ p : Ty × List Kind, d i = .sm (refT p.1) ∧ (Q i).has e K (Γ i) p.2 (.sm p.1) ∧ p.1.WF K .ty := fun i => by
+      obtain ⟨_, a, ms, h⟩ := h i; exact ⟨(a, ms), h⟩
+    obtain ⟨p, hp⟩ := ch this
+    obtain ⟨m, d', h₁, h₂⟩ := hQ.pure (e := e) he.2.2 hv hΓ hw (fun i => (hp i).2.1) fun i => (hp i).2.2
+    rw [← (Over.sm (fun i => (p i).1) fun _ => rfl).eq h₁] at h₂
+    exact nil_caseF (fun i => (h i).1) (fun i => by rw [(hp i).1]; exact refT_WF (hp i).2.2)
+      ⟨_, .sm _ fun i => (hp i).1, rfl, _, m, by rw [refT_merge φ he.1 he.2.1], h₂, hv.ty fun i => (hp i).2.2⟩
   | fn s e =>
     have hs := (h pick).2.2.1
     have : ∀ i, ∃ p : Den × List Kind × Den, SelfF s K (Γ i) p.1 ∧ (Q i).has e (K ++ s.kinds) (.bind p.1 (Γ i)) p.2.1 p.2.2 := fun i => by
@@ -512,6 +528,7 @@ def ExpF.collect : ExpF → List String
   | .let_ e e' => e.collect ++ e'.collect
   | .fn s e => s.collect ++ e.collect
   | .any s => s.collect
+  | .ref e => "get" :: "set" :: e.collect
   | _ => []
 
 theorem SigF.all_of {L : List String} : ∀ {s : SigF}, (∀ l ∈ s.collect, l ∈ L) → s.All L
@@ -531,6 +548,7 @@ theorem ExpF.all_of {L : List String} : ∀ {e : ExpF}, (∀ l ∈ e.collect, l 
   | .let_ _ _, h => ⟨all_of fun l hl => h l (List.mem_append_left _ hl), all_of fun l hl => h l (List.mem_append_right _ hl)⟩
   | .fn _ _, h => ⟨SigF.all_of fun l hl => h l (List.mem_append_left _ hl), all_of fun l hl => h l (List.mem_append_right _ hl)⟩
   | .any _, h => SigF.all_of h
+  | .ref _, h => ⟨h _ (by simp [collect]), h _ (by simp [collect]), all_of fun l hl => h l (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hl))⟩
   | .var _, _ | .int, _ | .bool, _ | .emp, _ => trivial
 
 open Classical in

@@ -4,7 +4,7 @@
 
 Started 2026-12-26. Status (2026-12-27): with rests alone, no: counterexamples. With five rules about dropping, adding and including fields, every typable
 program has a principal type, also with functors as values, and does not go wrong: **proved** in Lean (`principalTypesF`, `OneML/FunctorsProof.lean`; `safe`,
-`OneML/FunctorsSafe.lean`). An algorithm that computes the principal type and always stops is **proved** as well (`OneML/InferStops.lean`), so typing is decidable. The rules cost little in the 1ML prototype.
+`OneML/FunctorsSafe.lean`), also with references (`run_safe`, `OneML/References.lean`). An algorithm that computes the principal type and always stops is **proved** as well (`OneML/InferStops.lean`), so typing is decidable. The rules cost little in the 1ML prototype.
 
 ## The question
 Rossberg's inference for 1ML is sound and incomplete. The paper (JFP, §7.2) names four causes: width subtyping, the scope of abstract types, the
@@ -198,9 +198,21 @@ The proof (`OneML/FunctorsSafe.lean`, about 900 lines) gives every type a set of
 the other fields. A module that matches a signature is in the meaning of the signature, for the meaning that its own types have; this is where a functor type
 `(X : S) -> T`, defined as "some module of signature `T`", is justified: what is known about a functor passed as an argument is exactly that its calls give modules of `T`.
 
-* The language has no effects and no recursion. With references, open types of functors are safe only because functors are values (the value restriction); that is
-  argued, not proved.
+* This proof covers programs without references; the next section covers all.
 * The runs are of untyped programs. That programs have a translation to System Fω is shown by the prototype for its examples only.
+
+### References
+`ref e` makes a cell and gives the record of the functions that read and write it, `{get : {} -> a; set : a -> {}}`. So `!r` is `r.get {}` and `r := e` is `r.set e`.
+
+* *Inference needs nothing new.* The type of a reference is a record type, so there is no new type and no new equation. The rule for `ref` is like the one for a function without a parameter. `let` already gave many types to values only, and `ref e` is not a value. All
+  results above were extended by one easy case each: principal types, the algorithm, that it stops, signatures.
+* *Safety needed a new proof* (`run_safe`, `run_int`, `OneML/References.lean`, about 750 lines). Programs run with a store. Sets of values as meanings of types would need meanings that depend on the store, whose cells have types again. We avoid this: sealing does nothing
+  at run time, so for the values of a run each abstract type is replaced by the type behind it, and values are typed without abstract types. The type of a cell is then an ordinary closed type. The step that needs work is a functor seen through a signature.
+  It uses that typing is stable under replacing abstract types (`typing_subst`).
+* *What this proof does not give:* that a client cannot depend on a hidden type. The first proof gives that, for programs without references.
+* *Open types of functors* (program 5) are safe although the functor may make cells: a call runs the body again, and makes a new cell. `ExamplesPrincipal.lean` has Dreyer and Blume's program with a cell. It also has the usual unsafe program (`unsafe₁`): it goes wrong when run, and has no type, but each use of the cell alone has one.
+* *Recursion* is possible through a cell (`knot`).
+* *Limits:* a cell holds small types only, so no functors. Cells cannot be compared. Any record of two such functions counts as a reference.
 
 ### What it does not say
 * *The prototype* (`1ml/`) has its own inference, for a larger language; it is tested, not verified.
@@ -239,8 +251,7 @@ Not obtained: Russo, *First-class structures for Standard ML* (2000). Not search
 
 ## Next
 1. A type system with signatures only, for whole programs; signatures with functor fields.
-2. Effects: references, and the value restriction.
-3. Read Tofte 1994 (*principal signatures*, another notion) and Gelain et al. 2015 in full.
+2. Read Tofte 1994 (*principal signatures*, another notion) and Gelain et al. 2015 in full.
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.

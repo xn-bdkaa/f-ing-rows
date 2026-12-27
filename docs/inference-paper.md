@@ -9,7 +9,7 @@ programs have several types and no best one. The main cause named by its author 
 polymorphism, where a function on records says "and other fields". We ask whether the remedy works. Alone it does not: a function of two lines has two types, and no
 type with rows covers both. We then give a few rules on where fields may be dropped, added, replaced and included, under which every typable
 program has a principal type, also with abstract types, signatures with an unknown rest, and functors that make new types. The proof that it exists uses no unification. It takes all typings of
-a program, overlays them, and shows that every instance of the overlay is a typing. In the same way, every functor gets a principal signature. An algorithm with first-order unification computes the principal type, and always stops, so typing is decidable. Typable programs are also shown not to go wrong. All results are mechanized in Lean 4.
+a program, overlays them, and shows that every instance of the overlay is a typing. In the same way, every functor gets a principal signature. An algorithm with first-order unification computes the principal type, and always stops, so typing is decidable. Typable programs are also shown not to go wrong, also with references. All results are mechanized in Lean 4.
 A prototype, a modification of Rossberg's, runs his prelude and examples unchanged under these rules, and accepts two programs whose failure he had marked as a known limit.
 
 ## 1. Introduction
@@ -312,7 +312,7 @@ with two calls it grows fourfold. The running time grows faster, since the forma
 
 Programs run without types. Sealing does nothing at run time, and a dropped field is still there. A run goes wrong if it calls something that is not a function, or takes a field that is not there.
 
-> **Theorem 8** (`safe`, `safe_int`). A typable program does not go wrong. If it has type `int` and ends, the result is an integer.
+> **Theorem 8** (`safe`, `safe_int`). A typable program without references does not go wrong. If it has type `int` and ends, the result is an integer.
 
 The proof gives every type a set of values. A record type is the set of records that have at least its fields, so that dropping a field needs no work. An *abstract type may be any set*, and a *rest any condition* on the fields that it
 does not lack. For a functor type `(X : S) → S′`: for every choice for the abstract types of `S`, and every module of that kind, a call gives a module of signature `S′` for some choice for its abstract types. This justifies the reading of
@@ -320,8 +320,24 @@ functor types in §4.3.
 
 Since the sets for abstract types are arbitrary, this shows more than safety: nothing that a client can type depends on what a hidden type is. We have not worked out a full abstraction theorem.
 
-The language has no effects and no recursion. With effects, program 5 needs care: `f` may be a reference. It is still safe to choose the open types for every call again, for the usual reason: the functor is a value, and its body is run by each call.
-We have not proved this.
+**References.** The expression `ref e` makes a cell, and its value is the record of the two functions that use it, of type `{get : {} → a; set : a → {}}`. This is an ordinary record type, so inference has no new types and no new equations, and Theorems 2 to 7 hold for the language with `ref`. `let` gives
+several types only to values, and `ref e` is not one. The restriction is needed. In
+
+```
+r = ref (fun x => x)
+r.set (fun x => (x.a; x))
+y = r.get {} 1
+```
+
+each use of `r` has a type if `r` is replaced by its definition, but the program goes wrong. By our rules it has no type.
+
+> **Theorem 9** (`run_safe`, `run_int`). A typable program, run with a store, does not go wrong. If it has type `int` and ends, the result is an integer.
+
+Sets of values are not enough for this theorem: they would have to depend on the types of the cells, which are sets of values again. The usual way out is to index them by steps. There is a simpler one here, since sealing does nothing at run time. During a run, each abstract type
+can be replaced by the type behind it. Then values are typed by ordinary rules without abstract types, a cell has a closed type, and the proof is an induction on the number of steps. It rests on a lemma that is of use elsewhere too (§5.3): a typing stays one if abstract types are replaced by others.
+The price is that this proof says nothing about what clients can find out about hidden types; the proof of Theorem 8 does.
+
+Program 5 stays safe if `f` is a reference. Each call may choose the open types again, because it runs the body again and makes a new cell.
 
 ## 7. Prototype
 
@@ -338,14 +354,14 @@ is small.
 instance of its scheme. (Functors were not yet values in these rules.) To see what such a test is worth, we put in five mistakes, one at a time. Four were noticed at once by random programs or after a small change to how programs are generated, and one, the early choice
 of open types in program 5, only by programs generated for that purpose. Two real mistakes in our inference were found in this way, and one in the formal rules by typing an example in Lean.
 
-**Mechanization.** The definitions and proofs for §4 to §6 are about 11,900 lines of Lean 4, of which 4,800 are for the algorithm, without a library of mathematics. They use Lean's standard axioms.
+**Mechanization.** The definitions and proofs for §4 to §6 are about 12,800 lines of Lean 4, of which 4,800 are for the algorithm, without a library of mathematics. They use Lean's standard axioms.
 
 ## 8. Limits
 
 * **The prototype is not the algorithm of §5.4.** Its inference has been tested, not verified, and its language is larger than the formal one. The verified algorithm is slow, by design (§5.4).
 * **Signatures instead of definitions** are proved for calls, not as a type system for whole programs, and not for programs that write signatures with functor fields, unless all of these can be called (§5.3).
-* **A smaller language than 1ML.** There are no pure functors, whose hidden types are functions of the argument's types; no type constructors; no recursive types, sums or effects. A functor's parameter is a module. Abstract types are declared at the top of a signature, not in its submodules.
-  A rest cannot stand for functors. An earlier formalization of ours has rests that can, and all of the features just listed except effects, but no inference.
+* **A smaller language than 1ML.** There are no pure functors, whose hidden types are functions of the argument's types; no type constructors; no recursive types or sums. A cell cannot hold a functor. A functor's parameter is a module. Abstract types are declared at the top of a signature, not in its submodules.
+  A rest cannot stand for functors. An earlier formalization of ours has rests that can, and all of these features, but no references and no inference.
 * **Rule C** is assumed, since names in the formal language are resolved.
 
 ## 9. Related work
@@ -407,6 +423,7 @@ no signatures, abstract types pass through, and every program has a best type.
 * **Before others read it, check:** (a) that the paper's declarative rules do give `withTotal` a type with fixed fields (read off, not derived);
   (b) references: checked by a search on 2026-12-27, except the 2010 paper by Garrigue, Gaster and Jones, Rossberg 2015 and Russo (from memory or from earlier notes), the exact title of Gelain et al., and last pages of Plotkin and Reynolds; Wand and Rémy are named without a reference; (c) read in full: Garrigue 2015, MLsub, MLstruct, FreezeML, O'Brien et al. (so far abstracts and introductions, or a search in the text); (d) Gelain et al. and Tofte (from a search summary only); (e) Hindley's proof beyond §3;
   (f) the sentence on what a method like §5 needs in general is an expectation.
-* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 11,900 lines include the version with named functors that the final one builds on; the algorithm is `OneML/Unify.lean`, `Answers.lean`, `Infer*.lean`.
+* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 12,800 lines include the version with named functors that the final one builds on; the algorithm is `OneML/Unify.lean`, `Answers.lean`, `Infer*.lean`.
 * **Cost in §5.4** (measured 2026-12-27): unknowns for depth 1 to 4 with one call per body: 8, 22, 52, 114; with two: 14, 66, 278, 1130, where depth 4 takes minutes in Lean's interpreter. That signatures avoid the repetition is an expectation.
-* **What a reviewer will ask first:** effects, then the cost of inference (§5.4), then a type system with signatures only (§5.3).
+* **What a reviewer will ask first:** the cost of inference (§5.4), then a type system with signatures only (§5.3), then what is missing from 1ML (§8).
+* **References as records of two functions** are an old idea; find whom to cite.

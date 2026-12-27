@@ -1,4 +1,5 @@
 import OneML.InferStops
+import OneML.References
 
 /-!
 # Inference at work
@@ -90,5 +91,56 @@ def rename (ls : List String) : ExpF :=
 #guard run higher = "int"
 -- A functor that returns a functor
 #guard run (.app (.app (.fn sigE (.fn sigTF (.dot (.var 0) "v"))) .emp) (.ext (.ext .emp "t" (.typ .bool)) "v" .bool)) = "bool"
+
+/-! ## References -/
+
+/-- How a run of a program ends: the value, for numbers, truth values and records of them -/
+def showV : Store.V → String
+  | .int => "int" | .bool => "bool" | .tyv => "type" | .clo _ _ | .rd _ | .wr _ => "function"
+  | .rnil => "." | .rcons l v r => s!"{l} = {showV v}; {showV r}"
+
+def result (e : ExpF) (n : Nat := 30) : String :=
+  match Store.run n [] [] e with
+  | .val v σ => s!"{showV v} ({σ.length} cells)" | .wrong => "wrong" | .more => "more"
+
+/-- `!e` and `e := e'` -/
+def get (e : ExpF) : ExpF := .app (.dot e "get") .emp
+def put (e e' : ExpF) : ExpF := .app (.dot e "set") e'
+
+#guard run (.ref .int) = "{get : ({} -> int); set : (int -> {})}"
+#guard run (get (.ref .int)) = "int"
+#guard result (get (.ref .int)) = "int (1 cells)"
+
+/-- `fun x => (x.a; x)` -/
+def useA : ExpF := .lam (.let_ (.dot (.var 0) "a") (.var 1))
+/-- `let r = ref (fun x => x) in r := (fun x => (x.a; x)); !r 1` -/
+def unsafe₁ : ExpF := .let_ (.ref (.lam (.var 0))) (.let_ (put (.var 0) useA) (.app (get (.var 1)) .int))
+-- It goes wrong, and has no type, because `ref _` is not a value: `r` has one type only.
+#guard result unsafe₁ = "wrong"
+#guard run unsafe₁ = "no type"
+-- Each use alone has a type, so the program would have one if `let` gave `r` all its types.
+#guard run (put (.ref (.lam (.var 0))) useA) = "{}"
+#guard run (.app (get (.ref (.lam (.var 0)))) .int) = "int"
+#guard run (.let_ (.ref (.lam (.var 0))) (.var 0)) = "{get : ({} -> ('0 -> '0)); set : (('0 -> '0) -> {})}"
+
+/-- `let r = ref (fun x => x) in r := (fun x => !r x); !r 1`: recursion through a cell. It never ends. -/
+def knot : ExpF := .let_ (.ref (.lam (.var 0))) (.let_ (put (.var 0) (.lam (.app (get (.var 1)) (.var 0)))) (.app (get (.var 1)) .int))
+#guard run knot = "int"
+#guard result knot 200 = "more"
+
+/-- `{type t; new : {} -> t; read : t -> int}` -/
+def sigCell : SigF := .base ⟨["t"], .cons "new" (.arr (.rcd .nil) (.own 0)) (.cons "read" (.arr (.own 0) .int) .nil), none⟩
+/-- `{type t = …; new = fun _ => ref 0; read = fun r => !r} :> {type t; new : {} -> t; read : t -> int}`, where `t` is the type of references to `int` -/
+def cells : ExpF := .seal (.ext (.ext (.ext .emp "t" (.typ (.rcd (.cons "get" (.arr (.rcd .nil) .int) (.cons "set" (.arr .int (.rcd .nil)) .nil)))))
+  "new" (.lam (.ref .int))) "read" (.lam (get (.var 0)))) sigCell
+#guard run cells = "new 1. {new : ({} -> t0); read : (t0 -> int); t : [= t0]}"
+#guard run (.let_ cells (.app (.dot (.var 0) "read") (.app (.dot (.var 0) "new") .emp))) = "new 1. int"
+#guard result (.let_ cells (.app (.dot (.var 0) "read") (.app (.dot (.var 0) "new") .emp))) = "int (1 cells)"
+
+/-- `G (X : {}) = {M = counter; r = ref (id id)}`: the program of Dreyer and Blume with a cell in the module -/
+def GR : ExpF := .fn sigE (.let_ counter (.ext (.ext .emp "M" (.var 0)) "r" (.ref ididF)))
+-- Each call makes a cell, so each call may choose its type, here the abstract type that the call makes.
+#guard run (.let_ GR (.let_ (.app (.var 0) .emp) (.app (get (.dot (.var 0) "r")) (.dot (.dot (.var 0) "M") "v")))) = "new 1. t0"
+#guard result (.let_ GR (.let_ (.app (.var 0) .emp) (.let_ (.app (.var 1) .emp) (.app (get (.dot (.var 0) "r")) (.dot (.dot (.var 0) "M") "v"))))) = "int (2 cells)"
 
 end OneML.Principal.Examples

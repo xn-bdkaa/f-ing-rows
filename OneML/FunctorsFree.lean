@@ -560,6 +560,7 @@ def ExpF.FO : ExpF → Prop
   | .let_ e e' => e.FO ∧ e'.FO
   | .fn s e => s.FO ∧ e.FO
   | .any s => s.FO
+  | .ref e => e.FO
   | _ => True
 
 theorem self_FO {s : SigF} {K : List Kind} {Γ p : Den} (hs : s.FO) (h : SelfF s K Γ p) : ∃ t, p = .sm t := by
@@ -675,6 +676,7 @@ theorem live_typing : ∀ (e : ExpF), e.FO → ∀ (K : List Kind) (Γ : Den), L
   | .bool, _, _, _, _, _, _, _, h => by rw [(has_iff'.mp h).2]; exact .sm _
   | .emp, _, _, _, _, _, _, _, h => by rw [(has_iff'.mp h).2]; exact .sm _
   | .lam _, _, _, _, _, _, _, _, h => by obtain ⟨_, _, _, _, rfl, _⟩ := has_iff'.mp h; exact .sm _
+  | .ref _, _, _, _, _, _, _, _, h => by obtain ⟨_, _, _, rfl, _⟩ := has_iff'.mp h; exact .sm _
   | .typ _, _, _, _, _, _, _, _, h => by obtain ⟨_, _, rfl, _⟩ := has_iff'.mp h; exact .sm _
   | .seal _ s, hf, _, _, _, _, _, _, h => by
     obtain ⟨_, _, _, _, _, _, _, _, h⟩ := has_iff'.mp h

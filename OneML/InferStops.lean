@@ -111,6 +111,7 @@ def ExpF.Deep : ExpF → Prop
   | .let_ e e' => e.Deep ∧ e'.Deep
   | .fn s e => s.Deep ∧ e.Deep
   | .any s => s.Deep
+  | .ref e => e.Deep
   | _ => True
 
 /-! ## Combining steps that answer -/
@@ -577,6 +578,15 @@ theorem lam_term {e : ExpF} (h : ∃ δ, Term e (.bind (.sm .int) γ) δ ∧ Fin
       Ask.congr_some (Ask.down_some' fun _ _ _ _ _ _ _ _ _ => Ask.small_some fun _ _ => rfl)))
   · obtain ⟨_, a, b, _, rfl, _⟩ := has_iff.mp h; rfl
 
+theorem ref_term {e : ExpF} (h : ∃ δ, Term e γ δ ∧ Fine δ) : ∃ δ, Term (.ref e) γ δ ∧ Fine δ := by
+  obtain ⟨δ, ht, _⟩ := h
+  refine ⟨.sm .int, ⟨ht.1.next fun A hr K n U Γ h₁ h₂ e => ?_, fun K Γ ns d e h => ?_⟩, .sm _⟩
+  · show (refA A _ Γ h₁ h₂).isSome
+    unfold refA
+    rw [AskR.congr_eq]
+    exact AskR.plain_some (AskR.thenA_some (hr _ _ _ _ _ _ e) fun _ _ _ _ _ _ => Ask.down_some' fun _ _ _ _ _ _ _ _ _ => Ask.small_some fun _ _ => rfl)
+  · obtain ⟨_, a, _, rfl, _⟩ := has_iff.mp h; rfl
+
 theorem call_term {f e : ExpF} (hf : ∃ δ, Term f γ δ ∧ Fine δ) (he : ∃ δ, Term e γ δ ∧ Fine δ) : ∃ δ, Term (.app f e) γ δ ∧ Fine δ := by
   obtain ⟨δ, htf, hδ⟩ := hf
   obtain ⟨α, hte, hα⟩ := he
@@ -787,6 +797,7 @@ theorem stops : ∀ (e : ExpF), e.Deep → ∀ γ, Fine γ → ∃ δ, Term e γ
       unfold typA; rw [AskR.congr_eq]; exact AskR.plain_some (AskT.next_some (resolve_some w) fun _ _ _ _ _ _ _ _ => rfl)) fun K Γ ns d h => by
     obtain ⟨_, _, h, _⟩ := has_iff.mp h; rw [h]; trivial
   | .lam e, h, _, hγ => lam_term (stops e h _ (.bind (.sm _) hγ))
+  | .ref e, h, γ, hγ => ref_term (stops e h γ hγ)
   | .app f e, h, γ, hγ => call_term (stops f h.1 γ hγ) (stops e h.2 γ hγ)
   | .ext e _ e', h, γ, hγ => ext_term (stops e h.1 γ hγ) (stops e' h.2 γ hγ)
   | .drop e _, h, γ, hγ => drop_term (stops e h γ hγ)
@@ -856,6 +867,7 @@ def ExpF.decDeep : (e : ExpF) → Decidable e.Deep
   | .let_ e e' => @instDecidableAnd _ _ e.decDeep e'.decDeep
   | .fn s e => @instDecidableAnd _ _ s.decDeep e.decDeep
   | .any s => s.decDeep
+  | .ref e => e.decDeep
   | .var _ | .int | .bool | .emp | .typ _ => .isTrue trivial
 
 instance (e : ExpF) : Decidable e.Deep := e.decDeep

@@ -28,7 +28,7 @@ inductive Val where
 inductive Res where
   | val (v : Val)
   | wrong
-  /-- out of steps; `any` never ends -/
+  /-- out of steps; `any` and `ref` never end -/
   | more
 
 namespace Val
@@ -72,6 +72,8 @@ def eval : Nat → List Val → ExpF → Res
     | .seal e _ => eval n env e
     | .let_ e e' => match eval n env e with | .val v => eval n (v :: env) e' | r => r
     | .any _ => .more
+    -- there is no store here; see `OneML/References.lean`
+    | .ref _ => .more
 
 /-- Does not go wrong, and a value is in the set -/
 def Res.In (S : Val → Prop) : Res → Prop
@@ -753,6 +755,7 @@ theorem has_sound {e : ExpF} {ns : List Kind} {d : Den} (h : (Step Sound).has e 
   | emp => obtain ⟨rfl, rfl⟩ := h; exact .here hρ ⟨trivial, trivial⟩
   | typ w => obtain ⟨rfl, a, rfl, _⟩ := h; exact .here hρ trivial
   | any s => trivial
+  | ref e => trivial
   | lam e =>
     obtain ⟨rfl, a, b, ms, rfl, ha, h₁, hb⟩ := h
     refine .here hρ fun w hw => ⟨vs, e, rfl, fun n => ?_⟩

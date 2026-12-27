@@ -410,6 +410,11 @@ theorem subst_step : (Step Subst).Le Subst := by
       rw [old (ns := []) ha] at h₄
       exact ⟨rfl, hg, _, _, ms, h₄, Den.subst_WF hs ha, h₂.2 K₂ s hs hΓ hg ha, SelfF_subst hs hΓ hg h₃⟩
     | any g => exact ⟨h.1, h.2.1, SelfF_subst hs hΓ h.2.1 h.2.2⟩
+    | ref e =>
+      obtain ⟨rfl, a, ms, rfl, h₁, ha⟩ := h
+      have h₂ := h₁.2 K₂ s hs hΓ
+      rw [old (ns := []) (d := .sm a) ha] at h₂
+      exact ⟨rfl, a.subst s, ms, by simp only [Den.subst, refT_subst, oldt ha], h₂, Ty.subst_WF hs ha⟩
     | fn g e =>
       obtain ⟨rfl, rfl, hg, p, ms, b, h₁, h₂⟩ := h
       have hp : p.WF (K ++ g.kinds) := h₁.choose_spec.2.2

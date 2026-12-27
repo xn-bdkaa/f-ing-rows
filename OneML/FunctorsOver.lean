@@ -24,6 +24,7 @@ def ExpF.All (L : List String) : ExpF → Prop
   | .let_ e e' => e.All L ∧ e'.All L
   | .fn s e => s.All L ∧ e.All L
   | .any s => s.All L
+  | .ref e => "get" ∈ L ∧ "set" ∈ L ∧ e.All L
   | _ => True
 
 section

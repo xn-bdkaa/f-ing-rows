@@ -37,6 +37,8 @@ inductive ExpF where
   | fn (s : SigF) (e : ExpF)
   /-- some module with this signature -/
   | any (s : SigF)
+  /-- a new reference: a record of the functions that read and write it (`refT`) -/
+  | ref (e : ExpF)
 deriving Repr
 
 def ExpF.isValue : ExpF → Bool
@@ -44,6 +46,9 @@ def ExpF.isValue : ExpF → Bool
   | ext e _ e' => e.isValue && e'.isValue
   | drop e _ | dot e _ => e.isValue
   | _ => false
+
+/-- References to `a`: `{get : {} -> a; set : a -> {}}` -/
+def refT (a : Ty) : Ty := .rcd (.cons "get" (.arr (.rcd .nil) a) (.cons "set" (.arr a (.rcd .nil)) .nil))
 
 namespace SigF
 
@@ -210,6 +215,7 @@ def Step : Rel where
     | .typ w => ns = [] ∧ ∃ a, d = .sm (.typ a) ∧ w.Is K (envOf Γ) (fun _ => .nil) a ∧ a.WF K .ty
     | .seal e s => ns = s.kinds ∧ s.WF ∧ ∃ a own ms, R.has e K Γ ms a ∧ a.WF K ∧ R.mat s K Γ a own ∧ SelfF s K Γ d
     | .any s => ns = s.kinds ∧ s.WF ∧ SelfF s K Γ d
+    | .ref e => ns = [] ∧ ∃ a ms, d = .sm (refT a) ∧ R.has e K Γ ms (.sm a) ∧ a.WF K .ty
     | .fn s e => ns = [] ∧ d = .fct s e Γ ∧ s.WF ∧ ∃ p ms b, SelfF s K Γ p ∧ R.has e (K ++ s.kinds) (.bind p Γ) ms b
     | .let_ e e' =>
       if e.isValue then ∃ a, R.has e K Γ [] a ∧ R.has e' K (.bind (.poly e Γ a) Γ) ns d
@@ -235,6 +241,17 @@ def SchemeF.Inst (σ : SchemeF) (ns : List Kind) (d : Den) : Prop :=
 
 def PrincipalTypesF : Prop :=
   ∀ e, (∃ ns d, HasDen e [] .nil ns d) → ∃ σ : SchemeF, ∀ ns d, HasDen e [] .nil ns d ↔ σ.Inst ns d
+
+/-! ## The type of references -/
+
+theorem refT_subst (s : Nat → Ty) (a : Ty) : (refT a).subst s = refT (a.subst s) := by
+  simp [refT, Ty.subst, Ty.insert, show ("get" : String) < "set" by decide]
+
+theorem refT_fillIn (s : Nat → Ty) (a : Ty) : (refT a).fillIn s = refT (a.fillIn s) := by
+  simp [refT, Ty.fillIn, Ty.insert, show ("get" : String) < "set" by decide]
+
+theorem refT_WF {K : List Kind} {a : Ty} (h : a.WF K .ty) : (refT a).WF K .ty := by
+  simp [refT, Ty.WF, h, Ty.Above, show ("get" : String) < "set" by decide]
 
 /-! ## The rules are monotone, so `Typing` is a fixed point -/
 
@@ -275,6 +292,7 @@ theorem Step_mono : (Step R).Le (Step R') := by
       obtain ⟨h₁, h₂, a, own, ms, h₃, h₄, h₅, h₆⟩ := hd
       exact ⟨h₁, h₂, a, own, ms, h.1 _ _ _ _ _ h₃, h₄, h.2 _ _ _ _ _ h₅, h₆⟩
     | any s => exact ⟨hd.1, hd.2.1, hd.2.2⟩
+    | ref e => obtain ⟨h₁, a, ms, h₂, h₃, h₄⟩ := hd; exact ⟨h₁, a, ms, h₂, h.1 _ _ _ _ _ h₃, h₄⟩
     | fn s e => obtain ⟨h₁, h₂, h₃, p, ms, b, h₄, h₅⟩ := hd; exact ⟨h₁, h₂, h₃, p, ms, b, h₄, h.1 _ _ _ _ _ h₅⟩
     | let_ e e' =>
       simp only [Step] at hd ⊢

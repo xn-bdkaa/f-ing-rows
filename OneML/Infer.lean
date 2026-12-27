@@ -278,6 +278,11 @@ def varA (A : Algo) (x : Nat) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) : A
             · exact ⟨rfl, h'⟩) <|
       .plain <| .pure E (by subst hp; exact hEp) (by subst hp; exact hEl) fun _ _ _ => Iff.rfl
 
+theorem refT_PWF {U : Unks} {K : List Kind} {a : Ty} (h : PWF U K a .ty) : PWF U K (refT a) .ty := by
+  simp [refT, PWF, h, Ty.Above, show ("get" : String) < "set" by decide]
+
+theorem refT_unks {a : Ty} {i : Nat} (h : i ∈ (refT a).unks) : i ∈ a.unks := by simpa [refT, Ty.unks] using h
+
 def lamA (A : Algo) (e : ExpF) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) : AskR n U (HasShape K) fun θ ns d => Typing.has (.lam e) K (Γ.fillIn θ) ns d :=
   AskR.congr (Q := fun θ ns d => ns = [] ∧ ∃ a : Ty, a.WF K .ty ∧ ∃ ms b, Typing.has e K (.bind (.sm a) (Γ.fillIn θ)) ms b ∧ b.WF K ∧ ∃ t, b = .sm t ∧ d = .sm (.arr a t))
     (fun θ ns d _ => by
@@ -300,6 +305,20 @@ def lamA (A : Algo) (e : ExpF) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) : 
   .small (P₂ := fun θ t d => d = .sm (.arr ((a.fillIn S₂).fillIn (Principal.after n₂ U₂ S₃ θ)) t)) b fun t et =>
   .pure (.sm (.arr ((a.fillIn S₂).fillIn S₃) t)) ⟨sub_PWF hS₃ ha₂ hal₂, by subst et; exact hb⟩ (fun i hi => (List.mem_append.mp hi).elim (sub_low hS₃ hal₂ i) (by subst et; exact hbl i))
     fun θ g _ => by rw [← Ans.fill_after (n' := n₃) (fun i hi => (hS₃ i hi).1) θ ha₂ hal₂]; rfl
+
+def refA (A : Algo) (e : ExpF) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) : AskR n U (HasShape K) fun θ ns d => Typing.has (.ref e) K (Γ.fillIn θ) ns d :=
+  AskR.congr (Q := fun θ ns d => ns = [] ∧ ∃ ms b, Typing.has e K (Γ.fillIn θ) ms b ∧ b.WF K ∧ ∃ t, b = .sm t ∧ d = .sm (refT t))
+    (fun θ ns d _ => by
+      constructor
+      · rintro ⟨rfl, ms, _, h, hb, t, rfl, rfl⟩; exact has_iff.mpr ⟨rfl, t, ms, rfl, h, hb⟩
+      · intro h; obtain ⟨rfl, t, ms, rfl, h, hb⟩ := has_iff.mp h; exact ⟨rfl, ms, _, h, hb, t, rfl, rfl⟩) <|
+  .plain <| AskR.thenA (P₂ := fun _ _ b d => b.WF K ∧ ∃ t, b = .sm t ∧ d = .sm (refT t)) (A.has e K _ hΓ hΓl) (fun _ _ _ _ _ _ h => h)
+    fun ms n₂ U₂ S₂ b _ _ hb hbl =>
+  .down (P₂ := fun _ b d => ∃ t, b = .sm t ∧ d = .sm (refT t)) b (List.prefix_append K ms) hb hbl (fun _ _ _ _ _ h => h)
+    fun n₃ U₃ S₃ b _ _ hb hbl =>
+  .small (P₂ := fun _ t d => d = .sm (refT t)) b fun t et =>
+  .pure (.sm (refT t)) (refT_PWF (by subst et; exact hb)) (fun i hi => by subst et; exact hbl i (refT_unks hi))
+    fun θ g _ => by rw [Den.fillIn, refT_fillIn]
 
 def appA (A : Algo) (f e : ExpF) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) : AskR n U (HasShape K) fun θ ns d => Typing.has (.app f e) K (Γ.fillIn θ) ns d :=
   let Q : Den → Den → QuestR := fun Γ F _ ns d => (ns = [] ∧ ∃ t, F = .sm t ∧ ∃ a b : Ty, a.WF K .ty ∧ b.WF K .ty ∧ t = .arr a b ∧ ∃ ms' a', Typing.has e K Γ ms' a' ∧ a' = .sm a ∧ d = .sm b) ∨
@@ -637,6 +656,7 @@ def Algo.next (A : Algo) : Algo where
     | .let_ e e' => letA A e e' Γ hΓ hΓl
     | .fn s e => fnA A s e Γ hΓ hΓl
     | .any s => anyA s Γ hΓ hΓl
+    | .ref e => refA A e Γ hΓ hΓl
   mat s hs _ _ _ Γ a hΓ hΓl ha hal := matStep A s hs Γ a hΓ hΓl ha hal
 
 def algo : Nat → Algo
