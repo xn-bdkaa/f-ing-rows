@@ -1,7 +1,7 @@
 # Can inference cover all of 1ML?
 
-*2026-12-27. Question: the theorem of [`inference-paper.md`](inference-paper.md) is for a smaller language than 1ML. Does it survive the missing features, or do they need more rules?
-Nothing here is proved. Tools: programs for the prototype (`1ml/rows/parity.txt`), and a brute-force search on a small model (`inference/parity.py`).*
+*2026-12-27. Status of the proofs: at the end. Question: the theorem of [`inference-paper.md`](inference-paper.md) is for a smaller language than 1ML. Does it survive the missing features, or do they need more rules?
+Apart from the last section, nothing here is proved. Tools: programs for the prototype (`1ml/rows/parity.txt`), and a brute-force search on a small model (`inference/parity.py`).*
 
 ## Answer so far
 
@@ -52,7 +52,9 @@ The search finds program 6 by itself, within seconds.
 
 **Unannotated functions do not take real modules.** The opening example of the paper, `withTotal`, is rejected in the prototype if the module has a type constructor, or a functor (`lim_wtcon`, `lim_wtabs`, `lim_E_fct`): a rest found by inference may hold small types only, and in 1ML a type constructor is a function. A module with
 `type t a` is what most ML modules look like.
-For type constructors this seems to be avoidable: a constructor has exactly one type, so there is no choice to make. The search with `--con`, where unannotated functions take modules with constructors, found no counterexample. This would go beyond 1ML. For functors in fields the same argument might work; not tried.
+For type constructors this seems to be avoidable: a constructor has exactly one type, so there is no choice to make. The search with `--con`, where unannotated functions take modules with constructors, found no counterexample. This would go beyond 1ML.
+The search has no written types that apply a constructor of such a parameter, and these must stay forbidden: `fun x => fun (y : x.t int) => y` has no best type if `x` needs no annotation. For `t a = a` it is `int -> int`, for `t a = bool` it is `bool -> bool`, and no single type has both as
+instances. So an applied constructor in a written type must come from a written signature. For functors in fields the same argument might work; not tried.
 
 **Polymorphism is lost in impure calls.** An unannotated function gets an instance of a polymorphic field. If the call is pure, its result is generalised again (`wt_impl2`); if not, the field has one type afterwards (`bad_D_lost`). With a signature that has a rest, polymorphic fields go through (`fu_poly`). This is a loss, not an ambiguity.
 
@@ -69,3 +71,15 @@ a question of which programs are accepted, but the prototype does not follow the
 3. *Pure functors.* After 2, hidden types that depend on the parameters. The main change is in what a functor stands for, and in purity as part of typing.
 
 Order: 1 and 2 are independent. 3 needs 2.
+
+## Status in Lean
+
+**Type constructors, first half (done).** Types may mention hidden constructors, `t a` (`Ty.app`), in all files of `OneML/` for inference: overlays, principal types, safety, the solver, the algorithm. All theorems are still proved.
+No program can make a constructor yet; fields `type t a` and paths `x.t int` are the second half.
+
+Three points came up:
+
+* *Overlays.* The bodies of two constructors can be overlaid if the parameter is in the same places (`Uni`). Then applying and overlaying commute (`merge_inst`).
+* *Signatures in later scopes* (`principal_signature`) hold with hidden constructors. The proof replaces later constants by all types and reads the type back. This works if the replacements use their parameter: from `b[a] = b[a']` follows `a = a'`.
+* *Signatures under replacement* (`stable_signature`, `right_once`) do **not** hold with hidden constructors, and are now stated for scopes without them. If a body needs `t 'a = t int`, then `'a` is `int` as long as `t` is hidden. If a call of an outer functor makes `t` a constructor that ignores its parameter,
+  `type t a = bool`, then `'a` can be anything, and the inner functor has more types than its signature says. Best types still exist, since a call types the body again; only the short cut is lost. `inferFast` does not take it in such scopes.
