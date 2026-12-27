@@ -245,6 +245,15 @@ Question: is the claim, or a stronger one, published? **Not found.** The parts a
 | Shields, Peyton Jones, 2002; Eisenberg et al., 2021 *(skimmed)* | first-class modules or existentials with inference, for Haskell | rows |
 | O'Brien, Rémy, Scherer, *Omnidirectional type inference for ML*, 2025 *(introduction)* | principal types for fragile features, by delaying decisions | modules, existentials. A possible alternative to rules B and C |
 
+Added 2026-12-27:
+
+| Work | What it has | What it lacks |
+|---|---|---|
+| Tofte, 1994 *(main sections read)* | principal signatures with higher-order functors, stable under replacing names in the context (by definition and design); elaboration is stable too | types, functor calls; signatures are written. No counterpart of `right_once` found |
+| Gelain et al., 2015 *(read)*; Camarão, Figueiredo, 1999 *(not read)* | anti-unification of the types of definitions or branches | a proof of principality; the family is finite and given |
+| Wand, 1987, corrigendum 1988 *(announcement read)* | program 2: adding or replacing a field, no principal type (found by Ohori) | – |
+| Gaster, Jones, 1996 *(read in part)* | lacks constraints, sound and complete inference: rule B in substance | modules, abstract types |
+
 **What we may claim**, as far as we found: the first principal types result for a language where modules are ordinary records, a function on modules needs no
 signature, and hidden types travel through inferred rests. Also: a proof, machine-checked, of a kind of statement that Russo and Vivien et al.
 leave as conjectures (for our language, not theirs).
@@ -252,6 +261,7 @@ leave as conjectures (for our language, not theirs).
 **What we may not claim.**
 * That program 5 can be solved, or the type with `α : Ω → Ω`: both are in Dreyer and Blume. What is left: it works by first-order unification, within System Fω.
 * Machine-checked principality for rows as such (Garrigue), or inference with extensible records (Wand, Rémy, Gaster and Jones).
+* Program 2 (Wand, Ohori), and that signatures must be stable under replacement (Tofte).
 * That rows are not enough, as a phenomenon (Tang et al.). Ours is the instance for inference and for 1ML's suggestion.
 
 **Objection to expect:** "this is Hindley-Milner with rows, plus one constant type constructor for type fields". For the fragment without signatures it is.
@@ -264,7 +274,6 @@ Not obtained: Russo, *First-class structures for Standard ML* (2000). Not search
    signatures would accept this (by inspection, not proved).
 2. Signatures with functor fields.
 3. Running time of `inferFast`: environments are copied with every name; share them.
-4. Read Tofte 1994 (*principal signatures*, another notion) and Gelain et al. 2015 in full.
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.

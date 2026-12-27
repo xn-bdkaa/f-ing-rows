@@ -45,7 +45,7 @@ both = fun x => {y = h x; z = x}
 `{}`. Or it may have type `{b : int} → int`, which lets us pass a function that uses `b`. No type for `x` allows both, with or without rows (Theorem 1). A rest says "and other fields".
 What is needed here is "`b`, or nothing".
 
-We found four more such programs (§2). They suggest rules for where a field may be dropped, added or replaced, and what `include` does (§3). The rules are modest. They do not
+There are four more such programs in §2; two of them are known. They suggest rules for where a field may be dropped, added or replaced, and what `include` does (§3). The rules are modest. They do not
 affect programs that write their signatures, and most of what they cost is one word, `without`, where a field is replaced.
 
 **Contributions**
@@ -84,6 +84,7 @@ f = fun x => {new = {include x; flush = 1}; old = x}
 ```
 
 Does `x` have a `flush`, which is replaced? A caller with `flush` wants it back from `old`. A caller without it wants to be accepted. A rest is known to have a certain label, or known to lack it.
+This is an old problem: it is how Wand's system for records [1987] lost its principal types, as Ohori noticed. His counterexample [Wand 1988] is a function that adds a field `a` both to its argument and to `{}`, and passes both to the same function.
 
 **3. Names from an unknown record.**
 
@@ -106,7 +107,7 @@ C = G 3
 w = C.f (C.M.v)
 ```
 
-`f` has a type `α → α` that is not generalised, because of the value restriction. The last line needs `α` to be the abstract type that `G 3` makes. In 1ML, `G` has the type
+`f` has a type `α → α` that is not generalised, because of the value restriction [Wright 1995]. The last line needs `α` to be the abstract type that `G 3` makes. In 1ML, `G` has the type
 
 ```
 G : ∀α. int → ∃β. {M : {t : [= β]; v : β}; f : α → α}
@@ -233,7 +234,7 @@ int → {a : int; b : bool} → int
 int → {a : bool; b : bool; c : int} → bool        ⟹        int → {a : α; b : bool; ...ρ} → α
 ```
 
-Here `α` stands for the family `(int, bool)`, and `ρ` for `(·, c : int)`. This is *anti-unification*, or least general generalisation [Plotkin 1970; Reynolds 1970].
+Here `α` stands for the family `(int, bool)`, and `ρ` for `(·, c : int)`. This is *anti-unification*, or least general generalisation [Plotkin 1970; Reynolds 1970b].
 
 By construction, every member is an instance of the overlay: fill in each unknown with what the member has there. What remains is the other direction, that every instance is a typing of the program. We show it for all families at
 once.
@@ -276,6 +277,8 @@ such replacements, so every `d[t]` is a type of the body in the old scope, and a
 has to stay right not only when types are added to the scope, but also when types in scope are *replaced*.
 
 > **Theorem 5** (`stable_signature`). A functor definition that has a type has a signature `σ` such that for every replacement `r` of the hidden types in scope by other types, `r(σ)` is right for the definition in the environment `r(Γ)`, in the sense of Theorem 4.
+
+The need for this is known from higher-order functors in Standard ML: Tofte [1994] builds it into his definition of a principal signature (§9).
 
 The proof overlays more. Its family consists of all pairs `(r, d)`, where `r` replaces the hidden types in scope by closed types, and `d` is a type of the body in `r(Γ)`. Where the members of the family have `r(γ)`, for a hidden type `γ`, the overlay has `γ`. All other differences are open types, and since the family has all replacements in it,
 what they may mention is computed for all of them at once. A later scope is the special case where nothing is replaced.
@@ -341,7 +344,7 @@ functor types in §4.3.
 
 Since the sets for abstract types are arbitrary, this shows more than safety: nothing that a client can type depends on what a hidden type is. We have not worked out a full abstraction theorem.
 
-**References.** The expression `ref e` makes a cell, and its value is the record of the two functions that use it, of type `{get : {} → a; set : a → {}}`. This is an ordinary record type, so inference has no new types and no new equations, and Theorems 2 to 8 hold for the language with `ref`. `let` gives
+**References.** The expression `ref e` makes a cell, and its value is the record of the two functions that use it (Reynolds' GEDANKEN [1970a] makes references from two such functions), of type `{get : {} → a; set : a → {}}`. This is an ordinary record type, so inference has no new types and no new equations, and Theorems 2 to 8 hold for the language with `ref`. `let` gives
 several types only to values, and `ref e` is not one. The restriction is needed. In
 
 ```
@@ -354,8 +357,8 @@ each use of `r` has a type if `r` is replaced by its definition, but the program
 
 > **Theorem 10** (`run_safe`, `run_int`). A typable program, run with a store, does not go wrong. If it has type `int` and ends, the result is an integer.
 
-Sets of values are not enough for this theorem: they would have to depend on the types of the cells, which are sets of values again. The usual way out is to index them by steps. There is a simpler one here, since sealing does nothing at run time. During a run, each abstract type
-can be replaced by the type behind it. Then values are typed by ordinary rules without abstract types, a cell has a closed type, and the proof is an induction on the number of steps. It rests on a lemma that is of use elsewhere too (§5.3): a typing stays one if abstract types are replaced by others.
+Sets of values are not enough for this theorem: they would have to depend on the types of the cells, which are sets of values again. The usual way out is to index them by steps [Ahmed et al. 2009]. There is a simpler one here, since sealing does nothing at run time. During a run, each abstract type
+can be replaced by the type behind it. Then values are typed by ordinary rules without abstract types, in the style of Wright and Felleisen [1994], a cell has a closed type, and the proof is an induction on the number of steps. It rests on a lemma that is of use elsewhere too (§5.3): a typing stays one if abstract types are replaced by others.
 The price is that this proof says nothing about what clients can find out about hidden types; the proof of Theorem 9 does.
 
 Program 5 stays safe if `f` is a reference. Each call may choose the open types again, because it runs the body again and makes a new cell.
@@ -392,17 +395,21 @@ of open types in program 5, only by programs generated for that purpose. Two rea
 [2007] have a sound and complete algorithm for functors, sealing and the value restriction, checked by hand; modules are second-class, and there are no rows. Vivien et al. [2024] add functions on first-class modules to OCaml. The signature is written, and principality is
 "just a conjecture for the moment". Makholm and Wells [2005] infer principal typings for first-class mixin modules with row variables. They have no type components, and say that more work is needed to add them.
 
-**Inference with rows and subtyping.** Principal types for records with rows go back to Wand and Rémy; lacks constraints are from Harper and Pierce [1991] and Gaster and Jones [1996]. Garrigue [2010, 2015] proves principality for ML with structural polymorphism in Coq; there are no
-modules. Rémy's presence variables can say "`b`, or nothing", and might do without a part of rule A; types then become larger. MLsub [Dolan and Mycroft 2017] and MLstruct [Parreaux and Chau 2022] keep subtyping and have principal types, by adding unions and intersections. They have no abstract
+**Inference with rows and subtyping.** Rows are due to Wand [1987]. In his system adding a field may also replace one, and principal types fail (program 2). Rémy [1989] regains them by saying of every label whether it is present. Harper and Pierce [1991] have predicates on rows, without inference; from these Gaster and Jones [1996] make
+"lacks" constraints, with inference that is sound and complete and finds principal types. Our kinds of rests, and rule B, are theirs in substance. Garrigue [2010, 2015] proves principality for ML with structural polymorphism in Coq; there are no
+modules. Rémy's presence variables can say "`b`, or nothing", and might do without a part of rule A; types then become larger. MLsub [Dolan and Mycroft 2017] and MLstruct [Parreaux and Chau 2022] keep subtyping and have principal types, by adding unions and intersections (and, in MLstruct, negations). They have no abstract
 types or functors. Tang et al. [2023] show how far rows and presence can replace subtyping.
 
 **Keeping principality.** FreezeML [Emrich et al. 2020] and the omnidirectional inference of O'Brien, Rémy and Scherer [2025] recover principal types for first-class polymorphism and overloading. The latter delays decisions until enough is known. It might replace our rules B
 and C, where we ask the programmer to decide.
 
 **Principal types without unification.** Hindley's proof [1969] rests on Robinson's unification: the principal type of an application is found from the most general common *instance* of two types. We take the least general *generalisation* of all types. Both notions are
-old, and dual. We have looked for proofs of principality by generalisation, and found none. Anti-unification has been used *in* type inference: Gelain et al. [2015] compute the type of an overloaded symbol from the types of its definitions in this way, and use it for GADTs. There, the family is a finite set of given types. Here, it is the set of all typings of a program.
+old, and dual. We have looked for proofs of principality by generalisation, and found none. Anti-unification has been used *in* type inference. In System CT [Camarão and Figueiredo 1999], as described by Gelain et al. [2015], the principal type of an overloaded symbol
+is *defined* as the least general generalisation of the types of its definitions. Gelain et al. treat the branches of a function on GADTs in this way, and say that the result need not be principal. There, the family is a finite set of types that are already inferred. Here, it is the set of all typings of a program, and what has to be shown is that its generalisation is a typing.
 
-**Principal signatures.** Tofte [1994] proves that signatures have principal signatures, in a language with higher-order functors that follows Standard ML. There, the question is which structures a *written* signature stands for, when parts of it are shared. Ours is about the signature of a functor *definition*, which is found, not written.
+**Principal signatures.** Tofte [1994] proves that signature expressions have principal signatures, in a language with higher-order functors that follows Standard ML. The signatures are written, not found; there are no types and no functor calls, and the question is which structures a signature forces to be shared. But one difficulty is the same as in §5.3. Functor
+signatures occur inside signatures, where the context is not fully known yet. So he asks of a principal signature that it covers all elaborations *also when names of the context have been replaced* (his Definition 8), and proves that elaboration is stable under such replacements (his Theorem 5.1), as we do for typing. He remarks that principality is not preserved in this way in
+Standard ML, and designs his rules so that it is. Our Theorem 5 is the counterpart for signatures of functor *bodies*, with open types that may depend on hidden ones. Theorem 7 has no counterpart there, as far as we see: it says that for our schemes the stronger demand follows from the weaker one.
 
 ## 10. Conclusion
 
@@ -411,26 +418,34 @@ no signatures, abstract types pass through, and every program has a best type.
 
 ## References
 
+* A. Ahmed, D. Dreyer, A. Rossberg. *State-dependent representation independence.* POPL 2009, 340–353.
+* C. Camarão, L. Figueiredo. *Type inference for overloading without restrictions, declarations or annotations.* FLOPS 1999, LNCS 1722, 37–52.
 * S. Dolan, A. Mycroft. *Polymorphism, subtyping, and type inference in MLsub.* POPL 2017, 60–72.
 * D. Dreyer, M. Blume. *Principal type schemes for modular programs.* ESOP 2007, LNCS 4421, 441–457.
 * F. Emrich, S. Lindley, J. Stolarek, J. Cheney, J. Coates. *FreezeML: complete and easy type inference for first-class polymorphism.* PLDI 2020, 423–437.
-* J. Garrigue. *A certified implementation of ML with structural polymorphism.* APLAS 2010, LNCS 6461.
+* J. Garrigue. *A certified implementation of ML with structural polymorphism.* APLAS 2010, LNCS 6461, 360–375.
 * J. Garrigue. *A certified implementation of ML with structural polymorphism and recursive types.* Mathematical Structures in Computer Science 25(4), 2015, 867–891.
-* B. Gaster, M. Jones. *A polymorphic type system for extensible records and variants.* Technical report, University of Nottingham, 1996.
-* A. Gelain, C. Vasconcellos, C. Camarão, R. Ribeiro. A type inference algorithm for GADTs with anti-unification. SBLP 2015.
+* B. Gaster, M. Jones. *A polymorphic type system for extensible records and variants.* Technical report NOTTCS-TR-96-3, University of Nottingham, 1996.
+* A. Gelain, C. Vasconcellos, C. Camarão, R. Ribeiro. *Type inference for GADTs and anti-unification.* SBLP 2015, LNCS 9325, 16–30.
 * R. Harper, B. Pierce. *A record calculus based on symmetric concatenation.* POPL 1991, 131–142.
 * R. Hindley. *The principal type-scheme of an object in combinatory logic.* Transactions of the AMS 146, 1969, 29–60.
 * H. Makholm, J. Wells. *Type inference, principal typings, and let-polymorphism for first-class mixin modules.* ICFP 2005, 156–167.
 * A. O'Brien, D. Rémy, G. Scherer. *Omnidirectional type inference for ML: principality any way.* arXiv 2511.10343, 2025.
-* L. Parreaux, C. Y. Chau. *MLstruct: principal type inference in a Boolean algebra of structural types.* OOPSLA 2022, article 141.
-* G. Plotkin. *A note on inductive generalization.* Machine Intelligence 5, 1970, 153 ff.
-* J. Reynolds. *Transformational systems and the algebraic structure of atomic formulas.* Machine Intelligence 5, 1970, 135 ff.
-* A. Rossberg. *1ML – core and modules united (F-ing first-class modules).* ICFP 2015.
+* L. Parreaux, C. Y. Chau. *MLstruct: principal type inference in a Boolean algebra of structural types.* Proc. ACM Program. Lang. 6 (OOPSLA2), 2022, 449–478.
+* G. Plotkin. *A note on inductive generalization.* Machine Intelligence 5, 1970, 153–163.
+* D. Rémy. *Type checking records and variants in a natural extension of ML.* POPL 1989, 77–88.
+* J. Reynolds. *GEDANKEN – a simple typeless language based on the principle of completeness and the reference concept.* Communications of the ACM 13(5), 1970, 308–319. [1970a]
+* J. Reynolds. *Transformational systems and the algebraic structure of atomic formulas.* Machine Intelligence 5, 1970, 135 ff. [1970b]
+* A. Rossberg. *1ML – core and modules united (F-ing first-class modules).* ICFP 2015, 35–47.
 * A. Rossberg. *1ML – core and modules united.* Journal of Functional Programming 28, e22, 2018.
-* C. Russo. *Types for modules.* PhD thesis, University of Edinburgh, 1998. (ECS-LFCS-98-389)
-* W. Tang, D. Hillerström, J. McKinna, M. Steuwer, O. Dardha, R. Fu, S. Lindley. *Structural subtyping as parametric polymorphism.* OOPSLA 2023, article 260.
+* C. Russo. *Types for modules.* PhD thesis, University of Edinburgh, 1998 (ECS-LFCS-98-389). Also: Electronic Notes in Theoretical Computer Science 60, 2003.
+* W. Tang, D. Hillerström, J. McKinna, M. Steuwer, O. Dardha, R. Fu, S. Lindley. *Structural subtyping as parametric polymorphism.* Proc. ACM Program. Lang. 7 (OOPSLA2), 2023, 1093–1121.
 * M. Tofte. *Principal signatures for higher-order program modules.* Journal of Functional Programming 4(3), 1994, 285–335.
 * S. Vivien, D. Rémy, T. Refis, G. Scherer. *On the design and implementation of modular explicits.* OCaml workshop, 2024.
+* M. Wand. *Complete type inference for simple objects.* LICS 1987, 37–44.
+* M. Wand. *Corrigendum: complete type inference for simple objects.* LICS 1988, 132.
+* A. Wright. *Simple imperative polymorphism.* LISP and Symbolic Computation 8(4), 1995, 343–355.
+* A. Wright, M. Felleisen. *A syntactic approach to type soundness.* Information and Computation 115(1), 1994, 38–94.
 
 ---
 
@@ -442,9 +457,11 @@ no signatures, abstract types pass through, and every program has a best type.
 * **The original prototype** (commit 96d694b, built and run 2026-12-27) rejects `withTotal`: by its published rules a type with fixed fields exists, but selection from an unknown record fails in it because of a bug
   (`rows/NOTES.md`), and an included unknown record is `{}` (`elab.ml`, `InclB`).
 * **Before others read it, check:** (a) that the paper's declarative rules do give `withTotal` a type with fixed fields (read off, not derived);
-  (b) references: checked by a search on 2026-12-27, except the 2010 paper by Garrigue, Gaster and Jones, Rossberg 2015 and Russo (from memory or from earlier notes), the exact title of Gelain et al., and last pages of Plotkin and Reynolds; Wand and Rémy are named without a reference; (c) read in full: Garrigue 2015, MLsub, MLstruct, FreezeML, O'Brien et al. (so far abstracts and introductions, or a search in the text); (d) Gelain et al. and Tofte (from a search summary only); (e) Hindley's proof beyond §3;
+  (b) references: bibliographic data checked 2026-12-27 (Crossref, publishers' pages, the reports themselves). Not confirmed: the last page of Reynolds 1970b;
+  (c) read at the source: Gelain et al. (all); Tofte (§1 to §3, §5, §6.3, §7); Wand's corrigendum (his announcement of 1988 on the types list, which has the example); the section on implicit references in GEDANKEN (report of 1969); quotations from Russo (in the edition of 2003), Dreyer and Blume, Vivien et al.
+  Only abstract, introduction, or a search in the text: Garrigue (an earlier version of the 2015 paper), Gaster and Jones, MLstruct, FreezeML, O'Brien et al. Not read again, or known from others: MLsub, Tang et al., Makholm and Wells, Harper and Pierce and Rémy 1989 (from Gaster and Jones), Camarão and Figueiredo (from Gelain et al.), Wright, Wright and Felleisen, Ahmed et al. (from memory);
+  (d) that Theorem 7 has no counterpart in Tofte is our reading of the sections named; his Lemmas 6.13 and 6.14 are the closest; (e) Hindley's proof beyond §3;
   (f) the sentence on what a method like §5 needs in general is an expectation.
 * **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 14,000 lines include the version with named functors that the final one builds on; the algorithm is `OneML/Unify.lean`, `Answers.lean`, `Infer*.lean`.
 * **Cost in §5.4** (measured 2026-12-27): checked in `OneML/ExamplesPrincipal.lean`, except 1130 and the entry 18 (measured by runs). Running time with signatures, two calls: 5, 13, 36 ms at depths 4, 5, 6; the reason given for the growth is from the definition of environments, not from a profile.
 * **What a reviewer will ask first:** what is missing from 1ML (§8), then a type system with signatures only (§5.3), then running time (§5.4).
-* **References as records of two functions** are an old idea; find whom to cite.
