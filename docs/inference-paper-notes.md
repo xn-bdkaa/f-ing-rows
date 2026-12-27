@@ -1,0 +1,20 @@
+# Notes on the inference draft
+
+For [`inference-paper.md`](inference-paper.md): what has been checked, and how.
+
+* **Programs:** all in `1ml/rows/paper.txt`, run with `-strict -c`. `withTotal` is `intro_1`. Program 3 is `p3`, `p3_order` (with the rules), `bad_p3_old` (the other meaning, which only the version without the rules gives).
+* **Rule names** differ from `inference.md`: E here is F there; E there was dropped.
+* **Theorem 1** is for the language of `OneML/`, where fields can be dropped at every application, not for the language of §4.
+* **The original prototype** (commit 96d694b, built and run 2026-12-27) rejects `withTotal`: by its published rules a type with fixed fields exists, but selection from an unknown record fails in it because of a bug
+  (`rows/NOTES.md`), and an included unknown record is `{}` (`elab.ml`, `InclB`).
+* **Before others read it, check:** (a) *done 2026-12-27:* 1ML's published rules type `withTotal`, with fixed fields. By the rules of the 2016 draft of the journal version (Figures 7, 8, 12): `fun x` stands for `fun (x : _)`, and T-INFER guesses the small type
+  `σ = {new : α; show : α →I int; rate : int}`. B-INCL gives the bindings `new`, `show`, `rate` from E-VAR; B-VAR gives `total : int` by E-DOT and E-APP; B-SEQ joins them, as the labels differ. E-FUN gives the pure expression a type `σ →I {…; total : int}`, and E-GEN generalises `α`. At `withTotal Account`, E-INST takes `Account`'s abstract type for `α`,
+  and `Account ≤ σ` by S-STR and S-EMPTY, which forget `t` and all fields not in `σ`. By hand, not in Lean;
+  (b) references: bibliographic data checked 2026-12-27 (Crossref, publishers' pages, the reports themselves). Not confirmed: the last page of Reynolds 1970b;
+  (c) read at the source: Gelain et al. (all); Tofte (§1 to §3, §5, §6.3, §7); Wand's corrigendum (his announcement of 1988 on the types list, which has the example); the section on implicit references in GEDANKEN (report of 1969); quotations from Russo (in the edition of 2003), Dreyer and Blume, Vivien et al., Rossberg (draft of 2016 of the journal version); Tang et al. (§1, §2, §5.4, §6, §7, version 2 on arXiv; proofs not checked).
+  Only abstract, introduction, or a search in the text: Garrigue (an earlier version of the 2015 paper), Gaster and Jones, MLstruct, FreezeML, O'Brien et al. Not read again, or known from others: MLsub, Makholm and Wells, Harper and Pierce and Rémy 1989 (from Gaster and Jones), Camarão and Figueiredo (from Gelain et al.), Wright, Wright and Felleisen, Ahmed et al. (from memory);
+  (d) that Theorem 7 has no counterpart in Tofte is our reading of the sections named; his Lemmas 6.13 and 6.14 are the closest; (e) Hindley's proof beyond §3;
+  (f) the sentence on what a method like §5 needs in general is an expectation.
+* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 14,000 lines include the version with named functors that the final one builds on; the algorithm is `OneML/Unify.lean`, `Answers.lean`, `Infer*.lean`.
+* **Cost in §5.4** (measured 2026-12-27): checked in `OneML/ExamplesPrincipal.lean`, except 1130 and the entry 18 (measured by runs). Running time with signatures, two calls: 5, 13, 36 ms at depths 4, 5, 6; the reason given for the growth is from the definition of environments, not from a profile.
+* **What a reviewer will ask first:** what is missing from 1ML (§8), then a type system with signatures only (§5.3), then running time (§5.4).

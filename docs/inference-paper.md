@@ -1,6 +1,6 @@
 # Principal types for modules as records: a draft
 
-*First full draft, 2026-12-27. Work in progress. The programs are tests: `1ml/rows/paper.txt`. Notes for authors are at the end.*
+*First full draft, 2026-12-27. Work in progress. The programs are tests: `1ml/rows/paper.txt`. Notes on what has been checked, and how: [`inference-paper-notes.md`](inference-paper-notes.md).*
 
 ## Abstract
 
@@ -24,7 +24,7 @@ withTotal = fun x => {include x; total = x.show (x.new) + x.rate}
 This takes any module with `new`, `show` and `rate`, and returns it with one more field. Applied to a bank account with an abstract type `t`, the result should still have that `t`,
 and everything else that the account had. Nothing about `x` is annotated.
 
-In 1ML as published, `x` has to have some type with a fixed set of fields, and all other fields of the account are lost in the result. (The published implementation takes an included record of
+In 1ML as published, `x` has to have some type with a fixed set of fields, such as `{new : α; show : α → int; rate : int}`, and all other fields of the account are lost in the result. (The published implementation takes an included record of
 unknown type to be empty, with the comment "TODO: row polymorphism".) The cause is width subtyping: a record with more fields can be used where fewer are expected. If `x.rate` is used, `x` may have
 the type `{rate : int}`, or `{rate : int; new : t}`, or any other with a `rate`. Which one is chosen matters, and none is best. The paper is frank about it:
 
@@ -74,8 +74,10 @@ record, as in 1ML, and which has rests.
 > can be applied to `{}` and the other can be the type of a function that needs `b`.
 
 The reason is short. Since `σ → int` fits `{b : int} → int`, the record `{b : int}` fits `σ`, so `σ` is a closed record type: a rest would have to be part of `{b : int}`, for all its
-instances. If `σ` has the field `b`, then so do all its instances, and `{}` does not fit. If it has not, no instance has it. That subtyping cannot be replaced by polymorphism in general is known [Tang et al. 2023]; this is what it
-means for inference.
+instances. If `σ` has the field `b`, then so do all its instances, and `{}` does not fit. If it has not, no instance has it.
+
+How far rows can stand in for subtyping has been studied by Tang et al. [2023], for simply typed calculi. If no record type is to the left of two arrows, then uses of record subtyping can be erased, and inference with rows makes up for them (their Theorem 6.2). In the type of `h`, `{b : int}` is to the left of two arrows, so
+our program is just beyond this limit. Without the limit, no translation that changes only the types of a program replaces record subtyping by row and presence polymorphism (their Theorem 5.4). Their question is what can be encoded; ours is whether there is a best type, in a language that keeps subtyping.
 
 **2. Adding a field that may be there already.**
 
@@ -397,8 +399,8 @@ of open types in program 5, only by programs generated for that purpose. Two rea
 
 **Inference with rows and subtyping.** Rows are due to Wand [1987]. In his system adding a field may also replace one, and principal types fail (program 2). Rémy [1989] regains them by saying of every label whether it is present. Harper and Pierce [1991] have predicates on rows, without inference; from these Gaster and Jones [1996] make
 "lacks" constraints, with inference that is sound and complete and finds principal types. Our kinds of rests, and rule B, are theirs in substance. Garrigue [2010, 2015] proves principality for ML with structural polymorphism in Coq; there are no
-modules. Rémy's presence variables can say "`b`, or nothing", and might do without a part of rule A; types then become larger. MLsub [Dolan and Mycroft 2017] and MLstruct [Parreaux and Chau 2022] keep subtyping and have principal types, by adding unions and intersections (and, in MLstruct, negations). They have no abstract
-types or functors. Tang et al. [2023] show how far rows and presence can replace subtyping.
+modules. Rémy's presence variables can say "`b`, or nothing", and might do without a part of rule A, though not all of it: with rows, they do not replace full record subtyping either [Tang et al. 2023]. Types also become larger. MLsub [Dolan and Mycroft 2017] and MLstruct [Parreaux and Chau 2022] keep subtyping and have principal types, by adding unions and intersections (and, in MLstruct, negations). They have no abstract
+types or functors. Tang et al. [2023] show how far rows and presence can replace subtyping (§2).
 
 **Keeping principality.** FreezeML [Emrich et al. 2020] and the omnidirectional inference of O'Brien, Rémy and Scherer [2025] recover principal types for first-class polymorphism and overloading. The latter delays decisions until enough is known. It might replace our rules B
 and C, where we ask the programmer to decide.
@@ -431,7 +433,7 @@ no signatures, abstract types pass through, and every program has a best type.
 * R. Hindley. *The principal type-scheme of an object in combinatory logic.* Transactions of the AMS 146, 1969, 29–60.
 * H. Makholm, J. Wells. *Type inference, principal typings, and let-polymorphism for first-class mixin modules.* ICFP 2005, 156–167.
 * A. O'Brien, D. Rémy, G. Scherer. *Omnidirectional type inference for ML: principality any way.* arXiv 2511.10343, 2025.
-* L. Parreaux, C. Y. Chau. *MLstruct: principal type inference in a Boolean algebra of structural types.* Proc. ACM Program. Lang. 6 (OOPSLA2), 2022, 449–478.
+* L. Parreaux, C. Y. Chau. *MLstruct: principal type inference in a Boolean algebra of structural types.* Proc. ACM Program. Lang. 6 (OOPSLA2), 2022, article 141.
 * G. Plotkin. *A note on inductive generalization.* Machine Intelligence 5, 1970, 153–163.
 * D. Rémy. *Type checking records and variants in a natural extension of ML.* POPL 1989, 77–88.
 * J. Reynolds. *GEDANKEN – a simple typeless language based on the principle of completeness and the reference concept.* Communications of the ACM 13(5), 1970, 308–319. [1970a]
@@ -439,29 +441,10 @@ no signatures, abstract types pass through, and every program has a best type.
 * A. Rossberg. *1ML – core and modules united (F-ing first-class modules).* ICFP 2015, 35–47.
 * A. Rossberg. *1ML – core and modules united.* Journal of Functional Programming 28, e22, 2018.
 * C. Russo. *Types for modules.* PhD thesis, University of Edinburgh, 1998 (ECS-LFCS-98-389). Also: Electronic Notes in Theoretical Computer Science 60, 2003.
-* W. Tang, D. Hillerström, J. McKinna, M. Steuwer, O. Dardha, R. Fu, S. Lindley. *Structural subtyping as parametric polymorphism.* Proc. ACM Program. Lang. 7 (OOPSLA2), 2023, 1093–1121.
+* W. Tang, D. Hillerström, J. McKinna, M. Steuwer, O. Dardha, R. Fu, S. Lindley. *Structural subtyping as parametric polymorphism.* Proc. ACM Program. Lang. 7 (OOPSLA2), 2023, article 260.
 * M. Tofte. *Principal signatures for higher-order program modules.* Journal of Functional Programming 4(3), 1994, 285–335.
 * S. Vivien, D. Rémy, T. Refis, G. Scherer. *On the design and implementation of modular explicits.* OCaml workshop, 2024.
 * M. Wand. *Complete type inference for simple objects.* LICS 1987, 37–44.
 * M. Wand. *Corrigendum: complete type inference for simple objects.* LICS 1988, 132.
 * A. Wright. *Simple imperative polymorphism.* LISP and Symbolic Computation 8(4), 1995, 343–355.
 * A. Wright, M. Felleisen. *A syntactic approach to type soundness.* Information and Computation 115(1), 1994, 38–94.
-
----
-
-## Notes for authors
-
-* **Programs:** all in `1ml/rows/paper.txt`, run with `-strict -c`. `withTotal` is `intro_1`. Program 3 is `p3`, `p3_order` (with the rules), `bad_p3_old` (the other meaning, which only the version without the rules gives).
-* **Rule names** differ from `inference.md`: E here is F there; E there was dropped.
-* **Theorem 1** is for the language of `OneML/`, where fields can be dropped at every application, not for the language of §4.
-* **The original prototype** (commit 96d694b, built and run 2026-12-27) rejects `withTotal`: by its published rules a type with fixed fields exists, but selection from an unknown record fails in it because of a bug
-  (`rows/NOTES.md`), and an included unknown record is `{}` (`elab.ml`, `InclB`).
-* **Before others read it, check:** (a) that the paper's declarative rules do give `withTotal` a type with fixed fields (read off, not derived);
-  (b) references: bibliographic data checked 2026-12-27 (Crossref, publishers' pages, the reports themselves). Not confirmed: the last page of Reynolds 1970b;
-  (c) read at the source: Gelain et al. (all); Tofte (§1 to §3, §5, §6.3, §7); Wand's corrigendum (his announcement of 1988 on the types list, which has the example); the section on implicit references in GEDANKEN (report of 1969); quotations from Russo (in the edition of 2003), Dreyer and Blume, Vivien et al.
-  Only abstract, introduction, or a search in the text: Garrigue (an earlier version of the 2015 paper), Gaster and Jones, MLstruct, FreezeML, O'Brien et al. Not read again, or known from others: MLsub, Tang et al., Makholm and Wells, Harper and Pierce and Rémy 1989 (from Gaster and Jones), Camarão and Figueiredo (from Gelain et al.), Wright, Wright and Felleisen, Ahmed et al. (from memory);
-  (d) that Theorem 7 has no counterpart in Tofte is our reading of the sections named; his Lemmas 6.13 and 6.14 are the closest; (e) Hindley's proof beyond §3;
-  (f) the sentence on what a method like §5 needs in general is an expectation.
-* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 14,000 lines include the version with named functors that the final one builds on; the algorithm is `OneML/Unify.lean`, `Answers.lean`, `Infer*.lean`.
-* **Cost in §5.4** (measured 2026-12-27): checked in `OneML/ExamplesPrincipal.lean`, except 1130 and the entry 18 (measured by runs). Running time with signatures, two calls: 5, 13, 36 ms at depths 4, 5, 6; the reason given for the growth is from the definition of environments, not from a profile.
-* **What a reviewer will ask first:** what is missing from 1ML (§8), then a type system with signatures only (§5.3), then running time (§5.4).

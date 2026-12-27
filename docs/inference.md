@@ -262,7 +262,7 @@ leave as conjectures (for our language, not theirs).
 * That program 5 can be solved, or the type with `α : Ω → Ω`: both are in Dreyer and Blume. What is left: it works by first-order unification, within System Fω.
 * Machine-checked principality for rows as such (Garrigue), or inference with extensible records (Wand, Rémy, Gaster and Jones).
 * Program 2 (Wand, Ohori), and that signatures must be stable under replacement (Tofte).
-* That rows are not enough, as a phenomenon (Tang et al.). Ours is the instance for inference and for 1ML's suggestion.
+* That rows are not enough, as a phenomenon (Tang et al., Theorems 5.4 and 6.2: with inference, rows do replace record subtyping if no record type is to the left of two arrows; program 1 has one there). Ours is the instance for inference and for 1ML's suggestion.
 
 **Objection to expect:** "this is Hindley-Milner with rows, plus one constant type constructor for type fields". For the fragment without signatures it is.
 The answer is in signatures with abstract types and rests, and functors that make new types; the theorem includes them.
