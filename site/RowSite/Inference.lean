@@ -90,7 +90,7 @@ Our copy of the 1ML prototype has its own inference for a larger language. It is
 :::
 
 :::claim "open" "The rest of 1ML"
-Pure functors, type constructors, recursive types and sums are not covered. An inferred type cannot
+Pure functors, type constructors, polymorphic values in signatures, recursive types and sums are not covered. An inferred type cannot
 contain a functor. Rests stand for ordinary fields, not for functors.
 :::
 

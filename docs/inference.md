@@ -228,7 +228,7 @@ the other fields. A module that matches a signature is in the meaning of the sig
 * *The prototype* (`1ml/`) has its own inference, for a larger language; it is tested, not verified.
 * *A smaller language than 1ML.* The parameter of a functor is a module, not another functor directly (wrap it in a module). An unannotated parameter cannot be, or
   contain, a functor (as in 1ML). A rest cannot stand for functors, though `OneML/` allows it for declared rests. Abstract types of a signature are declared at its top,
-  not in nested signatures. No pure functions, type constructors, recursive types or sums.
+  not in nested signatures. No pure functions, type constructors, recursive types or sums, and no polymorphic values in signatures (`id : 'a => a -> a`).
 * *Rule C* is assumed: names are resolved before typing.
 
 ## Literature check (2026-12-26)

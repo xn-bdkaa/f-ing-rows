@@ -15,53 +15,61 @@ A prototype, a modification of Rossberg's, runs his prelude and examples unchang
 ## 1. Introduction
 
 ML has two languages: a core of functions and data, whose types are inferred, and modules on top, whose types are written. Rossberg's 1ML [2015, 2018] makes them one. A structure is a
-record, a functor is a function, and a type is a field like any other. Then a function on modules can be written without saying so:
+record, a functor is a function, and a type is a field like any other. Then a function on modules needs no signature:
 
 ```
 withTotal = fun x => {include x; total = x.show (x.new) + x.rate}
 ```
 
-This takes any module with `new`, `show` and `rate`, and returns it with one more field. Applied to a bank account with an abstract type `t`, the result should still have that `t`,
-and everything else that the account had. Nothing about `x` is annotated.
+It takes any module with `new`, `show` and `rate`, and returns it with one more field. Applied to a bank account with an abstract type `t`, the result should still have that `t`, and everything else that the account had.
 
-In 1ML as published, `x` has to have some type with a fixed set of fields, such as `{new : α; show : α → int; rate : int}`, and all other fields of the account are lost in the result. (The published implementation takes an included record of
-unknown type to be empty, with the comment "TODO: row polymorphism".) The cause is width subtyping: a record with more fields can be used where fewer are expected. If `x.rate` is used, `x` may have
-the type `{rate : int}`, or `{rate : int; new : t}`, or any other with a `rate`. Which one is chosen matters, and none is best. The paper is frank about it:
+**The problem.** In 1ML, it does not. Inference has to choose a type for `x`, and the best that the rules allow is a record with the fields that are used, such as `{new : α; show : α → int; rate : int}`. The account is accepted, since a record with more fields can be used where fewer are expected; but the other fields are gone from the result.
+For the same reason, inference is incomplete. A function that uses `x.rate` can be typed with `x : {rate : int}`, or `x : {rate : int; new : α}`, and so on. These types are good for different callers, and none is best. A program can then be rejected although it has a type, because inference chose another one.
+Rossberg names the remedy:
 
 > The real solution of course would be to incorporate not just row inference but row polymorphism (Rémy, 1989), so that width subtyping on structures can be recast as universal
 > and existential quantification over row variables. We leave investigating such an extension for future work. [Rossberg 2018, §7.2]
 
-This paper investigates it. In a system with rows, `withTotal` has the type `{new : α; show : α → int; rate : int; ...ρ} → {…; total : int; ...ρ}`. The *rest* `ρ` stands for the
-other fields. In our prototype the program above runs, and the abstract type of the account goes through `α` and `ρ`.
+This paper investigates it. With rows, `withTotal` has the type
 
-**The answer is: not by rows alone.** Consider
+```
+{new : α; show : α → int; rate : int; ...ρ} → {new : α; show : α → int; rate : int; total : int; ...ρ}
+```
+
+where the *rest* `ρ` stands for all other fields. The account keeps them, and its abstract type goes through `α` and `ρ`.
+
+**Rows alone are not enough.** Consider
 
 ```
 h    : ({b : int} -> int) -> int
 both = fun x => {y = h x; z = x}
 ```
 
-`h` wants a function on records with a field `b`. By subtyping, a function that needs no field at all will do. So `x` may have type `{} → int`, which lets us call the result's `z` with
-`{}`. Or it may have type `{b : int} → int`, which lets us pass a function that uses `b`. No type for `x` allows both, with or without rows (Theorem 1). A rest says "and other fields".
-What is needed here is "`b`, or nothing".
+`h` wants a function on records with a field `b`. By subtyping, a function that needs no field will do as well. If `x` has the type `{} → int`, the field `z` of the result can be applied to `{}`. If `x` has the type `{b : int} → int`, then `both` can be applied to a function that uses `b`. No type allows both, with or without rows
+(Theorem 1): a rest says "and other fields", and what is needed here is "`b`, or nothing". The trouble is that a field is dropped *silently*, at a place where nobody wrote a type.
 
-There are four more such programs in §2; two of them are known. They suggest rules for where a field may be dropped, added or replaced, and what `include` does (§3). The rules are modest. They do not
-affect programs that write their signatures, and most of what they cost is one word, `without`, where a field is replaced.
+**So the language has to change as well.** We propose five rules (§3). The main one is that fields are dropped only where a type is written. The others say that adding a field is not replacing one, where names come from, and that a rest is all of the rest. Functors still accept modules with more fields than they ask for. With rows and these rules,
+
+> every program that has a type has a best one, and an algorithm finds it.
+
+What does this cost? Rossberg's own files run unchanged under the rules, in a modified copy of his prototype. Of our programs with rows, some have to say `without` where they replace a field (§7).
+
+**What we do not claim.** The theorem is for a smaller language than 1ML. It has modules as records, abstract types, rests, functors as values, polymorphic `let` and references. It does not have type constructors, pure functors, polymorphic values in signatures, recursive types or sums (§8). The prototype has most of these, and we
+have tested its inference, but not proved anything about it. And parameters of functors still have written signatures: what is inferred is the types of ordinary functions, also when they are applied to modules.
 
 **Contributions**
 
-* Five small programs without a principal type, in a language with rows. For the first we prove that rows do not help (§2).
-* A language with modules as records, abstract types, signatures with a rest, and functors as values, and rules under which every typable program has a **principal type** (§3, §4).
+* Five small programs without a principal type, in a language with rows; two of them are known. For the first we prove that rows do not help (§2).
+* A language with modules as records, and rules under which every typable program has a **principal type** (§3, §4).
 * A direct proof of this, by *overlaying* all typings of a program (§5). That a principal type is the generalisation of all types is known [Cousot 1997]. What we add is an induction that shows that typings are closed under overlays, without unification, for
   rows, abstract types and functors at once.
 * An answer to a problem of Dreyer and Blume [2007]: a functor that hides a type and leaves another open has no principal type in ML. They considered letting the open type be a
   function of the hidden one, and gave it up since it seemed to need higher-order unification. We show that it does not (§4.3).
-* Principal signatures for functors: a definition can be replaced by a signature, once, for all later calls. This includes functors that return functors, since the signatures stay right when hidden types become known (§5.3).
+* Principal signatures for functors: a definition can be replaced by a signature, found once, for all later calls. This includes functors that return functors, since the signatures stay right when hidden types become known (§5.3).
 * An algorithm that computes the principal type, or tells that there is none, and always stops; so typing is decidable (§5.4).
-* A proof that typable programs do not go wrong, where an abstract type may mean any set of values (§6).
-* A prototype, and what the rules cost in it (§7).
+* A proof that typable programs do not go wrong, also with references (§6).
 
-The theorems are mechanized in Lean 4, and the algorithm of §5.4 runs there. The prototype has its own inference, for a larger language. That one has been tested, not verified (§7).
+The theorems are mechanized in Lean 4, and the algorithm of §5.4 runs there.
 
 ## 2. Five programs without a best type
 
@@ -400,8 +408,8 @@ of open types in program 5, only by programs generated for that purpose. Two rea
 
 * **The prototype is not the algorithm of §5.4.** Its inference has been tested, not verified, and its language is larger than the formal one. The verified algorithms are slow (§5.4).
 * **Signatures instead of definitions** are proved for calls (Theorems 4 to 7) and used by the second algorithm, but not made into a type system for whole programs, and not for programs that write signatures with functor fields, unless all of these can be called (§5.3).
-* **A smaller language than 1ML.** There are no pure functors, whose hidden types are functions of the argument's types; no type constructors; no recursive types or sums. A cell cannot hold a functor. A functor's parameter is a module. Abstract types are declared at the top of a signature, not in its submodules.
-  A rest cannot stand for functors. An earlier formalization of ours has rests that can, and all of these features, but no references and no inference.
+* **A smaller language than 1ML.** There are no pure functors, whose hidden types are functions of the argument's types; no type constructors; no recursive types or sums. Signatures cannot ask for polymorphic values, like `id : 'a => a -> a`; a name bound to a value is polymorphic, but a field of a parameter or of a sealed module is not. A cell cannot hold a functor. A functor's parameter is a module. Abstract types are declared at the top of a signature, not in its submodules.
+  A rest cannot stand for functors. An earlier formalization of ours has rests that can, and most of these features, but no references and no inference.
 * **Rule C** is assumed, since names in the formal language are resolved.
 
 ## 9. Related work
