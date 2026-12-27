@@ -14,10 +14,20 @@ open Ty
 
 def WTy.withTail (e : WTy) : WTy → WTy
   | .cons l a r => .cons l a (withTail e r)
+  -- `...x` before a rest of the signature's own: no module has this
+  | .same x ls => match e with | .nil => .same x ls | _ => .same x ["", ""]
   | _ => e
 
-theorem Row_iff {K : List Kind} {Γ : Env} {own : Nat → Ty} {tail : Ty} {e : WTy} {N : List Kind} (he : ∀ t, e.Is K Γ own t N ↔ t = tail) : ∀ {w : WTy} {t : Ty}, w.Row K Γ own tail t N ↔ (WTy.withTail e w).Is K Γ own t N
-  | .cons _ _ _, _ => by simp only [WTy.Row, WTy.withTail, WTy.Is, Row_iff he]
+theorem Row_iff {K : List Kind} {Γ : Env} {own : Nat → Ty} {tail : Ty} {e : WTy} {N : List Kind} (he : ∀ t, e.Is K Γ own t N ↔ t = tail) (hn : e ≠ .nil → tail ≠ .nil) : ∀ {w : WTy} {t : Ty}, w.Row K Γ own tail t N ↔ (WTy.withTail e w).Is K Γ own t N
+  | .cons _ _ _, _ => by simp only [WTy.Row, WTy.withTail, WTy.Is, Row_iff he hn]
+  | .same x ls, t => by
+    have key : e ≠ .nil → (tail = .nil ∧ RestIs K Γ x ls t ↔ RestIs K Γ x ["", ""] t) := fun h =>
+      ⟨fun h' => absurd h'.1 (hn h), fun h' => by have := h'.1; simp at this⟩
+    cases e with
+    | nil =>
+      have : tail = .nil := ((he .nil).mp rfl).symm
+      exact ⟨fun h => h.2, fun h => ⟨this, h⟩⟩
+    | _ => exact key fun h => by cases h
   | .int, t | .bool, t | .own _, t | .path _ _, t | .arr _ _, t | .typ _, t | .rcd _, t | .nil, t | .ownA _ _, t | .pathA _ _ _, t | .bv _ _, t => (he t).symm
 
 def headsW (w : WTy) : List String → Nat → WTy
@@ -43,17 +53,22 @@ def tailW (s : Sig) : WTy := if s.rest.isSome then .own s.types.length else .nil
 /-- The fields of a module with the signature -/
 def selfW (s : Sig) : WTy := headsW (WTy.withTail s.tailW s.fields) s.types 0
 
-theorem Self_iff {s : Sig} {K : List Kind} {Γ : Env} {own : Nat → Ty} {r : Ty} {N : List Kind} : s.Self K Γ own (.rcd r) N ↔ s.selfW.Is K Γ own r N := by
+theorem Self_iff {s : Sig} {K : List Kind} {Γ : Env} {own : Nat → Ty} {r : Ty} {N : List Kind} (ho : s.rest.isSome → own s.types.length ≠ .nil) : s.Self K Γ own (.rcd r) N ↔ s.selfW.Is K Γ own r N := by
   unfold Self selfW
   rw [headsW_iff]
-  refine exists_congr fun r₀ => and_congr (Row_iff fun t => ?_) ⟨fun h => Ty.rcd.inj h, fun h => by rw [h]⟩
-  unfold tailW; split <;> exact Iff.rfl
+  refine exists_congr fun r₀ => and_congr (Row_iff (fun t => ?_) fun h => ?_) ⟨fun h => Ty.rcd.inj h, fun h => by rw [h]⟩
+  · unfold tailW; split <;> exact Iff.rfl
+  · unfold tailW at h; split at h
+    · next hr => rw [ite_eq_left hr]; exact ho hr
+    · exact absurd rfl h
 
 theorem owns_withTail {e : WTy} {i : Nat} : ∀ {w : WTy}, i ∈ (WTy.withTail e w).owns → i ∈ e.owns ∨ i ∈ w.owns
   | .cons _ a r, h => by
     rcases List.mem_append.mp h with h | h
     · exact .inr (List.mem_append_left _ h)
     · exact (owns_withTail h).imp id (List.mem_append_right _)
+  | .same x ls, h => by
+    cases e <;> exact absurd h (by simp [WTy.withTail, WTy.owns])
   | .int, h | .bool, h | .own _, h | .path _ _, h | .arr _ _, h | .typ _, h | .rcd _, h | .nil, h | .ownA _ _, h | .pathA _ _ _, h | .bv _ _, h => .inl h
 
 theorem owns_heads {w : WTy} {i : Nat} : ∀ {ts : List String} {j : Nat}, i ∈ (headsW w ts j).owns → i < j + ts.length ∨ i ∈ w.owns
@@ -325,7 +340,8 @@ theorem selfOf_iff {s : SigF} (hs : s.WF) (hsc : s.Scoped) {Γ d β : Den} (hΓ 
   have eF : ∀ Γ, s.funs (fun i => .con (K.length + i)) Γ β s.sig.kinds.length = s.funs (news K.length s.kinds.length) Γ β s.sig.kinds.length := fun Γ => SigF.funs_congr fun j hj => e₁ _ (SigF.con_lt hj)
   have ow := Sig.selfW_owns s.small_le hsc
   unfold SelfF selfOf
-  simp only [isMod_iff, Sig.Self_iff, eT, eF]
+  have hs₁ : ∀ {N : List Kind} {r : Ty}, s.sig.Self K (envOf Γ) (fun i => .con (K.length + i)) (.rcd r) N ↔ _ := Sig.Self_iff fun _ h => by cases h
+  simp only [isMod_iff, hs₁, eT, eF]
   constructor
   · rintro ⟨r, h₁, rfl, h₂⟩
     have hw := (Den.IsMod.wf (isMod_iff.mpr rfl)).mp h₂

@@ -155,8 +155,13 @@ theorem SubRow.insert {r r' : Ty} {l : String} {u u₀ : Ty} (h : SubRow r r') (
 section
 variable {K : List Kind} {Γ : Den}
 
+theorem RestIs_one {x : Nat} {ls : List String} {t t' : Ty} : RestIs K (envOf Γ) x ls t → RestIs K (envOf Γ) x ls t' → t = t'
+  | ⟨_, S, C, u, h₁, h₂, _, e⟩, ⟨_, S', C', u', h₁', h₂', _, e'⟩ => by
+    have := envOf_get h₁ h₂; rw [envOf_get h₁' h₂'] at this; cases this; rw [e, e']
+
 theorem Is_one {own : Nat → Ty} : ∀ (w : WTy) {t t' : Ty} {N : List Kind} {p : Option Nat}, w.Is K (envOf Γ) own t N p → w.Is K (envOf Γ) own t' N p → t = t'
   | .int, _, _, _, _, h, h' | .bool, _, _, _, _, h, h' | .own _, _, _, _, _, h, h' | .nil, _, _, _, _, h, h' | .bv _ _, _, _, _, _, h, h' => h.trans h'.symm
+  | .same _ _, _, _, _, _, h, h' => RestIs_one h h'
   | .ownA _ a, _, _, _, _, ⟨_, e, _, _, h₁⟩, ⟨_, e', _, _, h₁'⟩ => by rw [e, e', Is_one a h₁ h₁']
   | .pathA _ ls a, _, _, _, _, ⟨S, C, m, b, u, h₁, h₂, e, _, _, h₃⟩, ⟨S', C', m', b', u', h₁', h₂', e', _, _, h₃'⟩ => by
     have := envOf_con h₁ h₂; rw [envOf_con h₁' h₂'] at this; cases this
@@ -171,6 +176,7 @@ theorem Is_one {own : Nat → Ty} : ∀ (w : WTy) {t t' : Ty} {N : List Kind} {p
 
 theorem Row_one {own : Nat → Ty} {tail : Ty} : ∀ (w : WTy) {t t' : Ty} {N : List Kind}, w.Row K (envOf Γ) own tail t N → w.Row K (envOf Γ) own tail t' N → t = t'
   | .cons _ a r, _, _, _, ⟨_, _, e, h₁, h₂⟩, ⟨_, _, e', h₁', h₂'⟩ => by rw [e, e', Is_one a h₁ h₁', Row_one r h₂ h₂']
+  | .same _ _, _, _, _, h, h' => RestIs_one h.2 h'.2
   | .int, _, _, _, h, h' | .bool, _, _, _, h, h' | .own _, _, _, _, h, h' | .path _ _, _, _, _, h, h' | .arr _ _, _, _, _, h, h' | .typ _, _, _, _, h, h' | .rcd _, _, _, _, h, h'
   | .nil, _, _, _, h, h' | .ownA _ _, _, _, _, h, h' | .pathA _ _ _, _, _, _, h, h' | .bv _ _, _, _, _, h, h' => h.trans h'.symm
 
@@ -181,24 +187,37 @@ theorem Self_one {s : SigF} {p p' β : Den} (h : SelfF s K Γ p β) (h' : SelfF 
   rw [Row_one _ h₁ h₁'] at h₂
   rcases h₂ with ⟨rfl, hn⟩ | ⟨rfl, hn⟩ <;> rcases h₂' with ⟨rfl, hn'⟩ | ⟨rfl, hn'⟩ <;> first | rfl | exact absurd hn hn' | exact absurd hn' hn
 
+theorem ends_sub {x : Nat} {ls ls₀ : List String} {t t' : Ty} (he : (WTy.same x ls).Ends K (envOf Γ) ls₀ t) (h : RestIs K (envOf Γ) x ls t') : SubRow t t' := by
+  rw [← RestIs_one (he x ls rfl).2 h]
+  intro l u hu; rw [look_without] at hu; split at hu
+  · cases hu
+  · exact ⟨u, hu, .refl _⟩
+
 /-- A type that fits a written type has the fields of what is written. -/
-theorem Fits_sub {own : Nat → Ty} : ∀ (w : WTy) {t t' : Ty}, w.Fits K (envOf Γ) own t → w.Is K (envOf Γ) own t' →
-    (∀ ps, t'.WF ps .ty → Sub t t') ∧ ∀ ps ls, t'.WF ps (.row ls) → SubRow t t'
+theorem Fits_sub {ps : List Kind} (hΓ : Γ.WF ps) {own : Nat → Ty} : ∀ (w : WTy) {t t' : Ty}, w.Fits K (envOf Γ) own t → w.Is K (envOf Γ) own t' →
+    (t'.WF ps .ty → Sub t t') ∧ ∀ ls₀, w.Ends K (envOf Γ) ls₀ t → ∀ ls, t'.WF ps (.row ls) → SubRow t t'
   | .arr a b, _, _, ⟨_, _, e, h₁, h₂⟩, ⟨_, _, e', h₁', h₂'⟩ => by
     subst e e'
-    exact ⟨fun ps hw => by rw [Is_one a h₁ h₁']; exact .arr ((Fits_sub b h₂ h₂').1 ps hw.2), fun _ _ h => h.elim⟩
-  | .rcd r, _, _, ⟨_, e, h₁⟩, ⟨t₁, e', h₁'⟩ => by
-    subst e e'; exact ⟨fun ps hw => ((Fits_sub r h₁ h₁').2 ps [] hw).sub, fun _ _ h => h.elim⟩
+    exact ⟨fun hw => by rw [Is_one a h₁ h₁']; exact .arr ((Fits_sub hΓ b h₂ h₂').1 hw.2), fun _ _ _ h => h.elim⟩
+  | .rcd r, _, _, ⟨_, e, h₁, h₂⟩, ⟨t₁, e', h₁'⟩ => by
+    subst e e'; exact ⟨fun hw => ((Fits_sub hΓ r h₁ h₁').2 _ h₂ [] hw).sub, fun _ _ _ h => h.elim⟩
   | .nil, _, _, _, h => by
-    rw [show _ = Ty.nil from h]; exact ⟨fun _ hw => hw.elim, fun _ _ _ l u hu => by cases hu⟩
+    rw [show _ = Ty.nil from h]; exact ⟨fun hw => hw.elim, fun _ _ _ _ l u hu => by cases hu⟩
+  | .same x ls, t, t', _, h => by
+    refine ⟨fun hw => ?_, fun ls₀ he _ _ => ends_sub he h⟩
+    -- a row is not a type
+    obtain ⟨hn, _, _, r, h₁, h₂, h₃, e⟩ := h
+    obtain ⟨E, h₄, h₅⟩ := Option.bind_eq_some_iff.mp (envOf_get h₁ h₂)
+    have hr : r.WF ps (.row []) := Den.view_WF (Den.get_WF hΓ h₄) h₅
+    rw [e] at hw; exact (not_both hw (WF_without ls hn hr h₃)).elim
   | .cons l a r, t, _, ⟨⟨t₁, h₁, h₂⟩, h₃⟩, ⟨t₂, t₃, e, h₂', h₃'⟩ => by
     subst e
-    refine ⟨fun ps hw => ?_, fun ps ls hw => ?_⟩
+    refine ⟨fun hw => ?_, fun ls₀ he ls hw => ?_⟩
     · exfalso; cases t₃ with
       | cons m c r => by_cases h : l < m <;> simp [Ty.insert, h, WF] at hw
       | _ => simp [Ty.insert, WF] at hw
     · have hi := WF_of_insert hw
-      exact ((Fits_sub r h₃ h₃').2 ps _ hi.2.2).insert (look_of_WF hi.2.2 List.mem_cons_self) h₁ ((Fits_sub a h₂ h₂').1 ps hi.2.1)
+      exact ((Fits_sub hΓ r h₃ h₃').2 ls₀ he _ hi.2.2).insert (look_of_WF hi.2.2 List.mem_cons_self) h₁ ((Fits_sub hΓ a h₂ h₂').1 hi.2.1)
   | .int, _, _, h, h' => same .int h h'
   | .bool, _, _, h, h' => same .bool h h'
   | .own j, _, _, h, h' => same (.own j) h h'
@@ -208,22 +227,23 @@ theorem Fits_sub {own : Nat → Ty} : ∀ (w : WTy) {t t' : Ty}, w.Fits K (envOf
   | .pathA x ls a, _, _, h, h' => same (.pathA x ls a) h h'
   | .bv m i, _, _, h, h' => same (.bv m i) h h'
 where
-  same (w : WTy) {t t' : Ty} (h : w.Is K (envOf Γ) own t) (h' : w.Is K (envOf Γ) own t') : (∀ ps, t'.WF ps .ty → Sub t t') ∧ ∀ ps ls, t'.WF ps (.row ls) → SubRow t t' := by
-    rw [Is_one w h h']; exact ⟨fun _ _ => .refl _, fun _ _ _ _ u h => ⟨u, h, .refl _⟩⟩
+  same (w : WTy) {t t' : Ty} (h : w.Is K (envOf Γ) own t) (h' : w.Is K (envOf Γ) own t') : (t'.WF ps .ty → Sub t t') ∧ ∀ ls₀, w.Ends K (envOf Γ) ls₀ t → ∀ ls, t'.WF ps (.row ls) → SubRow t t' := by
+    rw [Is_one w h h']; exact ⟨fun _ => .refl _, fun _ _ _ _ _ u h => ⟨u, h, .refl _⟩⟩
 
-theorem Row_sub {own : Nat → Ty} {tail : Ty} {t : Ty} (ht : SubRow t tail) : ∀ (w : WTy) {t' : Ty} {ps : List Kind} {ls : List String}, w.Fits K (envOf Γ) own t →
+theorem Row_sub {ps : List Kind} (hΓ : Γ.WF ps) {own : Nat → Ty} {tail : Ty} {t : Ty} (ht : SubRow t tail) : ∀ (w : WTy) {t' : Ty} {ls ls₀ : List String}, w.Fits K (envOf Γ) own t → w.Ends K (envOf Γ) ls₀ t →
     t'.WF ps (.row ls) → w.Row K (envOf Γ) own tail t' → SubRow t t'
-  | .cons l a r, _, ps, _, ⟨⟨t₁, h₁, h₂⟩, h₃⟩, hw, ⟨t₂, t₃, e, h₂', h₃'⟩ => by
+  | .same _ _, _, _, _, _, he, _, h => ends_sub he h.2
+  | .cons l a r, _, _, _, ⟨⟨t₁, h₁, h₂⟩, h₃⟩, he, hw, ⟨t₂, t₃, e, h₂', h₃'⟩ => by
     subst e
     have hi := WF_of_insert hw
-    exact (Row_sub ht r h₃ hi.2.2 h₃').insert (look_of_WF hi.2.2 List.mem_cons_self) h₁ ((Fits_sub a h₂ h₂').1 ps hi.2.1)
-  | .int, _, _, _, _, _, h | .bool, _, _, _, _, _, h | .own _, _, _, _, _, _, h | .path _ _, _, _, _, _, _, h | .arr _ _, _, _, _, _, _, h | .typ _, _, _, _, _, _, h
-  | .rcd _, _, _, _, _, _, h | .nil, _, _, _, _, _, h | .ownA _ _, _, _, _, _, _, h | .pathA _ _ _, _, _, _, _, _, h | .bv _ _, _, _, _, _, _, h => by rw [show _ = tail from h]; exact ht
+    exact (Row_sub hΓ ht r h₃ he hi.2.2 h₃').insert (look_of_WF hi.2.2 List.mem_cons_self) h₁ ((Fits_sub hΓ a h₂ h₂').1 hi.2.1)
+  | .int, _, _, _, _, _, _, h | .bool, _, _, _, _, _, _, h | .own _, _, _, _, _, _, _, h | .path _ _, _, _, _, _, _, _, h | .arr _ _, _, _, _, _, _, _, h | .typ _, _, _, _, _, _, _, h
+  | .rcd _, _, _, _, _, _, _, h | .nil, _, _, _, _, _, _, h | .ownA _ _, _, _, _, _, _, _, h | .pathA _ _ _, _, _, _, _, _, _, h | .bv _ _, _, _, _, _, _, _, h => by rw [show _ = tail from h]; exact ht
 
 /-- A module that matches a signature has the fields of the signature, at the types that it gives to the abstract ones. -/
-theorem Match_sub {s : Sig} {own : Nat → Ty} {r : Ty} {t : Ty} {ps : List Kind} (h : s.Match K (envOf Γ) (.rcd r) own) (hw : t.WF ps .ty) (ht : s.Self K (envOf Γ) own t) :
+theorem Match_sub {s : Sig} {own : Nat → Ty} {r : Ty} {t : Ty} {ps : List Kind} (hΓ : Γ.WF ps) (h : s.Match K (envOf Γ) (.rcd r) own) (hw : t.WF ps .ty) (ht : s.Self K (envOf Γ) own t) :
     Sub (.rcd r) t := by
-  obtain ⟨_, h₀, h₁, h₂, h₃⟩ := h; cases h₀
+  obtain ⟨_, h₀, h₁, h₂, h₃, h₅⟩ := h; cases h₀
   obtain ⟨r₀, h₄, rfl⟩ := ht
   have tail : SubRow r (if s.rest.isSome then own s.types.length else .nil) := by
     cases hr : s.rest with
@@ -237,7 +257,7 @@ theorem Match_sub {s : Sig} {own : Nat → Ty} {r : Ty} {t : Ty} {ps : List Kind
       (Sig.typeFields own ts n r₀).WF ps (.row ls) → SubRow r (Sig.typeFields own ts n r₀) := by
     intro ts
     induction ts with
-    | nil => exact fun n ls _ hw => Row_sub tail s.fields h₂ hw h₄
+    | nil => exact fun n ls _ hw => Row_sub hΓ tail s.fields h₂ h₅ hw h₄
     | cons l ts ih =>
       intro n ls h hw
       have hi := WF_of_insert hw
@@ -626,7 +646,7 @@ theorem mat_has {s : SigF} {Γ a p : Den} {own : Nat → Ty} {v : V} (hs : s.WF)
   have hv := (mod_iff h₄).mp h
   have hwa := h₄.wf.mp ha
   have hv₁ : Has Ψ [v] (.sm (.rcd r₁)) := (mod_iff (.inl ⟨rfl, rfl⟩)).mpr ⟨hv.1, low_has ⟨fun _ _ _ _ _ h => h, fun _ _ _ _ _ h => h⟩ (fun {d t w} h hd hw => inst_has h hd hw) hv.2.1 hwa.2 (ls := []) (by simp) (by rw [List.append_nil]; exact hwa.1) hlow hv.2.2.2, trivial, .nil _⟩
-  have h₇ := hv₁.sub (Match_sub h₅ h₃ h₁)
+  have h₇ := hv₁.sub (Match_sub hΓ h₅ h₃ h₁)
   have h₈ := (mod_iff (.inl ⟨rfl, rfl⟩)).mp h₇
   have h₉ := funs_has (Γ := .bind (typesOf s own) Γ) ⟨typesOf_WF hs (mat_fits hm ha), hΓ⟩ ha h hwa.2 hv.2.2.2 hβ h₆
   exact (mod_iff h₂).mpr ⟨h₈.1, h₈.2.1, h₉.1, h₉.2⟩

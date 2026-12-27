@@ -358,8 +358,15 @@ theorem Fill.env {Γ Γ' : Den} (h : Fill N B Γ Γ') : ∀ {x : Nat} {S : List 
 
 variable {K K₂ : List Kind} {Γ Γ' : Den}
 
+theorem RestIs_fill (hΓ : Fill N B Γ Γ') {x : Nat} {ls : List String} {t : Ty} : RestIs K (envOf Γ) x ls t → RestIs K₂ (envOf Γ') x ls t
+  | ⟨hn, S, C, r, h₁, h₂, h₃⟩ => by obtain ⟨S', C', h₄, h₅, _⟩ := hΓ.env h₁; exact ⟨hn, S', C', r, h₄, h₅ _ _ _ h₂, h₃⟩
+
+theorem Ends_fill (hΓ : Fill N B Γ Γ') {w : WTy} {ls₀ : List String} {t : Ty} (h : w.Ends K (envOf Γ) ls₀ t) : w.Ends K₂ (envOf Γ') ls₀ t :=
+  fun x ls e => ⟨(h x ls e).1, RestIs_fill hΓ (h x ls e).2⟩
+
 theorem Is_fill (hΓ : Fill N B Γ Γ') {M M₂ : List Kind} (hM : KLe M M₂) {own : Nat → Ty} {p : Option Nat} : ∀ (w : WTy) {t : Ty}, w.Is K (envOf Γ) own t M p → w.Is K₂ (envOf Γ') own t M₂ p
   | .int, _, h | .bool, _, h | .nil, _, h | .bv _ _, _, h | .own _, _, h => h
+  | .same _ _, _, h => RestIs_fill hΓ h
   | .path x ls, _, ⟨S, C, u, h₁, h₂, h₃⟩ => by obtain ⟨S', C', h₄, h₅, _⟩ := hΓ.env h₁; exact ⟨S', C', u, h₄, h₅ _ _ u h₂, h₃⟩
   | .ownA i a, _, ⟨u, e, ⟨m, hm, hs⟩, hu, h⟩ => ⟨u, e, ⟨m, hM.wf hm, hs⟩, hM.wf hu, Is_fill hΓ hM a h⟩
   | .pathA x ls a, _, ⟨S, C, m, b, u, h₁, h₂, e, hs, hu, h⟩ => by obtain ⟨S', C', h₄, _, h₅⟩ := hΓ.env h₁; exact ⟨S', C', m, b, u, h₄, h₅ ls _ h₂, e, hs, hM.wf hu, Is_fill hΓ hM a h⟩
@@ -370,12 +377,13 @@ theorem Is_fill (hΓ : Fill N B Γ Γ') {M M₂ : List Kind} (hM : KLe M M₂) {
 
 theorem Row_fill (hΓ : Fill N B Γ Γ') {M M₂ : List Kind} (hM : KLe M M₂) {own : Nat → Ty} {tail : Ty} : ∀ (w : WTy) {t : Ty}, w.Row K (envOf Γ) own tail t M → w.Row K₂ (envOf Γ') own tail t M₂
   | .cons l a r, _, ⟨t₁, t₂, e, h₁, h₂⟩ => ⟨t₁, t₂, e, Is_fill hΓ hM a h₁, Row_fill hΓ hM r h₂⟩
+  | .same _ _, _, ⟨h, h'⟩ => ⟨h, RestIs_fill hΓ h'⟩
   | .int, _, h | .bool, _, h | .own _, _, h | .path _ _, _, h | .arr _ _, _, h | .typ _, _, h | .rcd _, _, h | .nil, _, h | .ownA _ _, _, h | .pathA _ _ _, _, h | .bv _ _, _, h => h
 
 theorem Fits_fill (hΓ : Fill N B Γ Γ') (hM : KLe K K₂) {own : Nat → Ty} : ∀ (w : WTy) {t : Ty}, w.Fits K (envOf Γ) own t → w.Fits K₂ (envOf Γ') own t
   | .arr a b, _, ⟨t₁, t₂, e, h₁, h₂⟩ => ⟨t₁, t₂, e, Is_fill hΓ hM a h₁, Fits_fill hΓ hM b h₂⟩
-  | .rcd r, _, ⟨t₁, e, h₁⟩ => ⟨t₁, e, Fits_fill hΓ hM r h₁⟩
-  | .nil, _, _ => trivial
+  | .rcd r, _, ⟨t₁, e, h₁, h₂⟩ => ⟨t₁, e, Fits_fill hΓ hM r h₁, Ends_fill (w := r) hΓ h₂⟩
+  | .nil, _, _ | .same _ _, _, _ => trivial
   | .cons l a r, _, ⟨⟨t₁, h₁, h₂⟩, h₃⟩ => ⟨⟨t₁, h₁, Fits_fill hΓ hM a h₂⟩, Fits_fill hΓ hM r h₃⟩
   | .int, _, h => Is_fill hΓ hM .int h
   | .bool, _, h => Is_fill hΓ hM .bool h
@@ -386,13 +394,14 @@ theorem Fits_fill (hΓ : Fill N B Γ Γ') (hM : KLe K K₂) {own : Nat → Ty} :
   | .pathA x ls a, _, h => Is_fill hΓ hM (.pathA x ls a) h
   | .bv m i, _, h => Is_fill hΓ hM (.bv m i) h
 
-theorem row_tail {own : Nat → Ty} {tail : Ty} {E : Env} {M : List Kind} {l : String} : ∀ (w : WTy) {t : Ty}, w.Row K E own tail t M → t.tailCon = tail.tailCon ∧ (l ∉ w.labels → t.look l = tail.look l)
+theorem row_tail {own : Nat → Ty} {tail : Ty} {E : Env} {M : List Kind} {l : String} (hn : tail ≠ .nil) : ∀ (w : WTy) {t : Ty}, w.Row K E own tail t M → t.tailCon = tail.tailCon ∧ (l ∉ w.labels → t.look l = tail.look l)
   | .cons m a r, _, ⟨t₁, t₂, e, _, h₂⟩ => by
     subst e
-    have ih := row_tail (l := l) r h₂
+    have ih := row_tail (l := l) hn r h₂
     refine ⟨by rw [tail_insert, ih.1], fun h => ?_⟩
     simp only [WTy.labels, List.mem_cons, not_or] at h
     rw [look_insert_ne h.1]; exact ih.2 h.2
+  | .same _ _, _, h => absurd h.1 hn
   | .int, _, h | .bool, _, h | .own _, _, h | .path _ _, _, h | .arr _ _, _, h | .typ _, _, h | .rcd _, _, h | .nil, _, h | .ownA _ _, _, h | .pathA _ _ _, _, h | .bv _ _, _, h => by
     rw [show _ = _ from h]; exact ⟨rfl, fun _ => rfl⟩
 
@@ -492,12 +501,13 @@ theorem self_fill {s : SigF} (hs : s.WF) {L₁ L₂ : List String} (hL : ∀ l �
   have hw := h₂.wf.mp h₃
   let own : Nat → Ty := fun i => .con (K.length + i)
   have hF : Fill N B (s.funs own (.bind (typesOf s own) Γ) β s.sig.kinds.length) (s.funs own (.bind (typesOf s own) Γ') β' s.sig.kinds.length) := funs_fill (.bind (.refl _) hΓ) hβ
-  have look₀ : ∀ {l}, s.names l = false → (Sig.typeFields own s.sig.types 0 r₀).look l = none := fun {l} h => by
+  have hne : s.sig.rest.isSome → (if s.sig.rest.isSome then own s.sig.types.length else .nil : Ty) ≠ .nil := fun h => by rw [ite_eq_left h]; exact fun h => by cases h
+  have look₀ : s.sig.rest.isSome → ∀ {l}, s.names l = false → (Sig.typeFields own s.sig.types 0 r₀).look l = none := fun hr {l} h => by
     simp only [SigF.names, Bool.or_eq_false_iff, List.contains_eq_mem, decide_eq_false_iff_not, Sig.labels, List.mem_append, not_or] at h
-    rw [(types_tail s.sig.types 0).2 h.2.1, (row_tail s.sig.fields h₁).2 h.2.2]
+    rw [(types_tail s.sig.types 0).2 h.2.1, (row_tail (hne hr) s.sig.fields h₁).2 h.2.2]
     split <;> rfl
   have tail₀ : s.sig.rest.isSome → (Sig.typeFields own s.sig.types 0 r₀).tailCon = some (K.length + s.sig.types.length) := fun h => by
-    rw [(types_tail (l := "") s.sig.types 0).1, (row_tail (l := "") s.sig.fields h₁).1, ite_eq_left h]; rfl
+    rw [(types_tail (l := "") s.sig.types 0).1, (row_tail (l := "") (hne h) s.sig.fields h₁).1, ite_eq_left h]; rfl
   have hnew : FillNew N (Sig.typeFields own s.sig.types 0 r₀) (s.funs own (.bind (typesOf s own) Γ) β s.sig.kinds.length) (s.funs own (.bind (typesOf s own) Γ') β' s.sig.kinds.length) := fun l h h' => by
     rw [funs_labels_mem, not_or, not_and] at h'
     rw [funs_labels_mem] at h
@@ -513,7 +523,7 @@ theorem self_fill {s : SigF} (hs : s.WF) {L₁ L₂ : List String} (hL : ∀ l �
     · rw [funs_labels_mem] at h
       rcases h with h | ⟨h, h'⟩
       · exact look_of_WF hw.1 (funs_labels_mem.mpr (.inl h))
-      · exact look₀ (hn h l h')
+      · exact look₀ (by obtain ⟨_, e⟩ := large_rest h; rw [e]; rfl) (hn h l h')
     · obtain ⟨ls₀, h₆, h₇⟩ := (row_iff.mp hw.1).2.2 i e
       by_cases hr : s.sig.rest.isSome
       · rw [tail₀ hr] at e; cases e
@@ -539,7 +549,11 @@ theorem self_fill {s : SigF} (hs : s.WF) {L₁ L₂ : List String} (hL : ∀ l �
           obtain ⟨h₈, h₉⟩ := h.resolve_left ho.1
           simp only [h₈, ite_true, List.mem_append]
           exact .inr (.inr (hl h₈ l h₉ (ho.2 h₈)).1)
-      · rw [(types_tail (l := "") s.sig.types 0).1, (row_tail (l := "") s.sig.fields h₁).1, ite_eq_right hr] at e; cases e
+      · -- the row ends in the rest of an earlier parameter
+        obtain ⟨ls', h₈, h₉⟩ := hM.2 i _ h₆
+        refine ⟨ls', h₈, fun l h => h₉ l (h₇ l ?_)⟩
+        rw [funs_labels_mem] at h ⊢
+        exact h.imp id fun h => absurd (by obtain ⟨_, e⟩ := large_rest h.1; rw [e]; rfl) hr
   · have ho := typesOf_WF (s := s.wide L₂) (SigF.wide_WF hs) (own_wf (s.wide L₂) K₂)
     rw [typesOf_wide, ← hK.1] at ho
     refine funs_fill_WF hM (show (Den.bind (typesOf s own) Γ').WF _ from ⟨ho, hwΓ.weaken _⟩) (hwβ.weaken _) (fun h l h' h'' => ?_) hw.2
@@ -621,7 +635,7 @@ theorem mat_mem {s : SigF} {Γ a : Den} {r : Ty} {big : Den} {own : Nat → Ty} 
 /-- What the rest stands for -/
 theorem mat_rest {s : SigF} {Γ a : Den} {r : Ty} {big : Den} {own : Nat → Ty} {ls : List String} (hm : a.IsMod r big) (h : Typing.mat s K Γ a own) (hr : s.sig.rest = some ls) :
     (own s.sig.types.length).tailCon = r.tailCon ∧ (own s.sig.types.length).WF K (.row (s.sig.labels ++ ls)) := by
-  obtain ⟨r₁, b₁, r', h₁, h₂, ⟨_, e, _, _, h₅⟩, _⟩ := typing_elim.2 _ _ _ _ _ h
+  obtain ⟨r₁, b₁, r', h₁, h₂, ⟨_, e, _, _, h₅, _⟩, _⟩ := typing_elim.2 _ _ _ _ _ h
   have e' : r₁ = r := by
     rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, _⟩ <;> rcases h₁ with ⟨h, rfl⟩ | ⟨h, _⟩ <;> cases h <;> rfl
   subst e'; cases e
@@ -635,14 +649,14 @@ theorem matFuns_wide {R : Rel} {Γ m big : Den} {own : Nat → Ty} (L : List Str
 /-- Matching does not depend on what is said about the large fields in the rest. -/
 theorem mat_wide {s : SigF} {L₁ L₂ : List String} {Γ a : Den} {own : Nat → Ty} (ha : a.WF K) (h : Typing.mat (s.wide L₁) K Γ a own) (hL : ∀ l ∈ L₂, l ∈ (s.others a.bigOf).labels) :
     Typing.mat (s.wide L₂) K Γ a own := by
-  obtain ⟨r, big, r', h₁, h₂, ⟨r₀, e, h₃, h₄, h₅⟩, h₆, h₇⟩ := typing_elim.2 _ _ _ _ _ h
+  obtain ⟨r, big, r', h₁, h₂, ⟨r₀, e, h₃, h₄, h₅, h₈⟩, h₆, h₇⟩ := typing_elim.2 _ _ _ _ _ h
   cases e
   obtain ⟨f₁, e₁, t₁, w₁, c₁, b₁, i₁⟩ := SigF.wide_labels L₁ s
   obtain ⟨f₂, e₂, t₂, w₂, c₂, b₂, i₂⟩ := SigF.wide_labels L₂ s
   have el : (s.wide L₁).lows = (s.wide L₂).lows := by funext l; cases l <;> simp only [SigF.lows, f₁, f₂, e₁, e₂, b₁, b₂, i₁, i₂]
   have hw := h₁.wf.mp ha
   have eb : a.bigOf = big := by rcases h₁ with ⟨rfl, rfl⟩ | ⟨rfl, _⟩ <;> rfl
-  refine typing_intro.2 _ _ _ _ _ ⟨r, big, r', h₁, by rw [← el]; exact h₂, ⟨_, rfl, by rw [t₂]; rw [t₁] at h₃; exact h₃, by rw [w₂]; rw [w₁] at h₄; exact h₄, fun ls hls => ?_⟩, ?_, fun j hj => h₇ j ?_⟩
+  refine typing_intro.2 _ _ _ _ _ ⟨r, big, r', h₁, by rw [← el]; exact h₂, ⟨_, rfl, by rw [t₂]; rw [t₁] at h₃; exact h₃, by rw [w₂]; rw [w₁] at h₄; exact h₄, fun ls hls => ?_, by rw [w₂, e₂]; rw [w₁, e₁] at h₈; exact h₈⟩, ?_, fun j hj => h₇ j ?_⟩
   · rw [SigF.wide_rest] at hls
     rw [t₂, e₂]
     split at hls
@@ -1023,14 +1037,14 @@ theorem fill_step : (Step FillR).Le FillR := by
   · intro s K Γ a own h
     have hT := typing_intro.2 _ _ _ _ _ ((Step_mono fillR_le).2 _ _ _ _ _ h)
     refine ⟨hT, fun K₂ B N Γ' a' hB hs hK hN hΓ hΓ' ha ha' hf hfa => typing_intro.2 _ _ _ _ _ ?_⟩
-    obtain ⟨r, big, r', h₁, h₂, ⟨_, e, h₃, h₄, h₅⟩, h₆, h₇⟩ := h
+    obtain ⟨r, big, r', h₁, h₂, ⟨_, e, h₃, h₄, h₅, h₈⟩, h₆, h₇⟩ := h
     cases e
     obtain ⟨big', hm', hb, hn⟩ := hfa.isMod h₁
     have hw := h₁.wf.mp ha
     have hw' := hm'.wf.mp ha'
     have hfit := mat_fit hT ha
     have hnm := new_names hT h₁ hm' ha'
-    exact ⟨r, big', r', hm', low_fill hB hK hN hb hw.2 hw'.2 (fun hp l h h' => lows_names (hnm l h h') hp) h₂, ⟨_, rfl, h₃, Fits_fill hf hK _ h₄, fun ls hls => ⟨(h₅ ls hls).1, hK.wf (h₅ ls hls).2⟩⟩,
+    exact ⟨r, big', r', hm', low_fill hB hK hN hb hw.2 hw'.2 (fun hp l h h' => lows_names (hnm l h h') hp) h₂, ⟨_, rfl, h₃, Fits_fill hf hK _ h₄, (fun ls hls => ⟨(h₅ ls hls).1, hK.wf (h₅ ls hls).2⟩), Ends_fill hf h₈⟩,
       funs_step hB hK hN (.bind (.refl _) hf) hfa hb ⟨typesOf_WF hs hfit, hΓ⟩ ⟨typesOf_WF hs fun j k hj => hK.wf (hfit j k hj), hΓ'⟩ ha ha' hw.2 hw'.2 h₆, h₇⟩
 
 end

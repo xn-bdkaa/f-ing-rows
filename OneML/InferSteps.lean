@@ -89,6 +89,21 @@ theorem AskT.nextS_some {κ : Kind} {Q : (Nat → Ty) → Ty → Prop} {P₂ : (
 theorem AskT.open_some {κ : Kind} {o : Option Nat} {Q : (Nat → Ty) → Ty → Prop} {hq : ∀ θ, Sol U θ → ∀ t, t.WF K κ o → Q θ t → t.WF K κ} {a : AskT n U K κ Q} (h : a.isSome) : (AskT.open hq a).isSome := by
   unfold AskT.open; rw [Option.isSome_map]; exact h
 
+theorem strip_some {κs : List String} : ∀ (ls : List String) {n : Nat} {U : Unks} {prev : List String} {r : Ty} {hn : ls.Nodup} {hr : PWF U K r (.row prev)} {hl : ∀ i ∈ r.unks, i < n},
+    (stripA κs ls prev r hn hr hl).isSome
+  | [], _, _, _, _, _, _, _ => by unfold stripA; exact Ask.congr_some (Ask.expect_some fun _ _ _ _ _ _ _ _ _ _ _ => rfl)
+  | l :: ls, _, _, _, _, _, _, _ => by
+    unfold stripA; split
+    · rfl
+    · exact Ask.congr_some (Ask.expect_some fun _ _ _ _ _ _ _ _ _ _ _ => strip_some ls)
+
+theorem rest_some {K₀ : List Kind} {hK : K₀ <+: K} {x : Nat} {ls κs : List String} {Γ : Den} {hΓ : Γ.PW U K₀} {hl : Γ.Low n} : (restA hK x ls κs Γ hΓ hl).isSome := by
+  unfold restA; split
+  · split
+    · rfl
+    · exact Ask.congr_some (Ask.expect_some fun _ _ _ _ _ _ _ _ _ _ _ => strip_some ls)
+  · rfl
+
 theorem resolveO_some {K₀ ks : List Kind} {hK : K₀ <+: K} {o : Option Nat} : ∀ (w : WTy) {κ : Kind} {n : Nat} {U : Unks} {Γ : Den} {own : Nat → Ty} {hΓ : Γ.PW U K₀} {hl : Γ.Low n} {ho : OwnOK n U K ks own},
     (resolveO hK (o := o) w κ Γ own hΓ hl ho).isSome
   | .int, κ, _, _, _, _, _, _, _ | .bool, κ, _, _, _, _, _, _, _ | .nil, κ, _, _, _, _, _, _, _ => by cases κ <;> rfl
@@ -103,6 +118,10 @@ theorem resolveO_some {K₀ ks : List Kind} {hK : K₀ <+: K} {o : Option Nat} :
     · rfl
     · dsimp only; split
       all_goals first | rfl | exact AskT.open_some (Ask.congr_some (follow_some _ _ _))
+  | .same x ls, κ, _, _, _, _, _, _, _ => by
+    cases κ with
+    | row κs => unfold resolveO; exact AskT.open_some rest_some
+    | _ => rfl
   | .ownA i a, κ, _, _, _, _, _, _, _ => by
     unfold resolveO; split
     · rfl
@@ -136,14 +155,6 @@ theorem resolveO_some {K₀ ks : List Kind} {hK : K₀ <+: K} {o : Option Nat} :
 theorem resolve_some {K₀ ks : List Kind} {hK : K₀ <+: K} (w : WTy) {κ : Kind} {n : Nat} {U : Unks} {Γ : Den} {own : Nat → Ty} {hΓ : Γ.PW U K₀} {hl : Γ.Low n} {ho : OwnOK n U K ks own} :
     (resolve hK w κ Γ own hΓ hl ho).isSome := resolveO_some w
 
-theorem strip_some {κs : List String} : ∀ (ls : List String) {n : Nat} {U : Unks} {prev : List String} {r : Ty} {hn : ls.Nodup} {hr : PWF U K r (.row prev)} {hl : ∀ i ∈ r.unks, i < n},
-    (stripA κs ls prev r hn hr hl).isSome
-  | [], _, _, _, _, _, _, _ => by unfold stripA; exact Ask.congr_some (Ask.expect_some fun _ _ _ _ _ _ _ _ _ _ _ => rfl)
-  | l :: ls, _, _, _, _, _, _, _ => by
-    unfold stripA; split
-    · rfl
-    · exact Ask.congr_some (Ask.expect_some fun _ _ _ _ _ _ _ _ _ _ _ => strip_some ls)
-
 theorem types_some {ks k₁ k₂ : List Kind} {κ : Kind} : ∀ (ts : List String) {n : Nat} {U : Unks} {k₀ : List Kind} {r : Ty} {pre post : List Ty} {e : ks = k₁ ++ k₀ ++ ts.map (fun _ => .ty) ++ k₂}
     {hr : PWF U K r κ} {hl : ∀ i ∈ r.unks, i < n} {h₁ : Pats n U K pre (k₁ ++ k₀)} {h₂ : Pats n U K post k₂}, (typesA (k₁ := k₁) (k₂ := k₂) ts k₀ r pre post e hr hl h₁ h₂).isSome
   | [], _, _, _, _, _, _, _, _, _, _, _ => rfl
@@ -159,17 +170,24 @@ theorem is_some {ks : List Kind} {w : WTy} {κ : Kind} [κ.NotCon] {Γ : Den} {o
     (isA w Γ own t hΓ hΓl ho ht hl).isSome := by
   unfold isA; exact Ask.congr_some (AskT.next_some (resolve_some w) fun _ _ _ _ _ _ _ _ => Ask.congr_some rfl)
 
+theorem ends_some {w : WTy} {ls₀ : List String} {Γ : Den} {t : Ty} {hΓ : Γ.PW U K} {hΓl : Γ.Low n} {ht : PWF U K t (.row [])} {hl : ∀ i ∈ t.unks, i < n} : (endsA w ls₀ Γ t hΓ hΓl ht hl).isSome := by
+  unfold endsA; split
+  · rfl
+  · split
+    · exact Ask.congr_some (AskT.next_some (strip_some _) fun _ _ _ _ _ _ _ _ => Ask.congr_some is_some)
+    · rfl
+
 theorem fits_some {ks : List Kind} : ∀ (w : WTy) {κ : Kind} [κ.NotCon] {n : Nat} {U : Unks} {Γ : Den} {own : Nat → Ty} {t : Ty} {hΓ : Γ.PW U K} {hΓl : Γ.Low n} {ho : OwnOK n U K ks own} {ht : PWF U K t κ}
     {hl : ∀ i ∈ t.unks, i < n}, (fitsA w Γ own t hΓ hΓl ho ht hl).isSome
   | .int, _, _, _, _, _, _, _, _, _, _, _, _ | .bool, _, _, _, _, _, _, _, _, _, _, _, _ | .own _, _, _, _, _, _, _, _, _, _, _, _, _ | .path _ _, _, _, _, _, _, _, _, _, _, _, _, _
   | .typ _, _, _, _, _, _, _, _, _, _, _, _, _ | .ownA _ _, _, _, _, _, _, _, _, _, _, _, _, _ | .pathA _ _ _, _, _, _, _, _, _, _, _, _, _, _, _
   | .bv _ _, _, _, _, _, _, _, _, _, _, _, _, _ => by unfold fitsA; exact is_some
-  | .nil, _, _, _, _, _, _, _, _, _, _, _, _ => by unfold fitsA; rfl
+  | .nil, _, _, _, _, _, _, _, _, _, _, _, _ | .same _ _, _, _, _, _, _, _, _, _, _, _, _, _ => by unfold fitsA; rfl
   | .rcd r, κ, _, _, _, _, _, _, _, _, _, _, _ => by
     cases κ with
     | con _ => exact absurd (‹Kind.NotCon _›.ne) id
     | row _ => unfold fitsA; rfl
-    | ty => unfold fitsA; exact Ask.congr_some (Ask.expect_some fun _ _ _ _ _ _ _ _ _ _ _ => Ask.congr_some (fits_some r))
+    | ty => unfold fitsA; exact Ask.congr_some (Ask.expect_some fun _ _ _ _ _ _ _ _ _ _ _ => Ask.congr_some (Ask.check_some (fits_some r) fun _ _ _ _ _ => Ask.congr_some ends_some))
   | .arr a b, κ, _, _, _, _, _, _, _, _, _, _, _ => by
     cases κ with
     | con _ => exact absurd (‹Kind.NotCon _›.ne) id
@@ -181,7 +199,7 @@ theorem fits_some {ks : List Kind} : ∀ (w : WTy) {κ : Kind} [κ.NotCon] {n : 
 theorem match_some {s : Sig} {hs : s.WF} {Γ : Den} {hΓ : Γ.PW U K} {hΓl : Γ.Low n} {r : Ty} {hr : PWF U K r (.row [])} {hl : ∀ i ∈ r.unks, i < n} {ck : List Kind} {C : List Ty} {hC : Pats n U K C ck} :
     (matchSig s hs Γ hΓ hΓl r hr hl C hC).isSome := by
   unfold matchSig
-  exact Ask.congr_some (Ask.list_some heads_some fun _ _ _ _ _ _ _ => Ask.congr_some (Ask.check_some (fits_some _) fun _ _ _ _ _ => rfl))
+  exact Ask.congr_some (Ask.list_some heads_some fun _ _ _ _ _ _ _ => Ask.congr_some (Ask.check_some (fits_some _) fun _ _ _ _ _ => Ask.congr_some (Ask.check_some ends_some fun _ _ _ _ _ => rfl)))
 
 theorem mod_some {ls : List String} {d : Den} {hd : d.PW U K} {hl : d.Low n} : (modA ls d hd hl).isSome := by
   cases d with

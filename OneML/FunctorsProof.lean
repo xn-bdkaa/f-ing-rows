@@ -979,7 +979,7 @@ private theorem wf_emp : sEmp.WF := ⟨by decide, by decide, by simp [sEmp, SigF
 private theorem wf_v : sV.WF := ⟨by decide, by decide, by simp [sV, SigF.funLabels], by simp [sV, SigF.sig]⟩
 private theorem wf_mk : sMk.WF := ⟨by decide, by decide, by simp [sMk, sEmp, SigF.funLabels, SigF.sig, Sig.labels, WTy.labels], by simp [sMk, sEmp, SigF.sig]⟩
 private theorem mat_emp {K : List Kind} {Γ : Den} : Typing.mat sEmp K Γ (.sm (.rcd .nil)) (fun _ => .nil) :=
-  typing_intro.2 _ _ _ _ _ ⟨.nil, .nil, .nil, .inl ⟨rfl, rfl⟩, rfl, ⟨.nil, rfl, fun i l h => by simp [sEmp, SigF.sig] at h, trivial, fun ls h => (by cases h)⟩, trivial, fun _ _ => rfl⟩
+  typing_intro.2 _ _ _ _ _ ⟨.nil, .nil, .nil, .inl ⟨rfl, rfl⟩, rfl, ⟨.nil, rfl, fun i l h => by simp [sEmp, SigF.sig] at h, trivial, (fun ls h => (by cases h)), fun _ _ h => (by cases h)⟩, trivial, fun _ _ => rfl⟩
 private theorem body1 {K : List Kind} {Γ : Den} : HasDen (.ext .emp "v" .int) K Γ [] (.sm (.rcd recV)) :=
   has_intro ⟨rfl, .sm (.rcd .nil), .nil, .nil, .sm .int, [], [], emp_ty, .inl ⟨rfl, rfl⟩, trivial, trivial, by simp [Den.labels], has_intro ⟨rfl, rfl⟩, trivial,
     .inl ⟨.int, rfl, .inl ⟨rfl, rfl⟩⟩⟩
@@ -1005,10 +1005,10 @@ theorem higher_ty : HasDen higher [] .nil [] (.sm .int) := by
   refine has_intro (.inr ⟨.fct sMk _ .nil, _, [], [], has_intro ⟨rfl, rfl, wf_mk, P, [], _, hP, hbody⟩, ⟨wf_mk, trivial⟩, harg,
     ⟨trivial, by simp [Den.labels], ⟨wf_emp, trivial⟩, trivial⟩, sMk, _, .nil, rfl, (fun h => by cases h), fun _ => .nil, P, .sm .int, ?_, hP, hbody, rfl⟩)
   -- the argument matches: `mk` can be called and gives `{v : int}`
-  refine typing_intro.2 _ _ _ _ _ ⟨.nil, _, .nil, .inr ⟨rfl, by simp⟩, rfl, ⟨.nil, rfl, fun i l h => by simp [sMk, sEmp, SigF.sig, SigF.at, SigF.wide] at h, trivial, fun ls h => (by cases h)⟩,
+  refine typing_intro.2 _ _ _ _ _ ⟨.nil, _, .nil, .inr ⟨rfl, by simp⟩, rfl, ⟨.nil, rfl, fun i l h => by simp [sMk, sEmp, SigF.sig, SigF.at, SigF.wide] at h, trivial, (fun ls h => (by cases h)), fun _ _ h => (by cases h)⟩,
     ⟨⟨_, .sm (.rcd .nil), [], .sm (.rcd recV), fun _ => .nil, rfl, wf_emp, wf_v, self_emp,
       ⟨sEmp, _, _, rfl, (fun h => by cases h), fun _ => .nil, .sm (.rcd .nil), .sm (.rcd recV), mat_emp, self_emp, body1, rfl⟩, (fun h => by cases h), ?_⟩, trivial⟩, fun _ _ => rfl⟩
-  exact typing_intro.2 _ _ _ _ _ ⟨recV, .nil, recV, .inl ⟨rfl, rfl⟩, rfl, ⟨recV, rfl, fun i l h => by simp [sV, SigF.sig] at h, ⟨⟨.int, rfl, rfl⟩, trivial⟩, fun ls h => (by cases h)⟩,
+  exact typing_intro.2 _ _ _ _ _ ⟨recV, .nil, recV, .inl ⟨rfl, rfl⟩, rfl, ⟨recV, rfl, fun i l h => by simp [sV, SigF.sig] at h, ⟨⟨.int, rfl, rfl⟩, trivial⟩, (fun ls h => (by cases h)), fun _ _ h => (by cases h)⟩,
     trivial, fun _ _ => rfl⟩
 
 end OneML.Principal

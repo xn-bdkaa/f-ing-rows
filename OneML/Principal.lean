@@ -190,6 +190,8 @@ inductive WTy where
   | pathA (x : Nat) (ls : List String) (a : WTy)
   /-- the parameter `i` of the type constructor with `m + 1` parameters that is being written -/
   | bv (m i : Nat)
+  /-- `...x`, at the end of a row: the fields of the module `x` without `ls`, which it has. If the signature of a parameter `x` names `ls`, these are the fields in its rest. -/
+  | same (x : Nat) (ls : List String)
 deriving Repr
 
 namespace WTy
@@ -252,6 +254,10 @@ abbrev Env := List Entry
 /-- A parameter: one type. -/
 def Entry.mono (t : Ty) : Entry := .val (fun _ t' => t' = t) fun _ _ => False
 
+/-- `t` has the fields of the module `x` without `ls`. -/
+def RestIs (K : List Kind) (Γ : Env) (x : Nat) (ls : List String) (t : Ty) : Prop :=
+  ls.Nodup ∧ ∃ S C r, Γ[x]? = some (.val S C) ∧ S K (.rcd r) ∧ (∀ l ∈ ls, (r.look l).isSome) ∧ t = r.without ls
+
 /-- What a written type means. `N`: the constants that it may mention; more than `K` in signatures, which have their own. `p`: the parameters that it may mention, as in `Ty.WF`. -/
 def WTy.Is (K : List Kind) (Γ : Env) (own : Nat → Ty) (w : WTy) (t : Ty) (N : List Kind := K) (p : Option Nat := none) : Prop :=
   match w with
@@ -267,6 +273,7 @@ def WTy.Is (K : List Kind) (Γ : Env) (own : Nat → Ty) (w : WTy) (t : Ty) (N :
   | ownA i a => ∃ t₁, t = (own i).appTy t₁ ∧ (∃ m, (own i).WF N (.con m) ∧ a.Shape m) ∧ t₁.WF N .ty p ∧ a.Is K Γ own t₁ N p
   | pathA x ls a => ∃ S C m b t₁, Γ[x]? = some (.val S C) ∧ C ls (.lam m b) ∧ t = b.inst t₁ ∧ a.Shape m ∧ t₁.WF N .ty p ∧ a.Is K Γ own t₁ N p
   | bv m i => t = .bv m i
+  | same x ls => RestIs K Γ x ls t
 
 /-- As many arguments are meant as are written. -/
 theorem WTy.Is_shape {K N : List Kind} {Γ : Env} {own : Nat → Ty} {p : Option Nat} : ∀ {m : Nat} {w : WTy} {t : Ty}, w.Shape m → w.Is K Γ own t N p → t.Shape m
@@ -277,14 +284,25 @@ theorem WTy.Is_shape {K N : List Kind} {Γ : Env} {own : Nat → Ty} {p : Option
 def WTy.Row (K : List Kind) (Γ : Env) (own : Nat → Ty) (tail : Ty) (w : WTy) (t : Ty) (N : List Kind := K) : Prop :=
   match w with
   | cons l a r => ∃ t₁ t₂, t = t₂.insert l t₁ ∧ a.Is K Γ own t₁ N ∧ r.Row K Γ own tail t₂ N
+  | same x ls => tail = .nil ∧ RestIs K Γ x ls t
   | _ => t = tail
+
+/-- `...x` at the end of a row -/
+def WTy.same? : WTy → Option (Nat × List String)
+  | cons _ _ r => r.same?
+  | same x ls => some (x, ls)
+  | _ => none
+
+/-- If the written row ends in `...x`, then `t` has exactly these fields beside `ls₀`. No field may be dropped here: a row that ends in an unknown rest could have any others, and then there is no best type. -/
+def WTy.Ends (K : List Kind) (Γ : Env) (w : WTy) (ls₀ : List String) (t : Ty) : Prop :=
+  ∀ x ls, w.same? = some (x, ls) → ls₀.Nodup ∧ RestIs K Γ x ls (t.without ls₀)
 
 /-- A type fits a written type (rule A): fields may be dropped in records and in results, not in what a function takes, and not where the
 signature has a name for a type. For a row: it has the fields. -/
 def WTy.Fits (K : List Kind) (Γ : Env) (own : Nat → Ty) : WTy → Ty → Prop
   | arr a b, t => ∃ t₁ t₂, t = .arr t₁ t₂ ∧ a.Is K Γ own t₁ ∧ b.Fits K Γ own t₂
-  | rcd r, t => ∃ t₁, t = .rcd t₁ ∧ r.Fits K Γ own t₁
-  | nil, _ => True
+  | rcd r, t => ∃ t₁, t = .rcd t₁ ∧ r.Fits K Γ own t₁ ∧ r.Ends K Γ r.labels t₁
+  | nil, _ | same _ _, _ => True
   | cons l a r, t => (∃ t₁, t.look l = some t₁ ∧ a.Fits K Γ own t₁) ∧ r.Fits K Γ own t
   | w, t => w.Is K Γ own t
 
@@ -314,7 +332,7 @@ def Self (s : Sig) (K : List Kind) (Γ : Env) (own : Nat → Ty) (t : Ty) (N : L
 labels that the rest is said to lack. -/
 def Match (s : Sig) (K : List Kind) (Γ : Env) (t : Ty) (own : Nat → Ty) : Prop :=
   ∃ r, t = .rcd r ∧ (∀ i l, s.types[i]? = some l → r.look l = some (.typ (own i))) ∧ s.fields.Fits K Γ own r ∧
-    (∀ ls, s.rest = some ls → own s.types.length = r.without s.labels ∧ (r.without s.labels).WF K (.row (s.labels ++ ls)))
+    (∀ ls, s.rest = some ls → own s.types.length = r.without s.labels ∧ (r.without s.labels).WF K (.row (s.labels ++ ls))) ∧ s.fields.Ends K Γ s.labels r
 
 /-- Nothing beyond the abstract types -/
 def Cut (s : Sig) (own : Nat → Ty) : Prop := ∀ j, s.kinds.length ≤ j → own j = .nil
@@ -432,7 +450,7 @@ private theorem bodyDB_ty {K : List Kind} {Γ : Env} {a : Ty} (h : a.WF (K ++ [.
       · exact ⟨rfl, .nil, .typ .int, [], [], rfl, ⟨rfl, rfl⟩, trivial, ⟨rfl, .int, rfl, rfl, trivial⟩, trivial⟩
       · exact ⟨by decide, trivial, trivial, trivial⟩
     · exact ⟨by simp, trivial, ⟨by decide, trivial, trivial, trivial⟩, lt_tv⟩
-    · refine ⟨_, rfl, ?_, ⟨⟨.int, by simp [Ty.look], rfl⟩, trivial⟩, fun ls h => by cases h⟩
+    · refine ⟨_, rfl, ?_, ⟨⟨.int, by simp [Ty.look], rfl⟩, trivial⟩, (fun ls h => by cases h), fun _ _ h => by cases h⟩
       intro i l h
       cases i with
       | zero => simp only [sigT, List.getElem?_cons_zero, Option.some.injEq] at h; subst h; simp [Ty.look]
@@ -454,7 +472,7 @@ theorem dreyerBlume_ty : HasTy dreyerBlume [] [] [.ty] (.con 0) := by
   refine ⟨by decide, ⟨_, _, .rcd .nil, self _ _ _, trivial, bodyDB_ty (a := .int) trivial⟩, ?_⟩
   refine ⟨[.ty], tyDB 0 (.con 0), [], rfl, ?_, ?_⟩
   · refine ⟨_, _, _, rfl, .rcd .nil, fun _ => .nil, [], tyDB 0 (.con 0), ⟨rfl, rfl⟩, trivial, ?_, ⟨.rcd .nil, self _ _ _, trivial, bodyDB_ty new⟩, ?_⟩
-    · exact ⟨⟨.nil, rfl, fun i l h => by simp at h, trivial, fun ls h => by cases h⟩, fun _ _ => rfl⟩
+    · exact ⟨⟨.nil, rfl, fun i l h => by simp at h, trivial, (fun ls h => by cases h), fun _ _ h => by cases h⟩, fun _ _ => rfl⟩
     · simp [tyDB, tyM, Ty.subst, fill, Ty.insert, lt_tv, lt_Mf, Sig.kinds]
   · refine ⟨rfl, .con 0, [], [], ?_, ⟨new, new⟩, ?_⟩
     · exact ⟨rfl, _, [], ⟨rfl, _, _, rfl, rfl⟩, wR, by simp [Ty.look]⟩

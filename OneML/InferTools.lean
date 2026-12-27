@@ -485,7 +485,7 @@ theorem Is_own {K : List Kind} {Γ : Env} {own own' : Nat → Ty} : ∀ {w : WTy
   | .cons _ _ _, _, _, _, h, ⟨t₁, t₂, e, h₁, h₂⟩ => ⟨t₁, t₂, e, Is_own (fun i hi => h i (List.mem_append_left _ hi)) h₁, Is_own (fun i hi => h i (List.mem_append_right _ hi)) h₂⟩
   | .ownA i _, _, _, _, h, ⟨u, e, hc, hw, h₁⟩ => ⟨u, by rw [← h i List.mem_cons_self]; exact e, by rw [← h i List.mem_cons_self]; exact hc, hw, Is_own (fun j hj => h j (List.mem_cons_of_mem _ hj)) h₁⟩
   | .pathA _ _ a, _, _, _, h, ⟨S, C, m, b, u, h₁, h₂, e, hs, hw, h₃⟩ => ⟨S, C, m, b, u, h₁, h₂, e, hs, hw, Is_own (w := a) h h₃⟩
-  | .int, _, _, _, _, h | .bool, _, _, _, _, h | .nil, _, _, _, _, h | .path _ _, _, _, _, _, h | .bv _ _, _, _, _, _, h => h
+  | .int, _, _, _, _, h | .bool, _, _, _, _, h | .nil, _, _, _, _, h | .same _ _, _, _, _, _, h | .path _ _, _, _, _, _, h | .bv _ _, _, _, _, _, h => h
 
 /-- A well-kinded type with unknowns below `n`. A type constructor is always known, though it may mention unknowns. -/
 structure Pat (n : Nat) (U : Unks) (K : List Kind) (t : Ty) (κ : Kind) : Prop where
@@ -580,7 +580,73 @@ def AskT.open {n : Nat} {U : Unks} {K : List Kind} {κ : Kind} {o : Option Nat} 
 instance WTy.decShape : ∀ (m : Nat) (w : WTy), Decidable (w.Shape m)
   | 0, _ => .isTrue trivial
   | m + 1, .arr _ b => decShape m b
-  | _ + 1, .int | _ + 1, .bool | _ + 1, .own _ | _ + 1, .path _ _ | _ + 1, .typ _ | _ + 1, .rcd _ | _ + 1, .nil | _ + 1, .cons _ _ _ | _ + 1, .ownA _ _ | _ + 1, .pathA _ _ _ | _ + 1, .bv _ _ => .isFalse id
+  | _ + 1, .int | _ + 1, .bool | _ + 1, .own _ | _ + 1, .path _ _ | _ + 1, .typ _ | _ + 1, .rcd _ | _ + 1, .nil | _ + 1, .cons _ _ _ | _ + 1, .ownA _ _ | _ + 1, .pathA _ _ _ | _ + 1, .bv _ _ | _ + 1, .same _ _ => .isFalse id
+
+/-- What is left of a row without `ls`, which it must have; and it must be of kind `κs`. -/
+def stripA {K : List Kind} (κs : List String) : (ls : List String) → {n : Nat} → {U : Unks} → (prev : List String) → (r : Ty) → ls.Nodup → PWF U K r (.row prev) → (∀ i ∈ r.unks, i < n) →
+    AskT n U K (.row κs) fun θ ρ => (∀ l ∈ ls, ((r.fillIn θ).look l).isSome) ∧ ρ = (r.fillIn θ).without ls
+  | [], n, U, prev, r, _, hr, hlr =>
+    Ask.congr (P := fun θ d => ∃ a b : Ty, a.WF K (.row κs) ∧ b.WF K .ty ∧ r.fillIn θ = a ∧ d = .sm a)
+      (fun θ d _ => ⟨fun ⟨a, _, ha, _, h, e⟩ => ⟨a, e, ha, by simp, by rw [without_nil, h]⟩, fun ⟨t, e, ht, _, h⟩ => ⟨t, .int, ht, trivial, by rw [h, without_nil], e⟩⟩) <|
+    .expect (P₂ := fun _ a _ d => d = .sm a) K K (.row []) (.row κs) .ty r (fun a _ => a) (fun a _ => a) (hr.mono_row (by simp)) hlr (fun _ _ _ h _ => h.mono_row (by simp))
+      (fun _ _ _ h => .inl h) (fun _ _ _ => rfl) (fun _ _ _ _ _ _ h => h) fun n' U' S a b _ _ ha _ hla _ => .pure (.sm a) ⟨a, rfl, ha⟩ hla fun _ _ _ => Iff.rfl
+  | l :: ls, n, U, prev, r, hn, hr, hlr =>
+    if h : l ∈ prev then .no fun θ hθ t _ ⟨h', _⟩ => by have := h' l List.mem_cons_self; rw [look_of_WF (fillIn_WF hθ hr) h] at this; cases this else
+    Ask.congr (P := fun θ d => ∃ a r' : Ty, a.WF K .ty ∧ r'.WF K (.row (l :: prev)) ∧ r.fillIn θ = r'.insert l a ∧
+        ∃ ρ, d = .sm ρ ∧ ρ.WF K (.row κs) ∧ (∀ l ∈ ls, (r'.look l).isSome) ∧ ρ = r'.without ls)
+      (fun θ d hθ => by
+        have hn' := List.nodup_cons.mp hn
+        have key : ∀ (a r' : Ty), r'.WF K (.row (l :: prev)) → r.fillIn θ = r'.insert l a → (r.fillIn θ).without (l :: ls) = r'.without ls ∧ ∀ m ∈ ls, (r.fillIn θ).look m = r'.look m := fun a r' hr' e =>
+          ⟨by rw [show l :: ls = [l] ++ ls from rfl, ← without_without, e, without_insert (look_of_WF hr' List.mem_cons_self)],
+            fun m hm => by rw [e]; exact look_insert_ne (by rintro rfl; exact hn'.1 hm) a r'⟩
+        constructor
+        · rintro ⟨a, r', ha, hr', e, ρ, e', hρ, h₁, h₂⟩
+          have k := key a r' hr' e
+          refine ⟨ρ, e', hρ, fun m hm => ?_, by rw [k.1]; exact h₂⟩
+          rcases List.mem_cons.mp hm with rfl | hm
+          · rw [e, look_insert (look_of_WF hr' List.mem_cons_self)]; rfl
+          · rw [k.2 m hm]; exact h₁ m hm
+        · rintro ⟨ρ, e', hρ, h₁, h₂⟩
+          obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp (h₁ l List.mem_cons_self)
+          have hw := WF_look (fillIn_WF hθ hr) ha
+          have e := (insert_look_without (fillIn_WF hθ hr) ha).symm
+          have k := key a _ hw.2.2 e
+          exact ⟨a, _, hw.2.1, hw.2.2, e, ρ, e', hρ, fun m hm => by rw [← k.2 m hm]; exact h₁ m (List.mem_cons_of_mem _ hm), by rw [← k.1]; exact h₂⟩) <|
+    .expect (P₂ := fun _ _ r' d => ∃ ρ : Ty, d = .sm ρ ∧ ρ.WF K (.row κs) ∧ (∀ l ∈ ls, (r'.look l).isSome) ∧ ρ = r'.without ls) K K (.row prev) .ty (.row (l :: prev)) r
+      (fun a r' => .cons l a r') (fun a r' => r'.insert l a) hr hlr (fun _ _ _ ha hr' => ⟨h, ha, hr'⟩) (fun _ _ _ h => List.mem_append.mp h) (fun _ _ _ => rfl) (fun _ _ _ _ _ _ h => h)
+      fun n' U' S a r' _ _ _ hr' _ hlr' => stripA κs ls (l :: prev) r' (List.nodup_cons.mp hn).2 hr' hlr'
+
+
+/-- The fields of the module `x` without `ls` -/
+def restA {K₀ K : List Kind} (hK : K₀ <+: K) (x : Nat) (ls κs : List String) {n : Nat} {U : Unks} (Γ : Den) (hΓ : Γ.PW U K₀) (hΓl : Γ.Low n) : AskT n U K (.row κs) fun θ t => RestIs K₀ (envOf (Γ.fillIn θ)) x ls t :=
+  if hn : ls.Nodup then
+    match he : (Γ.get x).bind Den.view with
+    | none => .no fun θ _ t _ ⟨_, S, C, u, h₁, h₂, _⟩ => by
+        have := env_iff.mp ⟨S, C, h₁, h₂⟩
+        rw [get_fill] at this
+        cases hx : Γ.get x with
+        | none => rw [hx] at this; cases this
+        | some E =>
+          rw [hx] at this he
+          simp only [Option.map_some, Option.bind_some] at this he
+          rw [view_fill, he] at this; cases this
+    | some u =>
+      have hu : PWF U K₀ u .ty ∧ ∀ i ∈ u.unks, i < n := by
+        obtain ⟨E, h₁, h₂⟩ := Option.bind_eq_some_iff.mp he; exact view_PW (get_PW hΓ h₁) (get_low hΓl h₁) h₂
+      have hq : ∀ θ t, RestIs K₀ (envOf (Γ.fillIn θ)) x ls t ↔ ∃ r, u.fillIn θ = .rcd r ∧ (∀ l ∈ ls, (r.look l).isSome) ∧ t = r.without ls := fun θ t => by
+        obtain ⟨E, h₁, h₂⟩ := Option.bind_eq_some_iff.mp he
+        have hv : ((Γ.fillIn θ).get x).bind Den.view = some (u.fillIn θ) := by rw [get_fill, h₁]; simp [view_fill, h₂]
+        constructor
+        · rintro ⟨_, S, C, r, h₃, h₄, h₅⟩
+          rw [env_iff.mp ⟨S, C, h₃, h₄⟩] at hv; exact ⟨r, (Option.some.inj hv).symm, h₅⟩
+        · rintro ⟨r, e, h⟩; obtain ⟨S, C, h₃, h₄⟩ := (env_iff (K := K₀)).mpr hv; exact ⟨hn, S, C, r, h₃, by rw [← e]; exact h₄, h⟩
+      Ask.congr (P := fun θ d => ∃ a b : Ty, a.WF K (.row []) ∧ b.WF K .ty ∧ u.fillIn θ = .rcd a ∧ ∃ t : Ty, d = .sm t ∧ t.WF K (.row κs) ∧ (∀ l ∈ ls, (a.look l).isSome) ∧ t = a.without ls)
+        (fun θ d hθ => ⟨fun ⟨a, _, _, _, e, t, e', hw, h⟩ => ⟨t, e', hw, (hq θ t).mpr ⟨a, e, h⟩⟩, fun ⟨t, e', hw, h⟩ => by
+          obtain ⟨a, e, h⟩ := (hq θ t).mp h
+          exact ⟨a, .int, by have := fillIn_WF hθ (hu.1.of_prefix hK); rw [e] at this; exact this, trivial, e, t, e', hw, h⟩⟩) <|
+      .expect (P₂ := fun _ a _ d => ∃ t : Ty, d = .sm t ∧ t.WF K (.row κs) ∧ (∀ l ∈ ls, (a.look l).isSome) ∧ t = a.without ls) K K .ty (.row []) .ty u (fun a _ => .rcd a) (fun a _ => .rcd a) (hu.1.of_prefix hK) hu.2
+        (fun _ _ _ h _ => h) (fun _ _ _ h => .inl h) (fun _ _ _ => rfl) (fun _ _ _ _ _ _ h => h) fun n' U' S a b _ _ ha _ hla _ => stripA κs ls [] a hn ha hla
+  else .no fun _ _ _ _ h => hn h.1
 
 /-- What a written type means, where the parameters `o` of a constructor may be mentioned -/
 def resolveO {K₀ K ks : List Kind} (hK : K₀ <+: K) {o : Option Nat} : (w : WTy) → (κ : Kind) → {n : Nat} → {U : Unks} → (Γ : Den) → (own : Nat → Ty) → Γ.PW U K₀ → Γ.Low n → OwnOK n U K ks own →
@@ -643,6 +709,13 @@ def resolveO {K₀ K ks : List Kind} (hK : K₀ <+: K) {o : Option Nat} : (w : W
       | .ty => .open (fun θ hθ t _ h => hc θ hθ t h) <| (follow_ask (K := K) ls u (hu.1.of_prefix hK) hu.2).congr fun θ d _ => exists_congr fun t => and_congr Iff.rfl (and_congr Iff.rfl (hq θ t).symm)
       | .row _ => .no fun θ hθ t hw h => not_both₂ (hc θ hθ t h).relax hw
       | .con _ => .no fun θ hθ t hw h => Kind.noConfusion (not_con (hw.tighten (hc θ hθ t h).not_uses) (hc θ hθ t h))
+  | .same x ls, κ, n, U, Γ, own, hΓ, hΓl, _ =>
+    have hc : ∀ θ, Sol U θ → ∀ t, RestIs K₀ (envOf (Γ.fillIn θ)) x ls t → t.WF K (.row []) := fun θ hθ t ⟨hn, S, C, r, h₁, h₂, h₃, e⟩ => by
+      rw [e]; exact WF_prefix hK (WF_without ls hn (show r.WF K₀ (.row []) from envOf_WF (Den.fill_WF hθ hΓ) h₁ h₂) h₃)
+    match κ with
+    | .row κs => .open (fun θ hθ t hw h => hw.tighten (hc θ hθ t h).not_uses) (restA hK x ls κs Γ hΓ hΓl)
+    | .ty => .no fun θ hθ t hw h => not_both₂ hw (hc θ hθ t h).relax
+    | .con _ => .no fun θ hθ t hw h => Kind.noConfusion (not_con (hw.tighten (hc θ hθ t h).not_uses) (hc θ hθ t h))
   | .bv m i, .ty, _, _, _, _, _, _, _ =>
     if h : o = some m ∧ i ≤ m then .known (.bv m i) h (by simp [Ty.unks]) fun _ _ _ _ => Iff.rfl
     else .no fun _ _ t hw h' => by rw [show t = _ from h'] at hw; exact h hw
