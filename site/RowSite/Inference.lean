@@ -90,8 +90,8 @@ Our copy of the 1ML prototype has its own inference for a larger language. It is
 :::
 
 :::claim "open" "The rest of 1ML"
-Pure functors, polymorphic values in signatures, recursive types and sums are not covered. Type constructors are, with one
-parameter. An inferred type cannot
+Pure functors, recursive types and sums are not covered. Type constructors are, with one parameter, and so are
+polymorphic values in signatures, such as `id : 'a => a -> a`; a rest holds only an instance of them. An inferred type cannot
 contain a functor. Rests stand for ordinary fields, not for functors.
 :::
 

@@ -1,13 +1,13 @@
 # Can inference cover all of 1ML?
 
 *2026-12-27. Status of the proofs: at the end. Question: the theorem of [`inference-paper.md`](inference-paper.md) is for a smaller language than 1ML. Does it survive the missing features, or do they need more rules?
-Apart from type constructors (last section), nothing here is proved. Tools: programs for the prototype (`1ml/rows/parity.txt`), and a brute-force search on a small model (`inference/parity.py`).*
+What is proved is in the last section; the rest is not. Tools: programs for the prototype (`1ml/rows/parity.txt`), and a brute-force search on a small model (`inference/parity.py`).*
 
 ## Answer so far
 
 | Feature | Does the theorem survive? | Evidence |
 |---|---|---|
-| Polymorphic values in signatures | **Not without a new rule**, G below | a counterexample; with rule G, none in the search |
+| Polymorphic values in signatures | **Not without a new rule**, G below | a counterexample; with rule G proved in Lean, but not yet for rests that hold them (last section) |
 | Type constructors, abstract or not | **yes**, no new rule | proved in Lean, with one parameter (last section) |
 | Pure functors | seems so | a dozen programs only, not in the model |
 | Purity of functions | seems so, if a rest keeps purity as it is | programs; the prototype does it differently (below) |
@@ -90,3 +90,16 @@ Points that came up:
 * *Signatures under replacement* (`stable_signature`, `right_once`) do **not** hold with hidden constructors, and are now stated for scopes without them. If a body needs `t 'a = t int`, then `'a` is `int` as long as `t` is hidden. If a call of an outer functor makes `t` a constructor that ignores its parameter,
   `type t a = bool`, then `'a` can be anything, and the inner functor has more types than its signature says. Best types still exist, since a call types the body again; only the short cut is lost. `inferFast` does not take it in such scopes.
 * *A constructor is known once its module is known.* So a constructor is never an unknown for the solver, and unification stays first-order. This is what makes constructors harmless for inference.
+
+**Polymorphic fields with rule G (done, except in rests).** `{include e; val l = v}` makes a field that stands for the value `v`. The value is typed again at each use, as for names bound by `let`. Signatures may ask for `l : 'a₁ … 'aₙ => t`; a module matches if its field has type `t` for new constants `'aᵢ`.
+Where a small type is needed, `low e` takes an instance of each polymorphic field. A signature with a small field `l : int -> int` takes an instance by itself. Principal types, safety (also with a store), the algorithm and its termination are proved with these.
+Programs: `OneML/ExamplesPrincipal.lean`, section "Polymorphic fields". With type constructors this gives abstract types as ML programs use them: `{type t a; mk : 'a => a -> t a; un : 'a => t a -> a}`.
+
+How the core language is meant to be used: `l = v` in a program is `val l = v` if `v` is a value (rule G), and `low` is put in the body of a function, its argument, and `ref`. In Lean both are written.
+
+What is left out:
+
+* *Rests.* A rest is a row of small types, so it holds one instance of a polymorphic field that is left over. Program 6 is therefore not a program of the Lean language yet; the counterexample and the search are the evidence that rule G is needed there. The plan: a rest may be declared large. The body of a functor is checked
+  with a large rest that is not known, and a call types it with the fields that are there. To prove: a body that is typed for an unknown large rest is typed for each one.
+* The type of a polymorphic field in a signature is a small type, and a type field inside a polymorphic field cannot be reached by a path.
+* The theorems on signatures of whole programs in later scopes (`program_signature`) are for programs without polymorphic fields in signatures.
