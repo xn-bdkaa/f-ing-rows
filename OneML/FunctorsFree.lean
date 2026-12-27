@@ -481,6 +481,63 @@ theorem fills_iff {K K₂ ps ns : List Kind} {us : List Use} {r f : Nat → Ty} 
   · exact h j _ _ (by rw [get, hj]; rfl)
 
 open Classical in
+/-- `stable_signature` in the form of `Right`, together with a body type for the most general choice of the unknowns -/
+theorem right_signature {K : List Kind} {s : SigF} {e : ExpF} {Γ : Den} (hs : s.WF) (hΓ : Γ.WF K) (h₀ : ∃ ns b, Body s e Γ K ns b) :
+    ∃ us news D, (∀ κ t, Known.is κ t ∈ us → t.WF K κ) ∧ Right K s e Γ us news D ∧ D.Cs (· < (s.kinds ++ news).length) ∧
+      ∃ r₀, Repl K (us.map Known.kind) r₀ ∧ Body s e (Γ.subst r₀) (us.map Known.kind) news (at_ us.length D (gen 0 us.length)) := by
+  obtain ⟨σ, hinj, hlt, hcs, hσ⟩ := stable_signature hs hΓ h₀
+  let us := σ.us.map (Use.toKnown K)
+  let cs := us.map Known.kind
+  let c := us.length
+  have hc : cs.length = c := by simp [cs, c]
+  have hcu : c = σ.us.length := by simp [c, us]
+  have hR : Right K s e Γ us σ.news σ.res := fun K₂ r hr ns b => by
+    rw [hσ K₂ r hr ns b]
+    constructor
+    · rintro ⟨rfl, f, hf, rfl⟩; exact ⟨rfl, f, fills_iff.mp hf, rfl⟩
+    · rintro ⟨rfl, f, hf, rfl⟩; exact ⟨rfl, f, fills_iff.mpr hf, rfl⟩
+  have hget : ∀ (j : Nat) u, σ.us[j]? = some u → cs[j]? = some (Use.toKnown K u).kind := fun j u hj => by simp only [cs, us, List.getElem?_map, hj, Option.map_some]
+  -- the most general choice
+  let r₀ : Nat → Ty := fun i => if h : ∃ j : Nat, σ.us[j]? = some (Use.known i) then .con h.choose else match K[i]? with | some .ty => .int | _ => .nil
+  have hr₀ : Repl K cs r₀ := fun i k hi => by
+    simp only [r₀]; split
+    · next h => refine con_WF ?_; rw [hget _ _ h.choose_spec]; simp [Use.toKnown, Known.kind, hi]
+    · rw [hi]; cases k <;> trivial
+  have hf₀ : Fills σ.us r₀ cs s.kinds σ.news (gen 0 c) := by
+    refine ⟨fun j i hj => ?_, fun j n κ hj => ?_, fun j hj => by simp [gen, hcu]; omega⟩
+    · have hjl := (List.getElem?_eq_some_iff.mp hj).1
+      have h : ∃ j : Nat, σ.us[j]? = some (Use.known i) := ⟨j, hj⟩
+      simp only [r₀, h, dite_true, gen, show j < c by omega, ite_true]
+      rw [hinj _ _ _ hj h.choose_spec, Nat.zero_add]
+    · have hjl := (List.getElem?_eq_some_iff.mp hj).1
+      simp only [gen, show j < c by omega, ite_true, Nat.zero_add]
+      refine ⟨((con_WF (hget _ _ hj)).weaken _).weaken _, ?_⟩
+      show j < _; omega
+  have hbody : Body s e (Γ.subst r₀) cs σ.news (at_ c σ.res (gen 0 c)) := (hσ cs r₀ hr₀ _ _).mpr ⟨rfl, _, hf₀, by rw [hc]⟩
+  refine ⟨us, σ.news, σ.res, fun κ t ht => ?_, hR, hcs, r₀, hr₀, hbody⟩
+  obtain ⟨u, hu, e⟩ := List.mem_map.mp ht
+  cases u with
+  | opn _ _ => cases e
+  | known i =>
+    cases e
+    obtain ⟨j, hj⟩ := List.getElem?_of_mem hu
+    rw [List.getElem?_eq_getElem (hlt j i hj)]
+    exact con_WF (List.getElem?_eq_getElem (hlt j i hj))
+
+/-- The unknowns move behind the other constants. -/
+theorem gen_repl (ps news : List Kind) (us : List Known) :
+    Repl (us.map Known.kind ++ ps ++ news) (genK ps news us) (ren (toDef 0 us.length (ps ++ news).length)) := by
+  have := toDef_repl (K := []) (ms := us.map Known.kind) (ps := ps) (n := news)
+  simpa [genK] using this
+
+theorem gen_WF {K : List Kind} {s : SigF} {e : ExpF} {Γ : Den} {us : List Known} {news : List Kind} {D : Den} (hΓ : Γ.WF K) (hc : D.Cs (· < (s.kinds ++ news).length))
+    (h : ∃ r₀, Repl K (us.map Known.kind) r₀ ∧ Body s e (Γ.subst r₀) (us.map Known.kind) news (at_ us.length D (gen 0 us.length))) :
+    (D.fillIn (gen (s.kinds ++ news).length us.length)).WF (genK s.kinds news us) := by
+  obtain ⟨r₀, hr₀, hb⟩ := h
+  have hwb := hb.wf (Den.subst_WF hr₀ hΓ)
+  have := Den.subst_WF (gen_repl s.kinds news us) hwb
+  rwa [Den.gen_move hwb hc] at this
+
 /-- **Signatures without definitions.** If all functors inside can be called, there is a description without definitions, also for functors that return functors. -/
 theorem free_signature {K : List Kind} {d : Den} (h : Live K d) : d.WF K → ∃ D, Rep K d D := by
   induction h with
@@ -490,59 +547,19 @@ theorem free_signature {K : List Kind} {d : Den} (h : Live K d) : d.WF K → ∃
   | field l _ _ ih ih' => intro h; obtain ⟨_, h₁⟩ := ih h.2.1; obtain ⟨_, h₂⟩ := ih' h.2.2; exact ⟨_, .field l h₁ h₂⟩
   | @fct K s e Γ h₀ _ ih =>
     intro hw
-    obtain ⟨σ, hinj, hlt, hcs, hσ⟩ := stable_signature hw.1 hw.2 h₀
-    let us := σ.us.map (Use.toKnown K)
-    let cs := us.map Known.kind
-    let c := us.length
-    have hc : cs.length = c := by simp [cs, c]
-    have hcu : c = σ.us.length := by simp [c, us]
-    have hR : Right K s e Γ us σ.news σ.res := fun K₂ r hr ns b => by
-      rw [hσ K₂ r hr ns b]
-      constructor
-      · rintro ⟨rfl, f, hf, rfl⟩; exact ⟨rfl, f, fills_iff.mp hf, rfl⟩
-      · rintro ⟨rfl, f, hf, rfl⟩; exact ⟨rfl, f, fills_iff.mpr hf, rfl⟩
-    have hget : ∀ (j : Nat) u, σ.us[j]? = some u → cs[j]? = some (Use.toKnown K u).kind := fun j u hj => by simp only [cs, us, List.getElem?_map, hj, Option.map_some]
-    -- the most general choice
-    let r₀ : Nat → Ty := fun i => if h : ∃ j : Nat, σ.us[j]? = some (Use.known i) then .con h.choose else match K[i]? with | some .ty => .int | _ => .nil
-    have hr₀ : Repl K cs r₀ := fun i k hi => by
-      simp only [r₀]; split
-      · next h => refine con_WF ?_; rw [hget _ _ h.choose_spec]; simp [Use.toKnown, Known.kind, hi]
-      · rw [hi]; cases k <;> trivial
-    have hf₀ : Fills σ.us r₀ cs s.kinds σ.news (gen 0 c) := by
-      refine ⟨fun j i hj => ?_, fun j n κ hj => ?_, fun j hj => by simp [gen, hcu]; omega⟩
-      · have hjl := (List.getElem?_eq_some_iff.mp hj).1
-        have h : ∃ j : Nat, σ.us[j]? = some (Use.known i) := ⟨j, hj⟩
-        simp only [r₀, h, dite_true, gen, show j < c by omega, ite_true]
-        rw [hinj _ _ _ hj h.choose_spec, Nat.zero_add]
-      · have hjl := (List.getElem?_eq_some_iff.mp hj).1
-        simp only [gen, show j < c by omega, ite_true, Nat.zero_add]
-        refine ⟨((con_WF (hget _ _ hj)).weaken _).weaken _, ?_⟩
-        show j < _; omega
-    have hbody : Body s e (Γ.subst r₀) cs σ.news (at_ c σ.res (gen 0 c)) := (hσ cs r₀ hr₀ _ _).mpr ⟨rfl, _, hf₀, by rw [hc]⟩
-    have hΓ₀ : (Γ.subst r₀).WF cs := Den.subst_WF hr₀ hw.2
-    have hwb := hbody.wf hΓ₀
-    obtain ⟨D, hD⟩ := ih cs r₀ hr₀ _ _ hbody hwb
-    -- move the unknowns behind the other constants
-    have hmove : Repl (cs ++ s.kinds ++ σ.news) (genK s.kinds σ.news us) (ren (toDef 0 c (s.kinds ++ σ.news).length)) := by
-      have := toDef_repl (K := []) (ms := cs) (ps := s.kinds) (n := σ.news)
-      simpa [genK, hc] using this
-    have hD' := hD.subst hmove hwb
-    have hwg := Den.subst_WF hmove hwb
-    rw [Den.gen_move hwb hcs] at hD' hwg
-    have hlen : (genK s.kinds σ.news us).length = (s.kinds ++ σ.news).length + c := by simp [genK, c]; omega
+    obtain ⟨us, news, D₀, hu, hR, hcs, hgen⟩ := right_signature hw.1 hw.2 h₀
+    have hwg := gen_WF hw.2 hcs hgen
+    obtain ⟨r₀, hr₀, hbody⟩ := hgen
+    have hwb := hbody.wf (Den.subst_WF hr₀ hw.2)
+    obtain ⟨D, hD⟩ := ih _ r₀ hr₀ _ _ hbody hwb
+    have hD' := hD.subst (gen_repl s.kinds news us) hwb
+    rw [Den.gen_move hwb hcs] at hD'
+    have hlen : (genK s.kinds news us).length = (s.kinds ++ news).length + us.length := by simp [genK]; omega
     have hwD := hD'.wf hwg
-    let res := (D.map (Ty.subst (ren (toDef 0 c (s.kinds ++ σ.news).length)))).map (Ty.abs (s.kinds ++ σ.news).length)
-    have hres : res.map (fillIn (gen (s.kinds ++ σ.news).length c)) = D.map (Ty.subst (ren (toDef 0 c (s.kinds ++ σ.news).length))) := by
+    let res := (D.map (Ty.subst (ren (toDef 0 us.length (s.kinds ++ news).length)))).map (Ty.abs (s.kinds ++ news).length)
+    have hres : res.map (fillIn (gen (s.kinds ++ news).length us.length)) = D.map (Ty.subst (ren (toDef 0 us.length (s.kinds ++ news).length))) := by
       simp only [res]; rw [DenS.map_map (Ty.abs _)]; exact DenS.map_id (fun t κ h => Ty.abs_gen hlen h) hwD
-    refine ⟨_, .fct (us := us) (res := res) (fun κ t ht => ?_) hR hcs (DenS.all_map (P := fun t κ => t.WF _ κ) (fun t κ _ => Ty.abs_cs _ t) hwD) hwg (by rw [hres]; exact hD')⟩
-    obtain ⟨u, hu, e⟩ := List.mem_map.mp ht
-    cases u with
-    | opn _ _ => cases e
-    | known i =>
-      cases e
-      obtain ⟨j, hj⟩ := List.getElem?_of_mem hu
-      rw [List.getElem?_eq_getElem (hlt j i hj)]
-      exact con_WF (List.getElem?_eq_getElem (hlt j i hj))
+    exact ⟨_, .fct (us := us) (res := res) hu hR hcs (DenS.all_map (P := fun t κ => t.WF _ κ) (fun t κ _ => Ty.abs_cs _ t) hwD) hwg (by rw [hres]; exact hD')⟩
 
 /-! ## Programs whose signatures have no functor fields -/
 

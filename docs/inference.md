@@ -171,6 +171,8 @@ lines) show that a signature can take the place of the definition:
 
 * `stable_signature`: one signature is right under *every replacement* of the types in scope. The overlay is over all pairs of a replacement by closed types and a type of the body. (Overlaying with one fresh type for each difference is not enough: it forgets which of the new types an open type may mention.)
 * `free_signature`: everything that a program stands for has a description without programs in it (`DenS`, `Rep`), if its functors can be called (`Live`). `program_signature`: this is so for programs whose signatures have no functor fields.
+* `right_once` (`OneML/FunctorsOnce.lean`, about 360 lines): *any* signature that is right where the functor is defined is right in every later scope and under every replacement. So a body can be typed once. The core is `scheme_le`, a fact about schemes only: an inclusion of instances in one scope
+  holds in all scopes. The delicate part is scopes of open types; it is shown with an instance that mentions a constant that the other scheme's open type may not mention.
 * `Rep.call`: calls by such a signature give what typing the body again gives, described in the same way. `Rep.subst`: descriptions stay right under replacements.
 
 What is still missing:
@@ -250,8 +252,11 @@ The answer is in signatures with abstract types and rests, and functors that mak
 Not obtained: Russo, *First-class structures for Standard ML* (2000). Not searched: theses after 2020, other than Blaudeau's.
 
 ## Next
-1. A type system with signatures only, for whole programs; signatures with functor fields.
-2. Read Tofte 1994 (*principal signatures*, another notion) and Gelain et al. 2015 in full.
+1. An algorithm that types a functor's body once and uses its signature at calls. `right_once` says that this is right; the work is in unknowns of the surrounding scope that are still open when the functor is defined (they are replaced later, which the theorem covers).
+2. A type system with signatures only, for whole programs. It would not accept exactly the same programs: a functor stands for its definition now, so a type that only its *definition* uses must be in scope wherever the functor is. Example: a functor from an inner `let`, called by another functor that is taken out of a module. A system with
+   signatures would accept this (by inspection, not proved).
+3. Signatures with functor fields.
+4. Read Tofte 1994 (*principal signatures*, another notion) and Gelain et al. 2015 in full.
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.

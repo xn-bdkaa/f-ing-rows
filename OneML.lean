@@ -49,3 +49,4 @@ import OneML.InferStops
 import OneML.ExamplesPrincipal
 import OneML.FunctorsStable
 import OneML.FunctorsFree
+import OneML.FunctorsOnce
