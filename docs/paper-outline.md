@@ -14,7 +14,7 @@ terminate.
 2. *Levelled Rows for ML Modules*
 3. *Rows for Modules, and Why They Need Levels*
 
-**The draft itself:** [paper.md](paper.md), with the current abstract. This outline is kept for its table of claims and the lists below.
+**The draft itself:** [paper.md](paper.md), with notes in [paper-notes.md](paper-notes.md). This outline is kept for its table of claims and the lists below.
 
 ## Contributions, and what backs them
 
@@ -47,37 +47,37 @@ abstract signatures. Higher levels are a remark: the proofs cover them, no known
 
 ## Sections
 
-**1. Introduction (2.5 pp).** *Drafted 2026-12-24 in `paper-intro.md`, around middleware instead of `Cached`.* The `Cached` functor: it adds `flush` and loses `wind` and `temp` in SML and
+**1. Introduction (2.5 pp).** *Drafted 2026-12-24, around middleware instead of `Cached`.* The `Cached` functor: it adds `flush` and loses `wind` and `temp` in SML and
 OCaml. Including the argument again at the call site, and where that stops working: `Twice`, `SERVER`. The same with `..ρ`. The surprise: two lines of signatures on which a checker loops.
 Contributions.
 
-**2. Rows by example (3 pp).** *Drafted 2026-12-24 in `paper-examples.md`.* Functors from Core, cohttp and Base (`RealExamplesTests.lean`), `Cached`, `AddLogging`, and a server library that hides components
+**2. Rows by example (3 pp).** *Drafted 2026-12-24.* Functors from Core, cohttp and Base (`RealExamplesTests.lean`), `Cached`, `AddLogging`, and a server library that hides components
 (`ExamplesTests.lean`). Exact remainder at application; lacks constraints; abstract rows and
 `where row`; the algebra `+ − // \/` in one paragraph. When a level annotation is needed.
 
-**3. The system (4 pp).** *Drafted 2026-12-24 in `paper-system.md`.* Semantic signatures with tails (one figure). Subtyping (one figure): the rules
+**3. The system (4 pp).** *Drafted 2026-12-24.* Semantic signatures with tails (one figure). Subtyping (one figure): the rules
 for records, `⟨r⟩`, functors, `∃`. Declarative elaboration rules for application and sealing. Translation
 of tails into Fω. Why coercions rebuild records, unlike Typed Racket's classes.
 
-**4. Undecidability (4 pp).** *Drafted 2026-12-24 in `paper-undecidability.md`.* Rowing machines in half a page. The encoding: `¬A` as `A → {}`, `⟨..ρ⟩` for
+**4. Undecidability (4 pp).** *Drafted 2026-12-24.* Rowing machines in half a page. The encoding: `¬A` as `A → {}`, `⟨..ρ⟩` for
 opaque, `⟨x : A⟩` for transparent types; after Lillibridge. What is different here: `⟨r⟩` is compared by
 subtyping both ways, so witnesses are fixed only up to equivalence. The *cost* of a derivation; costs under
 substitution and transitivity; equivalence with the encoding is free (`free_equiv`). Theorem C2.
 
-**5. Plain rows (3 pp).** *Drafted 2026-12-24 in `paper-levels.md`: one rule here, levels in Appendix A (user's decision).* Kinds of rows; the level of a signature; the two rules that check it. The
+**5. Plain rows (3 pp).** *Drafted 2026-12-24: one rule here, levels in Appendix A (user's decision).* Kinds of rows; the level of a signature; the two rules that check it. The
 termination measure: row binders per level from the top, then binders, then size. Application does not
 check levels, so `Id` applies to a module containing `Id`. What levels reject: the loop, and also harmless
 programs (`encM stops`). Transitivity of the specification (`Sub2.trans`).
 
-**6. Checking (3.5 pp).** *Drafted 2026-12-24 in `paper-checking.md`.* Exact remainder, then the largest row, then interpolation. Why neither end of the
+**6. Checking (3.5 pp).** *Drafted 2026-12-24.* Exact remainder, then the largest row, then interpolation. Why neither end of the
 interval is enough (`MidTest`, `LevelLimit`). The canonical interpolant without binders
 (`midL_complete`). Theorem C5. An honest paragraph on polymorphic bounds: a list of cases found by
 testing, 0 misses in 159,180 problems, no proof.
 
-**7. What programs can rely on (2.5 pp).** *Drafted 2026-12-24 in `paper-guarantees.md`.* The logical relation. Normalisation and abstraction, with the
+**7. What programs can rely on (2.5 pp).** *Drafted 2026-12-24.* The logical relation. Normalisation and abstraction, with the
 hidden field `b` that no client sees (`ReprRow.same`). Coherence.
 
-**8. Mechanization (1 p).** *8 to 10 drafted 2026-12-24 in `paper-rest.md`.* Size, what is executable, what is cited rather than proved, tests as evidence.
+**8. Mechanization (1 p).** *8 to 10 drafted 2026-12-24.* Size, what is executable, what is cited rather than proved, tests as evidence.
 
 **9. Related work (2 pp).** OCaml's abstract module types and Blaudeau's predicative restriction (closest on
 levels); Hu and Lhoták on D<: (closest in method: undecidability, then decidable fragments, mechanized); F-ing and 1ML (rows named as future work); Lillibridge, Harper–Lillibridge

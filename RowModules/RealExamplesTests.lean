@@ -123,7 +123,7 @@ def twiceProg (rows : List (String × RowE)) (tail : Option String) (more : List
 #guard ok (twiceProg [] none [])
 #guard !ok (twiceProg [] none [.val "c" (.path ["Store", "Two", "connect"])])
 
-/-! ## The paper's running example: middleware for a server (`docs/paper-intro.md`)
+/-! ## The paper's running example: middleware for a server (`docs/paper.md`)
 
 `MIDDLEWARE = [ρ # {serve}] (H : sig val serve : req → resp; ..ρ end) → sig val serve : req → resp; ..ρ end`.
 `Compose` builds a middleware from two. `SERVER` hides what its handlers carry besides `serve`. -/
@@ -153,7 +153,7 @@ def mwProg (rows : List (String × RowE)) (tail : Option String) (more : List Bi
 #guard !ok (mwProg [("ρ", ["serve"])] (some "ρ") [.module "P" (.struct (binds [.val "serve" (.lam "r" .int (.path ["r"]))])),
   .module "U" (.app ["S", "Register"] ["P"])])
 
-/-! ### Lacks constraints and levels, for `docs/paper-examples.md` -/
+/-! ### Lacks constraints and levels, for `docs/paper.md` -/
 
 def openMw : List (String × RowE) := [("ρ", ["serve"])]
 def Timed₂ : ModE2 := mw openMw (some "ρ")
@@ -189,7 +189,7 @@ def onCarry (r : RowE) : SigE2 := .fct [] "H" (carry r) (carry r)
 #guard !ok (.seal Timed₂ (onCarry ["serve"]))
 #guard ok (.seal (mw [("ρ", { lacks := ["serve"], lv := 1 })] (some "ρ")) (onCarry ["serve"]))
 
-/-! ### What a row of level 0 may contain (`docs/paper-levels.md`)
+/-! ### What a row of level 0 may contain (`docs/paper.md`)
 
 `Timed` is sealed with `(H : E) → E`, where `E` is `serve` and one more component, which `ρ` has to stand for. -/
 
@@ -213,7 +213,7 @@ def tyFct : SigE2 := .fct [] "X" (.decls (decls [.typ "t", .val "v" (.path ["t"]
 -- a higher level is a stronger promise: it can be used where a lower one is asked for
 #guard ok (.seal (timedAt 1) (mwAt 0)) && !ok (.seal (timedAt 0) (mwAt 1))
 
-/-! ### How rows are found (`docs/paper-checking.md`)
+/-! ### How rows are found (`docs/paper.md`)
 
 Each comparison needs one more step of the search: the exact remainder, the largest row, a row in between. -/
 
