@@ -44,6 +44,7 @@ def rowSite : Site := site RowSite.Front /
   "tour" RowSite.Tour
   "semantics" RowSite.Semantics
   "results" RowSite.Results
+  "inference" RowSite.Inference
   "related" RowSite.Related
 
 def main (options : List String) : IO UInt32 :=

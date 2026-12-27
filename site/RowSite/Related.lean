@@ -13,7 +13,7 @@ closest systems have rows without abstract types, or ML modules without rows.
   with abstract types in an outer quantifier. It covers more than our fragment.
 
 - *Rossberg: 1ML* (ICFP 2015, JFP 2018). Modules as ordinary values. It names row polymorphism as
-  future work, to make type inference complete. It stays decidable by splitting types into small
+  future work, to make type inference complete; [this](inference/) is what we found. It stays decidable by splitting types into small
   and large, a two-level version of our idea.
 
 - *Harper, Lillibridge* (POPL 1994); *Lillibridge: Translucent Sums* (thesis, 1997). Matching is
@@ -44,6 +44,21 @@ closest systems have rows without abstract types, or ML modules without rows.
 
 - *Makholm, Wells: mixin modules* (ICFP 2005). Rows for modules, without abstract types, which they
   name as further work.
+
+:::more "Type inference with modules or rows"
+- *Dreyer, Blume: Principal Type Schemes for Modular Programs* (ESOP 2007). Functors, sealing and the value
+  restriction, for modules that are not values. Our fifth problem is theirs.
+- *Russo: Types for Modules* (thesis, 1998). Inference with higher-order and first-class modules. A function on
+  modules names a signature. The proofs are left as future work.
+- *Tofte: Principal Signatures for Higher-Order Program Modules* (JFP 1994). For written signatures, without types.
+  That they must stay right when hidden names become known is his point; we show it for signatures that are inferred.
+- *Wand* (LICS 1987, corrigendum 1988) and *Gaster, Jones* (1996). Adding or replacing a field: the problem, and
+  the "lacks" constraints behind our second rule.
+- *Garrigue: A Certified Implementation of ML with Structural Polymorphism and Recursive Types* (MSCS 2015).
+  Machine-checked principal types for objects and variants, without modules.
+- *Vivien, Rémy, Refis, Scherer: Modular Explicits* (2024). Functions on first-class modules in OCaml. The signature is
+  written, and principal types are a conjecture.
+:::
 
 :::more "Limits of rows"
 *Tang and others: [Structural Subtyping as Parametric Polymorphism](https://arxiv.org/abs/2304.08267)*

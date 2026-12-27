@@ -108,10 +108,18 @@ language is small, without polymorphic values or type constructors. This is a ca
 executable checker, not yet a language to write programs in. Also, one row stands for one choice of
 types: two modules with different abstract types need two rows.
 
+# Rows and type inference
+
+Rows have a second use. In Rossberg's 1ML, where modules are records, they were suggested as the way to
+make type inference complete. We tried: rows alone do not do it, but with five rules about dropping
+and adding fields, every typable program has a best type, and an algorithm finds it. This is proved in Lean,
+for a separate and smaller language than 1ML. See [Type inference](inference/).
+
 # Read on
 
 - [Tour](tour/): what rows do, in five examples.
 - [Calculus](semantics/): the grammar and the rules, on one page.
 - [Results](results/): what is proved, what is only tested, and what is open.
+- [Type inference](inference/): modules as records, without written signatures.
 - [Related work](related/): the closest systems.
 - [Source](https://github.com/xn-bdkaa/f-ing-rows): the Lean development and the design notes.
