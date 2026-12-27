@@ -7,7 +7,7 @@ The body of a functor with a large rest is checked for a parameter with an unkno
 has. Here it is shown that this cannot fail: `call_ok`.
 
 `Fill N B d d'`: `d'` is `d`, where unknown tails may have become fields. `N i` are the labels that are new for the rest `con i`, so a module may only get new labels that its small
-rest was not said to lack. The new fields are in the scope `B`. The new fields are in the scope `B`.
+rest was not said to lack. The new fields are in the scope `B`.
 -/
 
 namespace OneML.Principal
@@ -1073,6 +1073,14 @@ theorem call_ok {s : SigF} {e : ExpF} {Γ a D : Den} {K ms : List Kind} {own : N
   obtain ⟨N, p', hinv, hK, h₃, h₄⟩ := open_rest hs hΓ (bigOf_WF ha) hok h₁
   obtain ⟨b', h₅, _⟩ := (fill_typing.1 _ _ _ _ _ h₂).2 _ K N (.bind p' Γ) (List.prefix_append _ _) hK hinv ⟨h₁.choose_spec.2.2, hΓ.weaken _⟩ ⟨h₃.choose_spec.2.2, hΓ.weaken _⟩ (.bind h₄ (.refl Γ))
   exact ⟨ns, _, s, e, Γ, rfl, hok, own, p', b', mat_wide (L₁ := []) ha (by rw [wide_nil]; exact hm) fun _ h => h, h₃, h₅, rfl⟩
+
+/-- `call_ok` in a later scope: the definition was checked with the constants `K`, and the call is where there are more. -/
+theorem call_ok_later {s : SigF} {e : ExpF} {Γ a D : Den} {K ms ks : List Kind} {own : Nat → Ty} (h : Typing.has (.fn s e) K Γ ms D) (hΓ : Γ.WF K) (ha : a.WF (K ++ ks)) (hm : Typing.mat s (K ++ ks) Γ a own)
+    (hok : s.Ok a.bigOf) : ∃ ns d, Call Typing (.fct s e Γ) (K ++ ks) a ns d := by
+  have hr : Repl K (K ++ ks) Ty.con := fun i k hi => con_WF (by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hi).1]; exact hi)
+  have h' := typing_subst h hr hΓ
+  rw [Den.subst_id (fun _ _ => rfl) hΓ] at h'
+  exact call_ok h' (hΓ.weaken ks) ha hm hok
 
 /-- A functor that matches a functor field can also be called when the large fields in the rest are known, and the result matches. -/
 theorem view_at {s r : SigF} {F Γ p d b : Den} {K ms : List Kind} {own : Nat → Ty} (hs : s.WF) (hr : r.WF) (hΓ : Γ.WF K) (hF : F.WF K) (hb : b.WF K) (hok : s.Ok b)
