@@ -27,6 +27,7 @@ the order of the code.
 
 * **1 is proved** for every type of `x`, with type variables and rests that each use fills in as it likes: `no_best_type` (`OneML/Inference.lean`).
   A rest says "and other fields". What is needed is "`b`, or nothing".
+* **4 is proved** as well: `no_best_drop` (`OneML/Rests.lean`). With an exact rest there is one type (`one_rest`).
 * **3 is the worst:** no program fails; the same text means different things.
 * **5 is not about rows.** Dreyer and Blume (2007) found it in ML, and the paper repeats it. With pure functions fewer programs are affected: if
   `id` is pure, `f` is generalised.
@@ -231,7 +232,7 @@ the other fields. A module that matches a signature is in the meaning of the sig
   not in nested signatures. Type constructors are covered (`type t a b`, as hidden fields of signatures; see [`inference-parity.md`](inference-parity.md)).
   Polymorphic values in signatures (`id : 'a => a -> a`) are covered. A rest holds small types, unless it is marked: then it
   may also hold polymorphic values, type constructors and functors (`call_ok`, `OneML/FunctorsLarge.lean`).
-  Pure functors are written with hidden type constructors (`OneML/Pure.lean`). No recursive types or sums.
+  Pure functors are written with hidden type constructors (`OneML/Pure.lean`). A signature can name the rest of an earlier parameter, `{...X}` (`OneML/Rests.lean`). No recursive types or sums.
 * *Rule C* is assumed: names are resolved before typing.
 
 ## Literature check (2026-12-26)

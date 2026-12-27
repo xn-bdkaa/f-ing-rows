@@ -26,7 +26,7 @@ Both are types of the argument. Neither is better. This is program 4 again: the 
 
 The prototype takes the polymorphic one, and rejects `r.f {id = fun x => x + 1}` (`bad_p4mono`), although the program has a type: with the annotation `{id : int -> int}` on the argument it is accepted (`A_mono_ann`).
 
-In Lean this program cannot be written, since a signature cannot refer to the rest of an earlier parameter. The Lean language has polymorphic fields with rule G (last section).
+In Lean (`OneML/Rests.lean`) the program says whether the field is polymorphic, so there are two programs. The algorithm finds that each allows a use that the other forbids. Program 4 is a theorem there (`no_best_drop`: if a call may drop fields of the argument, no type with unknowns has exactly the possible types as instances).
 
 **Rule G (proposal).** *A field that holds a value has its most general type.* An instance is chosen when the field is selected, or when the module is given to a function whose parameter has no signature. This is like `let`, where a name for a value is polymorphic,
 and like rule D: what a field is does not depend on what it is used for. The prototype behaves in this way already.
@@ -121,9 +121,14 @@ What is left out:
 What is not proved, or left out:
 
 * *Meanings of types* (`safe`) and signatures found once (`call_signature`) are for programs without large rests. For all programs there is `run_safe`.
-* *Program 6* is still not a program of the Lean language: a signature cannot refer to the rest of an earlier parameter, `(Y : {...X})`.
+* `...X` in a signature (next section) stands for the *small* fields of the rest of `X`. For a marked rest, the large fields are not asked for: with a polymorphic `id`, the `f` of program 6 takes `{}` in Lean, and a module with a polymorphic `id` in the prototype.
 * A module with a large rest is not small, so a function without a signature does not take it. If the rest is known, `low e` makes it small.
 * Sealing with a large rest hides the large fields: they can be passed on, but not used.
+
+**The rest of an earlier parameter (done, 2026-12-27).** `{w : int; ...X}` has the field `w` and the fields of `X` that the signature of `X` does not name (`WTy.same x ls`: the fields of name `x` without `ls`). `X` must be declared with `... \ w`.
+
+* *Nothing may be dropped* when a module is matched against it (`WTy.Ends`). Inside `F (X : {... \ a})`, a function that took `{...X}` and also `{a : int; ...X}` would give `fun y => f y` no best type. The prototype did this already.
+* All theorems hold with it: principal types, safety (`safe`, `run_safe`), `call_ok`, signatures, and the algorithm, which always stops. For `safe`, the meaning of a row now also says what the row means without some of its fields (`dropS`).
 
 **Pure functors (done, as a derived form).** The abstract types of the result of a pure functor are functions of the types of the argument. Signatures can hide such functions: they are type constructors. So
 

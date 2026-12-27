@@ -36,7 +36,7 @@ fields", and what is needed here is "`b`, or nothing".
   first system of rows (Ohori, in Wand's corrigendum, 1988).
 - *Names from an unknown record.* After `include x`, is `y` the outer one, or `x`'s?
 - *A rest that is not all of the rest.* If it may leave a field out, a functor's result has
-  several types.
+  several types and no best one. This is proved as well (`no_best_drop`).
 - *An open type next to a hidden one* (Dreyer and Blume, 2007). A functor makes an abstract type, and
   leaves the type of a value undetermined. A caller may want the second to be the first.
 :::
@@ -92,7 +92,7 @@ Our copy of the 1ML prototype has its own inference for a larger language. It is
 
 :::claim "open" "The rest of 1ML"
 Recursive types and sums are not covered. Type constructors such as `type t a b` are, and so are
-polymorphic values in signatures, such as `id : 'a => a -> a`. Pure functors are written with hidden type constructors (`pure_call`);
+polymorphic values in signatures, such as `id : 'a => a -> a`, and a signature can name the rest of an earlier parameter, `{...X}`. Pure functors are written with hidden type constructors (`pure_call`);
 as in most ML systems, this can share types that should be different. A rest
 that is marked may hold all of these; checking the definition of a functor is then still enough for all its calls: `call_ok`. Inference
 always stops, also with these. An inferred type cannot

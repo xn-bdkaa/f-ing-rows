@@ -114,6 +114,10 @@ This program is of another kind than the others. In our formal language names ar
 **4. A rest that is not all of the rest.** Let `F (X : {...}) = {f = fun (Y : {...X}) => 1; g = X}`, and apply it to `{a = 1; b = 2}`. If the rest is `{a; b}`, the result's `g` has both fields, and
 `f` needs both. If it is only `{a}`, then `f` can be applied to `{a = 1}`, but `g.b` is lost.
 
+> **Proposition** (`no_best_drop`). Let `F : (X : {...}) → {f : {...X} → int; g : {...X}}`, and suppose that a call may drop fields of the argument. Then no type with variables has exactly the possible types of `F {a = 1; b = 2}` as its instances.
+
+If nothing is dropped, there is one type (`one_rest`).
+
 **5. An open type next to a hidden one** [Dreyer and Blume 2007]. This one is not about rows. Let `id` be a function that is not known to be pure.
 
 ```
@@ -133,7 +137,7 @@ and `α` has to be chosen before `β` exists. The last line is rejected, and the
 **6. A polymorphic field in a rest.** Take `F` from program 4, and apply it to a module with a polymorphic function: `r = F {id = fun x => x}`. If the rest is `{id : 'a => a → a}`, then `r.g.id` can be used at all types, but `r.f` accepts only modules with a polymorphic `id`. If the rest is `{id : int → int}`, then
 `r.f {id = fun x => x + 1}` is fine, and `r.g.id true` is not. Both are types of the argument, and none is better.
 
-Programs 4 and 6 are argued by hand here. They cannot be written in our formal language, where a signature cannot mention the rest of an earlier parameter.
+In our formal language the program says whether the field is polymorphic (§4.1). So there are two programs, one for each type, and each has a principal type. That each allows a use that the other forbids is checked by running the verified algorithm on them. That none of the two is better when both types are allowed for one program is our conclusion from this, not a theorem.
 
 ## 3. The rules
 
@@ -176,10 +180,10 @@ passed where one on `{b : int}` is expected, it has to be wrapped.
 e ::= x | n | fun x => e | e e | {} | {include e; l = e} | {include e; val l = v} | include e without l | e.l
     | type T | type a … => T | inst e | let x = e in e | fun (X : S) => e | e :> S
 T ::= int | bool | a | T -> T | {l : T; …} | type T | x.l…l | x.l…l T …
-S ::= {type t; …; type t a …; …; l : T; …; l : 'a … => T; …; l : (X : S) -> S; …; ... \ ls}
+S ::= {type t; …; type t a …; …; l : T; …; l : 'a … => T; …; l : (X : S) -> S; …; ... \ ls}   |   {type t; …; l : T; …; ...x \\ ls}
 ```
 
-The rest `...` is optional, and `\ ls` says which other labels it lacks. It may be marked, `... large \ ls` (§4.4). `val l = v` makes a polymorphic field, and `inst e` takes an instance of every polymorphic field of `e`. We leave both out in examples: a field with a value is polymorphic (rule F), and `inst` goes with every place that needs a small type.
+The rest `...` is optional, and `\ ls` says which other labels it lacks. `...x \\ ls` stands for the fields of the module `x` without `ls`; if the signature of `x` names `ls`, this is its rest, and we write `...x`. It can also end a record type `T`. It may be marked, `... large \ ls` (§4.4). `val l = v` makes a polymorphic field, and `inst e` takes an instance of every polymorphic field of `e`. We leave both out in examples: a field with a value is polymorphic (rule F), and `inst` goes with every place that needs a small type.
 An unannotated parameter has a small type:
 
 ```
@@ -221,6 +225,7 @@ constructor, as in 1ML. Together, the two give abstract types as ML programs use
 * Each abstract type `t` of `S` is given by the field `t` of the module.
 * Each field `l : T` of `S` is there, with a type that fits `T`. A record fits if it has the fields. `τ₁ → τ₂` fits `T₁ → T₂` if `τ₁` *is* `T₁` and `τ₂` fits `T₂`. Elsewhere "fits" means "is".
 * If `S` has a rest, it stands for exactly the fields not named in `S`, and they must not include a label that it is declared to lack.
+* If `S` or a record type in it ends in `...x`, the module has exactly the fields named and those of the rest of `x`. Nothing is dropped here, for the reason of rule D, and for another one. Let `X` be a parameter of the functor that we are in, and `f` a function that takes `{...X}`. If `f` also took modules with more fields, then `fun y => f y` would have a type for every row that contains the rest of `X`. A row has only one rest, so no type says this.
 
 ### 4.3 Functors
 
@@ -446,13 +451,13 @@ is small.
 instance of its scheme. (Functors were not yet values in these rules.) For rule F there is a second search, in a small model with polymorphic fields, constructors and rests that hold every field: with the rule, none of about 40,000 typable programs was without a best type; without it, 219 of about 2,000 were, program 6 among them. To see what such a test is worth, we put in five mistakes, one at a time. Four were noticed at once by random programs or after a small change to how programs are generated, and one, the early choice
 of open types in program 5, only by programs generated for that purpose. Two real mistakes in our inference were found in this way, and one in the formal rules by typing an example in Lean.
 
-**Mechanization.** The definitions and proofs for §4 to §6 are about 20,000 lines of Lean 4, of which 7,300 are for the algorithms, without a library of mathematics. They use Lean's standard axioms.
+**Mechanization.** The definitions and proofs for §4 to §6 are about 21,000 lines of Lean 4, of which 7,500 are for the algorithms, without a library of mathematics. They use Lean's standard axioms.
 
 ## 8. Limits
 
 * **The prototype is not the algorithm of §5.5.** Its inference has been tested, not verified, and its language is larger than the formal one. The verified algorithms are slow (§5.5).
 * **Signatures instead of definitions** are proved for calls and used by the second algorithm, but not made into a type system for whole programs. They need the conditions of Theorems 4 and 5: no marked rests, and no hidden constructors in scope.
-* **A smaller language than 1ML.** There are no recursive types and no sums. The parameters of type constructors are small types, not constructors, and a signature can hide a constructor but not say what it is. The hidden types of a pure functor are written by the programmer, and depend on small types of the argument. A signature cannot refer to the rest of an earlier parameter.
+* **A smaller language than 1ML.** There are no recursive types and no sums. The parameters of type constructors are small types, not constructors, and a signature can hide a constructor but not say what it is. The hidden types of a pure functor are written by the programmer, and depend on small types of the argument. `...X` stands for the small fields only: if the rest of `X` is marked, its polymorphic values, constructors and functors are not asked for.
   A cell cannot hold a functor. A functor's parameter is a module. Abstract types are declared at the top of a signature, not in its submodules.
 * **Large fields need an annotation.** An unannotated function does not take a module with a functor or a type constructor, and gets one instance of each polymorphic field. For constructors this may be avoidable, since a constructor has just one type and leaves nothing to choose; we have tested this, but not proved it.
 * **Rule C** is assumed, since names in the formal language are resolved.

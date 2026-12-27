@@ -54,3 +54,4 @@ import OneML.FunctorsFree
 import OneML.FunctorsOnce
 import OneML.InferCache
 import OneML.InferFast
+import OneML.Rests

@@ -16,7 +16,7 @@ For [`inference-paper.md`](inference-paper.md): what has been checked, and how.
   Only abstract, introduction, or a search in the text: Garrigue (an earlier version of the 2015 paper), Gaster and Jones, MLstruct, FreezeML, O'Brien et al. Not read again, or known from others: MLsub, Makholm and Wells, Harper and Pierce and Rémy 1989 (from Gaster and Jones), Camarão and Figueiredo (from Gelain et al.), Wright, Wright and Felleisen, Ahmed et al. (from memory);
   (d) that Theorem 5 has no counterpart in Tofte is our reading of the sections named; his Lemmas 6.13 and 6.14 are the closest; (e) Hindley's proof beyond §3;
   (f) the sentence on what a method like §5 needs in general is an expectation.
-* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 20,000 lines (`Principal*`, `Functors*`, `References`, `Unify`, `Answers`, `Infer*`, `Pure`) include the version with named functors that the final one builds on; the algorithm is `OneML/Unify.lean`, `Answers.lean`, `Infer*.lean`.
+* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 21,000 lines (`Principal*`, `Functors*`, `References`, `Unify`, `Answers`, `Infer*`, `ExamplesPrincipal`, `Pure`, `Rests`) include the version with named functors that the final one builds on; the algorithm is `OneML/Unify.lean`, `Answers.lean`, `Infer*.lean`.
 * **Cost in §5.5** (measured 2026-12-27): checked in `OneML/ExamplesPrincipal.lean`, except 1130 and the entry 18 (measured by runs). Running time with signatures, two calls: 5, 13, 36 ms at depths 4, 5, 6; the reason given for the growth is from the definition of environments, not from a profile.
 * **What a reviewer will ask first:** what is missing from 1ML (§8), then a type system with signatures only (§5.3), then running time (§5.5).
 
@@ -35,7 +35,8 @@ Done, or answered:
 The language is larger: type constructors, polymorphic fields, marked rests, pure functors as a derived form. The draft before this is in the history (commit 4e2dff19).
 
 * **Numbers.** Old Theorem 5 is A.1, old 6 is A.2, old 7 is 5; Theorem 6 is new (`call_ok`); old 8, 9, 10 are 7, 8, 9. Old §5.4 is §5.5. Remarks further up on the review use the old numbers.
-* **Rule F** is called G in `inference-parity.md`. `inst` is `low` in Lean, `val l = v` is `extP`. Neither rule F nor program 6 is a theorem: the evidence is an argument by hand, the prototype (`bad_p4mono`, `A_mono_ann` in `1ml/rows/parity.txt`) and `inference/parity.py`.
+* **Rule F** is called G in `inference-parity.md`. `inst` is `low` in Lean, `val l = v` is `extP`. Neither rule F nor program 6 is a theorem: the evidence is the examples at the end of `OneML/Rests.lean`, the prototype (`bad_p4mono`, `A_mono_ann` in `1ml/rows/parity.txt`) and `inference/parity.py`.
+* **Program 4** is a theorem since 2026-12-27 (`no_best_drop`, `one_rest`), for `F` with a written result signature, where `f` is a small function. *Best* means there: a type with unknowns whose instances are exactly the possible types.
 * **Conditions that were not needed before:** Theorem 4 for calls and Theorem 8 are without marked rests; Theorem 5 and A.1 are without hidden constructors in scope, and false otherwise; A.2 is without all the new features (`ExpF.FO`).
 * **Constructors with several parameters** (2026-12-27): in Lean, the arguments `a₀ … aₘ` are coded as `a₀ → … → aₘ`, and the kind of a constructor says how many there are (`Kind.con m`, `Ty.Shape`). How many a program gives is read off the written type (`WTy.Shape`), so a name for a function type is one argument.
 * **§5.2, constructors:** the condition is `Uni` (`OneML/PrincipalFill.lean`), required in `Over.tc`. The reason given is a summary of the proof, not a lemma.
