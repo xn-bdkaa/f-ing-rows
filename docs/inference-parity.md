@@ -1,14 +1,14 @@
 # Can inference cover all of 1ML?
 
 *2026-12-27. Status of the proofs: at the end. Question: the theorem of [`inference-paper.md`](inference-paper.md) is for a smaller language than 1ML. Does it survive the missing features, or do they need more rules?
-Apart from the last section, nothing here is proved. Tools: programs for the prototype (`1ml/rows/parity.txt`), and a brute-force search on a small model (`inference/parity.py`).*
+Apart from type constructors (last section), nothing here is proved. Tools: programs for the prototype (`1ml/rows/parity.txt`), and a brute-force search on a small model (`inference/parity.py`).*
 
 ## Answer so far
 
 | Feature | Does the theorem survive? | Evidence |
 |---|---|---|
 | Polymorphic values in signatures | **Not without a new rule**, G below | a counterexample; with rule G, none in the search |
-| Type constructors, abstract or not | seems so, no new rule | search; programs |
+| Type constructors, abstract or not | **yes**, no new rule | proved in Lean, with one parameter (last section) |
 | Pure functors | seems so | a dozen programs only, not in the model |
 | Purity of functions | seems so, if a rest keeps purity as it is | programs; the prototype does it differently (below) |
 | Sums, recursive types | expected | not looked at |
@@ -74,12 +74,19 @@ Order: 1 and 2 are independent. 3 needs 2.
 
 ## Status in Lean
 
-**Type constructors, first half (done).** Types may mention hidden constructors, `t a` (`Ty.app`), in all files of `OneML/` for inference: overlays, principal types, safety, the solver, the algorithm. All theorems are still proved.
-No program can make a constructor yet; fields `type t a` and paths `x.t int` are the second half.
+**Type constructors (done).** Programs can define constructors, `type t a = {x : a}`; signatures can hide them, `type t a`; written types can apply them, `t int`, `X.t int`, `t (t a)`. This is in all files of `OneML/` for inference: overlays, principal types, safety (also with a store), the solver,
+the algorithm that always stops, and the fast version. The theorems have the same statements as before, except the two below. No new rule was needed, as the search suggested. Programs: `OneML/ExamplesPrincipal.lean`, section "Type constructors".
 
-Three points came up:
+What is left out:
+
+* Constructors have one parameter, which is a small type. No `type t a b`, and no constructors that take constructors.
+* A signature can only hide a constructor. It cannot say what it is (`type t a = {x : a}` in a signature).
+* As in 1ML, a function without a signature does not take a module with a constructor, and an undeclared rest does not hold one. The search says this could be allowed (above); it is not proved.
+
+Points that came up:
 
 * *Overlays.* The bodies of two constructors can be overlaid if the parameter is in the same places (`Uni`). Then applying and overlaying commute (`merge_inst`).
 * *Signatures in later scopes* (`principal_signature`) hold with hidden constructors. The proof replaces later constants by all types and reads the type back. This works if the replacements use their parameter: from `b[a] = b[a']` follows `a = a'`.
 * *Signatures under replacement* (`stable_signature`, `right_once`) do **not** hold with hidden constructors, and are now stated for scopes without them. If a body needs `t 'a = t int`, then `'a` is `int` as long as `t` is hidden. If a call of an outer functor makes `t` a constructor that ignores its parameter,
   `type t a = bool`, then `'a` can be anything, and the inner functor has more types than its signature says. Best types still exist, since a call types the body again; only the short cut is lost. `inferFast` does not take it in such scopes.
+* *A constructor is known once its module is known.* So a constructor is never an unknown for the solver, and unification stays first-order. This is what makes constructors harmless for inference.

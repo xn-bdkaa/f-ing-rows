@@ -19,6 +19,7 @@ namespace Den
 
 def erase : Den → Den
   | .sm _ => .sm .int
+  | .tc _ => .tc .int
   | .mod _ b => .mod .int b.erase
   | .fct s e Γ => .fct s e Γ.erase
   | .poly e Γ a => .poly e Γ.erase a.erase
@@ -28,6 +29,7 @@ def erase : Den → Den
 
 theorem erase_fill (θ : Nat → Ty) : ∀ d : Den, (d.fillIn θ).erase = d.erase
   | .sm _ | .nil => rfl
+  | .tc _ => rfl
   | .mod _ b => by simp [fillIn, erase, erase_fill θ b]
   | .fct _ _ Γ => by simp [fillIn, erase, erase_fill θ Γ]
   | .poly _ Γ a => by simp [fillIn, erase, erase_fill θ Γ, erase_fill θ a]
@@ -36,6 +38,7 @@ theorem erase_fill (θ : Nat → Ty) : ∀ d : Den, (d.fillIn θ).erase = d.eras
 
 theorem erase_subst (s : Nat → Ty) : ∀ d : Den, (d.subst s).erase = d.erase
   | .sm _ | .nil => rfl
+  | .tc _ => rfl
   | .mod _ b => by simp [subst, erase, erase_subst s b]
   | .fct _ _ Γ => by simp [subst, erase, erase_subst s Γ]
   | .poly _ Γ a => by simp [subst, erase, erase_subst s Γ, erase_subst s a]
@@ -44,6 +47,7 @@ theorem erase_subst (s : Nat → Ty) : ∀ d : Den, (d.subst s).erase = d.erase
 
 theorem erase_erase : ∀ d : Den, d.erase.erase = d.erase
   | .sm _ | .nil => rfl
+  | .tc _ => rfl
   | .mod _ b => by simp [erase, erase_erase b]
   | .fct _ _ Γ => by simp [erase, erase_erase Γ]
   | .poly _ Γ a => by simp [erase, erase_erase Γ, erase_erase a]
@@ -52,18 +56,18 @@ theorem erase_erase : ∀ d : Den, d.erase.erase = d.erase
 
 theorem erase_look (l : String) : ∀ b : Den, b.erase.look l = (b.look l).map erase
   | .field l' d b => by by_cases e : l = l' <;> simp [erase, look, e, erase_look l b]
-  | .sm _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .bind _ _ => rfl
+  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .bind _ _ => rfl
 
 theorem erase_without (l : String) : ∀ b : Den, (b.without l).erase = b.erase.without l
   | .field l' d b => by by_cases e : l = l' <;> simp [erase, without, e, erase_without l b]
-  | .sm _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .bind _ _ => rfl
+  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .bind _ _ => rfl
 
 theorem erase_bigOf (d : Den) : d.bigOf.erase = d.erase.bigOf := by cases d <;> rfl
 
 theorem erase_get : ∀ (Γ : Den) (x : Nat), Γ.erase.get x = (Γ.get x).map erase
   | .bind _ _, 0 => rfl
   | .bind _ Γ, x + 1 => erase_get Γ x
-  | .sm _, _ | .mod _ _, _ | .fct _ _ _, _ | .poly _ _ _, _ | .nil, _ | .field _ _ _, _ => by simp [erase, get]
+  | .sm _, _ | .tc _, _ | .mod _ _, _ | .fct _ _ _, _ | .poly _ _ _, _ | .nil, _ | .field _ _ _, _ => by simp [erase, get]
 
 theorem erase_mkMod {r r' : Ty} {b b' : Den} (h : b.erase = b'.erase) : (mkMod r b).erase = (mkMod r' b').erase := by
   cases b <;> cases b' <;> simp_all [erase, mkMod]
@@ -73,34 +77,66 @@ theorem erase_isMod {d : Den} {r : Ty} {b : Den} (h : d.IsMod r b) : d.erase = (
 
 end Den
 
-theorem funs_erase (Γ : Den) : ∀ s : SigF, (s.funs Γ).erase = s.funs Γ.erase
+/-- The fields of an abstract module that are not small, as a skeleton -/
+def SigF.funsE (γ : Den) : SigF → Den
+  | .base _ => .nil
+  | .func l a b s => .field l (.fct a (.any b) γ) (s.funsE γ)
+  | .con l s => .field l (.tc .int) (s.funsE γ)
+
+theorem funs_skel {own : Nat → Ty} (Γ : Den) : ∀ (s : SigF) (m : Nat), (s.funs own Γ m).erase = s.funsE Γ.erase
+  | .base _, _ => rfl
+  | .func _ _ _ s, m => by simp only [SigF.funs, Den.erase, SigF.funsE]; rw [funs_skel Γ s m]
+  | .con _ s, m => by simp only [SigF.funs, Den.erase, SigF.funsE]; rw [funs_skel Γ s (m + 1)]
+
+theorem funsE_erase (γ : Den) : ∀ s : SigF, (s.funsE γ).erase = s.funsE γ.erase
   | .base _ => rfl
-  | .func _ _ _ s => by simp [SigF.funs, Den.erase, funs_erase Γ s]
+  | .func _ _ _ s => by simp only [Den.erase, SigF.funsE]; rw [funsE_erase γ s]
+  | .con _ s => by simp only [Den.erase, SigF.funsE]; rw [funsE_erase γ s]
+
+/-- The skeleton of the types of an abstract module: they are used by its functors. -/
+def SigF.consE : SigF → Den
+  | .base _ => .nil
+  | .func _ _ _ s => s.consE
+  | .con l s => .field l (.tc .int) s.consE
+
+theorem cons_skel {own : Nat → Ty} : ∀ (s : SigF) (m : Nat), (s.consOf own m).erase = s.consE
+  | .base _, _ => rfl
+  | .func _ _ _ s, m => cons_skel s m
+  | .con _ s, m => by simp only [SigF.consOf, Den.erase, SigF.consE]; rw [cons_skel s (m + 1)]
+
+theorem consE_erase : ∀ s : SigF, s.consE.erase = s.consE
+  | .base _ => rfl
+  | .func _ _ _ s => consE_erase s
+  | .con _ s => by simp only [SigF.consE, Den.erase]; rw [consE_erase s]
+
+theorem types_skel (s : SigF) (own : Nat → Ty) : (typesOf s own).erase = (mkMod .int s.consE).erase := Den.erase_mkMod (by rw [cons_skel, consE_erase])
 
 /-- The skeleton of the parameter -/
-def selfE (s : SigF) (γ : Den) : Den := (mkMod .int (s.funs (.bind (.sm .int) γ))).erase
+def selfE (s : SigF) (γ : Den) : Den := (mkMod .int (s.funsE (.bind (mkMod .int s.consE) γ))).erase
 
 theorem selfE_congr {s : SigF} {γ γ' : Den} (h : γ.erase = γ'.erase) : selfE s γ = selfE s γ' :=
-  Den.erase_mkMod (by rw [funs_erase, funs_erase]; simp [Den.erase, h])
+  Den.erase_mkMod (by rw [funsE_erase, funsE_erase]; simp [Den.erase, h])
 
 theorem self_erase {s : SigF} {K : List Kind} {Γ p : Den} (h : SelfF s K Γ p) : p.erase = selfE s Γ := by
   obtain ⟨r, _, h, _⟩ := h
   rw [Den.erase_isMod h]
-  exact Den.erase_mkMod (by rw [funs_erase, funs_erase]; rfl)
+  exact Den.erase_mkMod (by rw [funs_skel, funsE_erase]; simp only [Den.erase, types_skel])
 
-theorem self_big {s : SigF} {K : List Kind} {Γ p : Den} (h : SelfF s K Γ p) : ∃ γ, p.bigOf.erase = s.funs γ := by
+theorem self_big {s : SigF} {K : List Kind} {Γ p : Den} (h : SelfF s K Γ p) : ∃ γ, p.bigOf.erase = s.funsE γ := by
   obtain ⟨r, _, h, _⟩ := h
-  rw [← IsMod.big h]; exact ⟨_, funs_erase _ s⟩
+  rw [← IsMod.big h]; exact ⟨_, funs_skel _ s _⟩
 
 /-! ## Signatures that mention only what they have -/
 
-def SigF.Deep : SigF → Prop
-  | .base s => s.Scoped
-  | .func _ a b s => a.Deep ∧ b.Deep ∧ s.Deep
+/-- The signatures inside -/
+def SigF.Parts : SigF → Prop
+  | .base _ => True
+  | .func _ a b s => (a.Scoped ∧ a.Parts) ∧ (b.Scoped ∧ b.Parts) ∧ s.Parts
+  | .con _ s => s.Parts
 
-theorem SigF.Deep.isScoped : ∀ {s : SigF}, s.Deep → s.Scoped
-  | .base _, h => h
-  | .func _ _ _ s, h => isScoped (s := s) h.2.2
+def SigF.Deep (s : SigF) : Prop := s.Scoped ∧ s.Parts
+
+theorem SigF.Deep.isScoped {s : SigF} (h : s.Deep) : s.Scoped := h.1
 
 def ExpF.Deep : ExpF → Prop
   | .lam e => e.Deep
@@ -257,12 +293,15 @@ theorem call_gives {F a d : Den} {K ns : List Kind} {s : SigF} {e : ExpF} {γ : 
 
 /-- A functor field can be checked: `F` is called with an `X : a`, and the result matches `b`. -/
 def FieldRun (A : Algo) (a b : SigF) (F : Den) : Prop :=
-  ∀ s e γ, F = .fct s e γ → s.Scoped ∧ MatRun A s (fun p => ∃ γ, p.bigOf = a.funs γ) ∧ HasRun A e (bodyE s γ) ∧ ∃ R, Gives e (bodyE s γ) R ∧ MatRun A b R
+  ∀ s e γ, F = .fct s e γ → s.Scoped ∧ MatRun A s (fun p => ∃ γ, p.bigOf = a.funsE γ) ∧ HasRun A e (bodyE s γ) ∧ ∃ R, Gives e (bodyE s γ) R ∧ MatRun A b R
 
 def FunsRun (A : Algo) (s : SigF) (P : Den → Prop) : Prop :=
   ∀ (K : List Kind) (n : Nat) (U : Unks) (Γ big : Den) (h₁ : Γ.PW U K) (h₂ : Γ.Low n) (h₃ : big.PW U K) (h₄ : big.Low n), P big.erase → (funsA A s Γ big h₁ h₂ h₃ h₄).isSome
 
 theorem funs_base {s : Sig} {P : Den → Prop} : FunsRun A (.base s) P := fun _ _ _ _ _ _ _ _ _ _ => rfl
+
+theorem funsRun_con {l : String} {s : SigF} {P : Den → Prop} (hs : FunsRun A s P) : FunsRun A (.con l s) P := fun K n U Γ big h₁ h₂ h₃ h₄ h => by
+  unfold funsA; exact hs K n U Γ big h₁ h₂ h₃ h₄ h
 
 theorem funs_func {l : String} {a b s : SigF} {P : Den → Prop} (ha : a.Scoped) (hb : b.Scoped) (hs : FunsRun A s P) (h : ∀ β, P β → ∀ F, β.look l = some F → FieldRun A a b F) :
     FunsRun A (.func l a b s) P := by
@@ -298,6 +337,8 @@ theorem mat_of_funs {s : SigF} {P : Den → Prop} (h : FunsRun A s P) : MatRun A
   intro hs K n U Γ a h₁ h₂ h₃ h₄ hP
   show (matStep A s hs Γ a h₁ h₂ h₃ h₄).isSome
   unfold matStep; split
+  · rfl
+  dsimp only; split
   · exact Ask.congr_some (AskT.next_some mod_some fun _ _ _ _ _ _ _ _ => Ask.congr_some (Ask.list_some match_some fun _ _ _ _ _ _ _ => Ask.congr_some (Ask.check_some
       (h _ _ _ _ _ _ _ _ _ (by rw [Den.erase_bigOf, Den.erase_fill, Den.erase_fill]; exact hP)) fun _ _ _ _ _ => rfl)))
   · rfl
@@ -332,48 +373,61 @@ theorem any_gives {s : SigF} {γ : Den} : Gives (.any s) γ (· = selfE s γ) :=
   intro K Γ ns d e h
   rw [self_erase (has_iff.mp h).2.2, ← e]; exact selfE_congr (Den.erase_erase Γ).symm
 
-theorem selfE_big (s : SigF) (γ : Den) : ∃ γ', (selfE s γ).bigOf = s.funs γ' := by
-  refine ⟨(Den.bind (.sm .int) γ).erase, ?_⟩
-  rw [selfE, ← Den.erase_bigOf, ← funs_erase]
-  cases s <;> rfl
+theorem selfE_big (s : SigF) (γ : Den) : ∃ γ', (selfE s γ).bigOf = s.funsE γ' := by
+  have h : ∀ b : Den, (mkMod .int b).bigOf = b := fun b => (IsMod.big (isMod_iff.mpr rfl)).symm
+  exact ⟨_, by rw [selfE, ← Den.erase_bigOf, h, funsE_erase]⟩
 
 def SigF.size : SigF → Nat
   | .base _ => 1
   | .func _ a b s => a.size + b.size + s.size + 1
+  | .con _ s => s.size + 1
 
-theorem funs_look {l : String} {γ F : Den} : ∀ {s : SigF}, s.Deep → (s.funs γ).look l = some F → ∃ a b, F = .fct a (.any b) γ ∧ a.Deep ∧ b.Deep ∧ a.size < s.size ∧ b.size < s.size
+theorem funs_look {l : String} {γ F : Den} : ∀ {s : SigF}, s.Parts → (s.funsE γ).look l = some F →
+    F = .tc .int ∨ ∃ a b, F = .fct a (.any b) γ ∧ a.Deep ∧ b.Deep ∧ a.size < s.size ∧ b.size < s.size
   | .func l' a b s, hd, h => by
     by_cases e : l = l'
-    · simp only [SigF.funs, Den.look, e, ite_true, Option.some.injEq] at h
-      exact ⟨a, b, h.symm, hd.1, hd.2.1, by simp only [SigF.size]; omega, by simp only [SigF.size]; omega⟩
-    · simp only [SigF.funs, Den.look, e, ite_false] at h
-      obtain ⟨a', b', h₁, h₂, h₃, h₄, h₅⟩ := funs_look (s := s) hd.2.2 h
-      exact ⟨a', b', h₁, h₂, h₃, by simp only [SigF.size]; omega, by simp only [SigF.size]; omega⟩
+    · simp only [SigF.funsE, Den.look, e, ite_true, Option.some.injEq] at h
+      exact .inr ⟨a, b, h.symm, hd.1, hd.2.1, by simp only [SigF.size]; omega, by simp only [SigF.size]; omega⟩
+    · simp only [SigF.funsE, Den.look, e, ite_false] at h
+      exact (funs_look (s := s) hd.2.2 h).imp id fun ⟨a', b', h₁, h₂, h₃, h₄, h₅⟩ => ⟨a', b', h₁, h₂, h₃, by simp only [SigF.size]; omega, by simp only [SigF.size]; omega⟩
+  | .con l' s, hd, h => by
+    by_cases e : l = l'
+    · simp only [SigF.funsE, Den.look, e, ite_true, Option.some.injEq] at h; exact .inl h.symm
+    · simp only [SigF.funsE, Den.look, e, ite_false] at h
+      exact (funs_look (s := s) hd h).imp id fun ⟨a', b', h₁, h₂, h₃, h₄, h₅⟩ => ⟨a', b', h₁, h₂, h₃, by simp only [SigF.size]; omega, by simp only [SigF.size]; omega⟩
   | .base _, _, h => by cases h
 
-theorem funs_look_all {l : String} {a b : SigF} {γ γ' : Den} : ∀ s : SigF, (s.funs γ).look l = some (.fct a (.any b) γ) → (s.funs γ').look l = some (.fct a (.any b) γ')
+theorem funs_look_all {l : String} {a b : SigF} {γ γ' : Den} : ∀ s : SigF, (s.funsE γ).look l = some (.fct a (.any b) γ) → (s.funsE γ').look l = some (.fct a (.any b) γ')
   | .base _, h => by cases h
   | .func l' a₁ b₁ s, h => by
     by_cases e : l = l'
-    · simp only [SigF.funs, Den.look, e, ite_true, Option.some.injEq, Den.fct.injEq, ExpF.any.injEq] at h ⊢; simp [h]
-    · simp only [SigF.funs, Den.look, e, ite_false] at h ⊢; exact funs_look_all s h
+    · simp only [SigF.funsE, Den.look, e, ite_true, Option.some.injEq, Den.fct.injEq, ExpF.any.injEq] at h ⊢; simp [h]
+    · simp only [SigF.funsE, Den.look, e, ite_false] at h ⊢; exact funs_look_all s h
+  | .con l' s, h => by
+    by_cases e : l = l'
+    · simp [SigF.funsE, Den.look, e] at h
+    · simp only [SigF.funsE, Den.look, e, ite_false] at h ⊢; exact funs_look_all s h
 
 /-- Two abstract modules: both signatures get smaller. -/
-theorem self_match : ∀ (m : Nat) (s s' : SigF), s.size + s'.size ≤ m → s.Deep → s'.Deep → Ev fun A => MatRun A s fun a => ∃ γ, a.bigOf = s'.funs γ
+theorem self_match : ∀ (m : Nat) (s s' : SigF), s.size + s'.size ≤ m → s.Deep → s'.Deep → Ev fun A => MatRun A s fun a => ∃ γ, a.bigOf = s'.funsE γ
   | 0, s, _, h, _, _ => by cases s <;> simp only [SigF.size] at h <;> omega
   | m + 1, s, s', hm, hs, hs' => by
     -- the functor fields one by one
-    have fields : ∀ t : SigF, t.size ≤ s.size → t.Deep → Ev fun A => FunsRun A t fun β => ∃ γ, β = s'.funs γ := by
+    have fields : ∀ t : SigF, t.size ≤ s.size → t.Parts → Ev fun A => FunsRun A t fun β => ∃ γ, β = s'.funsE γ := by
       intro t
       induction t with
       | base g => exact fun _ _ => .of fun A => funs_base
+      | con l t iht =>
+        intro hsz hd
+        simp only [SigF.size] at hsz
+        exact (iht (by omega) hd).mp fun _ => funsRun_con
       | func l a b t _ _ iht =>
         intro hsz hd
         simp only [SigF.size] at hsz
         have h₁ := iht (by omega) hd.2.2
         -- what `l` may be in `s'`
-        have h₂ : Ev fun A => ∀ β, (∃ γ, β = s'.funs γ) → ∀ F, β.look l = some F → FieldRun A a b F := by
-          by_cases hl : ∃ a' b', (∀ γ, (s'.funs γ).look l = some (.fct a' (.any b') γ)) ∧ a'.Deep ∧ b'.Deep ∧ a'.size < s'.size ∧ b'.size < s'.size
+        have h₂ : Ev fun A => ∀ β, (∃ γ, β = s'.funsE γ) → ∀ F, β.look l = some F → FieldRun A a b F := by
+          by_cases hl : ∃ a' b', (∀ γ, (s'.funsE γ).look l = some (.fct a' (.any b') γ)) ∧ a'.Deep ∧ b'.Deep ∧ a'.size < s'.size ∧ b'.size < s'.size
           · obtain ⟨a', b', hl, ha', hb', h₃, h₄⟩ := hl
             have r₁ := self_match m a' a (by omega) ha' hd.1
             have r₂ := self_match m b b' (by omega) hd.2.1 hb'
@@ -385,10 +439,11 @@ theorem self_match : ∀ (m : Nat) (s s' : SigF), s.size + s'.size ≤ m → s.D
             rw [e]; exact selfE_big _ _
           · refine .of fun A => ?_
             rintro β ⟨γ, rfl⟩ F hF
-            obtain ⟨a', b', rfl, ha', hb', h₃, h₄⟩ := funs_look hs' hF
+            obtain rfl | ⟨a', b', rfl, ha', hb', h₃, h₄⟩ := funs_look hs'.2 hF
+            · exact fun _ _ _ h => by cases h
             exact absurd ⟨a', b', fun γ' => funs_look_all s' hF, ha', hb', h₃, h₄⟩ hl
-        exact (h₁.and h₂).mp fun A ⟨h₁, h₂⟩ => funs_func hd.1.isScoped hd.2.1.isScoped h₁ h₂
-    exact (fields s (Nat.le_refl _) hs).next fun A h => mat_of_funs h
+        exact (h₁.and h₂).mp fun A ⟨h₁, h₂⟩ => funs_func hd.1.1 hd.2.1.1 h₁ h₂
+    exact (fields s (Nat.le_refl _) hs.2).next fun A h => mat_of_funs h
 
 /-! ## Fine skeletons -/
 
@@ -397,6 +452,7 @@ def Term (e : ExpF) (γ δ : Den) : Prop := (Ev fun A => HasRun A e γ) ∧ Give
 
 inductive Fine : Den → Prop
   | sm (t : Ty) : Fine (.sm t)
+  | tc (t : Ty) : Fine (.tc t)
   | nil : Fine .nil
   | mod (r : Ty) {b : Den} : Fine b → Fine (.mod r b)
   | bind {d Γ : Den} : Fine d → Fine Γ → Fine (.bind d Γ)
@@ -411,7 +467,7 @@ theorem Fine.look {l : String} {F : Den} : ∀ {b : Den}, Fine b → b.look l = 
       by_cases e : l = l'
       · simp only [Den.look, e, ite_true, Option.some.injEq] at h'; exact h' ▸ hd
       · simp only [Den.look, e, ite_false] at h'; exact Fine.look hb h'
-  | .sm _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .bind _ _, _, h => by cases h
+  | .sm _, _, h | .tc _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .bind _ _, _, h => by cases h
 
 theorem Fine.without {l : String} : ∀ {b : Den}, Fine b → Fine (b.without l)
   | .field l' d b, h => by
@@ -420,12 +476,12 @@ theorem Fine.without {l : String} : ∀ {b : Den}, Fine b → Fine (b.without l)
       by_cases e : l = l'
       · simp only [Den.without, e, ite_true]; exact hb
       · simp only [Den.without, e, ite_false]; exact .field _ hd (Fine.without hb)
-  | .sm _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .bind _ _, h => h
+  | .sm _, h | .tc _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .bind _ _, h => h
 
 theorem Fine.get {F : Den} : ∀ {Γ : Den} {x : Nat}, Fine Γ → Γ.get x = some F → Fine F
   | .bind _ _, 0, h, h' => by cases h'; cases h with | bind h _ => exact h
   | .bind _ Γ, x + 1, h, h' => by cases h with | bind _ h => exact Fine.get (Γ := Γ) (x := x) h h'
-  | .sm _, _, _, h | .mod _ _, _, _, h | .fct _ _ _, _, _, h | .poly _ _ _, _, _, h | .nil, _, _, h | .field _ _ _, _, _, h => by cases h
+  | .sm _, _, _, h | .tc _, _, _, h | .mod _ _, _, _, h | .fct _ _ _, _, _, h | .poly _ _ _, _, _, h | .nil, _, _, h | .field _ _ _, _, _, h => by cases h
 
 theorem Fine.bigOf {d : Den} (h : Fine d) : Fine d.bigOf := by cases h <;> first | exact .nil | assumption
 
@@ -444,24 +500,31 @@ theorem Fine.erase {d : Den} (h : Fine d) (he : d.erase = d) : Fine d.erase := h
 theorem any_term {s : SigF} (hs : s.Scoped) (γ : Den) : Term (.any s) γ (selfE s γ) :=
   ⟨(Ev.of (P := fun _ => True) fun _ => trivial).next fun _ _ => any_run hs γ, any_gives⟩
 
-theorem funs_good : ∀ {s : SigF}, s.Deep → ∀ γ, Fine (s.funs γ)
+theorem cons_good : ∀ s : SigF, Fine s.consE
+  | .base _ => .nil
+  | .func _ _ _ s => cons_good s
+  | .con l s => .field l (.tc _) (cons_good s)
+
+theorem funs_good : ∀ {s : SigF}, s.Parts → ∀ γ, Fine (s.funsE γ)
   | .base _, _, _ => .nil
+  | .con l s, h, γ => .field l (.tc _) (funs_good (s := s) h γ)
   | .func l a b s, h, γ => by
-    refine .field l (.fct h.1 (any_term h.2.1.isScoped _) ?_) (funs_good h.2.2 γ)
+    refine .field l (.fct h.1 (any_term h.2.1.1 _) ?_) (funs_good h.2.2 γ)
     -- the result of an abstract functor is abstract
     unfold selfE
-    generalize Den.bind (.sm .int) (bodyE a γ) = γ'
-    exact Fine.mkModE (by rw [funs_erase]; exact funs_good h.2.1 _)
+    generalize Den.bind _ (bodyE a γ) = γ'
+    exact Fine.mkModE (by rw [funsE_erase]; exact funs_good h.2.1.2 _)
 
 theorem self_good {s : SigF} (h : s.Deep) (γ : Den) : Fine (selfE s γ) := by
   unfold selfE
-  generalize Den.bind (.sm .int) γ = γ'
-  exact Fine.mkModE (by rw [funs_erase]; exact funs_good h _)
+  generalize Den.bind _ γ = γ'
+  exact Fine.mkModE (by rw [funsE_erase]; exact funs_good h.2 _)
 
 /-! ## Matching good modules -/
 
-theorem good_funs : ∀ (s : SigF), s.Deep → ∀ β, Fine β → Ev fun A => FunsRun A s (· = β)
+theorem good_funs : ∀ (s : SigF), s.Parts → ∀ β, Fine β → Ev fun A => FunsRun A s (· = β)
   | .base _, _, _, _ => .of fun _ => funs_base
+  | .con _ s, hd, β, hβ => (good_funs s hd β hβ).mp fun _ => funsRun_con
   | .func l a b s, hd, β, hβ => by
     have h₁ := good_funs s hd.2.2 β hβ
     have h₂ : Ev fun A => ∀ β', β' = β → ∀ F, β'.look l = some F → FieldRun A a b F := by
@@ -472,7 +535,7 @@ theorem good_funs : ∀ (s : SigF), s.Deep → ∀ β, Fine β → Ev fun A => F
         cases hg with
         | @fct s₀ e₀ γ₀ δ hs₀ ht hδ =>
           have r₁ := self_match _ s₀ a (Nat.le_refl _) hs₀ hd.1
-          have r₂ : Ev fun A => MatRun A b fun a => a.bigOf = δ.bigOf := (good_funs b hd.2.1 δ.bigOf hδ.bigOf).next fun A h => mat_of_funs h
+          have r₂ : Ev fun A => MatRun A b fun a => a.bigOf = δ.bigOf := (good_funs b hd.2.1.2 δ.bigOf hδ.bigOf).next fun A h => mat_of_funs h
           refine ((r₁.and r₂).and ht.1).mp fun A ⟨⟨r₁, r₂⟩, r₃⟩ => ?_
           rintro β' rfl F' hF' s' e' γ' rfl
           rw [hF] at hF'; cases hF'
@@ -480,10 +543,10 @@ theorem good_funs : ∀ (s : SigF), s.Deep → ∀ β, Fine β → Ev fun A => F
         | _ =>
           refine .of fun A β' e F' h s' e' γ' h' => ?_
           rw [e, hF, h'] at h; cases h
-    exact (h₁.and h₂).mp fun A ⟨h₁, h₂⟩ => funs_func hd.1.isScoped hd.2.1.isScoped h₁ h₂
+    exact (h₁.and h₂).mp fun A ⟨h₁, h₂⟩ => funs_func hd.1.1 hd.2.1.1 h₁ h₂
 
 theorem good_mat {s : SigF} (hs : s.Deep) {α : Den} (hα : Fine α) : Ev fun A => MatRun A s (· = α) :=
-  (good_funs s hs α.bigOf hα.bigOf).next fun A h hs K n U Γ a h₁ h₂ h₃ h₄ e => mat_of_funs h hs K n U Γ a h₁ h₂ h₃ h₄ (by rw [e])
+  (good_funs s hs.2 α.bigOf hα.bigOf).next fun A h hs K n U Γ a h₁ h₂ h₃ h₄ e => mat_of_funs h hs K n U Γ a h₁ h₂ h₃ h₄ (by rw [e])
 
 /-! ## Every expression -/
 
@@ -520,7 +583,7 @@ theorem isSmall_erase (d : Den) : d.IsSmall ↔ d.erase.isSm = true := by cases 
 
 theorem poly_of_erase {Γ e₀ γ₀ a} : ∀ {E : Den}, E.erase = .poly e₀ γ₀ a → E = Γ → ∃ Γ₀ a', E = .poly e₀ Γ₀ a' ∧ Γ₀.erase = γ₀
   | .poly _ _ _, h, _ => by simp only [Den.erase, Den.poly.injEq] at h; obtain ⟨rfl, rfl, _⟩ := h; exact ⟨_, _, rfl, rfl⟩
-  | .sm _, h, _ | .mod _ _, h, _ | .fct _ _ _, h, _ | .nil, h, _ | .bind _ _, h, _ | .field _ _ _, h, _ => by cases h
+  | .sm _, h, _ | .tc _, h, _ | .mod _ _, h, _ | .fct _ _ _, h, _ | .nil, h, _ | .bind _ _, h, _ | .field _ _ _, h, _ => by cases h
 
 section
 variable {γ : Den}
@@ -540,6 +603,7 @@ theorem var_term (x : Nat) (hγ : Fine γ) : ∃ δ, Term (.var x) γ δ ∧ Fin
         cases e
         exact ⟨fun _ _ _ e => by cases e; exact ht.2, fun h => absurd rfl (h _ _ _)⟩
       | sm t => exact ⟨_, .sm t, .of fun _ _ _ _ h => (by cases h), fun _ h => by cases h; exact ⟨fun _ _ _ h => (by cases h), fun _ => rfl⟩⟩
+      | tc t => exact ⟨_, .tc t, .of fun _ _ _ _ h => (by cases h), fun _ h => by cases h; exact ⟨fun _ _ _ h => (by cases h), fun _ => rfl⟩⟩
       | nil => exact ⟨_, .nil, .of fun _ _ _ _ h => (by cases h), fun _ h => by cases h; exact ⟨fun _ _ _ h => (by cases h), fun _ => rfl⟩⟩
       | mod r h => exact ⟨_, .mod r h, .of fun _ _ _ _ h => (by cases h), fun _ h => by cases h; exact ⟨fun _ _ _ h => (by cases h), fun _ => rfl⟩⟩
       | bind h h' => exact ⟨_, .bind h h', .of fun _ _ _ _ h => (by cases h), fun _ h => by cases h; exact ⟨fun _ _ _ h => (by cases h), fun _ => rfl⟩⟩
@@ -796,6 +860,10 @@ theorem stops : ∀ (e : ExpF), e.Deep → ∀ γ, Fine γ → ∃ δ, Term e γ
       show (typA w Γ h₁ h₂).isSome
       unfold typA; rw [AskR.congr_eq]; exact AskR.plain_some (AskT.next_some (resolve_some w) fun _ _ _ _ _ _ _ _ => rfl)) fun K Γ ns d h => by
     obtain ⟨_, _, h, _⟩ := has_iff.mp h; rw [h]; trivial
+  | .tcon w, _, _, _ => ⟨.tc .int, ⟨ofAny.next fun A _ K n U Γ h₁ h₂ _ => by
+      show (tconA w Γ h₁ h₂).isSome
+      unfold tconA; rw [AskR.congr_eq]; exact AskR.plain_some (AskT.next_some (resolveO_some w) fun _ _ _ _ _ _ _ _ => rfl), fun K Γ ns d _ h => by
+    obtain ⟨_, _, h, _⟩ := has_iff.mp h; rw [h]; rfl⟩, .tc _⟩
   | .lam e, h, _, hγ => lam_term (stops e h _ (.bind (.sm _) hγ))
   | .ref e, h, γ, hγ => ref_term (stops e h γ hγ)
   | .app f e, h, γ, hγ => call_term (stops f h.1 γ hγ) (stops e h.2 γ hγ)
@@ -854,9 +922,12 @@ theorem SchemeF.inst_some (σ : SchemeF) : σ.Inst σ.news (σ.den.fillIn fun i 
   simp only [h]
   exact ⟨some_WF _ _, by cases k <;> trivial⟩
 
-def SigF.decDeep : (s : SigF) → Decidable s.Deep
-  | .base s => inferInstanceAs (Decidable s.Scoped)
-  | .func _ a b s => @instDecidableAnd _ _ a.decDeep (@instDecidableAnd _ _ b.decDeep s.decDeep)
+def SigF.decParts : (s : SigF) → Decidable s.Parts
+  | .base _ => .isTrue trivial
+  | .func _ a b s => @instDecidableAnd _ _ (@instDecidableAnd _ _ inferInstance a.decParts) (@instDecidableAnd _ _ (@instDecidableAnd _ _ inferInstance b.decParts) s.decParts)
+  | .con _ s => s.decParts
+
+def SigF.decDeep (s : SigF) : Decidable s.Deep := @instDecidableAnd _ _ inferInstance s.decParts
 
 def ExpF.decDeep : (e : ExpF) → Decidable e.Deep
   | .lam e => e.decDeep
@@ -868,7 +939,7 @@ def ExpF.decDeep : (e : ExpF) → Decidable e.Deep
   | .fn s e => @instDecidableAnd _ _ s.decDeep e.decDeep
   | .any s => s.decDeep
   | .ref e => e.decDeep
-  | .var _ | .int | .bool | .emp | .typ _ => .isTrue trivial
+  | .var _ | .int | .bool | .emp | .typ _ | .tcon _ => .isTrue trivial
 
 instance (e : ExpF) : Decidable e.Deep := e.decDeep
 

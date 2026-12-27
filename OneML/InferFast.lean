@@ -27,6 +27,7 @@ def guessTy (k : Nat) : Ty → Ty → List (Nat × Ty) → List (Nat × Ty)
 
 def guess (k : Nat) : Den → Den → List (Nat × Ty) → List (Nat × Ty)
   | .sm t, .sm t', acc => guessTy k t t' acc
+  | .tc t, .tc t', acc => guessTy k t t' acc
   | .mod r b, .mod r' b', acc => guess k b b' (guessTy k r r' acc)
   | .fct _ _ Γ, .fct _ _ Γ', acc => guess k Γ Γ' acc
   | .poly _ Γ a, .poly _ Γ' a', acc => guess k a a' (guess k Γ Γ' acc)
@@ -83,6 +84,7 @@ def Ty.consts : Ty → List Nat
 
 def Den.consts : Den → List Nat
   | .sm t => t.consts
+  | .tc t => t.consts
   | .mod r b => r.consts ++ b.consts
   | .fct _ _ Γ => Γ.consts
   | .poly _ Γ a => Γ.consts ++ a.consts
@@ -104,6 +106,7 @@ def Ty.shift (k : Nat) (c u : Nat → Nat) : Ty → Ty
 
 def Den.shift (k : Nat) (c u : Nat → Nat) : Den → Den
   | .sm t => .sm (t.shift k c u)
+  | .tc t => .tc (t.shift k c u)
   | .mod r b => .mod (r.shift k c u) (b.shift k c u)
   | .fct s e Γ => .fct s e (Γ.shift k c u)
   | .poly e Γ a => .poly e (Γ.shift k c u) (a.shift k c u)
@@ -147,6 +150,7 @@ theorem shift_fill {U : Unks} {K : List Kind} {k : Nat} {c u : Nat → Nat} {f �
 theorem Den.shift_fill {U : Unks} {K : List Kind} {k : Nat} {c u : Nat → Nat} {f θ : Nat → Ty} (hk : ∀ i, i < k → K[i]? ≠ some .con) : ∀ {d : Den}, d.PW U K → (∀ j ∈ d.unks, f (u j) = θ j) → (∀ i ∈ d.consts, i < k → f (c i) = .con i) →
     at_ k (d.shift k c u) f = d.fillIn θ
   | .sm t, h, h', hc => by simp only [at_, Den.shift, Den.subst, Den.fillIn]; rw [Principal.shift_fill hk (t := t) (κ := .ty) h h' hc]
+  | .tc t, h, h', hc => by simp only [at_, Den.shift, Den.subst, Den.fillIn]; rw [Principal.shift_fill hk (t := t) (κ := .ty) h h' hc]
   | .mod _ b, h, h', hc => by
     have := shift_fill hk (d := b) h.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))
     simp only [at_, Den.shift, Den.subst, Den.fillIn] at this ⊢
@@ -194,6 +198,7 @@ theorem Ty.cs_of_belowB {n : Nat} : ∀ {t : Ty}, t.belowB n = true → t.Cs (·
 
 theorem Den.cs_of_belowB {n : Nat} : ∀ {d : Den}, d.belowB n = true → d.Cs (· < n)
   | .sm t, h => Ty.cs_of_belowB (t := t) h
+  | .tc t, h => Ty.cs_of_belowB (t := t) h
   | .mod _ _, h => by simp only [Den.belowB, Bool.and_eq_true] at h; exact ⟨Ty.cs_of_belowB h.1, cs_of_belowB h.2⟩
   | .fct _ _ Γ, h => cs_of_belowB (d := Γ) h
   | .poly _ _ _, h => by simp only [Den.belowB, Bool.and_eq_true] at h; exact ⟨cs_of_belowB h.1, cs_of_belowB h.2⟩
@@ -287,7 +292,7 @@ def Algo.here (A : Algo) (e : ExpF) (K₀ ps : List Kind) (Γ₀ : Den) (hΓ : �
 
 /-- Values make no abstract types. -/
 theorem value_news : ∀ {e : ExpF} {K : List Kind} {Γ : Den} {ns : List Kind} {d : Den}, e.isValue → Typing.has e K Γ ns d → ns = []
-  | .var _, _, _, _, _, _, h | .int, _, _, _, _, _, h | .bool, _, _, _, _, _, h | .lam _, _, _, _, _, _, h | .emp, _, _, _, _, _, h | .typ _, _, _, _, _, _, h
+  | .var _, _, _, _, _, _, h | .tcon _, _, _, _, _, _, h | .int, _, _, _, _, _, h | .bool, _, _, _, _, _, h | .lam _, _, _, _, _, _, h | .emp, _, _, _, _, _, h | .typ _, _, _, _, _, _, h
   | .fn _ _, _, _, _, _, _, h | .ext _ _ _, _, _, _, _, _, h | .drop _ _, _, _, _, _, _, h | .dot _ _, _, _, _, _, _, h => (has_iff.mp h).1
 
 /-- `{}` -/

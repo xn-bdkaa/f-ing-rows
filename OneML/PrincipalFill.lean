@@ -497,6 +497,68 @@ theorem merge_inst {φ : (I → Ty) → Ty} {K : List Kind} (hφ : Valid L φ K 
   | differ f k _ hk hf =>
     rw [show (fun i => (f i).inst (a i)) = f from funext fun i => inst_closed (hf i), inst_closed (merge_WF hφ f k hk hf)]
 
+theorem merge_uni_agree {φ φ' : (I → Ty) → Ty} {K : List Kind} (ha : Agree L K φ φ') {f : I → Ty} {k : Kind} (h : Uni L K f k) : merge L φ' f = merge L φ f := by
+  induction h with
+  | atom c _ hc => rw [merge_atom _ hc, merge_atom _ hc]
+  | arr _ _ _ _ iha ihb => rw [merge_arr, merge_arr, iha, ihb]
+  | typ _ _ ih => rw [merge_typ, merge_typ, ih]
+  | rcd _ _ ih => rw [merge_rcd, merge_rcd, ih]
+  | app _ _ _ _ ih => rw [merge_app, merge_app, ih]
+  | row _ _ _ _ hl _ hr _ ihr iha =>
+    have hn := fun i => look_of_WF (hr.wf i) List.mem_cons_self
+    rw [merge_insert _ hl hn, merge_insert _ hl hn, ihr, iha]
+  | differ f k _ hk h => exact ha f k hk h
+
+namespace Ty
+
+/-- Mentions the parameter -/
+def Uses : Ty → Prop
+  | .bv => True
+  | .arr a b => a.Uses ∨ b.Uses
+  | .typ a | .rcd a | .app _ a => a.Uses
+  | .cons _ a r => a.Uses ∨ r.Uses
+  | _ => False
+
+theorem WF.not_uses {K : List Kind} : ∀ {t : Ty} {k : Kind}, t.WF K k → ¬ t.Uses
+  | .arr _ _, .ty, h, h' => h'.elim h.1.not_uses h.2.not_uses
+  | .cons _ _ _, .row _, h, h' => h'.elim h.2.1.not_uses h.2.2.1.not_uses
+  | .typ a, .ty, h, h' => WF.not_uses (t := a) (k := .ty) h h'
+  | .rcd a, .ty, h, h' => WF.not_uses (t := a) (k := .row []) h h'
+  | .app _ _, .ty, h, h' => h.2.not_uses h'
+  | .bv, .ty, h, _ => by cases h
+  | .int, _, _, h | .bool, _, _, h | .nil, _, _, h | .con _, _, _, h | .lam _, _, _, h => h
+
+theorem WF.tighten {K : List Kind} : ∀ {t : Ty} {k : Kind}, t.WF K k true → ¬ t.Uses → t.WF K k
+  | .int, .ty, _, _ | .bool, .ty, _, _ | .nil, .row _, _, _ => trivial
+  | .con _, .ty, h, _ | .con _, .row _, h, _ | .con _, .con, h, _ => h
+  | .arr _ _, .ty, h, h' => ⟨h.1.tighten fun h => h' (.inl h), h.2.tighten fun h => h' (.inr h)⟩
+  | .typ a, .ty, h, h' => WF.tighten (t := a) (k := .ty) h h'
+  | .rcd a, .ty, h, h' => WF.tighten (t := a) (k := .row []) h h'
+  | .cons _ _ _, .row _, h, h' => ⟨h.1, h.2.1.tighten fun h => h' (.inl h), h.2.2.1.tighten fun h => h' (.inr h), h.2.2.2⟩
+  | .app _ _, .ty, h, h' => ⟨h.1, h.2.tighten h'⟩
+  | .lam _, .con, h, _ => h
+  | .bv, .ty, _, h => absurd trivial h
+
+end Ty
+
+/-- Whether bodies are uniform does not depend on the scope. -/
+theorem Uni.scope {K₀ K : List Kind} {f : I → Ty} {k : Kind} (h : Uni L K₀ f k) : (∀ i, (f i).WF K k true) → Uni L K f k := by
+  induction h with
+  | atom c k hc hk _ => exact fun h => .atom c k hc hk (h pick)
+  | arr _ _ _ _ iha ihb => exact fun h => .arr _ _ (iha fun i => (h i).1) (ihb fun i => (h i).2)
+  | typ _ _ ih => exact fun h => .typ _ (ih h)
+  | rcd _ _ ih => exact fun h => .rcd _ (ih h)
+  | app _ _ _ _ ih => exact fun h => .app _ _ (h pick).1 (ih fun i => (h i).2)
+  | row _ _ _ _ hl hl' _ _ ihr iha =>
+    intro h
+    have hw := fun i => WF_of_insert (h i)
+    exact .row _ _ _ _ hl hl' (ihr fun i => (hw i).2.2) (iha fun i => (hw i).2.1)
+  | differ _ _ hd hk h₀ => exact fun h => .differ _ _ hd hk fun i => (h i).tighten (h₀ i).not_uses
+
+/-- What the abstract types of a signature may stand for: one constant, a known constructor, or a type or a row -/
+def Nice (L : List String) (K : List Kind) (f : I → Ty) : Prop :=
+  (∃ c, ∀ i, f i = .con c) ∨ (∃ b, (∀ i, f i = .lam (b i)) ∧ Uni L K b .ty) ∨ ∃ k : Kind, k.In L ∧ ∀ i, (f i).WF K k
+
 /-! ## Through the call of a functor -/
 
 /-- Make room for `m` parameters after the first `k` constants: `λβ. u` is `u` with the new types renamed. -/

@@ -31,7 +31,10 @@ end
 
 def showDen (l : List Nat) : Den → String
   | .sm t => showTy l t
-  | .mod r b => s!"{showTy l (.rcd r)} + {b.labels}"
+  | .tc t => s!"type a => {showTy l t}"
+  | .mod r b => s!"{showTy l (.rcd r)} + \{{showDen l b}}"
+  | .field m d .nil => s!"{m} : {showDen l d}"
+  | .field m d b => s!"{m} : {showDen l d}; {showDen l b}"
   | .fct _ _ _ => "functor"
   | _ => "?"
 
@@ -128,6 +131,43 @@ def within (n : Nat) : ExpF := .lam (.let_ (.fn sigE (.dot (.var 1) "a")) (chain
 #guard [1, 2].map (fun n => [makes₀ n, fields₀ n, within n].map fun e => unknowns (infer 60 e)) = [[some 268, some 320, some 67], [some 1738, some 2104, some 279]]
 #guard [1, 2].map (fun n => [makes₀ n, fields₀ n, within n].map fun e => unknowns (inferFast 60 e)) = [[some 46, some 60, some 20], [some 76, some 102, some 30]]
 
+/-! ## Type constructors -/
+
+/-- `{type t a; v : t int}` -/
+def sigC : SigF := .con "t" (.base ⟨[], .cons "v" (.ownA 0 .int) .nil, none⟩)
+/-- `{type t a = {x : a}; v = {x = 3}}` -/
+def box : ExpF := .ext (.ext .emp "t" (.tcon (.rcd (.cons "x" .bv .nil)))) "v" (.ext .emp "x" .int)
+#guard run box = "{v : {x : int}} + {t : type a => {x : a}}"
+-- Sealing hides what `t` is.
+#guard run (.seal box sigC) = "new 1. {v : (t0 int)} + {t : type a => (t0 a)}"
+#guard run (.dot (.dot box "v") "x") = "int"
+#guard run (.dot (.dot (.seal box sigC) "v") "x") = "no type"
+-- `t a = a` and `t a = int` fit as well; `t a = bool` does not.
+#guard run (.seal (.ext (.ext .emp "t" (.tcon .bv)) "v" .int) sigC) = "new 1. {v : (t0 int)} + {t : type a => (t0 a)}"
+#guard run (.seal (.ext (.ext .emp "t" (.tcon .int)) "v" .int) sigC) = "new 1. {v : (t0 int)} + {t : type a => (t0 a)}"
+#guard run (.seal (.ext (.ext .emp "t" (.tcon .bool)) "v" .int) sigC) = "no type"
+-- A type is not a constructor.
+#guard run (.seal (.ext (.ext .emp "t" (.typ .int)) "v" .int) sigC) = "no type"
+-- `fun (X : {type t a; v : t int}) => X.v`: a call puts the constructor of the argument in.
+#guard run (.app (.fn sigC (.dot (.var 0) "v")) box) = "{x : int}"
+-- The new constructor of the argument needs a name, as for abstract types.
+#guard run (.app (.fn sigC (.dot (.var 0) "v")) (.seal box sigC)) = "no type"
+#guard run (.let_ (.seal box sigC) (.app (.fn sigC (.dot (.var 0) "v")) (.var 0))) = "new 1. (t0 int)"
+/-- `fun (X : {type t a; v : t int}) => {w = X.v} :> {w : X.t a}` -/
+def useC (a : WTy) : ExpF := .fn sigC (.seal (.ext .emp "w" (.dot (.var 0) "v")) (.base ⟨[], .cons "w" (.pathA 0 ["t"] a) .nil, none⟩))
+#guard run (.app (useC .int) box) = "{w : {x : int}}"
+-- `t int` is not `t bool`, also for an argument that does not use its parameter: the body is typed for all of them.
+#guard run (.app (useC .bool) box) = "no type"
+/-- `{type t a; type u; v : t (t u); ... \ ls}`: constructors, types and a rest together -/
+def sigCR (ls : List String) : SigF := .con "t" (.base ⟨["u"], .cons "v" (.ownA 2 (.ownA 2 (.own 0))) .nil, some ls⟩)
+/-- `{type t a = {x : a}; type u = bool; v = {x = {x = true}}; z = 1}` -/
+def deep : ExpF := .ext (.ext (.ext (.ext .emp "t" (.tcon (.rcd (.cons "x" .bv .nil)))) "u" (.typ .bool)) "v" (.ext .emp "x" (.ext .emp "x" .bool))) "z" .int
+#guard run (.app (.fn (sigCR ["t"]) (.drop (.var 0) "v")) deep) = "{u : [= bool]; z : int} + {t : type a => {x : a}}"
+-- The rest must not have a `t`: `\ t` is needed.
+#guard run (.app (.fn (sigCR []) (.drop (.var 0) "v")) deep) = "no type"
+-- Constructors are not small: a function without a signature does not take them.
+#guard run (.app (.lam (.var 0)) box) = "no type"
+
 /-! ## References -/
 
 /-- How a run of a program ends: the value, for numbers, truth values and records of them -/
@@ -143,6 +183,8 @@ def result (e : ExpF) (n : Nat := 30) : String :=
 def get (e : ExpF) : ExpF := .app (.dot e "get") .emp
 def put (e e' : ExpF) : ExpF := .app (.dot e "set") e'
 
+-- Constructors take no part in a run.
+#guard result (.let_ (.seal box sigC) (.dot (.var 0) "v")) = "x = int; . (0 cells)"
 #guard run (.ref .int) = "{get : ({} -> int); set : (int -> {})}"
 #guard run (get (.ref .int)) = "int"
 #guard result (get (.ref .int)) = "int (1 cells)"

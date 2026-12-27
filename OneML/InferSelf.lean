@@ -16,16 +16,16 @@ def WTy.withTail (e : WTy) : WTy → WTy
   | .cons l a r => .cons l a (withTail e r)
   | _ => e
 
-theorem Row_iff {K : List Kind} {Γ : Env} {own : Nat → Ty} {tail : Ty} {e : WTy} (he : ∀ t, e.Is K Γ own t ↔ t = tail) : ∀ {w : WTy} {t : Ty}, w.Row K Γ own tail t ↔ (WTy.withTail e w).Is K Γ own t
+theorem Row_iff {K : List Kind} {Γ : Env} {own : Nat → Ty} {tail : Ty} {e : WTy} {N : List Kind} (he : ∀ t, e.Is K Γ own t N ↔ t = tail) : ∀ {w : WTy} {t : Ty}, w.Row K Γ own tail t N ↔ (WTy.withTail e w).Is K Γ own t N
   | .cons _ _ _, _ => by simp only [WTy.Row, WTy.withTail, WTy.Is, Row_iff he]
-  | .int, t | .bool, t | .own _, t | .path _ _, t | .arr _ _, t | .typ _, t | .rcd _, t | .nil, t => (he t).symm
+  | .int, t | .bool, t | .own _, t | .path _ _, t | .arr _ _, t | .typ _, t | .rcd _, t | .nil, t | .ownA _ _, t | .pathA _ _ _, t | .bv, t => (he t).symm
 
 def headsW (w : WTy) : List String → Nat → WTy
   | [], _ => w
   | l :: ts, i => .cons l (.typ (.own i)) (headsW w ts (i + 1))
 
-theorem headsW_iff {K : List Kind} {Γ : Env} {own : Nat → Ty} {w : WTy} : ∀ (ts : List String) (i : Nat) {t : Ty},
-    (headsW w ts i).Is K Γ own t ↔ ∃ r, w.Is K Γ own r ∧ t = Sig.typeFields own ts i r
+theorem headsW_iff {K : List Kind} {Γ : Env} {own : Nat → Ty} {w : WTy} {N : List Kind} : ∀ (ts : List String) (i : Nat) {t : Ty},
+    (headsW w ts i).Is K Γ own t N ↔ ∃ r, w.Is K Γ own r N ∧ t = Sig.typeFields own ts i r
   | [], _, t => ⟨fun h => ⟨t, h, rfl⟩, fun ⟨_, h, e⟩ => by rw [e]; exact h⟩
   | l :: ts, i, t => by
     constructor
@@ -43,7 +43,7 @@ def tailW (s : Sig) : WTy := if s.rest.isSome then .own s.types.length else .nil
 /-- The fields of a module with the signature -/
 def selfW (s : Sig) : WTy := headsW (WTy.withTail s.tailW s.fields) s.types 0
 
-theorem Self_iff {s : Sig} {K : List Kind} {Γ : Env} {own : Nat → Ty} {r : Ty} : s.Self K Γ own (.rcd r) ↔ s.selfW.Is K Γ own r := by
+theorem Self_iff {s : Sig} {K : List Kind} {Γ : Env} {own : Nat → Ty} {r : Ty} {N : List Kind} : s.Self K Γ own (.rcd r) N ↔ s.selfW.Is K Γ own r N := by
   unfold Self selfW
   rw [headsW_iff]
   refine exists_congr fun r₀ => and_congr (Row_iff fun t => ?_) ⟨fun h => Ty.rcd.inj h, fun h => by rw [h]⟩
@@ -54,7 +54,7 @@ theorem owns_withTail {e : WTy} {i : Nat} : ∀ {w : WTy}, i ∈ (WTy.withTail e
     rcases List.mem_append.mp h with h | h
     · exact .inr (List.mem_append_left _ h)
     · exact (owns_withTail h).imp id (List.mem_append_right _)
-  | .int, h | .bool, h | .own _, h | .path _ _, h | .arr _ _, h | .typ _, h | .rcd _, h | .nil, h => .inl h
+  | .int, h | .bool, h | .own _, h | .path _ _, h | .arr _ _, h | .typ _, h | .rcd _, h | .nil, h | .ownA _ _, h | .pathA _ _ _, h | .bv, h => .inl h
 
 theorem owns_heads {w : WTy} {i : Nat} : ∀ {ts : List String} {j : Nat}, i ∈ (headsW w ts j).owns → i < j + ts.length ∨ i ∈ w.owns
   | [], _, h => .inr h
@@ -63,7 +63,7 @@ theorem owns_heads {w : WTy} {i : Nat} : ∀ {ts : List String} {j : Nat}, i ∈
     · rw [List.mem_singleton.mp h]; left; simp
     · refine (owns_heads h).imp (fun h => ?_) id; simp only [List.length_cons]; omega
 
-theorem selfW_owns {s : Sig} (hs : s.Scoped) : ∀ i ∈ s.selfW.owns, i < s.kinds.length := fun i hi => by
+theorem selfW_owns {s : Sig} {m : Nat} (hm : s.kinds.length ≤ m) (hs : ∀ i ∈ s.fields.owns, i < m) : ∀ i ∈ s.selfW.owns, i < m := fun i hi => by
   rcases owns_heads hi with h | h
   · have : s.types.length ≤ s.kinds.length := by unfold Sig.kinds; simp
     omega
@@ -71,7 +71,7 @@ theorem selfW_owns {s : Sig} (hs : s.Scoped) : ∀ i ∈ s.selfW.owns, i < s.kin
     · unfold tailW at h
       cases e : s.rest with
       | none => rw [e] at h; simp [WTy.owns] at h
-      | some ls => rw [e] at h; simp [WTy.owns] at h; rw [kinds_some e, h]; simp
+      | some ls => rw [e] at h; simp [WTy.owns] at h; rw [kinds_some e] at hm; simp at hm; omega
     · exact hs i h
 
 end Sig
@@ -84,6 +84,7 @@ namespace SigF
 def ArgsWF : SigF → Prop
   | .base _ => True
   | .func _ a _ s => a.WF ∧ s.ArgsWF
+  | .con _ s => s.ArgsWF
 
 instance : (s : SigF) → Decidable s.WF := fun s =>
   match h : s.sig.rest with
@@ -93,33 +94,91 @@ instance : (s : SigF) → Decidable s.WF := fun s =>
 def decArgs : (s : SigF) → Decidable s.ArgsWF
   | .base _ => .isTrue trivial
   | .func _ a _ s => @instDecidableAnd _ _ (inferInstanceAs (Decidable a.WF)) (decArgs s)
+  | .con _ s => decArgs s
 
 instance (s : SigF) : Decidable s.ArgsWF := decArgs s
 
-theorem funs_labels (Γ : Den) : ∀ s : SigF, (s.funs Γ).labels = s.funLabels
-  | .base _ => rfl
-  | .func _ _ _ s => by simp [funs, Den.labels, funLabels, funs_labels Γ s]
+theorem funs_labels (own : Nat → Ty) (Γ : Den) : ∀ (s : SigF) (m : Nat), (s.funs own Γ m).labels = s.funLabels
+  | .base _, _ => rfl
+  | .func _ _ _ s, m => by simp [funs, Den.labels, funLabels, funs_labels own Γ s m]
+  | .con _ s, m => by simp [funs, Den.labels, funLabels, funs_labels own Γ s (m + 1)]
 
-theorem funs_fill (θ : Nat → Ty) (Γ : Den) : ∀ s : SigF, (s.funs Γ).fillIn θ = s.funs (Γ.fillIn θ)
-  | .base _ => rfl
-  | .func _ _ _ s => by simp [funs, Den.fillIn, funs_fill θ Γ s]
+/-- What the constructors of a signature stand for, as patterns -/
+def ConP (n : Nat) (U : Unks) (K : List Kind) (own : Nat → Ty) (s : SigF) (m : Nat) : Prop := ∀ j, j < s.conKinds.length → Pat n U K (own (m + j)) .con
 
-theorem funs_PW {U : Unks} {K : List Kind} {Γ : Den} (hΓ : Γ.PW U K) : ∀ {s : SigF}, s.ArgsWF → s.funLabels.Nodup → (s.funs Γ).PW U K
+theorem ConP.tail {n : Nat} {U : Unks} {K : List Kind} {own : Nat → Ty} {l : String} {s : SigF} {m : Nat} (h : ConP n U K own (.con l s) m) : ConP n U K own s (m + 1) := fun j hj => by
+  have := h (j + 1) (by simpa [conKinds] using hj); rwa [show m + (j + 1) = m + 1 + j by omega] at this
+
+theorem ConP.head {n : Nat} {U : Unks} {K : List Kind} {own : Nat → Ty} {l : String} {s : SigF} {m : Nat} (h : ConP n U K own (.con l s) m) : Pat n U K (own m) .con := h 0 (by simp [conKinds])
+
+theorem fill_body {n : Nat} {U : Unks} {K : List Kind} {θ : Nat → Ty} (hθ : Sol U θ) {c : Ty} (h : Pat n U K c .con) : (appTy c .bv).fillIn θ = appTy (c.fillIn θ) .bv :=
+  fill_appTy hθ h.1 (h.3 rfl) .bv
+
+theorem funs_fill {n : Nat} {U : Unks} {K : List Kind} {θ : Nat → Ty} (hθ : Sol U θ) {own : Nat → Ty} (Γ : Den) : ∀ {s : SigF} {m : Nat}, ConP n U K own s m →
+    (s.funs own Γ m).fillIn θ = s.funs (fun j => (own j).fillIn θ) (Γ.fillIn θ) m
+  | .base _, _, _ => rfl
+  | .func _ _ _ s, m, h => by simp only [funs, Den.fillIn]; rw [funs_fill hθ Γ (s := s) h]
+  | .con _ s, m, h => by simp only [funs, Den.fillIn]; rw [fill_body hθ h.head, funs_fill hθ Γ (s := s) h.tail]
+
+theorem consOf_fill {n : Nat} {U : Unks} {K : List Kind} {θ : Nat → Ty} (hθ : Sol U θ) {own : Nat → Ty} : ∀ {s : SigF} {m : Nat}, ConP n U K own s m →
+    (s.consOf own m).fillIn θ = s.consOf (fun j => (own j).fillIn θ) m
+  | .base _, _, _ => rfl
+  | .func _ _ _ s, m, h => consOf_fill hθ (s := s) h
+  | .con _ s, m, h => by simp only [consOf, Den.fillIn]; rw [fill_body hθ h.head, consOf_fill hθ (s := s) h.tail]
+
+theorem funs_PW {n : Nat} {U : Unks} {K : List Kind} {own : Nat → Ty} {Γ : Den} (hΓ : Γ.PW U K) : ∀ {s : SigF} {m : Nat}, ConP n U K own s m → s.ArgsWF → s.funLabels.Nodup →
+    (s.funs own Γ m).PW U K
+  | .base _, _, _, _, _ => trivial
+  | .func _ _ _ s, _, hc, h, hn => ⟨by rw [funs_labels]; exact (List.nodup_cons.mp hn).1, ⟨h.1, hΓ⟩, funs_PW (s := s) hΓ hc h.2 (List.nodup_cons.mp hn).2⟩
+  | .con _ s, _, hc, h, hn => ⟨by rw [funs_labels]; exact (List.nodup_cons.mp hn).1, PWF_appTy hc.head.1 (hc.head.3 rfl) rfl, funs_PW (s := s) hΓ hc.tail h (List.nodup_cons.mp hn).2⟩
+
+theorem consOf_PW {n : Nat} {U : Unks} {K : List Kind} {own : Nat → Ty} : ∀ {s : SigF} {m : Nat}, ConP n U K own s m → s.funLabels.Nodup → (s.consOf own m).PW U K
+  | .base _, _, _, _ => trivial
+  | .func _ _ _ s, _, hc, hn => consOf_PW (s := s) hc (List.nodup_cons.mp hn).2
+  | .con _ s, _, hc, hn => ⟨fun h => (List.nodup_cons.mp hn).1 (consOf_labels.1 _ h), PWF_appTy hc.head.1 (hc.head.3 rfl) rfl, consOf_PW (s := s) hc.tail (List.nodup_cons.mp hn).2⟩
+
+theorem body_low {n : Nat} {U : Unks} {K : List Kind} {c : Ty} (h : Pat n U K c .con) : ∀ i ∈ (appTy c .bv).unks, i < n := fun i hi =>
+  (appTy_unks hi).elim (h.2 i) fun h => by simp [Ty.unks] at h
+
+theorem funs_low {n : Nat} {U : Unks} {K : List Kind} {own : Nat → Ty} {Γ : Den} (hΓ : Γ.Low n) : ∀ {s : SigF} {m : Nat}, ConP n U K own s m → (s.funs own Γ m).Low n
   | .base _, _, _ => trivial
-  | .func _ _ _ s, h, hn => ⟨by rw [funs_labels]; exact (List.nodup_cons.mp hn).1, ⟨h.1, hΓ⟩, funs_PW hΓ h.2 (List.nodup_cons.mp hn).2⟩
+  | .func _ _ _ s, _, h => ⟨hΓ, funs_low hΓ (s := s) h⟩
+  | .con _ s, _, h => ⟨body_low h.head, funs_low hΓ (s := s) h.tail⟩
 
-theorem funs_low {n : Nat} {Γ : Den} (hΓ : Γ.Low n) : ∀ {s : SigF}, (s.funs Γ).Low n
-  | .base _ => trivial
-  | .func _ _ _ _ => ⟨hΓ, funs_low hΓ⟩
+theorem consOf_low {n : Nat} {U : Unks} {K : List Kind} {own : Nat → Ty} : ∀ {s : SigF} {m : Nat}, ConP n U K own s m → (s.consOf own m).Low n
+  | .base _, _, _ => trivial
+  | .func _ _ _ s, _, h => consOf_low (s := s) h
+  | .con _ s, _, h => ⟨body_low h.head, consOf_low (s := s) h.tail⟩
 
-theorem args_of_WF {K : List Kind} {Γ : Den} : ∀ {s : SigF}, (s.funs Γ).WF K → s.ArgsWF
-  | .base _, _ => trivial
-  | .func _ _ _ _, h => ⟨h.2.1.1, args_of_WF h.2.2⟩
+theorem consOf_congr {own own' : Nat → Ty} : ∀ {s : SigF} {m : Nat}, (∀ j, j < s.conKinds.length → own (m + j) = own' (m + j)) → s.consOf own m = s.consOf own' m
+  | .base _, _, _ => rfl
+  | .func _ _ _ s, _, h => consOf_congr (s := s) h
+  | .con _ s, m, h => by
+    simp only [consOf]
+    rw [show own m = own' m from h 0 (by simp [conKinds]), consOf_congr (own := own) (own' := own') (s := s) (m := m + 1) fun j hj => by
+      have := h (j + 1) (by simpa [conKinds] using hj); rwa [show m + (j + 1) = m + 1 + j by omega] at this]
+
+theorem funs_congr {own own' : Nat → Ty} {Γ : Den} : ∀ {s : SigF} {m : Nat}, (∀ j, j < s.conKinds.length → own (m + j) = own' (m + j)) → s.funs own Γ m = s.funs own' Γ m
+  | .base _, _, _ => rfl
+  | .func _ _ _ s, _, h => by simp only [funs]; rw [funs_congr (s := s) h]
+  | .con _ s, m, h => by
+    simp only [funs]
+    rw [show own m = own' m from h 0 (by simp [conKinds]), funs_congr (own := own) (own' := own') (s := s) (m := m + 1) fun j hj => by
+      have := h (j + 1) (by simpa [conKinds] using hj); rwa [show m + (j + 1) = m + 1 + j by omega] at this]
+
+theorem args_of_WF {K : List Kind} {own : Nat → Ty} {Γ : Den} : ∀ {s : SigF} {m : Nat}, (s.funs own Γ m).WF K → s.ArgsWF
+  | .base _, _, _ => trivial
+  | .func _ _ _ s, _, h => ⟨h.2.1.1, args_of_WF (s := s) h.2.2⟩
+  | .con _ s, _, h => args_of_WF (s := s) h.2.2
+
+theorem small_le (s : SigF) : s.sig.kinds.length ≤ s.kinds.length := by unfold kinds; simp
+
+theorem con_lt {s : SigF} {j : Nat} (h : j < s.conKinds.length) : s.sig.kinds.length + j < s.kinds.length := by unfold kinds; simp; omega
 
 /-- Every abstract type that is mentioned is there (functor fields are looked at when they are used). -/
-def Scoped (s : SigF) : Prop := s.sig.Scoped
+def Scoped (s : SigF) : Prop := ∀ i ∈ s.sig.fields.owns, i < s.kinds.length
 
-instance (s : SigF) : Decidable s.Scoped := inferInstanceAs (Decidable s.sig.Scoped)
+instance (s : SigF) : Decidable s.Scoped := inferInstanceAs (Decidable (∀ i ∈ _, _))
 
 end SigF
 
@@ -154,18 +213,27 @@ theorem typeFields_low {own : Nat → Ty} : ∀ (ts : List String) (j : Nat), (�
     · exact ho 0 (by simp) k h
     · exact typeFields_low ts (j + 1) (fun i hi => by rw [show j + 1 + i = j + (i + 1) by omega]; exact ho (i + 1) (by simpa using hi)) k h
 
-theorem types_own {s : Sig} {own : Nat → Ty} (ho : OwnOK n U K s.kinds own) {j : Nat} (hj : j < s.types.length) : PWF U K (own j) .ty ∧ ∀ k ∈ (own j).unks, k < n := by
+theorem types_own {s : SigF} {own : Nat → Ty} (ho : OwnOK n U K s.kinds own) {j : Nat} (hj : j < s.sig.types.length) : PWF U K (own j) .ty ∧ ∀ k ∈ (own j).unks, k < n := by
+  have hk := kinds_small (s := s) (kinds_types hj)
   rcases ho j with ⟨κ, h, h'⟩ | ⟨h, _⟩
-  · rw [kinds_types hj] at h; cases h; exact h'
-  · rw [kinds_types hj] at h; cases h
+  · rw [hk] at h; cases h; exact ⟨h'.1, h'.2⟩
+  · rw [hk] at h; cases h
 
-theorem typesOf_PW {s : Sig} (hs : s.WF) {own : Nat → Ty} (ho : OwnOK n U K s.kinds own) : (typesOf s own).PW U K ∧ (typesOf s own).Low n :=
-  ⟨(typeFields_pat .unk s.types 0 [] (types_nodup hs) (by simp) fun i hi => by rw [Nat.zero_add]; exact (types_own ho hi).1).1,
-    typeFields_low s.types 0 fun i hi => by rw [Nat.zero_add]; exact (types_own ho hi).2⟩
+theorem cons_own {s : SigF} {own : Nat → Ty} (ho : OwnOK n U K s.kinds own) : s.ConP n U K own s.sig.kinds.length := fun j hj => by
+  have hk := kinds_con hj
+  rcases ho (s.sig.kinds.length + j) with ⟨κ, h, h'⟩ | ⟨h, _⟩
+  · rw [hk] at h; cases h; exact h'
+  · rw [hk] at h; cases h
 
-theorem typesOf_fill {s : Sig} (hs : s.WF) {own : Nat → Ty} (ho : OwnOK n U K s.kinds own) (θ : Nat → Ty) : (typesOf s own).fillIn θ = typesOf s fun i => (own i).fillIn θ := by
-  unfold typesOf; simp only [Den.fillIn, Ty.fillIn]
-  rw [(typeFields_pat θ s.types 0 [] (types_nodup hs) (by simp) fun i hi => by rw [Nat.zero_add]; exact (types_own ho hi).1).2]
+theorem typesOf_PW {s : SigF} (hs : s.WF) {own : Nat → Ty} (ho : OwnOK n U K s.kinds own) : (typesOf s own).PW U K ∧ (typesOf s own).Low n := by
+  have hf := typeFields_pat .unk s.sig.types 0 (s.consOf own s.sig.kinds.length).labels (types_nodup hs.1)
+    (fun l hl h => hs.2.2.1 l (SigF.consOf_labels.1 _ h) (List.mem_append_left _ hl)) fun i hi => by rw [Nat.zero_add]; exact (types_own ho hi).1
+  exact ⟨mkMod_PW hf.1 (SigF.consOf_PW (cons_own ho) hs.2.1),
+    mkMod_low (typeFields_low s.sig.types 0 fun i hi => by rw [Nat.zero_add]; exact (types_own ho hi).2) (SigF.consOf_low (cons_own ho))⟩
+
+theorem typesOf_fill {s : SigF} (hs : s.WF) {own : Nat → Ty} (ho : OwnOK n U K s.kinds own) {θ : Nat → Ty} (hθ : Sol U θ) : (typesOf s own).fillIn θ = typesOf s fun i => (own i).fillIn θ := by
+  unfold typesOf
+  rw [mkMod_fill, (typeFields_pat θ s.sig.types 0 [] (types_nodup hs.1) (by simp) fun i hi => by rw [Nat.zero_add]; exact (types_own ho hi).1).2, SigF.consOf_fill hθ (cons_own ho)]
 
 theorem typeFields_congr {own own' : Nat → Ty} {r : Ty} : ∀ (ts : List String) (j : Nat), (∀ i, i < ts.length → own (j + i) = own' (j + i)) → Sig.typeFields own ts j r = Sig.typeFields own' ts j r
   | [], _, _ => rfl
@@ -174,11 +242,11 @@ theorem typeFields_congr {own own' : Nat → Ty} {r : Ty} : ∀ (ts : List Strin
     have e := typeFields_congr (own := own) (own' := own') (r := r) ts (j + 1) fun i hi => by rw [show j + 1 + i = j + (i + 1) by omega]; exact h (i + 1) (by simpa using hi)
     rw [e, show own j = own' j from h 0 (by simp)]
 
-theorem typesOf_congr {s : Sig} {own own' : Nat → Ty} (h : ∀ i, i < s.kinds.length → own i = own' i) : typesOf s own = typesOf s own' := by
+theorem typesOf_congr {s : SigF} {own own' : Nat → Ty} (h : ∀ i, i < s.kinds.length → own i = own' i) : typesOf s own = typesOf s own' := by
   unfold typesOf
-  have hl : s.types.length ≤ s.kinds.length := by unfold Sig.kinds; simp
-  have e := typeFields_congr (own := own) (own' := own') (r := .nil) s.types 0 fun i hi => by rw [Nat.zero_add]; exact h i (by omega)
-  rw [e]
+  have hl : s.sig.types.length ≤ s.kinds.length := Nat.le_trans (by unfold Sig.kinds; simp) s.small_le
+  rw [typeFields_congr (own := own) (own' := own') (r := .nil) s.sig.types 0 fun i hi => by rw [Nat.zero_add]; exact h i (by omega),
+    SigF.consOf_congr fun j hj => h _ (SigF.con_lt hj)]
 
 /-- New constants, numbered from `k` -/
 def news (k m : Nat) (i : Nat) : Ty := if i < m then .con (k + i) else .nil
@@ -194,62 +262,66 @@ theorem news_ok (ks : List Kind) : OwnOK n U (K ++ ks) ks (news K.length ks.leng
     have hi := (List.getElem?_eq_some_iff.mp h).1
     refine .inl ⟨κ, rfl, ?_⟩
     simp only [news, hi, ite_true]
-    exact ⟨con_PWF (by rw [List.getElem?_append_right (by omega), show K.length + i - K.length = i by omega]; exact h), by simp [Ty.unks]⟩
+    exact ⟨con_PWF (by rw [List.getElem?_append_right (by omega), show K.length + i - K.length = i by omega]; exact h), by simp [Ty.unks], fun _ _ => Ty.noConfusion⟩
   | none => exact .inr ⟨rfl, by simp only [news, show ¬ i < ks.length from Nat.not_lt.mpr (List.getElem?_eq_none_iff.mp h), ite_false]⟩
 
 theorem news_fill (θ : Nat → Ty) (k m : Nat) : (fun i => (news k m i).fillIn θ) = news k m := funext fun i => by unfold news; split <;> rfl
 
 /-- What the parameter stands for, given the fields -/
-def selfOf (s : SigF) (K : List Kind) (Γ : Den) (r : Ty) : Den := mkMod r (s.funs (.bind (typesOf s.sig (news K.length s.kinds.length)) Γ))
+def selfOf (s : SigF) (K : List Kind) (Γ : Den) (r : Ty) : Den := mkMod r (s.funs (news K.length s.kinds.length) (.bind (typesOf s (news K.length s.kinds.length)) Γ) s.sig.kinds.length)
 
 theorem selfOf_iff {s : SigF} (hs : s.WF) (hsc : s.Scoped) {Γ d : Den} (hΓ : Γ.WF K) :
-    SelfF s K Γ d ↔ s.ArgsWF ∧ ∃ r, r.WF (K ++ s.kinds) (.row s.funLabels) ∧ s.sig.selfW.Is K (envOf Γ) (news K.length s.kinds.length) r ∧ d = selfOf s K Γ r := by
+    SelfF s K Γ d ↔ s.ArgsWF ∧ ∃ r, r.WF (K ++ s.kinds) (.row s.funLabels) ∧ s.sig.selfW.Is K (envOf Γ) (news K.length s.kinds.length) r (K ++ s.kinds) ∧ d = selfOf s K Γ r := by
   have e₁ : ∀ i, i < s.kinds.length → Ty.con (K.length + i) = news K.length s.kinds.length i := fun i hi => by simp [news, hi]
-  have eT : typesOf s.sig (fun i => .con (K.length + i)) = typesOf s.sig (news K.length s.kinds.length) := typesOf_congr e₁
+  have eT : typesOf s (fun i => .con (K.length + i)) = typesOf s (news K.length s.kinds.length) := typesOf_congr e₁
+  have eF : ∀ Γ, s.funs (fun i => .con (K.length + i)) Γ s.sig.kinds.length = s.funs (news K.length s.kinds.length) Γ s.sig.kinds.length := fun Γ => SigF.funs_congr fun j hj => e₁ _ (SigF.con_lt hj)
+  have ow := Sig.selfW_owns s.small_le hsc
   unfold SelfF selfOf
-  simp only [isMod_iff, Sig.Self_iff, eT]
+  simp only [isMod_iff, Sig.Self_iff, eT, eF]
   constructor
   · rintro ⟨r, h₁, rfl, h₂⟩
     have hw := (Den.IsMod.wf (isMod_iff.mpr rfl)).mp h₂
     rw [SigF.funs_labels] at hw
-    exact ⟨SigF.args_of_WF hw.2, r, hw.1, Is_own (fun i hi => e₁ i (Sig.selfW_owns hsc i hi)) h₁, rfl⟩
+    exact ⟨SigF.args_of_WF hw.2, r, hw.1, Is_own (fun i hi => e₁ i (ow i hi)) h₁, rfl⟩
   · rintro ⟨ha, r, hr, h, rfl⟩
-    refine ⟨r, Is_own (fun i hi => (e₁ i (Sig.selfW_owns hsc i hi)).symm) h, rfl, (Den.IsMod.wf (isMod_iff.mpr rfl)).mpr ⟨by rw [SigF.funs_labels]; exact hr, ?_⟩⟩
+    refine ⟨r, Is_own (fun i hi => (e₁ i (ow i hi)).symm) h, rfl, (Den.IsMod.wf (isMod_iff.mpr rfl)).mpr ⟨by rw [SigF.funs_labels]; exact hr, ?_⟩⟩
     -- well-formed, as a pattern without unknowns
-    have hT : (typesOf s.sig (news K.length s.kinds.length)).WF (K ++ s.kinds) := by
-      have := typesOf_WF (K := K ++ s.kinds) hs.1 (own := news K.length s.kinds.length) fun j hj => by
-        have := types_own (s := s.sig) (news_ok (n := 0) (U := fun _ => ([], .ty)) (K := K) s.sig.kinds) hj
-        have hj' : j < s.kinds.length := by have : s.sig.types.length ≤ s.sig.kinds.length := by unfold Sig.kinds; simp
-                                            exact Nat.lt_of_lt_of_le hj this
-        have h₂ := this.1
-        rw [show news K.length s.sig.kinds.length j = .con (K.length + j) by simp [news, show j < s.sig.kinds.length from hj']] at h₂
-        simp only [news, hj', ite_true]; exact h₂
-      exact this
-    have key : ∀ {s' : SigF} {Γ' : Den} {K' : List Kind}, Γ'.WF K' → s'.ArgsWF → s'.funLabels.Nodup → (s'.funs Γ').WF K' := by
+    have hok := news_ok (n := 0) (U := fun _ => ([], .ty)) (K := K) s.kinds
+    have hsol : Sol (fun _ => ([], .ty)) fun _ => .int := fun _ => trivial
+    have hT : (typesOf s (news K.length s.kinds.length)).WF (K ++ s.kinds) := by
+      have := Den.fill_WF hsol (typesOf_PW hs hok).1
+      rwa [typesOf_fill hs hok hsol, news_fill] at this
+    have key : ∀ {s' : SigF} {m : Nat} {Γ' : Den} {K' : List Kind} {own : Nat → Ty}, Γ'.WF K' → s'.ConP 0 (fun _ => ([], .ty)) K' own m → (∀ j, (own j).fillIn (fun _ => .int) = own j) →
+        s'.ArgsWF → s'.funLabels.Nodup → (s'.funs own Γ' m).WF K' := by
       intro s'
       induction s' with
-      | base _ => exact fun _ _ _ => trivial
-      | func l a b s' _ _ ih => exact fun hΓ h hn => ⟨by rw [SigF.funs_labels]; exact (List.nodup_cons.mp hn).1, ⟨h.1, hΓ⟩, ih hΓ h.2 (List.nodup_cons.mp hn).2⟩
-    exact key ⟨hT, hΓ.weaken _⟩ ha hs.2.1
+      | base _ => exact fun _ _ _ _ _ => trivial
+      | func l a b s' _ _ ih => exact fun hΓ hc ho h hn => ⟨by rw [SigF.funs_labels]; exact (List.nodup_cons.mp hn).1, ⟨h.1, hΓ⟩, ih hΓ hc ho h.2 (List.nodup_cons.mp hn).2⟩
+      | con l s' ih =>
+        exact fun hΓ hc ho h hn => ⟨by rw [SigF.funs_labels]; exact (List.nodup_cons.mp hn).1,
+          appTy_WF (by have := fillIn_WF hsol hc.head.1; rwa [ho] at this) rfl, ih hΓ hc.tail ho h (List.nodup_cons.mp hn).2⟩
+    exact key ⟨hT, hΓ.weaken _⟩ (cons_own hok) (fun j => congrFun (news_fill _ _ _) j) ha hs.2.1
 
 abbrev DenShape (K : List Kind) : Shape := fun U _ d => d.PW U K
 
 def selfA (s : SigF) (hs : s.WF) (hsc : s.Scoped) (Γ : Den) (hΓ : Γ.PW U K) (hΓl : Γ.Low n) : Ask n U (DenShape (K ++ s.kinds)) fun θ d => SelfF s K (Γ.fillIn θ) d :=
   if ha : s.ArgsWF then
-    Ask.congr (P := fun θ d => ∃ r : Ty, r.WF (K ++ s.kinds) (.row s.funLabels) ∧ Means K Γ (news K.length s.kinds.length) s.sig.selfW θ r ∧ d = selfOf s K (Γ.fillIn θ) r)
+    Ask.congr (P := fun θ d => ∃ r : Ty, r.WF (K ++ s.kinds) (.row s.funLabels) ∧ Means K Γ (news K.length s.kinds.length) s.sig.selfW θ r (K ++ s.kinds) ∧ d = selfOf s K (Γ.fillIn θ) r)
       (fun θ d hθ => by
         rw [selfOf_iff hs hsc (Den.fill_WF hθ hΓ)]; unfold Means; rw [news_fill]
         exact ⟨fun h => ⟨ha, h⟩, fun h => h.2⟩) <|
     AskT.next (P₂ := fun θ r d => d = selfOf s K (Γ.fillIn θ) r) (resolve (List.prefix_append K s.kinds) s.sig.selfW (.row s.funLabels) Γ _ hΓ hΓl (news_ok s.kinds))
       (fun r θ θ₂ d he h => by dsimp only; rw [← Den.fill_low he hΓl]; exact h) fun n' U' S r _ hS hr hlr =>
-    have hT := typesOf_PW (n := n') (U := U') (K := K ++ s.kinds) hs.1 (news_ok (K := K) s.sig.kinds)
-    have hB : (Den.bind (typesOf s.sig (news K.length s.kinds.length)) (Γ.fillIn S)).PW U' (K ++ s.kinds) := ⟨hT.1, (Den.sub_PW hS hΓ hΓl).of_prefix (List.prefix_append _ _)⟩
-    .pure (selfOf s K (Γ.fillIn S) r) (mkMod_PW (by rw [SigF.funs_labels]; exact hr) (SigF.funs_PW hB ha hs.2.1)) (mkMod_low hlr (SigF.funs_low (show (Den.bind _ _).Low n' from ⟨hT.2, Den.sub_low hS hΓl⟩))) fun θ d _ => by
-      have e : typesOf s.sig (news K.length s.kinds.length) = (typesOf s.sig (news K.length s.kinds.length)).fillIn θ := by
-        have := typesOf_fill (n := n') (U := U') (K := K ++ s.kinds) hs.1 (news_ok (K := K) s.sig.kinds) θ
+    have hok := news_ok (n := n') (U := U') (K := K) s.kinds
+    have hT := typesOf_PW hs hok
+    have hB : (Den.bind (typesOf s (news K.length s.kinds.length)) (Γ.fillIn S)).PW U' (K ++ s.kinds) := ⟨hT.1, (Den.sub_PW hS hΓ hΓl).of_prefix (List.prefix_append _ _)⟩
+    .pure (selfOf s K (Γ.fillIn S) r) (mkMod_PW (by rw [SigF.funs_labels]; exact hr) (SigF.funs_PW hB (cons_own hok) ha hs.2.1))
+      (mkMod_low hlr (SigF.funs_low (show (Den.bind _ _).Low n' from ⟨hT.2, Den.sub_low hS hΓl⟩) (cons_own hok))) fun θ d hθ => by
+      have e : typesOf s (news K.length s.kinds.length) = (typesOf s (news K.length s.kinds.length)).fillIn θ := by
+        have := typesOf_fill hs hok hθ
         rw [news_fill] at this; exact this.symm
       unfold selfOf
-      rw [mkMod_fill, SigF.funs_fill, Den.fillIn, ← e, Den.fill_after hS θ hΓ hΓl]
+      rw [mkMod_fill, SigF.funs_fill hθ _ (cons_own hok), Den.fillIn, ← e, Den.fill_after hS θ hΓ hΓl, news_fill]
   else .no fun θ d hθ h => ha ((selfOf_iff hs hsc (Den.fill_WF hθ hΓ)).mp h).1
 
 end

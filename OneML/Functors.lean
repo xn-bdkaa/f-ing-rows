@@ -4,7 +4,7 @@ import OneML.PrincipalProof
 # Principal types with functors as values: rules and claim (`docs/inference.md`)
 
 The language of `OneML/Principal.lean`, where functors are values: they can be parameters, fields of modules, and results of functors. Signatures may have
-functor fields. Unannotated parameters still have small types, without functors.
+functor fields, and type constructors `type t a`. Unannotated parameters still have small types, without functors.
 
 A functor stands for its definition: signature, body and environment. A call finds a type of the body again, as for a functor with a name before; so
 its open types may differ from call to call and may mention the types that the call makes. The functor type `(X : S) -> T` is the functor whose body is some
@@ -18,6 +18,8 @@ and name 1 stands for them. -/
 inductive SigF where
   | base (s : Sig)
   | func (l : String) (arg res rest : SigF)
+  /-- `type l a`: a type constructor. These are the last abstract types of the signature, in order. -/
+  | con (l : String) (rest : SigF)
 deriving Repr
 
 inductive ExpF where
@@ -39,10 +41,12 @@ inductive ExpF where
   | any (s : SigF)
   /-- a new reference: a record of the functions that read and write it (`refT`) -/
   | ref (e : ExpF)
+  /-- `type a => t` -/
+  | tcon (t : WTy)
 deriving Repr
 
 def ExpF.isValue : ExpF → Bool
-  | var _ | int | bool | lam _ | emp | typ _ | fn _ _ => true
+  | var _ | int | bool | lam _ | emp | typ _ | fn _ _ | tcon _ => true
   | ext e _ e' => e.isValue && e'.isValue
   | drop e _ | dot e _ => e.isValue
   | _ => false
@@ -55,14 +59,22 @@ namespace SigF
 def sig : SigF → Sig
   | base s => s
   | func _ _ _ s => s.sig
+  | con _ s => s.sig
 
 def funLabels : SigF → List String
   | base _ => []
   | func l _ _ s => l :: s.funLabels
+  | con l s => l :: s.funLabels
 
-def kinds (s : SigF) : List Kind := s.sig.kinds
+/-- One for each type constructor -/
+def conKinds : SigF → List Kind
+  | base _ => []
+  | func _ _ _ s => s.conKinds
+  | con _ s => .con :: s.conKinds
 
-/-- Labels differ, and a rest does not have those of functor fields. -/
+def kinds (s : SigF) : List Kind := s.sig.kinds ++ s.conKinds
+
+/-- Labels differ, and a rest does not have those of functor fields and type constructors. -/
 def WF (s : SigF) : Prop :=
   s.sig.WF ∧ s.funLabels.Nodup ∧ (∀ l ∈ s.funLabels, l ∉ s.sig.labels) ∧ ∀ ls, s.sig.rest = some ls → ∀ l ∈ s.funLabels, l ∈ ls
 
@@ -74,6 +86,8 @@ inductive Den where
   | sm (t : Ty)
   /-- a module with functors in it: the small fields and the others -/
   | mod (r : Ty) (big : Den)
+  /-- a type constructor: its body, with `bv` for the parameter -/
+  | tc (b : Ty)
   /-- a functor: signature, body, environment -/
   | fct (s : SigF) (e : ExpF) (Γ : Den)
   /-- a name bound to a value: typed again at each use; `a` is one of its types, for paths `x.t` -/
@@ -88,6 +102,7 @@ namespace Den
 
 def subst (s : Nat → Ty) : Den → Den
   | sm t => sm (t.subst s)
+  | tc b => tc (b.subst s)
   | mod r b => mod (r.subst s) (b.subst s)
   | fct g e Γ => fct g e (Γ.subst s)
   | poly e Γ a => poly e (Γ.subst s) (a.subst s)
@@ -97,6 +112,7 @@ def subst (s : Nat → Ty) : Den → Den
 
 def fillIn (s : Nat → Ty) : Den → Den
   | sm t => sm (t.fillIn s)
+  | tc b => tc (b.fillIn s)
   | mod r b => mod (r.fillIn s) (b.fillIn s)
   | fct g e Γ => fct g e (Γ.fillIn s)
   | poly e Γ a => poly e (Γ.fillIn s) (a.fillIn s)
@@ -123,6 +139,7 @@ def get : Den → Nat → Option Den
 
 def WF (K : List Kind) : Den → Prop
   | sm t => t.WF K .ty
+  | tc b => b.WF K .ty true
   | mod r b => r.WF K (.row b.labels) ∧ b.WF K
   | fct s _ Γ => s.WF ∧ Γ.WF K
   | poly _ Γ a => Γ.WF K ∧ a.WF K
@@ -144,23 +161,46 @@ def view : Den → Option Ty
   | poly _ _ a => a.small
   | d => d.small
 
+/-- The body of the type constructor at a path -/
+def conAt : List String → Den → Option Ty
+  | [], tc b => some b
+  | l :: ls, mod _ big => (big.look l).bind (conAt ls)
+  | _, _ => none
+
+/-- What paths to type constructors see of a name -/
+def conV (ls : List String) : Den → Option Ty
+  | poly _ _ a => a.conAt ls
+  | d => d.conAt ls
+
 def IsSmall : Den → Prop
   | sm _ => True
   | _ => False
 
 end Den
 
+/-- A module with small fields `r` and others `b` -/
+def mkMod (r : Ty) : Den → Den
+  | .nil => .sm (.rcd r)
+  | b => .mod r b
+
 namespace SigF
 
-/-- The functor fields of a module of the signature. `Γ` has the abstract types of the signature as name 0. -/
-def funs (Γ : Den) : SigF → Den
-  | base _ => .nil
-  | func l a b s => .field l (.fct a (.any b) Γ) (s.funs Γ)
+/-- The functor fields and type constructors of a module of the signature. `Γ` has the abstract types of the signature as name 0; the constructors are `own n`, …. -/
+def funs (own : Nat → Ty) (Γ : Den) : SigF → Nat → Den
+  | base _, _ => .nil
+  | func l a b s, n => .field l (.fct a (.any b) Γ) (s.funs own Γ n)
+  | con l s, n => .field l (.tc ((own n).appTy .bv)) (s.funs own Γ (n + 1))
+
+/-- The type constructors only -/
+def consOf (own : Nat → Ty) : SigF → Nat → Den
+  | base _, _ => .nil
+  | func _ _ _ s, n => s.consOf own n
+  | con l s, n => .field l (.tc ((own n).appTy .bv)) (s.consOf own (n + 1))
 
 end SigF
 
 /-- `{type t₁ = own 0; …}` -/
-def typesOf (s : Sig) (own : Nat → Ty) : Den := .sm (.rcd (Sig.typeFields own s.types 0 .nil))
+def typesOf (s : SigF) (own : Nat → Ty) : Den := mkMod (Sig.typeFields own s.sig.types 0 .nil) (s.consOf own s.sig.kinds.length)
 
 /-- Typing and matching -/
 structure Rel where
@@ -172,13 +212,13 @@ def Rel.Le (R R' : Rel) : Prop :=
 
 /-- The environment as written types see it -/
 def envOf : Den → Env
-  | .bind d Γ => .val (fun _ t => d.view = some t) :: envOf Γ
+  | .bind d Γ => .val (fun _ t => d.view = some t) (fun ls b => d.conV ls = some b) :: envOf Γ
   | _ => []
 
 /-- `d` is what a parameter of signature `s` stands for, with abstract types numbered from `K.length`. -/
 def SelfF (s : SigF) (K : List Kind) (Γ : Den) (d : Den) : Prop :=
   let own := fun i => Ty.con (K.length + i)
-  ∃ r, s.sig.Self K (envOf Γ) own (.rcd r) ∧ d.IsMod r (s.funs (.bind (typesOf s.sig own) Γ)) ∧ d.WF (K ++ s.kinds)
+  ∃ r, s.sig.Self K (envOf Γ) own (.rcd r) (K ++ s.kinds) ∧ d.IsMod r (s.funs own (.bind (typesOf s own) Γ) s.sig.kinds.length) ∧ d.WF (K ++ s.kinds)
 
 section
 variable (R : Rel)
@@ -188,15 +228,17 @@ def Call (F : Den) (K : List Kind) (a : Den) (ns : List Kind) (d : Den) : Prop :
   ∃ s e Γ, F = .fct s e Γ ∧ ∃ own p b, R.mat s K Γ a own ∧ SelfF s K Γ p ∧ R.has e (K ++ s.kinds) (.bind p Γ) ns b ∧
     d = b.subst (fill K.length s.kinds.length own)
 
-/-- Functor fields match if they can be called with any argument of the expected signature, and the result matches. -/
-def MatFuns (K : List Kind) (Γ big : Den) : SigF → Prop
-  | .base _ => True
-  | .func l a b s => (∃ F p ms d own, big.look l = some F ∧ a.WF ∧ b.WF ∧ SelfF a K Γ p ∧ Call R F (K ++ a.kinds) p ms d ∧
-      R.mat b (K ++ a.kinds ++ ms) (.bind p Γ) d own) ∧ MatFuns K Γ big s
+/-- Functor fields match if they can be called with any argument of the expected signature, and the result matches. A type constructor is given by its field. -/
+def MatFuns (K : List Kind) (Γ big : Den) (own : Nat → Ty) : SigF → Nat → Prop
+  | .base _, _ => True
+  | .func l a b s, n => (∃ F p ms d own, big.look l = some F ∧ a.WF ∧ b.WF ∧ SelfF a K Γ p ∧ Call R F (K ++ a.kinds) p ms d ∧
+      R.mat b (K ++ a.kinds ++ ms) (.bind p Γ) d own) ∧ MatFuns K Γ big own s n
+  | .con l s, n => (∃ b, big.look l = some (.tc b) ∧ own n = .lam b) ∧ MatFuns K Γ big own s (n + 1)
 
 def Step : Rel where
   mat s K Γ d own := ∃ r big, d.IsMod r big ∧ s.sig.Match K (envOf Γ) (.rcd r) own ∧
-    (s.sig.rest.isSome → ∀ l ∈ big.labels, l ∈ s.funLabels) ∧ MatFuns R K (.bind (typesOf s.sig own) Γ) big s
+    (s.sig.rest.isSome → ∀ l ∈ big.labels, l ∈ s.funLabels) ∧ MatFuns R K (.bind (typesOf s own) Γ) big own s s.sig.kinds.length ∧
+    ∀ j, s.kinds.length ≤ j → own j = .nil
   has e K Γ ns d :=
     match e with
     | .var x => ns = [] ∧ ∃ E, Γ.get x = some E ∧ ((∃ e Γ₀ a, E = .poly e Γ₀ a ∧ R.has e K Γ₀ [] d) ∨ ((∀ e Γ₀ a, E ≠ .poly e Γ₀ a) ∧ d = E))
@@ -216,6 +258,7 @@ def Step : Rel where
     | .seal e s => ns = s.kinds ∧ s.WF ∧ ∃ a own ms, R.has e K Γ ms a ∧ a.WF K ∧ R.mat s K Γ a own ∧ SelfF s K Γ d
     | .any s => ns = s.kinds ∧ s.WF ∧ SelfF s K Γ d
     | .ref e => ns = [] ∧ ∃ a ms, d = .sm (refT a) ∧ R.has e K Γ ms (.sm a) ∧ a.WF K .ty
+    | .tcon w => ns = [] ∧ ∃ b, d = .tc b ∧ w.Is K (envOf Γ) (fun _ => .nil) b ∧ b.WF K .ty true
     | .fn s e => ns = [] ∧ d = .fct s e Γ ∧ s.WF ∧ ∃ p ms b, SelfF s K Γ p ∧ R.has e (K ++ s.kinds) (.bind p Γ) ms b
     | .let_ e e' =>
       if e.isValue then ∃ a, R.has e K Γ [] a ∧ R.has e' K (.bind (.poly e Γ a) Γ) ns d
@@ -262,10 +305,11 @@ include h
 theorem Call_mono {F : Den} {K : List Kind} {a : Den} {ns : List Kind} {d : Den} : Call R F K a ns d → Call R' F K a ns d :=
   fun ⟨s, e, Γ, e₁, own, p, b, h₁, h₂, h₃, h₄⟩ => ⟨s, e, Γ, e₁, own, p, b, h.2 _ _ _ _ _ h₁, h₂, h.1 _ _ _ _ _ h₃, h₄⟩
 
-theorem MatFuns_mono {K : List Kind} {Γ big : Den} : ∀ {s : SigF}, MatFuns R K Γ big s → MatFuns R' K Γ big s
-  | .base _, _ => trivial
-  | .func _ _ _ _, ⟨⟨F, p, ms, d, own, h₁, h₂, h₂', h₃, h₄, h₅⟩, h₆⟩ =>
+theorem MatFuns_mono {K : List Kind} {Γ big : Den} {own : Nat → Ty} : ∀ {s : SigF} {n : Nat}, MatFuns R K Γ big own s n → MatFuns R' K Γ big own s n
+  | .base _, _, _ => trivial
+  | .func _ _ _ _, _, ⟨⟨F, p, ms, d, own, h₁, h₂, h₂', h₃, h₄, h₅⟩, h₆⟩ =>
     ⟨⟨F, p, ms, d, own, h₁, h₂, h₂', h₃, Call_mono h h₄, h.2 _ _ _ _ _ h₅⟩, MatFuns_mono h₆⟩
+  | .con _ _, _, ⟨h₁, h₂⟩ => ⟨h₁, MatFuns_mono h₂⟩
 
 theorem Step_mono : (Step R).Le (Step R') := by
   constructor
@@ -288,6 +332,7 @@ theorem Step_mono : (Step R).Le (Step R') := by
     | drop e l => obtain ⟨h₁, m, r, big, ms, h₂, h₃⟩ := hd; exact ⟨h₁, m, r, big, ms, h.1 _ _ _ _ _ h₂, h₃⟩
     | dot e l => obtain ⟨h₁, m, r, big, ms, h₂, h₃⟩ := hd; exact ⟨h₁, m, r, big, ms, h.1 _ _ _ _ _ h₂, h₃⟩
     | typ w => obtain ⟨h₁, a, h₂, h₃, h₄⟩ := hd; exact ⟨h₁, a, h₂, h₃, h₄⟩
+    | tcon w => obtain ⟨h₁, a, h₂, h₃, h₄⟩ := hd; exact ⟨h₁, a, h₂, h₃, h₄⟩
     | «seal» e s =>
       obtain ⟨h₁, h₂, a, own, ms, h₃, h₄, h₅, h₆⟩ := hd
       exact ⟨h₁, h₂, a, own, ms, h.1 _ _ _ _ _ h₃, h₄, h.2 _ _ _ _ _ h₅, h₆⟩
@@ -299,8 +344,8 @@ theorem Step_mono : (Step R).Le (Step R') := by
       split at hd
       · next hv => rw [ite_eq_left hv]; obtain ⟨a, h₁, h₂⟩ := hd; exact ⟨a, h.1 _ _ _ _ _ h₁, h.1 _ _ _ _ _ h₂⟩
       · next hv => rw [ite_eq_right hv]; obtain ⟨ms, a, ns', h₁, h₂, h₃⟩ := hd; exact ⟨ms, a, ns', h₁, h.1 _ _ _ _ _ h₂, h.1 _ _ _ _ _ h₃⟩
-  · intro s K Γ d own ⟨r, big, h₁, h₂, h₃, h₄⟩
-    exact ⟨r, big, h₁, h₂, h₃, MatFuns_mono h h₄⟩
+  · intro s K Γ d own ⟨r, big, h₁, h₂, h₃, h₄, h₅⟩
+    exact ⟨r, big, h₁, h₂, h₃, MatFuns_mono h h₄, h₅⟩
 
 end
 

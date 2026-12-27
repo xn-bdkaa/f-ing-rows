@@ -30,6 +30,7 @@ def Ty.Cs (C : Nat → Prop) : Ty → Prop
 
 def Den.Cs (C : Nat → Prop) : Den → Prop
   | .sm t => t.Cs C
+  | .tc b => b.Cs C
   | .mod r b => r.Cs C ∧ b.Cs C
   | .fct _ _ Γ => Γ.Cs C
   | .poly _ Γ a => Γ.Cs C ∧ a.Cs C
@@ -197,6 +198,7 @@ namespace Den
 
 theorem cs_of_WF {K : List Kind} : ∀ {d : Den}, d.WF K → d.Cs (· < K.length)
   | .sm t, h => Ty.cs_of_below (below_of_WF (t := t) h)
+  | .tc t, h => Ty.cs_of_below (below_of_WF (t := t) h)
   | .mod _ _, h => ⟨Ty.cs_of_below (below_of_WF h.1), cs_of_WF h.2⟩
   | .fct _ _ Γ, h => cs_of_WF (d := Γ) h.2
   | .poly _ _ _, h => ⟨cs_of_WF h.1, cs_of_WF h.2⟩
@@ -206,6 +208,7 @@ theorem cs_of_WF {K : List Kind} : ∀ {d : Den}, d.WF K → d.Cs (· < K.length
 
 theorem subst_congr_cs {C : Nat → Prop} {s s' : Nat → Ty} (h : ∀ i, C i → s i = s' i) : ∀ {d : Den}, d.Cs C → d.subst s = d.subst s'
   | .sm t, h' => by simp only [subst, Ty.subst_congr_cs (t := t) h h']
+  | .tc t, h' => by simp only [subst, Ty.subst_congr_cs (t := t) h h']
   | .mod _ _, h' => by simp only [subst, Ty.subst_congr_cs h h'.1, subst_congr_cs h h'.2]
   | .fct _ _ Γ, h' => by simp only [subst, subst_congr_cs (d := Γ) h h']
   | .poly _ _ _, h' => by simp only [subst, subst_congr_cs h h'.1, subst_congr_cs h h'.2]
@@ -215,11 +218,12 @@ theorem subst_congr_cs {C : Nat → Prop} {s s' : Nat → Ty} (h : ∀ i, C i �
 
 theorem fillIn_labels (f : Nat → Ty) : ∀ d : Den, (d.fillIn f).labels = d.labels
   | .field l _ b => by simp only [fillIn, labels, fillIn_labels f b]
-  | .sm _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .bind _ _ => rfl
+  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .bind _ _ => rfl
 
 theorem fillIn_ren (r : Nat → Nat) {f : Nat → Ty} {K : List Kind} : ∀ {d : Den}, (d.fillIn f).WF K →
     (d.fillIn f).subst (ren r) = (d.subst (ren r)).fillIn fun j => (f j).subst (ren r)
   | .sm t, h => by simp only [fillIn, subst, Ty.fillIn_ren (t := t) r (k := .ty) h]
+  | .tc t, h => by simp only [fillIn, subst, Ty.fillIn_ren (t := t) r (k := .ty) h]
   | .mod _ _, h => by simp only [fillIn, subst, Ty.fillIn_ren r h.1, fillIn_ren r h.2]
   | .fct _ _ Γ, h => by simp only [fillIn, subst, fillIn_ren (d := Γ) r h.2]
   | .poly _ _ _, h => by simp only [fillIn, subst, fillIn_ren r h.1, fillIn_ren r h.2]
@@ -251,6 +255,7 @@ theorem merge_cs {C : Nat → Prop} (hφ : ∀ f, (∀ i, (f i).Cs C) → (φ f)
 theorem Over.cs {C : Nat → Prop} (hφ : ∀ f, (∀ i, (f i).Cs C) → (φ f).Cs C) {f : I → Den} {d : Den} (h : Over L φ f d) : (∀ i, (f i).Cs C) → d.Cs C := by
   induction h with
   | sm t h => intro hw; exact merge_cs hφ t fun i => by have := hw i; rwa [h i] at this
+  | tc b K₀ h _ => intro hw; exact merge_cs hφ b fun i => by have := hw i; rwa [h i] at this
   | mod r b h _ ih => intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
                       exact ⟨merge_cs hφ r fun i => (hw i).1, ih fun i => (hw i).2⟩
   | fct s e Γ _ _ h _ ih => intro hw; exact ih fun i => by have := hw i; rwa [h i] at this
@@ -297,7 +302,21 @@ theorem merge_ren {ψ : (I → Ty) → Ty} {K : List Kind} {r r' : Nat → Nat} 
     {K₂ : List Kind} (hψ : ∀ f k, Uni L K f k → (merge L ψ f).WF K₂ k true) (f : I → Ty) (k : Kind) (hk : k.In L) (h : ∀ i, (f i).WF K k) :
     merge L φ (fun i => (f i).subst (ren r)) = (merge L ψ f).subst (ren r) := merge_ren_uni hr hφ hψ (Uni.closed f k hk h)
 
-theorem Over.ren {ψ : (I → Ty) → Ty} {K : List Kind} {r r' : Nat → Nat} (hr : ∀ i, i < K.length → r' (r i) = i)
+theorem Uni.ren {K K₃ : List Kind} {r r' : Nat → Nat} (hr : ∀ i, i < K.length → r' (r i) = i) (hrr : Repl K K₃ (ren r)) {f : I → Ty} {k : Kind} (h : Uni L K f k) :
+    Uni L K₃ (fun i => (f i).subst (Principal.ren r)) k := by
+  induction h with
+  | atom c k hc hk h => exact .atom _ _ (by cases c <;> first | trivial | exact hc.elim) hk (Ty.subst_WF hrr h)
+  | arr _ _ _ _ iha ihb => exact .arr _ _ iha ihb
+  | typ _ _ ih => exact .typ _ ih
+  | rcd _ _ ih => exact .rcd _ ih
+  | app c a hc _ ih => exact .app _ _ (hrr c _ hc) ih
+  | row l t a ls hl hl' ht _ iht iha =>
+    rw [show (fun i => ((t i).insert l (a i)).subst (Principal.ren r)) = fun i => ((t i).subst (Principal.ren r)).insert l ((a i).subst (Principal.ren r)) from
+      funext fun i => insert_subst _ (look_of_WF (ht.wf i) List.mem_cons_self)]
+    exact .row _ _ _ _ hl hl' iht iha
+  | differ f k hd hk h => exact .differ _ k (hd.ren fun i => ren_back hr (h i)) hk fun i => Ty.subst_WF hrr (h i)
+
+theorem Over.ren {ψ : (I → Ty) → Ty} {K K₃ : List Kind} {r r' : Nat → Nat} (hr : ∀ i, i < K.length → r' (r i) = i) (hrr : Repl K K₃ (Principal.ren r))
     (hφ : ∀ f k, (∀ i, (f i).WF K k) → φ (fun i => (f i).subst (ren r)) = (ψ f).subst (ren r))
     {K₂ : List Kind} (hψ : ∀ f k, Uni L K f k → (merge L ψ f).WF K₂ k true) {f : I → Den} {d : Den} (h : Over L ψ f d) :
     (∀ i, (f i).WF K) → Over L φ (fun i => (f i).subst (ren r)) (d.subst (ren r)) := by
@@ -305,6 +324,10 @@ theorem Over.ren {ψ : (I → Ty) → Ty} {K : List Kind} {r r' : Nat → Nat} (
   | sm t h =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
     rw [Den.subst, ← merge_ren hr hφ hψ t .ty (by simp [Kind.In]) hw]; exact .sm _ fun i => by rw [h i]; rfl
+  | tc b K₀ h hu =>
+    intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
+    have hu := hu.scope hw
+    rw [Den.subst, ← merge_ren_uni hr hφ hψ hu]; exact .tc _ _ (fun i => by rw [h i]; rfl) (hu.ren hr hrr)
   | mod t b h _ ih =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
     rw [Den.subst, ← merge_ren hr hφ hψ t (.row []) (by simp [Kind.In]) fun i => (hw i).1.mono_row (by simp)]
@@ -325,40 +348,8 @@ end
 
 /-! ## Every way to replace newer constants -/
 
-def Ty.LabIn (L : List String) : Ty → Prop
-  | .arr a b => a.LabIn L ∧ b.LabIn L
-  | .typ a => a.LabIn L
-  | .rcd r => r.LabIn L
-  | .cons l a r => l ∈ L ∧ a.LabIn L ∧ r.LabIn L
-  | .app _ a | .lam a => a.LabIn L
-  | _ => True
-
-theorem fresh_label (ls : List String) : ∃ l, l ∉ ls := by
-  have key : ∀ ls : List String, ∃ n, ∀ l ∈ ls, l.length < n := by
-    intro ls
-    induction ls with
-    | nil => exact ⟨0, by simp⟩
-    | cons a ls ih =>
-      obtain ⟨n, h⟩ := ih
-      refine ⟨max n (a.length + 1), fun l hl => ?_⟩
-      rcases List.mem_cons.mp hl with rfl | hl
-      · omega
-      · have := h l hl; omega
-  obtain ⟨n, h⟩ := key ls
-  refine ⟨String.ofList (List.replicate n 'a'), fun hl => ?_⟩
-  have := h _ hl
-  simp at this
-
 /-! A type constructor that does not use its parameter forgets it: from `b[a]` one cannot read off `a`. So constants for constructors are replaced only by constructors that
 use the parameter; these are enough. -/
-
-/-- Mentions the parameter -/
-def Ty.Uses : Ty → Prop
-  | .bv => True
-  | .arr a b => a.Uses ∨ b.Uses
-  | .typ a | .rcd a | .app _ a => a.Uses
-  | .cons _ a r => a.Uses ∨ r.Uses
-  | _ => False
 
 /-- If it is a known constructor, it uses its parameter. -/
 def Ty.Good : Ty → Prop
@@ -659,26 +650,6 @@ theorem _root_.OneML.Principal.Ty.uses_inst {a : Ty} (ha : a.Uses) : ∀ {b : Ty
   | .arr _ _, h | .cons _ _ _, h => h.imp (uses_inst ha) (uses_inst ha)
   | .typ b, h | .rcd b, h | .app _ b, h => uses_inst ha (b := b) h
 
-theorem _root_.OneML.Principal.Ty.WF.not_uses {K : List Kind} : ∀ {t : Ty} {k : Kind}, t.WF K k → ¬ t.Uses
-  | .arr _ _, .ty, h, h' => h'.elim h.1.not_uses h.2.not_uses
-  | .cons _ _ _, .row _, h, h' => h'.elim h.2.1.not_uses h.2.2.1.not_uses
-  | .typ a, .ty, h, h' => WF.not_uses (t := a) (k := .ty) h h'
-  | .rcd a, .ty, h, h' => WF.not_uses (t := a) (k := .row []) h h'
-  | .app _ _, .ty, h, h' => h.2.not_uses h'
-  | .bv, .ty, h, _ => by cases h
-  | .int, _, _, h | .bool, _, _, h | .nil, _, _, h | .con _, _, _, h | .lam _, _, _, h => h
-
-theorem _root_.OneML.Principal.Ty.WF.tighten {K : List Kind} : ∀ {t : Ty} {k : Kind}, t.WF K k true → ¬ t.Uses → t.WF K k
-  | .int, .ty, _, _ | .bool, .ty, _, _ | .nil, .row _, _, _ => trivial
-  | .con _, .ty, h, _ | .con _, .row _, h, _ | .con _, .con, h, _ => h
-  | .arr _ _, .ty, h, h' => ⟨h.1.tighten fun h => h' (.inl h), h.2.tighten fun h => h' (.inr h)⟩
-  | .typ a, .ty, h, h' => WF.tighten (t := a) (k := .ty) h h'
-  | .rcd a, .ty, h, h' => WF.tighten (t := a) (k := .row []) h h'
-  | .cons _ _ _, .row _, h, h' => ⟨h.1, h.2.1.tighten fun h => h' (.inl h), h.2.2.1.tighten fun h => h' (.inr h), h.2.2.2⟩
-  | .app _ _, .ty, h, h' => ⟨h.1, h.2.tighten h'⟩
-  | .lam _, .con, h, _ => h
-  | .bv, .ty, _, h => absurd trivial h
-
 theorem uses_apply {N : List Kind} (t : Choice S ms) : ∀ {x : Ty} {k : Kind} {o : Bool}, x.WF (N ++ ms) k o → x.Uses → (x.subst (apply N.length t)).Uses
   | .bv, _, _, _, _ => trivial
   | .arr _ _, .ty, _, h, h' => h'.imp (uses_apply t h.1) (uses_apply t h.2)
@@ -758,25 +729,9 @@ end
 
 /-! ## Overlays of substitutions and of instances -/
 
-def Ty.labs : Ty → List String
-  | .arr a b => a.labs ++ b.labs
-  | .typ a => a.labs
-  | .rcd r => r.labs
-  | .cons l a r => l :: (a.labs ++ r.labs)
-  | .app _ a | .lam a => a.labs
-  | _ => []
-
-theorem Ty.labIn_of {L : List String} : ∀ {t : Ty}, (∀ l ∈ t.labs, l ∈ L) → t.LabIn L
-  | .arr _ _, h => ⟨labIn_of fun l hl => h l (List.mem_append_left _ hl), labIn_of fun l hl => h l (List.mem_append_right _ hl)⟩
-  | .typ a, h => labIn_of (t := a) h
-  | .rcd a, h => labIn_of (t := a) h
-  | .cons _ _ _, h => ⟨h _ List.mem_cons_self, labIn_of fun l hl => h l (List.mem_cons_of_mem _ (List.mem_append_left _ hl)),
-      labIn_of fun l hl => h l (List.mem_cons_of_mem _ (List.mem_append_right _ hl))⟩
-  | .app _ a, h | .lam a, h => labIn_of (t := a) h
-  | .int, _ | .bool, _ | .con _, _ | .unk _, _ | .nil, _ | .bv, _ => trivial
-
 def Den.LabIn (L : List String) : Den → Prop
   | .sm t => t.LabIn L
+  | .tc t => t.LabIn L
   | .mod r b => r.LabIn L ∧ b.LabIn L
   | .fct s e Γ => s.All L ∧ e.All L ∧ Γ.LabIn L
   | .poly e Γ a => e.All L ∧ Γ.LabIn L ∧ a.LabIn L
@@ -786,6 +741,7 @@ def Den.LabIn (L : List String) : Den → Prop
 
 def Den.labs : Den → List String
   | .sm t => t.labs
+  | .tc t => t.labs
   | .mod r b => r.labs ++ b.labs
   | .fct s e Γ => s.collect ++ (e.collect ++ Γ.labs)
   | .poly e Γ a => e.collect ++ (Γ.labs ++ a.labs)
@@ -795,6 +751,7 @@ def Den.labs : Den → List String
 
 theorem Den.labIn_of {L : List String} : ∀ {d : Den}, (∀ l ∈ d.labs, l ∈ L) → d.LabIn L
   | .sm t, h => Ty.labIn_of (t := t) h
+  | .tc t, h => Ty.labIn_of (t := t) h
   | .mod _ _, h => ⟨Ty.labIn_of fun l hl => h l (List.mem_append_left _ hl), labIn_of fun l hl => h l (List.mem_append_right _ hl)⟩
   | .fct _ _ _, h => ⟨SigF.all_of fun l hl => h l (List.mem_append_left _ hl), ExpF.all_of fun l hl => h l (List.mem_append_right _ (List.mem_append_left _ hl)),
       labIn_of fun l hl => h l (List.mem_append_right _ (List.mem_append_right _ hl))⟩
@@ -882,20 +839,6 @@ theorem merge_decode (hN : ∃ rest, N = S ++ rest) {x : Ty} {k : Kind} {o : Boo
           insert_above h.2.2.1 h.2.2.2]
       | ty | con => exact h.elim
 
-theorem over_decode (hN : ∃ rest, N = S ++ rest) : ∀ {d : Den}, d.WF (N ++ ms) → d.LabIn L →
-    Over L (decode L N) (fun t : Choice S ms => d.subst (apply N.length t)) d
-  | .sm t, h, hl => by
-    have := Over.sm (L := L) (φ := decode L N) (fun c : Choice S ms => t.subst (apply N.length c)) (f := fun c => (Den.sm t).subst (apply N.length c)) fun _ => rfl
-    rwa [merge_decode hN (x := t) (k := .ty) (by simp) h hl] at this
-  | .mod r b, h, hl => by
-    have := Over.mod (L := L) (φ := decode L N) (fun c : Choice S ms => r.subst (apply N.length c)) _ (f := fun c => (Den.mod r b).subst (apply N.length c)) (fun _ => rfl) (over_decode hN h.2 hl.2)
-    rwa [merge_decode hN (by simp) h.1 hl.1] at this
-  | .fct s e Γ, h, hl => .fct s e _ hl.1 hl.2.1 (fun _ => rfl) (over_decode hN h.2 hl.2.2)
-  | .poly e Γ a, h, hl => .poly e _ _ hl.1 (fun _ => rfl) (over_decode hN h.1 hl.2.1) (over_decode hN h.2 hl.2.2)
-  | .nil, _, _ => .nil fun _ => rfl
-  | .bind _ _, h, hl => .bind _ _ (fun _ => rfl) (over_decode hN h.1 hl.1) (over_decode hN h.2 hl.2)
-  | .field l _ _, h, hl => .field l _ _ hl.1 (fun _ => rfl) (over_decode hN h.2.1 hl.2.1) (over_decode hN h.2.2 hl.2.2)
-
 variable {I : Type} [Nonempty I] {φ : (I → Ty) → Ty}
 
 theorem merge_self : ∀ {x : Ty} {k : Kind} {o : Bool}, x.WF N k o → x.LabIn L → merge L φ (fun _ => x) = x
@@ -911,6 +854,8 @@ theorem merge_self : ∀ {x : Ty} {k : Kind} {o : Bool}, x.WF N k o → x.LabIn 
 
 theorem over_self : ∀ {d : Den}, d.WF N → d.LabIn L → Over L φ (fun _ => d) d
   | .sm t, h, hl => by have := Over.sm (L := L) (φ := φ) (fun _ => t) (f := fun _ => .sm t) fun _ => rfl; rwa [merge_self (x := t) (k := .ty) h hl] at this
+  | .tc b, h, hl => by
+    have := Over.tc (L := L) (φ := φ) (fun _ => b) N (f := fun _ => .tc b) (fun _ => rfl) (Uni.const trivial h hl); rwa [merge_self (x := b) (k := .ty) h hl] at this
   | .mod r b, h, hl => by
     have := Over.mod (L := L) (φ := φ) (fun _ => r) (fun _ => b) (f := fun _ => .mod r b) (fun _ => rfl) (over_self h.2 hl.2); rwa [merge_self h.1 hl.1] at this
   | .fct s e Γ, h, hl => .fct s e _ hl.1 hl.2.1 (fun _ => rfl) (over_self h.2 hl.2.2)
@@ -948,15 +893,72 @@ theorem merge_fillIn {f : I → Nat → Ty} : ∀ {x : Ty} {k : Kind} {o : Bool}
     obtain ⟨_, _, _, e⟩ := this (r.fillIn (f pick))
     have := h pick; rw [fillIn, e] at this; exact this
 
-theorem over_fillIn {f : I → Nat → Ty} : ∀ {d : Den}, (∀ i, (d.fillIn (f i)).WF N) → d.LabIn L →
-    Over L φ (fun i => d.fillIn (f i)) (d.fillIn fun j => merge L φ fun i => f i j)
-  | .sm t, h, hl => by rw [Den.fillIn, ← merge_fillIn (x := t) (k := .ty) h hl]; exact .sm _ fun _ => rfl
-  | .mod r b, h, hl => by rw [Den.fillIn, ← merge_fillIn (k := .row b.labels) (fun i => by have := (h i).1; rwa [Den.fillIn_labels] at this) hl.1]; exact .mod _ _ (fun _ => rfl) (over_fillIn (fun i => (h i).2) hl.2)
-  | .fct s e Γ, h, hl => .fct s e _ hl.1 hl.2.1 (fun _ => rfl) (over_fillIn (fun i => (h i).2) hl.2.2)
-  | .poly e Γ a, h, hl => .poly e _ _ hl.1 (fun _ => rfl) (over_fillIn (fun i => (h i).1) hl.2.1) (over_fillIn (fun i => (h i).2) hl.2.2)
-  | .nil, _, _ => .nil fun _ => rfl
-  | .bind _ _, h, hl => .bind _ _ (fun _ => rfl) (over_fillIn (fun i => (h i).1) hl.1) (over_fillIn (fun i => (h i).2) hl.2)
-  | .field l _ _, h, hl => .field l _ _ hl.1 (fun _ => rfl) (over_fillIn (fun i => (h i).2.1) hl.2.1) (over_fillIn (fun i => (h i).2.2) hl.2.2)
+/-- **Reading back.** If all replacements of `x` are instances of `y`, then `x` is one. -/
+theorem ty_read (hN : ∃ rest, N = S ++ rest) {x y : Ty} {ft : Choice S ms → Nat → Ty} {k : Kind} {o : Bool} (hk : k ≠ .con)
+    (h : ∀ t : Choice S ms, x.subst (apply N.length t) = y.fillIn (ft t)) (hx : x.WF (N ++ ms) k o) (hxl : x.LabIn L) (hyl : y.LabIn L) :
+    x = y.fillIn fun j => merge L (decode L N) fun t => ft t j := by
+  have h₁ := merge_decode (L := L) hN hk hx hxl
+  rw [funext h] at h₁
+  rw [← h₁]
+  exact merge_fillIn (N := N) (k := k) (o := o) (fun t => by rw [← h]; exact subst_WF (apply_repl hN t) hx) hyl
+
+theorem den_read (hN : ∃ rest, N = S ++ rest) {ft : Choice S ms → Nat → Ty} : ∀ {d D : Den}, (∀ t : Choice S ms, d.subst (apply N.length t) = D.fillIn (ft t)) →
+    d.WF (N ++ ms) → d.LabIn L → D.LabIn L → d = D.fillIn fun j => merge L (decode L N) fun t => ft t j := by
+  intro d
+  induction d with
+  | sm x =>
+    intro D h hw hl hl'
+    cases D with
+    | sm y => exact congrArg Den.sm (ty_read hN (k := .ty) (by simp) (fun t => Den.sm.inj (h t)) hw hl hl')
+    | _ => cases h pick
+  | tc x =>
+    intro D h hw hl hl'
+    cases D with
+    | tc y => exact congrArg Den.tc (ty_read hN (k := .ty) (by simp) (fun t => Den.tc.inj (h t)) hw hl hl')
+    | _ => cases h pick
+  | mod r b ih =>
+    intro D h hw hl hl'
+    cases D with
+    | mod r' b' =>
+      have h := fun t => Den.mod.inj (h t)
+      simp only [Den.fillIn]; exact congr (congrArg Den.mod (ty_read hN (by simp) (fun t => (h t).1) hw.1 hl.1 hl'.1)) (ih (fun t => (h t).2) hw.2 hl.2 hl'.2)
+    | _ => cases h pick
+  | fct s e Γ ih =>
+    intro D h hw hl hl'
+    cases D with
+    | fct s' e' Γ' =>
+      have h := fun t => Den.fct.inj (h t)
+      obtain ⟨rfl, rfl, _⟩ := h pick
+      exact congrArg (Den.fct s e) (ih (fun t => (h t).2.2) hw.2 hl.2.2 hl'.2.2)
+    | _ => cases h pick
+  | poly e Γ a ih ih' =>
+    intro D h hw hl hl'
+    cases D with
+    | poly e' Γ' a' =>
+      have h := fun t => Den.poly.inj (h t)
+      obtain ⟨rfl, _⟩ := h pick
+      simp only [Den.fillIn]; exact congr (congrArg (Den.poly e) (ih (fun t => (h t).2.1) hw.1 hl.2.1 hl'.2.1)) (ih' (fun t => (h t).2.2) hw.2 hl.2.2 hl'.2.2)
+    | _ => cases h pick
+  | nil =>
+    intro D h _ _ _
+    cases D with
+    | nil => rfl
+    | _ => cases h pick
+  | bind d Γ ih ih' =>
+    intro D h hw hl hl'
+    cases D with
+    | bind d' Γ' =>
+      have h := fun t => Den.bind.inj (h t)
+      simp only [Den.fillIn]; exact congr (congrArg Den.bind (ih (fun t => (h t).1) hw.1 hl.1 hl'.1)) (ih' (fun t => (h t).2) hw.2 hl.2 hl'.2)
+    | _ => cases h pick
+  | field l d b ih ih' =>
+    intro D h hw hl hl'
+    cases D with
+    | field l' d' b' =>
+      have h := fun t => Den.field.inj (h t)
+      obtain ⟨rfl, _⟩ := h pick
+      simp only [Den.fillIn]; exact congr (congrArg (Den.field l) (ih (fun t => (h t).2.1) hw.2.1 hl.2.1 hl'.2.1)) (ih' (fun t => (h t).2.2) hw.2.2 hl.2.2 hl'.2.2)
+    | _ => cases h pick
 
 end
 
@@ -1023,9 +1025,11 @@ theorem merge_cs₂ {C C' : Nat → Prop} (hC : ∀ i, C i → C' i) (hφ : ∀ 
 end
 
 theorem Over.wf₂ {I : Type} [Nonempty I] {L : List String} {φ : (I → Ty) → Ty} {K K₂ : List Kind}
-    (hφ : ∀ f k, k.In L → (∀ i, (f i).WF K k) → (merge L φ f).WF K₂ k) {f : I → Den} {d : Den} (h : Over L φ f d) : (∀ i, (f i).WF K) → d.WF K₂ := by
+    (hφ : ∀ f k, k.In L → (∀ i, (f i).WF K k) → (merge L φ f).WF K₂ k)
+    (hφu : ∀ f k, Uni L K f k → (merge L φ f).WF K₂ k true) {f : I → Den} {d : Den} (h : Over L φ f d) : (∀ i, (f i).WF K) → d.WF K₂ := by
   induction h with
   | sm t h => intro hw; exact hφ t .ty (by simp [Kind.In]) fun i => by have := hw i; rwa [h i] at this
+  | tc b K₀ h hu => intro hw; exact hφu b .ty (hu.scope fun i => by have := hw i; rwa [h i] at this)
   | mod r b h hb ih =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
     exact ⟨hφ r _ hb.labels.2 fun i => by have := (hw i).1; rwa [hb.labels.1 i] at this, ih fun i => (hw i).2⟩
@@ -1232,11 +1236,7 @@ theorem principal_signature {s : SigF} {e : ExpF} {Γ : Den} {K : List Kind} (hs
     let L' := bd.labs ++ D.labs
     let f' : Nat → Ty := fun j => merge L' (decode L' N) fun t => ft t j
     have eq : bd = D.fillIn f' := by
-      have o₁ := over_decode (S := K) (L := L') hKN hwbd (Den.labIn_of fun l hl => List.mem_append_left _ hl)
-      have o₂ := over_fillIn (L := L') (φ := decode L' N) (f := ft) (N := N) (d := D) (fun t => by rw [← hft]; exact hw (it t))
-        (Den.labIn_of fun l hl => List.mem_append_right _ hl)
-      rw [show (fun t => D.fillIn (ft t)) = fun t => bd.subst (apply N.length t) from funext fun t => (hft t).symm] at o₂
-      exact o₁.eq o₂
+      exact den_read (S := K) (L := L') hKN hft hwbd (Den.labIn_of fun l hl => List.mem_append_left _ hl) (Den.labIn_of fun l hl => List.mem_append_right _ hl)
     have hb : b = (D.subst (ren (toCall k m w))).fillIn fun j => (f' j).subst (ren (toCall k m w)) := by
       rw [← Den.fillIn_ren (K := N ++ ms) _ (by rw [← eq]; exact hwbd), ← eq, Den.subst_subst toDef_repl toCall_repl hwb]
       refine (Den.subst_id (fun i hi => ?_) hwb).symm
@@ -1338,14 +1338,14 @@ theorem principal_signature {s : SigF} {e : ExpF} {Γ : Den} {K : List Kind} (hs
         split
         · next hg => exact Ty.subst_WF toDef_repl ((hq g hg).2.2 κ hκ h _ _ (hf' g hg).1)
         · exact (h pick).weaken ms) (fun c κ _ _ h => h.weaken ms) (fun c hc => by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hc).1]; exact hc) h
-    have hover := hψ.ren hinv hφψ hψw hw
+    have hover := hψ.ren hinv (by have := toCall_repl (K := K) (ms := ms) (ps := s.kinds) (n := n'); exact fun i k hi => this i k (by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hi).1]; exact hi)) hφψ hψw hw
     have hres : (D.fillIn s₂).subst (ren (toCall k m w)) = (D.subst (ren (toCall k m w))).fillIn f := by
       have hwD : (D.fillIn s₂).WF (N ++ ms) := by
         have : ∀ {d : Den}, Over L ψ (fun i : I => i.1.2) d → d.WF (N ++ ms) := fun h => h.wf₂ (fun g κ hκ h => merge_WF₂ (K := N) (fun g κ hκ h => by
           show (ite _ _ _ : Ty).WF _ _
           split
           · next hg => exact Ty.subst_WF toDef_repl ((hq g hg).2.2 κ hκ h _ _ (hf' g hg).1)
-          · exact (h pick).weaken ms) (fun c κ _ _ h => (h pick).weaken ms) (fun c hc => by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hc).1]; exact hc) g κ hκ h) hw
+          · exact (h pick).weaken ms) (fun c κ _ _ h => (h pick).weaken ms) (fun c hc => by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hc).1]; exact hc) g κ hκ h) hψw hw
         exact this hψ
       rw [Den.fillIn_ren _ hwD]
       congr 1; funext j

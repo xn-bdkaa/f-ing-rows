@@ -46,6 +46,7 @@ theorem Ty.fill_inj {f f' : Nat → Ty} {M : List Kind} : ∀ {t : Ty} {κ : Kin
 
 theorem Den.fill_inj {f f' : Nat → Ty} {M : List Kind} : ∀ {d : Den}, (d.fillIn f).WF M → d.fillIn f = d.fillIn f' → ∀ j ∈ d.unks, f j = f' j
   | .sm t, hw, h, j, hj => Ty.fill_inj (t := t) (κ := .ty) hw (Den.sm.inj h) j hj
+  | .tc t, hw, h, j, hj => Ty.fill_inj (t := t) (κ := .ty) hw (Den.tc.inj h) j hj
   | .mod r b, hw, h, j, hj => by
     simp only [fillIn, Den.mod.injEq] at h
     exact (List.mem_append.mp hj).elim (Ty.fill_inj hw.1 h.1 j) (fill_inj hw.2 h.2 j)
@@ -187,11 +188,7 @@ theorem scheme_le {K ps news : List Kind} {us₁ us₂ : List Known} {D₁ D₂ 
   have htM : ∀ t : Choice [] cs, Repl cs M t.1 := fun t i κ hi => by have := (t.repl i κ hi).weaken M; rwa [List.nil_append] at this
   have hEt : ∀ t : Choice [] cs, X.subst (apply M.length t) = E.fillIn (ft t) := fun t => (hXt t.1 (htM t)).trans (hft t).2
   have eq₁ : X = E.fillIn f₁ := by
-    have o₁ := over_decode (S := []) (L := L) hN hX (Den.labIn_of fun l hl => List.mem_append_left _ hl)
-    have o₂ := over_fillIn (L := L) (φ := decode L M) (f := ft) (N := M) (d := E) (fun t => by rw [← hEt]; exact hwX t)
-      (Den.labIn_of fun l hl => List.mem_append_right _ (List.mem_append_left _ hl))
-    rw [show (fun t => E.fillIn (ft t)) = fun t => X.subst (apply M.length t) from funext fun t => (hEt t).symm] at o₂
-    exact o₁.eq o₂
+    exact den_read (S := []) (L := L) hN hEt hX (Den.labIn_of fun l hl => List.mem_append_left _ hl) (Den.labIn_of fun l hl => List.mem_append_right _ (List.mem_append_left _ hl))
   have f₁_is : ∀ {j κ t}, us₂[j]? = some (.is κ t) → f₁ j = t := fun {j κ t} hj => by
     have hwt := hu₂' hj
     have e : (fun c => ft c j) = fun c : Choice [] cs => t.subst (apply M.length c) := funext fun c => by

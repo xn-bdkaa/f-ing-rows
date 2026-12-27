@@ -100,6 +100,7 @@ theorem PWF.change {U U' : Unks} {K : List Kind} : ∀ {t : Ty} {κ : Kind} {o :
 
 theorem Den.PW.change {U U' : Unks} {K : List Kind} : ∀ {d : Den}, d.PW U K → (∀ i ∈ d.unks, U' i = U i) → d.PW U' K
   | .sm t, h, hl => PWF.change (t := t) (κ := .ty) h hl
+  | .tc t, h, hl => PWF.change (t := t) (κ := .ty) h hl
   | .mod _ _, h, hl => ⟨h.1.change fun i hi => hl i (List.mem_append_left _ hi), h.2.change fun i hi => hl i (List.mem_append_right _ hi)⟩
   | .fct _ _ Γ, h, hl => ⟨h.1, PW.change (d := Γ) h.2 hl⟩
   | .poly _ _ _, h, hl => ⟨h.1.change fun i hi => hl i (List.mem_append_left _ hi), h.2.change fun i hi => hl i (List.mem_append_right _ hi)⟩
@@ -109,6 +110,7 @@ theorem Den.PW.change {U U' : Unks} {K : List Kind} : ∀ {d : Den}, d.PW U K �
 
 theorem Den.fill_congr {S S' : Nat → Ty} : ∀ {d : Den}, (∀ i ∈ d.unks, S i = S' i) → d.fillIn S = d.fillIn S'
   | .sm t, h => by simp only [fillIn, Ty.fill_congr (t := t) h]
+  | .tc t, h => by simp only [fillIn, Ty.fill_congr (t := t) h]
   | .mod _ _, h => by simp only [fillIn]; rw [Ty.fill_congr fun i hi => h i (List.mem_append_left _ hi), fill_congr fun i hi => h i (List.mem_append_right _ hi)]
   | .fct _ _ Γ, h => by simp only [fillIn, fill_congr (d := Γ) h]
   | .poly _ _ _, h => by simp only [fillIn]; rw [fill_congr fun i hi => h i (List.mem_append_left _ hi), fill_congr fun i hi => h i (List.mem_append_right _ hi)]
@@ -202,18 +204,6 @@ end
 
 /-! ## Changing scopes -/
 
-theorem inst_unks {a : Ty} {i : Nat} : ∀ {b : Ty}, i ∈ (b.inst a).unks → i ∈ b.unks ∨ i ∈ a.unks
-  | .arr _ _, h | .cons _ _ _, h => (List.mem_append.mp h).elim (fun h => (inst_unks h).imp (List.mem_append_left _) id) fun h => (inst_unks h).imp (List.mem_append_right _) id
-  | .typ b, h | .rcd b, h | .app _ b, h => inst_unks (b := b) h
-  | .bv, h => .inr h
-  | .int, h | .bool, h | .con _, h | .unk _, h | .nil, h | .lam _, h => .inl h
-
-theorem appTy_unks {c a : Ty} {i : Nat} (h : i ∈ (appTy c a).unks) : i ∈ c.unks ∨ i ∈ a.unks := by
-  cases c with
-  | lam b => exact inst_unks (b := b) h
-  | con _ => exact .inr h
-  | _ => simp [appTy, Ty.unks] at h
-
 theorem subst_unks {s : Nat → Ty} {i : Nat} : ∀ {t : Ty}, i ∈ (t.subst s).unks → i ∈ t.unks ∨ ∃ j, i ∈ (s j).unks
   | .con j, h => .inr ⟨j, h⟩
   | .unk _, h => .inl h
@@ -224,40 +214,6 @@ theorem subst_unks {s : Nat → Ty} {i : Nat} : ∀ {t : Ty}, i ∈ (t.subst s).
   | .app c a, h => (appTy_unks h).elim (fun h => .inr ⟨c, h⟩) (subst_unks (t := a))
   | .cons _ _ _, h => (unks_insert.mp h).elim (fun h => (subst_unks h).imp (List.mem_append_left _) id) fun h => (subst_unks h).imp (List.mem_append_right _) id
   | .int, h | .bool, h | .nil, h | .bv, h => by simp [Ty.subst, Ty.unks] at h
-
-theorem PWF_inst {U : Unks} {K : List Kind} {o : Bool} {a : Ty} (ha : PWF U K a .ty o) : ∀ {b : Ty} {κ : Kind}, PWF U K b κ true → PWF U K (b.inst a) κ o
-  | .int, .ty, _ | .bool, .ty, _ | .nil, .row _, _ => trivial
-  | .con _, .ty, h | .con _, .row _, h | .con _, .con, h | .unk _, .ty, h | .unk _, .row _, h | .unk _, .con, h | .lam _, .con, h => h
-  | .arr _ _, .ty, h => ⟨PWF_inst ha h.1, PWF_inst ha h.2⟩
-  | .typ b, .ty, h => PWF_inst ha (b := b) (κ := .ty) h
-  | .rcd b, .ty, h => PWF_inst ha (b := b) (κ := .row []) h
-  | .cons _ _ _, .row _, h => ⟨h.1, PWF_inst ha h.2.1, PWF_inst ha h.2.2⟩
-  | .app _ _, .ty, h => ⟨h.1, PWF_inst ha h.2⟩
-  | .bv, .ty, _ => ha
-
-theorem PWF_appTy {U : Unks} {K : List Kind} {o : Bool} {c a : Ty} (hc : PWF U K c .con) (hn : ∀ i, c ≠ .unk i) (ha : PWF U K a .ty o) : PWF U K (appTy c a) .ty o := by
-  cases c with
-  | con _ => exact ⟨hc, ha⟩
-  | lam b => exact PWF_inst ha (b := b) hc
-  | unk i => exact absurd rfl (hn i)
-  | _ => exact hc.elim
-
-theorem fill_inst {U : Unks} {K : List Kind} {θ : Nat → Ty} (hθ : Sol U θ) (a : Ty) : ∀ {b : Ty} {κ : Kind}, PWF U K b κ true → (b.inst a).fillIn θ = (b.fillIn θ).inst (a.fillIn θ)
-  | .int, _, _ | .bool, _, _ | .nil, _, _ | .con _, _, _ | .bv, _, _ | .lam _, _, _ => rfl
-  | .unk i, _, _ => (inst_closed (hθ i)).symm
-  | .arr _ _, .ty, h => by simp only [inst, fillIn, fill_inst hθ a h.1, fill_inst hθ a h.2]
-  | .typ b, .ty, h => by simp only [inst, fillIn, fill_inst hθ a (b := b) (κ := .ty) h]
-  | .rcd b, .ty, h => by simp only [inst, fillIn, fill_inst hθ a (b := b) (κ := .row []) h]
-  | .app _ _, .ty, h => by simp only [inst, fillIn, fill_inst hθ a h.2]
-  | .cons l b r, .row _, h => by simp only [inst, fillIn]; rw [inst_insert (fillIn_WF hθ h.2.2), fill_inst hθ a h.2.1, fill_inst hθ a h.2.2]
-
-theorem fill_appTy {U : Unks} {K : List Kind} {θ : Nat → Ty} (hθ : Sol U θ) {c : Ty} (hc : PWF U K c .con) (hn : ∀ i, c ≠ .unk i) (a : Ty) :
-    (appTy c a).fillIn θ = appTy (c.fillIn θ) (a.fillIn θ) := by
-  cases c with
-  | con _ => rfl
-  | lam b => exact fill_inst hθ a (b := b) hc
-  | unk i => exact absurd rfl (hn i)
-  | _ => exact hc.elim
 
 /-- Constants are replaced by patterns, unknowns stay but have other scopes. -/
 structure Rescope (U U' : Unks) (K K' : List Kind) (σ : Nat → Ty) : Prop where
@@ -302,6 +258,7 @@ theorem Rescope.fill (h : Rescope U U' K K' σ) {θ θ' τ : Nat → Ty} (hθ : 
 
 theorem Rescope.pw (h : Rescope U U' K K' σ) : ∀ {d : Den}, d.PW U K → (d.subst σ).PW U' K'
   | .sm t, h' => h.pwf (t := t) (κ := .ty) h'
+  | .tc t, h' => h.pwf (t := t) (κ := .ty) h'
   | .mod _ _, h' => ⟨by rw [Den.subst_labels]; exact h.pwf h'.1, h.pw h'.2⟩
   | .fct _ _ Γ, h' => ⟨h'.1, h.pw (d := Γ) h'.2⟩
   | .poly _ _ _, h' => ⟨h.pw h'.1, h.pw h'.2⟩
@@ -312,6 +269,7 @@ theorem Rescope.pw (h : Rescope U U' K K' σ) : ∀ {d : Den}, d.PW U K → (d.s
 theorem Rescope.fillD (h : Rescope U U' K K' σ) {θ θ' τ : Nat → Ty} (hθ : Sol U θ) (hθ' : Sol U' θ') (hc : ∀ i κ, K[i]? = some κ → (σ i).fillIn θ' = τ i)
     (hu : ∀ i, (U i).1 <+: K → (θ i).subst τ = θ' i) : ∀ {d : Den}, d.PW U K → (d.subst σ).fillIn θ' = (d.fillIn θ).subst τ
   | .sm t, h' => by simp only [Den.subst, Den.fillIn, h.fill hθ hθ' hc hu (t := t) (κ := .ty) h']
+  | .tc t, h' => by simp only [Den.subst, Den.fillIn, h.fill hθ hθ' hc hu (t := t) (κ := .ty) h']
   | .mod _ _, h' => by simp only [Den.subst, Den.fillIn, h.fill hθ hθ' hc hu h'.1, h.fillD hθ hθ' hc hu h'.2]
   | .fct _ _ Γ, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hθ' hc hu (d := Γ) h'.2]
   | .poly _ _ _, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hθ' hc hu h'.1, h.fillD hθ hθ' hc hu h'.2]
@@ -323,6 +281,7 @@ end
 
 theorem substD_low {n : Nat} {s : Nat → Ty} (hs : ∀ j, ∀ i ∈ (s j).unks, i < n) : ∀ {d : Den}, d.Low n → (d.subst s).Low n
   | .sm _, h => fun i hi => (subst_unks hi).elim (h i) fun ⟨j, h⟩ => hs j i h
+  | .tc _, h => fun i hi => (subst_unks hi).elim (h i) fun ⟨j, h⟩ => hs j i h
   | .mod _ _, h => ⟨fun i hi => (subst_unks hi).elim (h.1 i) fun ⟨j, h⟩ => hs j i h, substD_low hs h.2⟩
   | .fct _ _ Γ, h => substD_low (d := Γ) hs h
   | .poly _ _ _, h => ⟨substD_low hs h.1, substD_low hs h.2⟩
