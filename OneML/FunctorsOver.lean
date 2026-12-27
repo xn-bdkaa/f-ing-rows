@@ -341,17 +341,17 @@ variable {I : Type} [Nonempty I] {L : List String} {φ : (I → Ty) → Ty} {b :
 
 /-- An overlay of filled-in results is a filled-in overlay. -/
 theorem Over.subst {K ps ns : List Kind} {own : I → Nat → Ty} (h₀ : b ≤ K.length) (hφ : Valid L φ (K ++ ns) b) (ho : ∀ i j k, ps[j]? = some k → (own i j).WF K k)
-    {own' : Nat → Ty} (ho' : ∀ j, j < ps.length → own' j = merge L φ fun i => own i j) {f : I → Den} {d : Den}
+    (hu : OwnUni L K ps own) {own' : Nat → Ty} (ho' : ∀ j, j < ps.length → own' j = merge L φ fun i => own i j) {f : I → Den} {d : Den}
     (h : Over L (pull L K ps φ own) f d) : (∀ i, (f i).WF (K ++ ps ++ ns)) →
       Over L φ (fun i => (f i).subst (fill K.length ps.length (own i))) (d.subst (fill K.length ps.length own')) := by
   induction h with
   | sm t h =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
-    rw [Den.subst, ← merge_subst h₀ hφ ho ho' t .ty (by simp [Kind.lacks]) hw]
+    rw [Den.subst, ← merge_subst h₀ hφ ho hu ho' t .ty (by simp [Kind.In]) hw]
     exact .sm _ fun i => by rw [h i]; rfl
   | mod r b h hb ih =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
-    rw [Den.subst, ← merge_subst h₀ hφ ho ho' r (.row _) hb.labels.2 fun i => by have := (hw i).1; rwa [hb.labels.1 i] at this]
+    rw [Den.subst, ← merge_subst h₀ hφ ho hu ho' r (.row _) hb.labels.2 fun i => by have := (hw i).1; rwa [hb.labels.1 i] at this]
     exact .mod _ _ (fun i => by rw [h i]; rfl) (ih fun i => (hw i).2)
   | fct s e Γ hs he h _ ih => intro hw; exact .fct s e _ hs he (fun i => by rw [h i]; rfl) (ih fun i => by have := hw i; rw [h i] at this; exact this.2)
   | poly e Γ a he h _ _ ih iha =>
@@ -367,10 +367,10 @@ theorem Over.subst {K ps ns : List Kind} {own : I → Nat → Ty} (h₀ : b ≤ 
 
 theorem Over.proj {K : List Kind} (i : I) {f : I → Den} {d : Den} (h : Over L (fun g => g i) f d) : (∀ i, (f i).WF K) → d = f i := by
   induction h with
-  | sm t h => intro hw; rw [merge_proj i t .ty fun i => by have := hw i; rwa [h i] at this, h i]
+  | sm t h => intro hw; rw [merge_proj i t .ty false fun i => by have := hw i; rwa [h i] at this, h i]
   | mod r b h hb ih =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
-    rw [merge_proj i r _ fun i => by have := (hw i).1; rwa [hb.labels.1 i] at this, ih fun i => (hw i).2, h i]
+    rw [merge_proj i r _ false fun i => by have := (hw i).1; rwa [hb.labels.1 i] at this, ih fun i => (hw i).2, h i]
   | fct s e Γ _ _ h _ ih => intro hw; rw [ih fun i => by have := hw i; rw [h i] at this; exact this.2, h i]
   | poly e Γ a _ h _ _ ih iha =>
     intro hw; have hw := fun i => by have := hw i; rw [h i] at this; exact this
@@ -385,13 +385,13 @@ theorem Over.proj {K : List Kind} (i : I) {f : I → Den} {d : Den} (h : Over L 
 
 /-- An overlay asks finitely many questions. -/
 theorem Over.questions {K : List Kind} {f : I → Den} {d : Den} (h : Over L φ f d) : (∀ i, (f i).WF K) → ∃ F : List (I → Ty),
-    (∀ g ∈ F, ∃ k, ∀ i, (g i).WF K k) ∧
+    (∀ g ∈ F, ∃ k : Kind, k.In L ∧ ∀ i, (g i).WF K k) ∧
     (∀ (u : (I → Ty) → Ty) (s : Nat → Ty) (φ : (I → Ty) → Ty), (∀ g, ∃ j, u g = .unk j) → (∀ g ∈ F, (u g).fillIn s = φ g) →
       ∀ d, Over L u f d → Over L φ f (d.fillIn s)) := by
   induction h with
   | sm t h =>
     intro hw
-    obtain ⟨F, hF, h'⟩ := finite_questions (L := L) t .ty (by simp [Kind.lacks]) fun i => by have := hw i; rwa [h i] at this
+    obtain ⟨F, hF, h'⟩ := finite_questions (L := L) t .ty (by simp [Kind.In]) fun i => by have := hw i; rwa [h i] at this
     refine ⟨F, hF, fun u s φ hu hs d hd => ?_⟩
     rw [← (Over.sm t h).eq hd, Den.fillIn, h' u s φ hu hs]; exact .sm t h
   | mod r b h hb ih =>

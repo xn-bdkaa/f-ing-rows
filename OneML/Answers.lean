@@ -15,10 +15,12 @@ open Ty
 def Kind.some : Kind → Ty
   | .ty => .int
   | .row _ => .nil
+  | .con => .lam .int
 
 theorem some_WF (K : List Kind) : ∀ κ : Kind, κ.some.WF K κ
   | .ty => trivial
   | .row _ => trivial
+  | .con => trivial
 
 /-- All unknowns are below `n`. -/
 def Den.Low (n : Nat) : Den → Prop
@@ -251,18 +253,27 @@ end
 
 /-! ## Expecting a shape -/
 
-theorem PWF.congr {n : Nat} {U U' : Unks} (h : ∀ i, i < n → U' i = U i) {K : List Kind} : ∀ {t : Ty} {κ : Kind}, PWF U K t κ → (∀ i ∈ t.unks, i < n) → PWF U' K t κ
-  | .int, .ty, _, _ | .bool, .ty, _, _ | .nil, .row _, _, _ => trivial
-  | .con _, .ty, h, _ => h
-  | .con _, .row _, h, _ => h
-  | .unk i, κ, h', hl => by show (U' i).1 <+: K ∧ κ.Le (U' i).2; rw [h i (hl i (List.mem_singleton.mpr rfl))]; exact h'
-  | .arr _ _, .ty, h', hl => ⟨h'.1.congr h fun i hi => hl i (List.mem_append_left _ hi), h'.2.congr h fun i hi => hl i (List.mem_append_right _ hi)⟩
-  | .typ a, .ty, h', hl => PWF.congr (t := a) (κ := .ty) h h' hl
-  | .rcd a, .ty, h', hl => PWF.congr (t := a) (κ := .row []) h h' hl
-  | .cons _ _ _, .row _, h', hl => ⟨h'.1, h'.2.1.congr h fun i hi => hl i (List.mem_append_left _ hi), h'.2.2.congr h fun i hi => hl i (List.mem_append_right _ hi)⟩
+theorem PWF.congr {n : Nat} {U U' : Unks} (h : ∀ i, i < n → U' i = U i) {K : List Kind} : ∀ {t : Ty} {κ : Kind} {o : Bool}, PWF U K t κ o → (∀ i ∈ t.unks, i < n) → PWF U' K t κ o
+  | .int, .ty, _, _, _ | .bool, .ty, _, _, _ | .nil, .row _, _, _, _ => trivial
+  | .con _, .ty, _, h, _ | .con _, .con, _, h, _ | .bv, .ty, _, h, _ => h
+  | .con _, .row _, _, h, _ => h
+  | .unk i, κ, _, h', hl => by show (U' i).1 <+: K ∧ κ.Le (U' i).2; rw [h i (hl i (List.mem_singleton.mpr rfl))]; exact h'
+  | .arr _ _, .ty, _, h', hl => ⟨h'.1.congr h fun i hi => hl i (List.mem_append_left _ hi), h'.2.congr h fun i hi => hl i (List.mem_append_right _ hi)⟩
+  | .typ a, .ty, _, h', hl => PWF.congr (t := a) (κ := .ty) h h' hl
+  | .rcd a, .ty, _, h', hl => PWF.congr (t := a) (κ := .row []) h h' hl
+  | .cons _ _ _, .row _, _, h', hl => ⟨h'.1, h'.2.1.congr h fun i hi => hl i (List.mem_append_left _ hi), h'.2.2.congr h fun i hi => hl i (List.mem_append_right _ hi)⟩
+  | .app _ _, .ty, _, h', hl => ⟨h'.1, h'.2.congr h hl⟩
+  | .lam a, .con, _, h', hl => PWF.congr (t := a) (κ := .ty) h h' hl
+
+/-- Equations are between types or rows. -/
+class Kind.NotCon (κ : Kind) : Prop where
+  ne : κ ≠ .con
+
+instance : Kind.NotCon .ty := ⟨by simp⟩
+instance (ls : List String) : Kind.NotCon (.row ls) := ⟨by simp⟩
 
 /-- `t`, of kind `κ` in scope `K'`, should have the shape `f a b`, with `a` and `b` in scope `K`. The meaning of `f a b` is `g` of the meanings. -/
-def expect {n : Nat} {U : Unks} (K K' : List Kind) (κ κ₁ κ₂ : Kind) (t : Ty) (f g : Ty → Ty → Ty) (ht : PWF U K' t κ) (hl : ∀ i ∈ t.unks, i < n)
+def expect {n : Nat} {U : Unks} (K K' : List Kind) (κ κ₁ κ₂ : Kind) [hκ : κ.NotCon] (t : Ty) (f g : Ty → Ty → Ty) (ht : PWF U K' t κ) (hl : ∀ i ∈ t.unks, i < n)
     (hf : ∀ U a b, PWF U K a κ₁ → PWF U K b κ₂ → PWF U K' (f a b) κ) (hu : ∀ a b i, i ∈ (f a b).unks → i ∈ a.unks ∨ i ∈ b.unks)
     (hg : ∀ a b θ, (f a b).fillIn θ = g (a.fillIn θ) (b.fillIn θ)) :
     Ans n U (fun U _ d => ∃ a b, d = .bind (.sm a) (.sm b) ∧ PWF U K a κ₁ ∧ PWF U K b κ₂)
@@ -274,7 +285,7 @@ def expect {n : Nat} {U : Unks} (K K' : List Kind) (κ κ₁ κ₂ : Kind) (t : 
   have ht₂ : PWF U₂ K' t κ := ht.congr e₀ hl
   let e : Eqn := ⟨K', κ, t, f (.unk n) (.unk (n + 1))⟩
   have ok₂ : e.OK U₂ := ⟨ht₂, hf U₂ _ _ (by show (U₂ n).1 <+: K ∧ κ₁.Le (U₂ n).2; rw [e₁]; exact ⟨List.prefix_refl _, Le_refl _⟩)
-    (by show (U₂ (n + 1)).1 <+: K ∧ κ₂.Le (U₂ (n + 1)).2; rw [e₂]; exact ⟨List.prefix_refl _, Le_refl _⟩)⟩
+    (by show (U₂ (n + 1)).1 <+: K ∧ κ₂.Le (U₂ (n + 1)).2; rw [e₂]; exact ⟨List.prefix_refl _, Le_refl _⟩), hκ.ne⟩
   have low₂ : ∀ k, k ∈ e.lhs.unks ∨ k ∈ e.rhs.unks → k < n + 2 := fun k hk => by
     rcases hk with hk | hk
     · have := hl k hk; omega

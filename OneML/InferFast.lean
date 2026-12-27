@@ -21,6 +21,7 @@ def guessTy (k : Nat) : Ty → Ty → List (Nat × Ty) → List (Nat × Ty)
   | .arr a b, .arr a' b', acc => guessTy k b b' (guessTy k a a' acc)
   | .typ a, .typ a', acc => guessTy k a a' acc
   | .rcd r, .rcd r', acc => guessTy k r r' acc
+  | .app _ a, .app _ a', acc => guessTy k a a' acc
   | .cons l a r, t, acc => match t.look l with | some a' => guessTy k r (t.without [l]) (guessTy k a a' acc) | none => acc
   | _, _, acc => acc
 
@@ -76,6 +77,8 @@ def Ty.consts : Ty → List Nat
   | .typ a => a.consts
   | .rcd r => r.consts
   | .cons _ a r => a.consts ++ r.consts
+  | .app c a => c :: a.consts
+  | .lam a => a.consts
   | _ => []
 
 def Den.consts : Den → List Nat
@@ -95,6 +98,8 @@ def Ty.shift (k : Nat) (c u : Nat → Nat) : Ty → Ty
   | .typ a => .typ (a.shift k c u)
   | .rcd r => .rcd (r.shift k c u)
   | .cons l a r => .cons l (a.shift k c u) (r.shift k c u)
+  | .app i a => .app (i - k) (a.shift k c u)
+  | .lam a => .lam (a.shift k c u)
   | t => t
 
 def Den.shift (k : Nat) (c u : Nat → Nat) : Den → Den
@@ -112,48 +117,53 @@ theorem look_shift {k : Nat} {c u : Nat → Nat} {l : String} : ∀ {r : Ty}, r.
     · simp [look, e] at h
     · simp only [look, e, ite_false] at h; simp only [Ty.shift, look, e, ite_false]; exact look_shift h
   | .con _, _ => by unfold Ty.shift; split <;> rfl
-  | .int, _ | .bool, _ | .unk _, _ | .arr _ _, _ | .typ _, _ | .rcd _, _ | .nil, _ => rfl
+  | .int, _ | .bool, _ | .unk _, _ | .arr _ _, _ | .typ _, _ | .rcd _, _ | .nil, _ | .app _ _, _ | .lam _, _ | .bv, _ => rfl
 
-theorem shift_fill {U : Unks} {K : List Kind} {k : Nat} {c u : Nat → Nat} {f θ : Nat → Ty} : ∀ {t : Ty} {κ : Kind}, PWF U K t κ → (∀ j ∈ t.unks, f (u j) = θ j) → (∀ i ∈ t.consts, i < k → f (c i) = .con i) →
+theorem shift_fill {U : Unks} {K : List Kind} {k : Nat} {c u : Nat → Nat} {f θ : Nat → Ty} : (hk : ∀ i, i < k → K[i]? ≠ some .con) → ∀ {t : Ty} {κ : Kind} {o : Bool}, PWF U K t κ o → (∀ j ∈ t.unks, f (u j) = θ j) → (∀ i ∈ t.consts, i < k → f (c i) = .con i) →
     ((t.shift k c u).subst (lift 0 k)).fillIn f = t.fillIn θ
-  | .int, _, _, _, _ | .bool, _, _, _, _ | .nil, _, _, _, _ => rfl
-  | .con i, _, _, _, h => by
+  | hk, .int, _, _, _, _, _ | hk, .bool, _, _, _, _, _ | hk, .nil, _, _, _, _, _ | hk, .bv, _, _, _, _, _ => rfl
+  | hk, .con i, _, _, _, _, h => by
     unfold Ty.shift; split
     · next h' => exact h i (List.mem_singleton.mpr rfl) h'
     · next h => simp only [Ty.subst, lift, Nat.not_lt_zero, ite_false, Ty.fillIn]; congr 1; omega
-  | .unk j, _, _, h, _ => h j (List.mem_singleton.mpr rfl)
-  | .arr _ _, .ty, h, h', hc => by
+  | hk, .unk j, _, _, _, h, _ => h j (List.mem_singleton.mpr rfl)
+  | hk, .arr _ _, .ty, _, h, h', hc => by
     simp only [Ty.shift, Ty.subst, Ty.fillIn]
-    rw [shift_fill h.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj)), shift_fill h.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))]
-  | .typ a, .ty, h, h', hc => by simp only [Ty.shift, Ty.subst, Ty.fillIn]; rw [shift_fill (t := a) (κ := .ty) h h' hc]
-  | .rcd a, .ty, h, h', hc => by simp only [Ty.shift, Ty.subst, Ty.fillIn]; rw [shift_fill (t := a) (κ := .row []) h h' hc]
-  | .cons l a r, .row _, h, h', hc => by
+    rw [shift_fill hk h.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj)), shift_fill hk h.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))]
+  | hk, .typ a, .ty, _, h, h', hc => by simp only [Ty.shift, Ty.subst, Ty.fillIn]; rw [shift_fill hk (t := a) (κ := .ty) h h' hc]
+  | hk, .rcd a, .ty, _, h, h', hc => by simp only [Ty.shift, Ty.subst, Ty.fillIn]; rw [shift_fill hk (t := a) (κ := .row []) h h' hc]
+  | hk, .app i a, .ty, _, h, h', hc => by
+    have hi : ¬ i < k := fun hi => hk i hi h.1
+    simp only [Ty.shift, Ty.subst, lift, Nat.not_lt_zero, ite_false, appTy, Ty.fillIn]
+    rw [shift_fill hk h.2 h' fun j hj => hc j (List.mem_cons_of_mem _ hj)]; congr 1; omega
+  | hk, .lam a, .con, _, h, h', hc => by simp only [Ty.shift, Ty.subst, Ty.fillIn]; rw [shift_fill hk (t := a) (κ := .ty) h h' hc]
+  | hk, .cons l a r, .row _, _, h, h', hc => by
     simp only [Ty.shift, Ty.subst, Ty.fillIn]
     rw [fillIn_insert (by
       rw [show lift 0 k = ren (fun i => i + k) from funext fun i => by simp [lift, ren]]
       exact look_ren_none _ (look_shift (look_of_PWF h.2.2 List.mem_cons_self))),
-      shift_fill h.2.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj)), shift_fill h.2.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))]
+      shift_fill hk h.2.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj)), shift_fill hk h.2.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))]
 
-theorem Den.shift_fill {U : Unks} {K : List Kind} {k : Nat} {c u : Nat → Nat} {f θ : Nat → Ty} : ∀ {d : Den}, d.PW U K → (∀ j ∈ d.unks, f (u j) = θ j) → (∀ i ∈ d.consts, i < k → f (c i) = .con i) →
+theorem Den.shift_fill {U : Unks} {K : List Kind} {k : Nat} {c u : Nat → Nat} {f θ : Nat → Ty} (hk : ∀ i, i < k → K[i]? ≠ some .con) : ∀ {d : Den}, d.PW U K → (∀ j ∈ d.unks, f (u j) = θ j) → (∀ i ∈ d.consts, i < k → f (c i) = .con i) →
     at_ k (d.shift k c u) f = d.fillIn θ
-  | .sm t, h, h', hc => by simp only [at_, Den.shift, Den.subst, Den.fillIn]; rw [Principal.shift_fill (t := t) (κ := .ty) h h' hc]
+  | .sm t, h, h', hc => by simp only [at_, Den.shift, Den.subst, Den.fillIn]; rw [Principal.shift_fill hk (t := t) (κ := .ty) h h' hc]
   | .mod _ b, h, h', hc => by
-    have := shift_fill (d := b) h.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))
+    have := shift_fill hk (d := b) h.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))
     simp only [at_, Den.shift, Den.subst, Den.fillIn] at this ⊢
-    rw [this, Principal.shift_fill h.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj))]
-  | .fct _ _ Γ, h, h', hc => by have := shift_fill (d := Γ) h.2 h' hc; simp only [at_, Den.shift, Den.subst, Den.fillIn] at this ⊢; rw [this]
+    rw [this, Principal.shift_fill hk h.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj))]
+  | .fct _ _ Γ, h, h', hc => by have := shift_fill hk (d := Γ) h.2 h' hc; simp only [at_, Den.shift, Den.subst, Den.fillIn] at this ⊢; rw [this]
   | .poly _ Γ a, h, h', hc => by
-    have h₁ := shift_fill (d := Γ) h.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj))
-    have h₂ := shift_fill (d := a) h.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))
+    have h₁ := shift_fill hk (d := Γ) h.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj))
+    have h₂ := shift_fill hk (d := a) h.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))
     simp only [at_, Den.shift, Den.subst, Den.fillIn] at h₁ h₂ ⊢; rw [h₁, h₂]
   | .nil, _, _, _ => rfl
   | .bind d Γ, h, h', hc => by
-    have h₁ := shift_fill (d := d) h.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj))
-    have h₂ := shift_fill (d := Γ) h.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))
+    have h₁ := shift_fill hk (d := d) h.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj))
+    have h₂ := shift_fill hk (d := Γ) h.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))
     simp only [at_, Den.shift, Den.subst, Den.fillIn] at h₁ h₂ ⊢; rw [h₁, h₂]
   | .field _ d b, h, h', hc => by
-    have h₁ := shift_fill (d := d) h.2.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj))
-    have h₂ := shift_fill (d := b) h.2.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))
+    have h₁ := shift_fill hk (d := d) h.2.1 (fun j hj => h' j (List.mem_append_left _ hj)) (fun j hj => hc j (List.mem_append_left _ hj))
+    have h₂ := shift_fill hk (d := b) h.2.2 (fun j hj => h' j (List.mem_append_right _ hj)) (fun j hj => hc j (List.mem_append_right _ hj))
     simp only [at_, Den.shift, Den.subst, Den.fillIn] at h₁ h₂ ⊢; rw [h₁, h₂]
 
 /-- A signature that is right where it was found -/
@@ -161,6 +171,8 @@ structure Here (e : ExpF) (K₀ ps : List Kind) (Γ₀ : Den) where
   us : List Known
   news : List Kind
   D : Den
+  noCon : NoCon K₀
+  us_kind : ∀ u ∈ us, u.kind ≠ .con
   us_wf : ∀ κ t, Known.is κ t ∈ us → t.WF K₀ κ
   pw : D.PW (sigU ps news us) (ps ++ news)
   low : D.Low us.length
@@ -176,7 +188,9 @@ theorem Ty.cs_of_belowB {n : Nat} : ∀ {t : Ty}, t.belowB n = true → t.Cs (·
   | .typ a, h => cs_of_belowB (t := a) h
   | .rcd a, h => cs_of_belowB (t := a) h
   | .cons _ _ _, h => by simp only [Ty.belowB, Bool.and_eq_true] at h; exact ⟨cs_of_belowB h.1, cs_of_belowB h.2⟩
-  | .int, _ | .bool, _ | .nil, _ | .unk _, _ => trivial
+  | .app _ _, h => by simp only [Ty.belowB, Bool.and_eq_true, decide_eq_true_eq] at h; exact ⟨h.1, cs_of_belowB h.2⟩
+  | .lam a, h => cs_of_belowB (t := a) h
+  | .int, _ | .bool, _ | .nil, _ | .unk _, _ | .bv, _ => trivial
 
 theorem Den.cs_of_belowB {n : Nat} : ∀ {d : Den}, d.belowB n = true → d.Cs (· < n)
   | .sm t, h => Ty.cs_of_belowB (t := t) h
@@ -199,7 +213,7 @@ def Algo.here (A : Algo) (e : ExpF) (K₀ ps : List Kind) (Γ₀ : Den) (hΓ : �
     let us : List Known := (vs.map fun j => .opn ((U j).1.length - k) (U j).2) ++ cs.map fun i => .is ((K₀[i]?).getD .ty) (.con i)
     let D := d.shift k (fun i => vs.length + cs.idxOf i) vs.idxOf
     if hlen : ∀ i ∈ vs, k ≤ (U i).1.length then
-      if h : D.pwB (sigU ps news us) (ps ++ news) = true ∧ D.belowB q = true ∧ (D.fillIn (Principal.gen q us.length)).wfB (genK ps news us) = true ∧ ∀ i ∈ D.unks, i < us.length then
+      if h : D.pwB (sigU ps news us) (ps ++ news) = true ∧ D.belowB q = true ∧ (D.fillIn (Principal.gen q us.length)).wfB (genK ps news us) = true ∧ (∀ i ∈ D.unks, i < us.length) ∧ (∀ κ ∈ K₀, κ ≠ .con) ∧ ∀ u ∈ us, u.kind ≠ .con then
         have hl : us.length = vs.length + cs.length := by simp [us]
         have hvs : ∀ {j}, j ∈ d.unks → j ∈ vs := fun h => List.mem_eraseDups.mpr h
         have hvs' : ∀ {j}, j ∈ vs → j ∈ d.unks := fun h => List.mem_eraseDups.mp h
@@ -221,14 +235,16 @@ def Algo.here (A : Algo) (e : ExpF) (K₀ ps : List Kind) (Γ₀ : Den) (hΓ : �
             obtain ⟨i, h₁, h₂⟩ := hj; exact .inr ⟨by omega, i, h₁, h₂.symm⟩
         have h₀ : Sol (fun _ => ([], .ty)) fun _ => .int := fun _ => trivial
         have hpw : d.PW U (K₀ ++ ps ++ news) := a.out
-        some ⟨us, news, D, fun κ t ht => by
+        have hKc : ∀ i, i < k → (K₀ ++ ps ++ news)[i]? ≠ some .con := fun i hi e => by
+          rw [List.append_assoc, List.getElem?_append_left hi] at e; exact h.2.2.2.2.1 _ (List.mem_of_getElem? e) rfl
+        some ⟨us, news, D, h.2.2.2.2.1, h.2.2.2.2.2, fun κ t ht => by
             obtain ⟨j, hj⟩ := List.getElem?_of_mem ht
             rcases hsplit hj with ⟨_, _, e⟩ | ⟨_, i, hi, e⟩
             · cases e
             · cases e
               have hi := hcs' (List.mem_of_getElem? hi)
               rw [List.getElem?_eq_getElem hi]; exact con_WF (List.getElem?_eq_getElem hi),
-          Den.pwB_ok h.1, Den.low_iff.mpr h.2.2.2, Den.cs_of_belowB h.2.1, Den.wfB_ok h.2.2.1, fun ns b => by
+          Den.pwB_ok h.1, Den.low_iff.mpr h.2.2.2.1, Den.cs_of_belowB h.2.1, Den.wfB_ok h.2.2.1, fun ns b => by
             constructor
             · intro hb
               have hb' : Typing.has e (K₀ ++ ps) (Γ₀.fillIn fun _ => .int) ns b := by rw [Den.fill_closed _ hΓ]; exact hb
@@ -246,7 +262,7 @@ def Algo.here (A : Algo) (e : ExpF) (K₀ ps : List Kind) (Γ₀ : Den) (hΓ : �
                   exact ⟨WF_prefix (Den.unk_info hpw (hvs' hv)) (h₁ v), (below_of_WF (h₁ v)).mono (by have := hlen v hv; simp only [k] at this ⊢; omega)⟩
                 · cases e
               · simp only [f, List.getElem?_eq_none (show vs.length ≤ j by omega), List.getElem?_eq_none (show cs.length ≤ j - vs.length by omega)]
-              · refine (Den.shift_fill (f := f) (θ := θ) hpw (fun j hj => ?_) fun i hi hik => ?_).symm
+              · refine (Den.shift_fill (f := f) (θ := θ) hKc hpw (fun j hj => ?_) fun i hi hik => ?_).symm
                 · have h₁ := List.idxOf_lt_length_of_mem (hvs hj)
                   simp only [f, List.getElem?_eq_getElem h₁, List.getElem_idxOf]
                 · have h₁ := List.idxOf_lt_length_of_mem (hcs hi hik)
@@ -263,7 +279,7 @@ def Algo.here (A : Algo) (e : ExpF) (K₀ ps : List Kind) (Γ₀ : Den) (hΓ : �
                 · simp only [θ, hv, ite_false]; exact some_WF _ _
               have := a.sound _ θ h₀ hθ fun i hi => absurd hi (Nat.not_lt_zero i)
               rw [Den.fill_closed _ hΓ] at this
-              have e' : at_ K₀.length D f = d.fillIn θ := Den.shift_fill hpw (fun j hj => by simp only [θ, hvs hj, ite_true]) fun i hi hik => hf₁ _ _ _ (hus₂ (hcs hi hik))
+              have e' : at_ K₀.length D f = d.fillIn θ := Den.shift_fill hKc hpw (fun j hj => by simp only [θ, hvs hj, ite_true]) fun i hi hik => hf₁ _ _ _ (hus₂ (hcs hi hik))
               rw [e']; exact this⟩
       else Option.none
     else Option.none
@@ -295,9 +311,9 @@ theorem value_body {e : ExpF} {K : List Kind} {Γ a : Den} (he : e.isValue) {ns 
 
 /-- A value -/
 def Here.value {e : ExpF} {K₀ : List Kind} {Γ₀ : Den} (H : Here e K₀ [] Γ₀) (he : e.isValue) (hΓ : Γ₀.WF (K₀ ++ [])) : Cached :=
-  ⟨e, K₀, [], Γ₀, H.us, H.news, H.D, hΓ, H.us_wf, H.pw, H.low, fun K₂ r hr ns b => by
+  ⟨e, K₀, [], Γ₀, H.us, H.news, H.D, H.noCon, hΓ, H.us_wf, H.pw, H.low, fun K₂ r hr ns b => by
     have hΓ' : Γ₀.WF K₀ := by simpa using hΓ
-    have := right_once (s := noSig) (e := .var 1) (Γ := .bind (.poly e Γ₀ (.sm .int)) .nil) noSig_wf ⟨⟨hΓ', trivial⟩, trivial⟩ H.us_wf H.cs H.gen
+    have := right_once (s := noSig) (e := .var 1) (Γ := .bind (.poly e Γ₀ (.sm .int)) .nil) H.noCon H.us_kind noSig_wf ⟨⟨hΓ', trivial⟩, trivial⟩ H.us_wf H.cs H.gen
       (fun ns b => (value_body he).trans (H.right ns b)) K₂ r hr ns b
     rw [Den.subst_congr up_old hΓ']
     exact (value_body he).symm.trans this⟩
@@ -307,8 +323,8 @@ def Here.body {s : SigF} {e : ExpF} {K₀ : List Kind} {Γ₀ p : Den} (H : Here
   have hpw : p.WF (K₀ ++ s.kinds) := by obtain ⟨_, _, _, h⟩ := hp; exact h
   have hb : ∀ {K : List Kind} {Γ q : Den}, SelfF s K Γ q → ∀ ns b, Body s e Γ K ns b ↔ Typing.has e (K ++ s.kinds) (.bind q Γ) ns b := fun hq ns b =>
     ⟨fun ⟨_, h, h'⟩ => by rw [← Store.Self_one h hq]; exact h', fun h => ⟨_, hq, h⟩⟩
-  ⟨e, K₀, s.kinds, .bind p Γ₀, H.us, H.news, H.D, ⟨hpw, hΓ.weaken _⟩, H.us_wf, H.pw, H.low, fun K₂ r hr ns b => by
-    have := right_once hs hΓ H.us_wf H.cs H.gen (fun ns b => (hb hp ns b).trans (H.right ns b)) K₂ r hr ns b
+  ⟨e, K₀, s.kinds, .bind p Γ₀, H.us, H.news, H.D, H.noCon, ⟨hpw, hΓ.weaken _⟩, H.us_wf, H.pw, H.low, fun K₂ r hr ns b => by
+    have := right_once H.noCon H.us_kind hs hΓ H.us_wf H.cs H.gen (fun ns b => (hb hp ns b).trans (H.right ns b)) K₂ r hr ns b
     rw [Den.subst, Den.subst_congr up_old hΓ, ← hb (SelfF_subst hr hΓ hs hp)]
     exact this⟩
 

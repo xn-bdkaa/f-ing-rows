@@ -86,15 +86,17 @@ end AskR
 
 /-! ## Changing what is known about unknowns that do not occur -/
 
-theorem PWF.change {U U' : Unks} {K : List Kind} : ∀ {t : Ty} {κ : Kind}, PWF U K t κ → (∀ i ∈ t.unks, U' i = U i) → PWF U' K t κ
-  | .int, .ty, _, _ | .bool, .ty, _, _ | .nil, .row _, _, _ => trivial
-  | .con _, .ty, h, _ => h
-  | .con _, .row _, h, _ => h
-  | .unk i, κ, h', hl => by show (U' i).1 <+: K ∧ κ.Le (U' i).2; rw [hl i (List.mem_singleton.mpr rfl)]; exact h'
-  | .arr _ _, .ty, h', hl => ⟨h'.1.change fun i hi => hl i (List.mem_append_left _ hi), h'.2.change fun i hi => hl i (List.mem_append_right _ hi)⟩
-  | .typ a, .ty, h', hl => PWF.change (t := a) (κ := .ty) h' hl
-  | .rcd a, .ty, h', hl => PWF.change (t := a) (κ := .row []) h' hl
-  | .cons _ _ _, .row _, h', hl => ⟨h'.1, h'.2.1.change fun i hi => hl i (List.mem_append_left _ hi), h'.2.2.change fun i hi => hl i (List.mem_append_right _ hi)⟩
+theorem PWF.change {U U' : Unks} {K : List Kind} : ∀ {t : Ty} {κ : Kind} {o : Bool}, PWF U K t κ o → (∀ i ∈ t.unks, U' i = U i) → PWF U' K t κ o
+  | .int, .ty, _, _, _ | .bool, .ty, _, _, _ | .nil, .row _, _, _, _ => trivial
+  | .con _, .ty, _, h, _ | .con _, .con, _, h, _ | .bv, .ty, _, h, _ => h
+  | .con _, .row _, _, h, _ => h
+  | .unk i, κ, _, h', hl => by show (U' i).1 <+: K ∧ κ.Le (U' i).2; rw [hl i (List.mem_singleton.mpr rfl)]; exact h'
+  | .arr _ _, .ty, _, h', hl => ⟨h'.1.change fun i hi => hl i (List.mem_append_left _ hi), h'.2.change fun i hi => hl i (List.mem_append_right _ hi)⟩
+  | .typ a, .ty, _, h', hl => PWF.change (t := a) (κ := .ty) h' hl
+  | .rcd a, .ty, _, h', hl => PWF.change (t := a) (κ := .row []) h' hl
+  | .cons _ _ _, .row _, _, h', hl => ⟨h'.1, h'.2.1.change fun i hi => hl i (List.mem_append_left _ hi), h'.2.2.change fun i hi => hl i (List.mem_append_right _ hi)⟩
+  | .app _ _, .ty, _, h', hl => ⟨h'.1, h'.2.change hl⟩
+  | .lam a, .con, _, h', hl => PWF.change (t := a) (κ := .ty) h' hl
 
 theorem Den.PW.change {U U' : Unks} {K : List Kind} : ∀ {d : Den}, d.PW U K → (∀ i ∈ d.unks, U' i = U i) → d.PW U' K
   | .sm t, h, hl => PWF.change (t := t) (κ := .ty) h hl
@@ -200,46 +202,103 @@ end
 
 /-! ## Changing scopes -/
 
+theorem inst_unks {a : Ty} {i : Nat} : ∀ {b : Ty}, i ∈ (b.inst a).unks → i ∈ b.unks ∨ i ∈ a.unks
+  | .arr _ _, h | .cons _ _ _, h => (List.mem_append.mp h).elim (fun h => (inst_unks h).imp (List.mem_append_left _) id) fun h => (inst_unks h).imp (List.mem_append_right _) id
+  | .typ b, h | .rcd b, h | .app _ b, h => inst_unks (b := b) h
+  | .bv, h => .inr h
+  | .int, h | .bool, h | .con _, h | .unk _, h | .nil, h | .lam _, h => .inl h
+
+theorem appTy_unks {c a : Ty} {i : Nat} (h : i ∈ (appTy c a).unks) : i ∈ c.unks ∨ i ∈ a.unks := by
+  cases c with
+  | lam b => exact inst_unks (b := b) h
+  | con _ => exact .inr h
+  | _ => simp [appTy, Ty.unks] at h
+
 theorem subst_unks {s : Nat → Ty} {i : Nat} : ∀ {t : Ty}, i ∈ (t.subst s).unks → i ∈ t.unks ∨ ∃ j, i ∈ (s j).unks
   | .con j, h => .inr ⟨j, h⟩
   | .unk _, h => .inl h
   | .arr _ _, h => (List.mem_append.mp h).elim (fun h => (subst_unks h).imp (List.mem_append_left _) id) fun h => (subst_unks h).imp (List.mem_append_right _) id
   | .typ a, h => subst_unks (t := a) h
   | .rcd a, h => subst_unks (t := a) h
+  | .lam a, h => subst_unks (t := a) h
+  | .app c a, h => (appTy_unks h).elim (fun h => .inr ⟨c, h⟩) (subst_unks (t := a))
   | .cons _ _ _, h => (unks_insert.mp h).elim (fun h => (subst_unks h).imp (List.mem_append_left _) id) fun h => (subst_unks h).imp (List.mem_append_right _) id
-  | .int, h | .bool, h | .nil, h => by simp [Ty.subst, Ty.unks] at h
+  | .int, h | .bool, h | .nil, h | .bv, h => by simp [Ty.subst, Ty.unks] at h
+
+theorem PWF_inst {U : Unks} {K : List Kind} {o : Bool} {a : Ty} (ha : PWF U K a .ty o) : ∀ {b : Ty} {κ : Kind}, PWF U K b κ true → PWF U K (b.inst a) κ o
+  | .int, .ty, _ | .bool, .ty, _ | .nil, .row _, _ => trivial
+  | .con _, .ty, h | .con _, .row _, h | .con _, .con, h | .unk _, .ty, h | .unk _, .row _, h | .unk _, .con, h | .lam _, .con, h => h
+  | .arr _ _, .ty, h => ⟨PWF_inst ha h.1, PWF_inst ha h.2⟩
+  | .typ b, .ty, h => PWF_inst ha (b := b) (κ := .ty) h
+  | .rcd b, .ty, h => PWF_inst ha (b := b) (κ := .row []) h
+  | .cons _ _ _, .row _, h => ⟨h.1, PWF_inst ha h.2.1, PWF_inst ha h.2.2⟩
+  | .app _ _, .ty, h => ⟨h.1, PWF_inst ha h.2⟩
+  | .bv, .ty, _ => ha
+
+theorem PWF_appTy {U : Unks} {K : List Kind} {o : Bool} {c a : Ty} (hc : PWF U K c .con) (hn : ∀ i, c ≠ .unk i) (ha : PWF U K a .ty o) : PWF U K (appTy c a) .ty o := by
+  cases c with
+  | con _ => exact ⟨hc, ha⟩
+  | lam b => exact PWF_inst ha (b := b) hc
+  | unk i => exact absurd rfl (hn i)
+  | _ => exact hc.elim
+
+theorem fill_inst {U : Unks} {K : List Kind} {θ : Nat → Ty} (hθ : Sol U θ) (a : Ty) : ∀ {b : Ty} {κ : Kind}, PWF U K b κ true → (b.inst a).fillIn θ = (b.fillIn θ).inst (a.fillIn θ)
+  | .int, _, _ | .bool, _, _ | .nil, _, _ | .con _, _, _ | .bv, _, _ | .lam _, _, _ => rfl
+  | .unk i, _, _ => (inst_closed (hθ i)).symm
+  | .arr _ _, .ty, h => by simp only [inst, fillIn, fill_inst hθ a h.1, fill_inst hθ a h.2]
+  | .typ b, .ty, h => by simp only [inst, fillIn, fill_inst hθ a (b := b) (κ := .ty) h]
+  | .rcd b, .ty, h => by simp only [inst, fillIn, fill_inst hθ a (b := b) (κ := .row []) h]
+  | .app _ _, .ty, h => by simp only [inst, fillIn, fill_inst hθ a h.2]
+  | .cons l b r, .row _, h => by simp only [inst, fillIn]; rw [inst_insert (fillIn_WF hθ h.2.2), fill_inst hθ a h.2.1, fill_inst hθ a h.2.2]
+
+theorem fill_appTy {U : Unks} {K : List Kind} {θ : Nat → Ty} (hθ : Sol U θ) {c : Ty} (hc : PWF U K c .con) (hn : ∀ i, c ≠ .unk i) (a : Ty) :
+    (appTy c a).fillIn θ = appTy (c.fillIn θ) (a.fillIn θ) := by
+  cases c with
+  | con _ => rfl
+  | lam b => exact fill_inst hθ a (b := b) hc
+  | unk i => exact absurd rfl (hn i)
+  | _ => exact hc.elim
 
 /-- Constants are replaced by patterns, unknowns stay but have other scopes. -/
 structure Rescope (U U' : Unks) (K K' : List Kind) (σ : Nat → Ty) : Prop where
   con : ∀ i κ, K[i]? = some κ → PWF U' K' (σ i) κ
+  /-- A type constructor is always known. -/
+  known : ∀ i, K[i]? = some .con → ∀ j, σ i ≠ .unk j
   unk : ∀ i, (U i).1 <+: K → (U' i).1 <+: K' ∧ (U' i).2 = (U i).2
 
 section
 variable {U U' : Unks} {K K' : List Kind} {σ : Nat → Ty}
 
-theorem Rescope.pwf (h : Rescope U U' K K' σ) : ∀ {t : Ty} {κ : Kind}, PWF U K t κ → PWF U' K' (t.subst σ) κ
-  | .int, .ty, _ | .bool, .ty, _ | .nil, .row _, _ => trivial
-  | .con i, .ty, h' => h.con i _ h'
-  | .con i, .row _, ⟨_, h₁, h₂⟩ => (h.con i _ h₁).mono_row h₂
-  | .unk i, κ, h' => ⟨(h.unk i h'.1).1, by rw [(h.unk i h'.1).2]; exact h'.2⟩
-  | .arr _ _, .ty, h' => ⟨h.pwf h'.1, h.pwf h'.2⟩
-  | .typ a, .ty, h' => h.pwf (t := a) (κ := .ty) h'
-  | .rcd a, .ty, h' => h.pwf (t := a) (κ := .row []) h'
-  | .cons _ _ _, .row _, h' => PWF_insert h'.1 (h.pwf h'.2.1) (h.pwf h'.2.2)
+theorem Rescope.pwf (h : Rescope U U' K K' σ) : ∀ {t : Ty} {κ : Kind} {o : Bool}, PWF U K t κ o → PWF U' K' (t.subst σ) κ o
+  | .int, .ty, _, _ | .bool, .ty, _, _ | .nil, .row _, _, _ => trivial
+  | .con i, .ty, _, h' | .con i, .con, _, h' => (h.con i _ h').relax
+  | .con i, .row _, _, ⟨_, h₁, h₂⟩ => ((h.con i _ h₁).mono_row h₂).relax
+  | .unk i, κ, _, h' => ⟨(h.unk i h'.1).1, by rw [(h.unk i h'.1).2]; exact h'.2⟩
+  | .arr _ _, .ty, _, h' => ⟨h.pwf h'.1, h.pwf h'.2⟩
+  | .typ a, .ty, _, h' => h.pwf (t := a) (κ := .ty) h'
+  | .rcd a, .ty, _, h' => h.pwf (t := a) (κ := .row []) h'
+  | .cons _ _ _, .row _, _, h' => PWF_insert h'.1 (h.pwf h'.2.1) (h.pwf h'.2.2)
+  | .app c _, .ty, _, h' => PWF_appTy (h.con c _ h'.1) (h.known c h'.1) (h.pwf h'.2)
+  | .lam a, .con, _, h' => h.pwf (t := a) (κ := .ty) h'
+  | .bv, .ty, _, h' => h'
 
 /-- `θ` before, `θ'` after, and what the constants stand for in the end -/
-theorem Rescope.fill (h : Rescope U U' K K' σ) {θ θ' τ : Nat → Ty} (hθ : Sol U θ) (hc : ∀ i κ, K[i]? = some κ → (σ i).fillIn θ' = τ i)
-    (hu : ∀ i, (U i).1 <+: K → (θ i).subst τ = θ' i) : ∀ {t : Ty} {κ : Kind}, PWF U K t κ → (t.subst σ).fillIn θ' = (t.fillIn θ).subst τ
-  | .int, _, _ | .bool, _, _ | .nil, _, _ => rfl
-  | .con i, .ty, h' => hc i _ h'
-  | .con i, .row _, ⟨_, h₁, _⟩ => hc i _ h₁
-  | .unk i, _, h' => (hu i h'.1).symm
-  | .arr _ _, .ty, h' => by simp only [Ty.subst, Ty.fillIn, h.fill hθ hc hu h'.1, h.fill hθ hc hu h'.2]
-  | .typ a, .ty, h' => by simp only [Ty.subst, Ty.fillIn, h.fill hθ hc hu (t := a) (κ := .ty) h']
-  | .rcd a, .ty, h' => by simp only [Ty.subst, Ty.fillIn, h.fill hθ hc hu (t := a) (κ := .row []) h']
-  | .cons l a r, .row ls, h' => by
+theorem Rescope.fill (h : Rescope U U' K K' σ) {θ θ' τ : Nat → Ty} (hθ : Sol U θ) (hθ' : Sol U' θ') (hc : ∀ i κ, K[i]? = some κ → (σ i).fillIn θ' = τ i)
+    (hu : ∀ i, (U i).1 <+: K → (θ i).subst τ = θ' i) : ∀ {t : Ty} {κ : Kind} {o : Bool}, PWF U K t κ o → (t.subst σ).fillIn θ' = (t.fillIn θ).subst τ
+  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .bv, _, _, _ => rfl
+  | .con i, .ty, _, h' | .con i, .con, _, h' => hc i _ h'
+  | .con i, .row _, _, ⟨_, h₁, _⟩ => hc i _ h₁
+  | .unk i, _, _, h' => (hu i h'.1).symm
+  | .arr _ _, .ty, _, h' => by simp only [Ty.subst, Ty.fillIn, h.fill hθ hθ' hc hu h'.1, h.fill hθ hθ' hc hu h'.2]
+  | .typ a, .ty, _, h' => by simp only [Ty.subst, Ty.fillIn, h.fill hθ hθ' hc hu (t := a) (κ := .ty) h']
+  | .rcd a, .ty, _, h' => by simp only [Ty.subst, Ty.fillIn, h.fill hθ hθ' hc hu (t := a) (κ := .row []) h']
+  | .app c a, .ty, _, h' => by
     simp only [Ty.subst, Ty.fillIn]
-    rw [insert_fill h'.1 (h.pwf h'.2.1) (h.pwf h'.2.2), h.fill hθ hc hu h'.2.1, h.fill hθ hc hu h'.2.2, insert_subst τ (look_of_WF (fillIn_WF hθ h'.2.2) List.mem_cons_self)]
+    rw [fill_appTy hθ' (h.con c _ h'.1) (h.known c h'.1), hc c _ h'.1, h.fill hθ hθ' hc hu h'.2]
+  | .lam a, .con, _, h' => by simp only [Ty.subst, Ty.fillIn, h.fill hθ hθ' hc hu (t := a) (κ := .ty) h']
+  | .cons l a r, .row ls, _, h' => by
+    simp only [Ty.subst, Ty.fillIn]
+    rw [insert_fill h'.1 (h.pwf h'.2.1) (h.pwf h'.2.2), h.fill hθ hθ' hc hu h'.2.1, h.fill hθ hθ' hc hu h'.2.2, insert_subst τ (look_of_WF (fillIn_WF hθ h'.2.2) List.mem_cons_self)]
 
 theorem Rescope.pw (h : Rescope U U' K K' σ) : ∀ {d : Den}, d.PW U K → (d.subst σ).PW U' K'
   | .sm t, h' => h.pwf (t := t) (κ := .ty) h'
@@ -250,15 +309,15 @@ theorem Rescope.pw (h : Rescope U U' K K' σ) : ∀ {d : Den}, d.PW U K → (d.s
   | .bind _ _, h' => ⟨h.pw h'.1, h.pw h'.2⟩
   | .field _ _ _, h' => ⟨by rw [Den.subst_labels]; exact h'.1, h.pw h'.2.1, h.pw h'.2.2⟩
 
-theorem Rescope.fillD (h : Rescope U U' K K' σ) {θ θ' τ : Nat → Ty} (hθ : Sol U θ) (hc : ∀ i κ, K[i]? = some κ → (σ i).fillIn θ' = τ i)
+theorem Rescope.fillD (h : Rescope U U' K K' σ) {θ θ' τ : Nat → Ty} (hθ : Sol U θ) (hθ' : Sol U' θ') (hc : ∀ i κ, K[i]? = some κ → (σ i).fillIn θ' = τ i)
     (hu : ∀ i, (U i).1 <+: K → (θ i).subst τ = θ' i) : ∀ {d : Den}, d.PW U K → (d.subst σ).fillIn θ' = (d.fillIn θ).subst τ
-  | .sm t, h' => by simp only [Den.subst, Den.fillIn, h.fill hθ hc hu (t := t) (κ := .ty) h']
-  | .mod _ _, h' => by simp only [Den.subst, Den.fillIn, h.fill hθ hc hu h'.1, h.fillD hθ hc hu h'.2]
-  | .fct _ _ Γ, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hc hu (d := Γ) h'.2]
-  | .poly _ _ _, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hc hu h'.1, h.fillD hθ hc hu h'.2]
+  | .sm t, h' => by simp only [Den.subst, Den.fillIn, h.fill hθ hθ' hc hu (t := t) (κ := .ty) h']
+  | .mod _ _, h' => by simp only [Den.subst, Den.fillIn, h.fill hθ hθ' hc hu h'.1, h.fillD hθ hθ' hc hu h'.2]
+  | .fct _ _ Γ, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hθ' hc hu (d := Γ) h'.2]
+  | .poly _ _ _, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hθ' hc hu h'.1, h.fillD hθ hθ' hc hu h'.2]
   | .nil, _ => rfl
-  | .bind _ _, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hc hu h'.1, h.fillD hθ hc hu h'.2]
-  | .field _ _ _, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hc hu h'.2.1, h.fillD hθ hc hu h'.2.2]
+  | .bind _ _, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hθ' hc hu h'.1, h.fillD hθ hθ' hc hu h'.2]
+  | .field _ _ _, h' => by simp only [Den.subst, Den.fillIn, h.fillD hθ hθ' hc hu h'.2.1, h.fillD hθ hθ' hc hu h'.2.2]
 
 end
 
@@ -325,8 +384,8 @@ theorem room_repl {ns₀ : List Kind} : Repl (K ++ ns₀) (K ++ ps ++ ns₀) (ro
     refine con_WF ?_
     rw [List.getElem?_append_right (by simp; omega), ← hi]; congr 1; simp; omega
 
-theorem fill_room {own : Nat → Ty} {ns₀ : List Kind} {t : Ty} {κ : Kind} (h : t.WF (K ++ ns₀) κ) : (t.subst (room K.length ps.length)).subst (fill K.length ps.length own) = t := by
-  rw [Ty.subst_subst (room_repl (ps := ps)) h]
+theorem fill_room {own : Nat → Ty} (ho : ∀ i κ, ps[i]? = some κ → (own i).WF K κ) {ns₀ : List Kind} {t : Ty} {κ : Kind} (h : t.WF (K ++ ns₀) κ) : (t.subst (room K.length ps.length)).subst (fill K.length ps.length own) = t := by
+  rw [Ty.subst_subst (room_repl (ps := ps)) (fill_repl ho) h]
   refine Ty.subst_id (fun i _ => ?_) h
   unfold room; split
   · next h => simp [Ty.subst, fill, h]
@@ -378,7 +437,7 @@ def rescope {P : (Nat → Ty) → Den → Prop} (hU : ∀ i, i < n → (U i).1 <
       have h' : (U' i).1 <+: K ++ ps ++ ns := h.trans (by rw [List.append_assoc]; exact List.prefix_append _ _)
       simp only [V, h', ite_true, cut, h]
     have hL : Pats n' V K L ps := by
-      have : ∀ {L : List Ty} {ks : List Kind}, Pats n' U' K L ks → Pats n' V K L ks := fun h => h.imp fun t κ h => ⟨h.1.change fun i hi => hsmall i (unk_info h.1 hi).1, h.2⟩
+      have : ∀ {L : List Ty} {ks : List Kind}, Pats n' U' K L ks → Pats n' V K L ks := fun h => h.imp fun t κ h => ⟨h.1.change fun i hi => hsmall i (unk_info h.1 hi).1, h.2, h.3⟩
       exact this hd.2.1
     have hσ : ∀ j, ∀ i ∈ (σ j).unks, (U' i).1 <+: K ∧ i < n' := fun j i hi => by
       simp only [σ, fill] at hi
@@ -400,6 +459,16 @@ def rescope {P : (Nat → Ty) → Den → Prop} (hU : ∀ i, i < n → (U i).1 <
             rw [List.getElem?_append_right (by simp; omega)] at hi
             refine con_PWF ?_
             rw [List.getElem?_append_right (by omega), ← hi]; congr 1; simp; omega,
+      fun i hi => by
+        simp only [σ, fill]
+        split
+        · exact fun _ => Ty.noConfusion
+        · next h =>
+          split
+          · next h' =>
+            rw [List.getElem?_append_left (by simpa using h'), List.getElem?_append_right (by omega)] at hi
+            exact (hL.get hi).3 rfl
+          · exact fun _ => Ty.noConfusion,
       fun i hi => by
         simp only [V, hi, ite_true]
         refine ⟨?_, trivial⟩
@@ -437,17 +506,18 @@ def rescope {P : (Nat → Ty) → Den → Prop} (hU : ∀ i, i < n → (U i).1 <
             · simp only [θ₁, h, h', ite_false]; exact some_WF _ _
         have hP := a.sound θ θ₁ hθ h₁ fun i hi => by rw [he i hi]; exact Ty.fill_congr fun j hj => (hs j (hSs i hi j hj)).symm
         rw [hd.1, Den.fillIn, encL_fill] at hP
-        refine ⟨_, _, hP, hR.fillD h₁ (fun i κ _ => hc θ₁ θ' hs i) (fun j hj => ?_) hd.2.2⟩
+        have hown₁ : ∀ i κ, ps[i]? = some κ → (ownL (L.map (fillIn θ₁)) i).WF K κ := fun i κ hi => (hd.2.1.wf h₁).get hi
+        refine ⟨_, _, hP, hR.fillD h₁ hθ' (fun i κ _ => hc θ₁ θ' hs i) (fun j hj => ?_) hd.2.2⟩
         have hj' := hθ' j
         simp only [V, hj, ite_true] at hj'
         rcases cut_cases hj with ⟨h₀, _⟩ | ⟨ps₀, hp, e, e'⟩ | ⟨ns₀, _, e, e'⟩
         · rw [hs j h₀]; have := hθ' j; rw [hsmall j h₀] at this; exact fill_old (WF_prefix h₀ this)
         · by_cases h : (U' j).1 <+: K
           · rw [hs j h]; have := hθ' j; rw [hsmall j h] at this; exact fill_old (WF_prefix h this)
-          · rw [e'] at hj'; simp only [θ₁, h, hj, ite_false, ite_true]; exact fill_room (ns₀ := []) (by simpa using hj')
+          · rw [e'] at hj'; simp only [θ₁, h, hj, ite_false, ite_true]; exact fill_room hown₁ (ns₀ := []) (by simpa using hj')
         · by_cases h : (U' j).1 <+: K
           · rw [hs j h]; have := hθ' j; rw [hsmall j h] at this; exact fill_old (WF_prefix h this)
-          · rw [e'] at hj'; simp only [θ₁, h, hj, ite_false, ite_true]; exact fill_room hj',
+          · rw [e'] at hj'; simp only [θ₁, h, hj, ite_false, ite_true]; exact fill_room hown₁ hj',
       fun θ g hθ ⟨L₀, b₀, hP, hg⟩ => by
         obtain ⟨θ₁, h₁, h₂, h₃⟩ := a.complete θ _ hθ hP
         rw [hd.1, Den.fillIn, encL_fill] at h₃
@@ -456,8 +526,8 @@ def rescope {P : (Nat → Ty) → Den → Prop} (hU : ∀ i, i < n → (U i).1 <
         have hown : ∀ i κ, ps[i]? = some κ → (ownL (L.map (fillIn θ₁)) i).WF K κ := fun i κ hi => (hd.2.1.wf h₁).get hi
         let θ' : Nat → Ty := fun j => if (U' j).1 <+: K then θ₁ j else if (U' j).1 <+: K ++ ps ++ ns then (θ₁ j).subst (fill K.length ps.length (ownL (L.map (fillIn θ₁)))) else .int
         have hs : ∀ j, (U' j).1 <+: K → θ₁ j = θ' j := fun j h => by simp [θ', h]
-        refine ⟨θ', fun j => ?_, fun i hi => by rw [h₂ i hi]; exact Ty.fill_congr fun j hj => hs j (hSs i hi j hj), ?_⟩
-        · by_cases h : (U' j).1 <+: K
+        have hsol : Sol V θ' := fun j => by
+          by_cases h : (U' j).1 <+: K
           · rw [← hs j h, hsmall j h]; exact h₁ j
           · by_cases h' : (U' j).1 <+: K ++ ps ++ ns
             · have hj := h₁ j
@@ -469,8 +539,9 @@ def rescope {P : (Nat → Ty) → Den → Prop} (hU : ∀ i, i < n → (U i).1 <
                 simpa using this
               · rw [e']; rw [e] at hj; exact Ty.subst_WF (fill_repl hown) hj
             · simp only [θ', V, h, h', ite_false]; trivial
+        refine ⟨θ', hsol, fun i hi => by rw [h₂ i hi]; exact Ty.fill_congr fun j hj => hs j (hSs i hi j hj), ?_⟩
         · rw [hg, eL, eb]
-          refine (hR.fillD h₁ (fun i κ _ => hc θ₁ θ' hs i) (fun j hj => ?_) hd.2.2).symm
+          refine (hR.fillD h₁ hsol (fun i κ _ => hc θ₁ θ' hs i) (fun j hj => ?_) hd.2.2).symm
           by_cases h : (U' j).1 <+: K
           · rw [← hs j h]; exact fill_old (WF_prefix h (h₁ j))
           · simp only [θ', h, hj, ite_false, ite_true]⟩

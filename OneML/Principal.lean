@@ -19,6 +19,8 @@ namespace OneML.Principal
 inductive Kind where
   | ty
   | row (lacks : List String)
+  /-- type constructors with one parameter -/
+  | con
 deriving DecidableEq, Repr
 
 /-- Types and rows. A row is `nil`, a constant, or a field in front of a row; the labels are in order. -/
@@ -33,6 +35,11 @@ inductive Ty where
   | rcd (r : Ty)
   | nil
   | cons (l : String) (a r : Ty)
+  /-- the constant `c`, a type constructor, applied -/
+  | app (c : Nat) (a : Ty)
+  /-- `λa. b`, a type constructor that is known; the parameter is `bv` in `b`. It is not itself a type. -/
+  | lam (b : Ty)
+  | bv
 deriving DecidableEq, Repr
 
 namespace Ty
@@ -57,6 +64,23 @@ def follow : List String → Ty → Option Ty
   | l :: ls, rcd r => (r.look l).bind (follow ls)
   | _ :: _, _ => none
 
+/-- Put `a` for the parameter. -/
+def inst : Ty → Ty → Ty
+  | arr b c, a => arr (b.inst a) (c.inst a)
+  | typ b, a => typ (b.inst a)
+  | rcd r, a => rcd (r.inst a)
+  | cons l b r, a => cons l (b.inst a) (r.inst a)
+  | app c b, a => app c (b.inst a)
+  | bv, a => a
+  | t, _ => t
+
+/-- Apply a type constructor. -/
+def appTy : Ty → Ty → Ty
+  | lam b, a => b.inst a
+  | con c, a => app c a
+  | _, _ => nil
+
+/-- Replace the constants. -/
 def subst (s : Nat → Ty) : Ty → Ty
   | int => int
   | bool => bool
@@ -67,6 +91,9 @@ def subst (s : Nat → Ty) : Ty → Ty
   | rcd r => rcd (r.subst s)
   | nil => nil
   | cons l a r => (r.subst s).insert l (a.subst s)
+  | app c a => appTy (s c) (a.subst s)
+  | lam b => lam (b.subst s)
+  | bv => bv
 
 /-- Fill in the unknowns. -/
 def fillIn (s : Nat → Ty) : Ty → Ty
@@ -79,6 +106,9 @@ def fillIn (s : Nat → Ty) : Ty → Ty
   | rcd r => rcd (r.fillIn s)
   | nil => nil
   | cons l a r => insert (r.fillIn s) l (a.fillIn s)
+  | app c a => app c (a.fillIn s)
+  | lam b => lam (b.fillIn s)
+  | bv => bv
 
 /-- Mentions only the first `n` constants. -/
 def Below (n : Nat) : Ty → Prop
@@ -87,6 +117,8 @@ def Below (n : Nat) : Ty → Prop
   | typ a => a.Below n
   | rcd r => r.Below n
   | cons _ a r => a.Below n ∧ r.Below n
+  | app c a => c < n ∧ a.Below n
+  | lam b => b.Below n
   | _ => True
 
 /-- The labels are in order: `l` comes before the first one. -/
@@ -94,17 +126,22 @@ def Above (l : String) : Ty → Prop
   | cons l' _ _ => l < l'
   | _ => True
 
-/-- Well-formed at a kind. -/
-def WF (K : List Kind) : Ty → Kind → Prop
+/-- Well-formed at a kind. With `o`, the type may mention the parameter `bv` of a type constructor. -/
+def WF (K : List Kind) (t : Ty) (k : Kind) (o : Bool := false) : Prop :=
+  match t, k with
   | int, .ty => True
   | bool, .ty => True
   | con i, .ty => K[i]? = some .ty
   | con i, .row ls => ∃ ls', K[i]? = some (.row ls') ∧ ∀ l ∈ ls, l ∈ ls'
-  | arr a b, .ty => a.WF K .ty ∧ b.WF K .ty
-  | typ a, .ty => a.WF K .ty
-  | rcd r, .ty => r.WF K (.row [])
+  | con i, .con => K[i]? = some .con
+  | arr a b, .ty => a.WF K .ty o ∧ b.WF K .ty o
+  | typ a, .ty => a.WF K .ty o
+  | rcd r, .ty => r.WF K (.row []) o
   | nil, .row _ => True
-  | cons l a r, .row ls => l ∉ ls ∧ a.WF K .ty ∧ r.WF K (.row (l :: ls)) ∧ r.Above l
+  | cons l a r, .row ls => l ∉ ls ∧ a.WF K .ty o ∧ r.WF K (.row (l :: ls)) o ∧ r.Above l
+  | app c a, .ty => K[c]? = some .con ∧ a.WF K .ty o
+  | lam b, .con => b.WF K .ty true
+  | bv, .ty => o = true
   | _, _ => False
 
 end Ty
@@ -277,14 +314,16 @@ def PrincipalTypes : Prop :=
 
 /-! ## The rules at work -/
 
-theorem below_of_WF {K : List Kind} : ∀ {t : Ty} {k : Kind}, t.WF K k → t.Below K.length
-  | .int, _, _ | .bool, _, _ | .nil, _, _ => trivial
-  | .con i, .ty, h => (List.getElem?_eq_some_iff.mp h).1
-  | .con i, .row _, ⟨_, h, _⟩ => (List.getElem?_eq_some_iff.mp h).1
-  | .arr _ _, .ty, h => ⟨below_of_WF h.1, below_of_WF h.2⟩
-  | .typ a, .ty, h => below_of_WF (t := a) h
-  | .rcd r, .ty, h => below_of_WF (t := r) h
-  | .cons _ _ _, .row _, h => ⟨below_of_WF h.2.1, below_of_WF h.2.2.1⟩
+theorem below_of_WF {K : List Kind} : ∀ {t : Ty} {k : Kind} {o : Bool}, t.WF K k o → t.Below K.length
+  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .bv, _, _, _ => trivial
+  | .con i, .ty, _, h | .con i, .con, _, h => (List.getElem?_eq_some_iff.mp h).1
+  | .con i, .row _, _, ⟨_, h, _⟩ => (List.getElem?_eq_some_iff.mp h).1
+  | .arr _ _, .ty, _, h => ⟨below_of_WF h.1, below_of_WF h.2⟩
+  | .typ a, .ty, _, h => below_of_WF (t := a) h
+  | .rcd r, .ty, _, h => below_of_WF (t := r) h
+  | .cons _ _ _, .row _, _, h => ⟨below_of_WF h.2.1, below_of_WF h.2.2.1⟩
+  | .app i _, .ty, _, h => ⟨(List.getElem?_eq_some_iff.mp h.1).1, below_of_WF h.2⟩
+  | .lam b, .con, _, h => below_of_WF (t := b) h
 
 theorem below_nil {t : Ty} {k : Kind} (h : t.WF [] k) : t.Below 0 := below_of_WF h
 

@@ -21,6 +21,7 @@ def showTy (l : List Nat) : Ty → String
   | .typ a => s!"[= {showTy l a}]"
   | .rcd r => "{" ++ showRow l r ++ "}"
   | .nil => "" | .cons _ _ _ => "?"
+  | .app c a => s!"(t{c} {showTy l a})" | .lam a => s!"(type a => {showTy l a})" | .bv => "a"
 def showRow (l : List Nat) : Ty → String
   | .cons m a .nil => s!"{m} : {showTy l a}"
   | .cons m a r => s!"{m} : {showTy l a}; {showRow l r}"

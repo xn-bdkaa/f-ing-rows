@@ -147,7 +147,7 @@ theorem callC (hQ : HasC L Q) (hM : MatC L Q) (hv : Valid L φ K b₀) {F a : I 
     have : n' = n := (hn' pick).symm.trans (hn pick)
     subst this
     obtain ⟨b', hb₁, hb₂⟩ := hb _ hv₂ (Agree.refl _ _)
-    refine ⟨_, hb₁.subst hv.base hv' ho (own' := fun j => merge L φ fun i => (q i).1 j) (fun j hj => ?_) hwb, s, e, _, rfl, _, p', b', hmat, hp', hb₂, rfl⟩
+    refine ⟨_, hb₁.subst hv.base hv' ho (.none (kinds_all (SigF.sig_all hs))) (own' := fun j => merge L φ fun i => (q i).1 j) (fun j hj => ?_) hwb, s, e, _, rfl, _, p', b', hmat, hp', hb₂, rfl⟩
     have hj' := List.getElem?_eq_getElem hj
     exact (hag _ _ (kinds_all (SigF.sig_all hs) j _ hj') fun i => ho i j _ hj').symm
   | sm _ h' | mod _ _ h' _ | poly _ _ _ _ h' _ _ | nil h' | bind _ _ h' _ _ | field _ _ _ _ h' _ _ =>
@@ -390,7 +390,7 @@ theorem has_step (hQ : HasC L Q) (hM : MatC L Q) : HasC L fun i => Step (Q i) :=
   | typ w =>
     obtain ⟨a, ha⟩ := ch fun i => (h i).2
     have hwa := fun i => (ha i).2.2
-    have := Is_merge (ps := []) (envRel hΓ hw) hv (Agree.refl K φ) (own := fun _ _ => .nil) w he (k := .ty) (by simp [Kind.lacks]) (by simpa using hwa) fun i => (ha i).2.1
+    have := Is_merge (ps := []) (envRel hΓ hw) hv (Agree.refl K φ) (own := fun _ _ => .nil) w he (k := .ty) (by simp [Kind.In]) (by simpa using hwa) fun i => (ha i).2.1
     rw [show (fun _ : Nat => merge L φ fun _ : I => Ty.nil) = fun _ => .nil from funext fun _ => merge_atom φ trivial] at this
     exact nil_caseF (fun i => (h i).1) (fun i => by rw [(ha i).1]; exact hwa i) ⟨_, .sm _ fun i => (ha i).1, rfl, _, by rw [merge_typ], this, hv.ty hwa⟩
   | «seal» e s =>
@@ -568,7 +568,7 @@ theorem principalTypesF : PrincipalTypesF := by
   obtain ⟨F, hF, hfill⟩ := hD₀.questions hw
   -- the scope and kind of each question
   have hc : ∀ g : I → Ty, ∃ p : Nat × Kind, g ∈ F → (∀ i, (g i).WF n p.2 ∧ (g i).Below p.1) ∧
-      (∀ m, (∀ i, (g i).Below m) → p.1 ≤ m) ∧ ∀ (k : Kind), (∀ l ∈ k.lacks, l ∈ L) → (∀ i, (g i).WF n k) → ∀ (K' : List Kind) (t : Ty), t.WF K' p.2 → t.WF K' k := fun g => by
+      (∀ m, (∀ i, (g i).Below m) → p.1 ≤ m) ∧ ∀ (k : Kind), k.In L → (∀ i, (g i).WF n k) → ∀ (K' : List Kind) (t : Ty), t.WF K' p.2 → t.WF K' k := fun g => by
     by_cases hg : g ∈ F
     · obtain ⟨p, hp⟩ := common (L := L) g (hF g hg); exact ⟨p, fun _ => hp⟩
     · exact ⟨(0, .ty), fun h => absurd h hg⟩

@@ -96,6 +96,12 @@ abbrev Sem := List (List String) → Bare
 def Sem.ty (S : Sem) : Val → Prop := (S []).ty
 def Sem.row (S : Sem) : Flds → Prop := (S []).row
 
+/-- The meaning of a name or of a constant: as a type, and for the type constructor that a path leads to, what it does with the meaning of a type. The
+constructor itself is at the empty path. -/
+structure Mng where
+  sem : Sem
+  con : List String → Sem → Sem
+
 def flds (v : Val) : Flds := fun l => v.look l
 
 /-- Running a function value on an argument -/
@@ -113,30 +119,45 @@ def sCons (l : String) (a r : Sem) : Sem
   | (l' :: ls) :: q => if l' = l then a (ls :: q) else r ((l' :: ls) :: q)
   | _ => bot
 
-def mean (ρ : Nat → Sem) : Ty → Sem
+def noSem : Sem := fun _ => bot
+
+/-- `β` is the meaning of the parameter, in the body of a type constructor. -/
+def mean (ρ : Nat → Mng) (t : Ty) (β : Sem := noSem) : Sem :=
+  match t with
   | .int => sBase .int
   | .bool => sBase .bool
-  | .con i => ρ i
-  | .unk _ => fun _ => bot
-  | .arr a b => sArr (mean ρ a) (mean ρ b)
-  | .typ a => sTyp (mean ρ a)
-  | .rcd r => sRcd (mean ρ r)
+  | .con i => (ρ i).sem
+  | .unk _ => noSem
+  | .arr a b => sArr (mean ρ a β) (mean ρ b β)
+  | .typ a => sTyp (mean ρ a β)
+  | .rcd r => sRcd (mean ρ r β)
   | .nil => sNil
-  | .cons l a r => sCons l (mean ρ a) (mean ρ r)
+  | .cons l a r => sCons l (mean ρ a β) (mean ρ r β)
+  | .app c a => (ρ c).con [] (mean ρ a β)
+  | .lam _ => noSem
+  | .bv => β
+
+/-- What a type, a row or a constructor means, for a constant that stands for it -/
+def mng (ρ : Nat → Mng) (t : Ty) : Mng := ⟨mean ρ t, match t with | .con i => (ρ i).con | .lam b => fun _ S => mean ρ b S | _ => fun _ _ => noSem⟩
+
+theorem mng_con (ρ : Nat → Mng) (i : Nat) : mng ρ (.con i) = ρ i := rfl
+
+/-- A meaning without constructors -/
+def Sem.only (S : Sem) : Mng := ⟨S, fun _ _ => noSem⟩
 
 /-- Written types: `η` for names, `θ` for the abstract types of the signature -/
-def WTy.mean (η θ : Nat → Sem) : WTy → Sem
+def WTy.mean (η θ : Nat → Mng) : WTy → Sem
   | int => sBase .int
   | bool => sBase .bool
-  | own i => θ i
-  | path x ls => fun q => η x (ls :: q)
+  | own i => (θ i).sem
+  | path x ls => fun q => (η x).sem (ls :: q)
   | arr a b => sArr (a.mean η θ) (b.mean η θ)
   | typ a => sTyp (a.mean η θ)
   | rcd r => sRcd (r.mean η θ)
   | nil => sNil
   | cons l a r => sCons l (a.mean η θ) (r.mean η θ)
 
-def WTy.rowMean (η θ : Nat → Sem) (tail : Sem) : WTy → Sem
+def WTy.rowMean (η θ : Nat → Mng) (tail : Sem) : WTy → Sem
   | cons l a r => sCons l (a.mean η θ) (r.rowMean η θ tail)
   | _ => tail
 
@@ -144,37 +165,37 @@ def WTy.rowMean (η θ : Nat → Sem) (tail : Sem) : WTy → Sem
 def Indep (ls : List String) (S : Flds → Prop) : Prop := ∀ l ∈ ls, ∀ m m' : Flds, (∀ l', l' ≠ l → m l' = m' l') → S m → S m'
 
 /-- Meanings fit the kinds. -/
-def Fit (K : List Kind) (ρ : Nat → Sem) : Prop := ∀ (i : Nat) (ls : List String), K[i]? = some (.row ls) → Indep ls (ρ i).row
+def Fit (K : List Kind) (ρ : Nat → Mng) : Prop := ∀ (i : Nat) (ls : List String), K[i]? = some (.row ls) → Indep ls (ρ i).sem.row
 
-def typesMean (θ : Nat → Sem) : List String → Nat → Sem → Sem
+def typesMean (θ : Nat → Mng) : List String → Nat → Sem → Sem
   | [], _, r => r
-  | l :: ls, i, r => sCons l (sTyp (θ i)) (typesMean θ ls (i + 1) r)
+  | l :: ls, i, r => sCons l (sTyp (θ i).sem) (typesMean θ ls (i + 1) r)
 
 /-- The small fields of modules of a signature -/
-def Sig.mean (η θ : Nat → Sem) (s : Sig) : Sem :=
-  sRcd (typesMean θ s.types 0 (s.fields.rowMean η θ (if s.rest.isSome then θ s.types.length else sNil)))
+def Sig.mean (η θ : Nat → Mng) (s : Sig) : Sem :=
+  sRcd (typesMean θ s.types 0 (s.fields.rowMean η θ (if s.rest.isSome then (θ s.types.length).sem else sNil)))
 
 /-- Put a name in front. -/
-def push (S : Sem) (η : Nat → Sem) : Nat → Sem
+def push (S : Mng) (η : Nat → Mng) : Nat → Mng
   | 0 => S
   | x + 1 => η x
 
 /-- The abstract types of a signature, as name 0 of its functor fields -/
-def ownMean (θ : Nat → Sem) (s : Sig) : Sem := sRcd (typesMean θ s.types 0 sNil)
+def ownMean (θ : Nat → Mng) (s : Sig) : Sem := sRcd (typesMean θ s.types 0 sNil)
 
 /-- Functor fields: for any meaning of the abstract types of the argument, a call gives a module of the result's signature, for some meaning of
 its abstract types. -/
-def SigF.Funs (η : Nat → Sem) : SigF → Flds → Prop
+def SigF.Funs (η : Nat → Mng) : SigF → Flds → Prop
   | base _, _ => True
-  | func l a b s, m => (∃ f, m l = some f ∧ ∀ θ, Fit a.kinds θ → ∀ w, (a.sig.mean η θ).ty w → a.Funs (push (ownMean θ a.sig) η) (flds w) →
-      Applies f w fun v => ∃ θ', Fit b.kinds θ' ∧ (b.sig.mean (push (a.sig.mean η θ) η) θ').ty v ∧
-        b.Funs (push (ownMean θ' b.sig) (push (a.sig.mean η θ) η)) (flds v)) ∧ s.Funs η m
+  | func l a b s, m => (∃ f, m l = some f ∧ ∀ θ, Fit a.kinds θ → ∀ w, (a.sig.mean η θ).ty w → a.Funs (push (ownMean θ a.sig).only η) (flds w) →
+      Applies f w fun v => ∃ θ', Fit b.kinds θ' ∧ (b.sig.mean (push (a.sig.mean η θ).only η) θ').ty v ∧
+        b.Funs (push (ownMean θ' b.sig).only (push (a.sig.mean η θ).only η)) (flds v)) ∧ s.Funs η m
 
 /-- Modules of a signature -/
-def SigF.Mem (η θ : Nat → Sem) (s : SigF) (v : Val) : Prop := (s.sig.mean η θ).ty v ∧ s.Funs (push (ownMean θ s.sig) η) (flds v)
+def SigF.Mem (η θ : Nat → Mng) (s : SigF) (v : Val) : Prop := (s.sig.mean η θ).ty v ∧ s.Funs (push (ownMean θ s.sig).only η) (flds v)
 
 /-- Names of an environment, as paths see them -/
-def names (ρ : Nat → Sem) (Γ : Den) (x : Nat) : Sem := match (Γ.get x).bind Den.view with | some t => mean ρ t | none => fun _ => bot
+def names (ρ : Nat → Mng) (Γ : Den) (x : Nat) : Mng := match (Γ.get x).bind Den.view with | some t => (mean ρ t).only | none => noSem.only
 
 structure DSem where
   val : Val → Prop
@@ -182,12 +203,12 @@ structure DSem where
   big : Flds → Prop
 
 /-- The meaning of what an expression stands for -/
-def den (ρ : Nat → Sem) : Den → DSem
+def den (ρ : Nat → Mng) : Den → DSem
   | .sm t => ⟨(mean ρ t).ty, fun _ => False, fun _ => False⟩
   | .mod r b => ⟨fun v => v.IsRec ∧ (mean ρ r).row (flds v) ∧ (den ρ b).big (flds v), fun _ => False, fun _ => False⟩
   | .fct s e Γ => ⟨fun v => (∃ vs, v = .clo vs e ∧ (den ρ Γ).env vs) ∨
       ∃ r, e = .any r ∧ ∀ θ, Fit s.kinds θ → ∀ w, s.Mem (names ρ Γ) θ w →
-        Applies v w fun v => ∃ θ', Fit r.kinds θ' ∧ r.Mem (push (s.sig.mean (names ρ Γ) θ) (names ρ Γ)) θ' v, fun _ => False, fun _ => False⟩
+        Applies v w fun v => ∃ θ', Fit r.kinds θ' ∧ r.Mem (push (s.sig.mean (names ρ Γ) θ).only (names ρ Γ)) θ' v, fun _ => False, fun _ => False⟩
   | .poly e Γ _ => ⟨fun v => ∃ vs n, (den ρ Γ).env vs ∧ eval n vs e = .val v, fun _ => False, fun _ => False⟩
   | .nil => ⟨fun _ => False, fun l => l = [], fun _ => True⟩
   | .bind d Γ => ⟨fun _ => False, fun l => ∃ v l', l = v :: l' ∧ (den ρ d).val v ∧ (den ρ Γ).env l', fun _ => False⟩
@@ -212,7 +233,7 @@ theorem sCons_comm {l l' : String} (h : l ≠ l') (a b r : Sem) : sCons l a (sCo
       · subst h₁; simp [h]
       · simp [h₁]
 
-theorem mean_insert (ρ : Nat → Sem) {l : String} {a : Ty} : ∀ {r : Ty}, r.look l = none → mean ρ (r.insert l a) = sCons l (mean ρ a) (mean ρ r) := by
+theorem mean_insert (ρ : Nat → Mng) {l : String} {a : Ty} {β : Sem} : ∀ {r : Ty}, r.look l = none → mean ρ (r.insert l a) β = sCons l (mean ρ a β) (mean ρ r β) := by
   intro r
   induction r with
   | cons m c r _ ih =>
@@ -224,14 +245,14 @@ theorem mean_insert (ρ : Nat → Sem) {l : String} {a : Ty} : ∀ {r : Ty}, r.l
       · simp only [Ty.insert, h₂, ite_false, mean]; rw [ih (by simpa [look, h₁] using h), sCons_comm h₁]
   | _ => intro _; simp [Ty.insert, mean]
 
-theorem mean_look (ρ : Nat → Sem) {l : String} {a : Ty} {ls : List String} {q : List (List String)} : ∀ {r : Ty}, r.look l = some a →
-    mean ρ r ((l :: ls) :: q) = mean ρ a (ls :: q)
+theorem mean_look (ρ : Nat → Mng) {l : String} {a : Ty} {ls : List String} {q : List (List String)} : ∀ {r : Ty}, r.look l = some a →
+    (mean ρ r) ((l :: ls) :: q) = (mean ρ a) (ls :: q)
   | .cons m c r, h => by
     by_cases h₁ : l = m
     · simp only [look, h₁, ite_true, Option.some.injEq] at h; subst h; simp [mean, sCons, h₁]
     · simp only [look, h₁, ite_false] at h; simp only [mean, sCons, h₁, ite_false]; exact mean_look ρ h
 
-theorem mean_follow (ρ : Nat → Sem) {t : Ty} : ∀ (ls : List String) {u : Ty}, u.follow ls = some (.typ t) → mean ρ t = fun q => mean ρ u (ls :: q)
+theorem mean_follow (ρ : Nat → Mng) {t : Ty} : ∀ (ls : List String) {u : Ty}, u.follow ls = some (.typ t) → mean ρ t = fun q => (mean ρ u) (ls :: q)
   | [], u, h => by simp only [follow, Option.some.injEq] at h; subst h; rfl
   | l :: ls, u, h => by
     cases u with
@@ -241,49 +262,83 @@ theorem mean_follow (ρ : Nat → Sem) {t : Ty} : ∀ (ls : List String) {u : Ty
       rw [mean_follow ρ ls h₂]; funext q; simp only [mean, sRcd]; exact (mean_look ρ h₁).symm
     | _ => simp [follow] at h
 
-theorem mean_congr {ρ ρ' : Nat → Sem} {n : Nat} (h : ∀ i, i < n → ρ' i = ρ i) : ∀ {t : Ty}, t.Below n → mean ρ' t = mean ρ t
-  | .con i, h' => h i h'
+theorem mean_congr {ρ ρ' : Nat → Mng} {n : Nat} (h : ∀ i, i < n → ρ' i = ρ i) {β : Sem} : ∀ {t : Ty}, t.Below n → mean ρ' t β = mean ρ t β
+  | .con i, h' => by simp only [mean, h i h']
   | .arr _ _, h' => by simp only [mean, mean_congr h h'.1, mean_congr h h'.2]
   | .typ a, h' => by simp only [mean, mean_congr (t := a) h h']
   | .rcd a, h' => by simp only [mean, mean_congr (t := a) h h']
   | .cons _ _ _, h' => by simp only [mean, mean_congr h h'.1, mean_congr h h'.2]
-  | .int, _ | .bool, _ | .nil, _ | .unk _, _ => rfl
+  | .app c _, h' => by simp only [mean, mean_congr h h'.2, h c h'.1]
+  | .int, _ | .bool, _ | .nil, _ | .unk _, _ | .lam _, _ | .bv, _ => rfl
 
-theorem mean_subst (ρ : Nat → Sem) {K K' : List Kind} {s : Nat → Ty} (hs : ∀ i k, K[i]? = some k → (s i).WF K' k) :
-    ∀ {t : Ty} {k : Kind}, t.WF K k → mean ρ (t.subst s) = mean (fun i => mean ρ (s i)) t
-  | .int, _, _ | .bool, _, _ | .nil, _, _ | .con _, _, _ => rfl
-  | .arr _ _, .ty, h => by simp only [subst, mean, mean_subst ρ hs h.1, mean_subst ρ hs h.2]
-  | .typ a, .ty, h => by simp only [subst, mean, mean_subst (t := a) ρ hs h]
-  | .rcd a, .ty, h => by simp only [subst, mean, mean_subst (t := a) ρ hs h]
-  | .cons l a r, .row ls, h => by
+theorem mng_congr {ρ ρ' : Nat → Mng} {n : Nat} (h : ∀ i, i < n → ρ' i = ρ i) {t : Ty} (h' : t.Below n) : mng ρ' t = mng ρ t := by
+  cases t with
+  | con i => exact h i h'
+  | lam b => simp only [mng, mean, funext fun S => mean_congr (β := S) (t := b) h h']
+  | _ => simp only [mng, mean_congr h h']
+
+/-- The parameter does not matter for a type without it. -/
+theorem mean_closed (ρ : Nat → Mng) {K : List Kind} (β : Sem) : ∀ {t : Ty} {k : Kind}, t.WF K k → mean ρ t β = mean ρ t
+  | .int, _, _ | .bool, _, _ | .nil, _, _ | .con _, _, _ | .lam _, _, _ => rfl
+  | .arr _ _, .ty, h => by simp only [mean, mean_closed ρ β h.1, mean_closed ρ β h.2]
+  | .typ a, .ty, h => by simp only [mean, mean_closed (t := a) (k := .ty) ρ β h]
+  | .rcd a, .ty, h => by simp only [mean, mean_closed (t := a) (k := .row []) ρ β h]
+  | .cons _ _ _, .row _, h => by simp only [mean, mean_closed ρ β h.2.1, mean_closed ρ β h.2.2.1]
+  | .app _ _, .ty, h => by simp only [mean, mean_closed ρ β h.2]
+  | .bv, .ty, h => by cases h
+
+theorem mean_inst (ρ : Nat → Mng) (a : Ty) (β : Sem) : ∀ (b : Ty), mean ρ (b.inst a) β = mean ρ b (mean ρ a β)
+  | .arr b c => by simp only [inst, mean, mean_inst ρ a β b, mean_inst ρ a β c]
+  | .typ b => by simp only [inst, mean, mean_inst ρ a β b]
+  | .rcd b => by simp only [inst, mean, mean_inst ρ a β b]
+  | .cons _ b c => by simp only [inst, mean, mean_inst ρ a β b, mean_inst ρ a β c]
+  | .app _ b => by simp only [inst, mean, mean_inst ρ a β b]
+  | .int | .bool | .con _ | .unk _ | .nil | .lam _ | .bv => rfl
+
+theorem mean_appTy (ρ : Nat → Mng) {K : List Kind} {c : Ty} (hc : c.WF K .con) (a : Ty) (β : Sem) : mean ρ (appTy c a) β = (mng ρ c).con [] (mean ρ a β) := by
+  cases c with
+  | con i => rfl
+  | lam b => exact mean_inst ρ a β b
+  | _ => exact hc.elim
+
+theorem mean_subst (ρ : Nat → Mng) {K K' : List Kind} {s : Nat → Ty} (hs : ∀ i k, K[i]? = some k → (s i).WF K' k) {β : Sem} :
+    ∀ {t : Ty} {k : Kind} {o : Bool}, t.WF K k o → mean ρ (t.subst s) β = mean (fun i => mng ρ (s i)) t β
+  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .bv, _, _, _ | .lam _, _, _, _ => rfl
+  | .con i, .ty, _, h | .con i, .con, _, h => mean_closed ρ β (hs i _ h)
+  | .con i, .row _, _, ⟨_, h, _⟩ => mean_closed ρ β (hs i _ h)
+  | .arr _ _, .ty, _, h => by simp only [subst, mean, mean_subst ρ hs h.1, mean_subst ρ hs h.2]
+  | .typ a, .ty, _, h => by simp only [subst, mean, mean_subst (t := a) ρ hs h]
+  | .rcd a, .ty, _, h => by simp only [subst, mean, mean_subst (t := a) ρ hs h]
+  | .app i a, .ty, _, h => by simp only [subst, mean_appTy ρ (hs i _ h.1), mean, mean_subst ρ hs h.2]
+  | .cons l a r, .row ls, _, h => by
     rw [subst, mean_insert ρ (look_of_WF (subst_WF hs h.2.2.1) List.mem_cons_self), mean, mean_subst ρ hs h.2.1, mean_subst ρ hs h.2.2.1]
 
-theorem row_indep {K : List Kind} {ρ : Nat → Sem} (hρ : Fit K ρ) : ∀ {r : Ty} {ls : List String}, r.WF K (.row ls) → Indep ls (mean ρ r).row
+theorem row_indep {K : List Kind} {ρ : Nat → Mng} (hρ : Fit K ρ) : ∀ {r : Ty} {ls : List String}, r.WF K (.row ls) → Indep ls (mean ρ r).row
   | .nil, _, _ => fun _ _ _ _ _ _ => trivial
   | .con i, _, ⟨ls', h, h'⟩ => fun l hl => hρ i ls' h l (h' l hl)
   | .cons l a r, ls, ⟨h₁, _, h₃, _⟩ => fun l' hl' m m' hm ⟨⟨v, h₅, h₆⟩, h₇⟩ =>
     ⟨⟨v, by rw [← hm l fun e => h₁ (e ▸ hl')]; exact h₅, h₆⟩, row_indep hρ h₃ l' (List.mem_cons_of_mem _ hl') m m' hm h₇⟩
 
-theorem row_look {ρ : Nat → Sem} {m : Flds} {l : String} {a : Ty} : ∀ {r : Ty}, (mean ρ r).row m → r.look l = some a → ∃ v, m l = some v ∧ (mean ρ a).ty v
+theorem row_look {ρ : Nat → Mng} {m : Flds} {l : String} {a : Ty} : ∀ {r : Ty}, (mean ρ r).row m → r.look l = some a → ∃ v, m l = some v ∧ (mean ρ a).ty v
   | .cons l' c r, h, h' => by
     by_cases e : l = l'
     · simp only [look, e, ite_true, Option.some.injEq] at h'; subst h'; subst e; exact h.1
     · simp only [look, e, ite_false] at h'; exact row_look h.2 h'
 
-theorem row_without {ρ : Nat → Sem} {m : Flds} {ls : List String} : ∀ {r : Ty}, (mean ρ r).row m → (mean ρ (r.without ls)).row m
+theorem row_without {ρ : Nat → Mng} {m : Flds} {ls : List String} : ∀ {r : Ty}, (mean ρ r).row m → (mean ρ (r.without ls)).row m
   | .cons l c r, h => by
     by_cases e : l ∈ ls
     · simp only [without, e, ite_true]; exact row_without h.2
     · simp only [without, e, ite_false]; exact ⟨h.1, row_without h.2⟩
-  | .int, h | .bool, h | .con _, h | .unk _, h | .arr _ _, h | .typ _, h | .rcd _, h | .nil, h => h
+  | .int, h | .bool, h | .con _, h | .unk _, h | .arr _ _, h | .typ _, h | .rcd _, h | .nil, h | .app _ _, h | .lam _, h | .bv, h => h
 
 /-- Constants from `K.length` on mean `θ`. -/
-def ext (n : Nat) (ρ θ : Nat → Sem) (i : Nat) : Sem := if i < n then ρ i else θ (i - n)
+def ext (n : Nat) (ρ θ : Nat → Mng) (i : Nat) : Mng := if i < n then ρ i else θ (i - n)
 
-theorem ext_old {n : Nat} {ρ θ : Nat → Sem} : ∀ i, i < n → ext n ρ θ i = ρ i := fun i h => by simp [ext, h]
-theorem ext_new {n : Nat} {ρ θ : Nat → Sem} (j : Nat) : ext n ρ θ (n + j) = θ j := by simp [ext, show ¬ n + j < n by omega]
+theorem ext_old {n : Nat} {ρ θ : Nat → Mng} : ∀ i, i < n → ext n ρ θ i = ρ i := fun i h => by simp [ext, h]
+theorem ext_new {n : Nat} {ρ θ : Nat → Mng} (j : Nat) : ext n ρ θ (n + j) = θ j := by simp [ext, show ¬ n + j < n by omega]
 
-theorem fit_ext {K ks : List Kind} {ρ θ : Nat → Sem} (h : Fit K ρ) (h' : Fit ks θ) : Fit (K ++ ks) (ext K.length ρ θ) := by
+theorem fit_ext {K ks : List Kind} {ρ θ : Nat → Mng} (h : Fit K ρ) (h' : Fit ks θ) : Fit (K ++ ks) (ext K.length ρ θ) := by
   intro i ls hi
   by_cases hlt : i < K.length
   · rw [List.getElem?_append_left hlt] at hi; rw [ext_old i hlt]; exact h i ls hi
@@ -298,21 +353,21 @@ theorem envOf_get : ∀ {Γ : Den} {x : Nat} {S : List Kind → Ty → Prop} {K 
   | .sm _, _, _, _, _, h, _ | .mod _ _, _, _, _, _, h, _ | .fct _ _ _, _, _, _, _, h, _ | .poly _ _ _, _, _, _, _, h, _ | .nil, _, _, _, _, h, _
   | .field _ _ _, _, _, _, _, h, _ => by simp [envOf] at h
 
-theorem names_congr {K : List Kind} {ρ ρ' : Nat → Sem} (h : ∀ i, i < K.length → ρ' i = ρ i) {Γ : Den} (hw : Γ.WF K) : names ρ' Γ = names ρ Γ := by
+theorem names_congr {K : List Kind} {ρ ρ' : Nat → Mng} (h : ∀ i, i < K.length → ρ' i = ρ i) {Γ : Den} (hw : Γ.WF K) : names ρ' Γ = names ρ Γ := by
   funext x; unfold names
   cases h₁ : (Γ.get x).bind Den.view with
   | none => rfl
   | some t =>
     obtain ⟨E, h₂, h₃⟩ := Option.bind_eq_some_iff.mp h₁
-    exact mean_congr h (below_of_WF (Den.view_WF (Den.get_WF hw h₂) h₃))
+    exact congrArg Sem.only (mean_congr h (below_of_WF (Den.view_WF (Den.get_WF hw h₂) h₃)))
 
-theorem names_bind (ρ : Nat → Sem) {d Γ : Den} {t : Ty} (h : d.view = some t) : names ρ (.bind d Γ) = push (mean ρ t) (names ρ Γ) := by
+theorem names_bind (ρ : Nat → Mng) {d Γ : Den} {t : Ty} (h : d.view = some t) : names ρ (.bind d Γ) = push (mean ρ t).only (names ρ Γ) := by
   funext x
   cases x with
   | zero => simp [names, Den.get, h, push]
   | succ x => rfl
 
-theorem den_congr {K : List Kind} {ρ ρ' : Nat → Sem} (h : ∀ i, i < K.length → ρ' i = ρ i) : ∀ {d : Den}, d.WF K → den ρ' d = den ρ d
+theorem den_congr {K : List Kind} {ρ ρ' : Nat → Mng} (h : ∀ i, i < K.length → ρ' i = ρ i) : ∀ {d : Den}, d.WF K → den ρ' d = den ρ d
   | .sm t, hw => by simp only [den, mean_congr h (below_of_WF hw)]
   | .mod r b, hw => by simp only [den, mean_congr h (below_of_WF hw.1), den_congr h hw.2]
   | .fct s e Γ, hw => by simp only [den, den_congr h hw.2, names_congr h hw.2]
@@ -330,8 +385,8 @@ theorem view_subst (s : Nat → Ty) : ∀ (d : Den), (d.subst s).view = d.view.m
   | .poly _ _ a => by cases a <;> rfl
   | .sm _ | .mod _ _ | .fct _ _ _ | .nil | .bind _ _ | .field _ _ _ => rfl
 
-theorem names_subst (ρ : Nat → Sem) {K K' : List Kind} {s : Nat → Ty} (hs : ∀ i k, K[i]? = some k → (s i).WF K' k) {Γ : Den} (hw : Γ.WF K) :
-    names ρ (Γ.subst s) = names (fun i => mean ρ (s i)) Γ := by
+theorem names_subst (ρ : Nat → Mng) {K K' : List Kind} {s : Nat → Ty} (hs : ∀ i k, K[i]? = some k → (s i).WF K' k) {Γ : Den} (hw : Γ.WF K) :
+    names ρ (Γ.subst s) = names (fun i => mng ρ (s i)) Γ := by
   funext x; unfold names; rw [get_subst]
   cases h : Γ.get x with
   | none => rfl
@@ -339,10 +394,10 @@ theorem names_subst (ρ : Nat → Sem) {K K' : List Kind} {s : Nat → Ty} (hs :
     simp only [Option.map_some, Option.bind_some, view_subst]
     cases h' : E.view with
     | none => rfl
-    | some t => exact mean_subst ρ hs (Den.view_WF (Den.get_WF hw h) h')
+    | some t => exact congrArg Sem.only (mean_subst ρ hs (Den.view_WF (Den.get_WF hw h) h'))
 
-theorem den_subst (ρ : Nat → Sem) {K K' : List Kind} {s : Nat → Ty} (hs : ∀ i k, K[i]? = some k → (s i).WF K' k) :
-    ∀ {d : Den}, d.WF K → den ρ (d.subst s) = den (fun i => mean ρ (s i)) d
+theorem den_subst (ρ : Nat → Mng) {K K' : List Kind} {s : Nat → Ty} (hs : ∀ i k, K[i]? = some k → (s i).WF K' k) :
+    ∀ {d : Den}, d.WF K → den ρ (d.subst s) = den (fun i => mng ρ (s i)) d
   | .sm t, hw => by simp only [Den.subst, den, mean_subst (t := t) ρ hs hw]
   | .mod r b, hw => by simp only [Den.subst, den, mean_subst ρ hs hw.1, den_subst ρ hs hw.2]
   | .fct s e Γ, hw => by simp only [Den.subst, den, den_subst ρ hs hw.2, names_subst ρ hs hw.2]
@@ -351,31 +406,31 @@ theorem den_subst (ρ : Nat → Sem) {K K' : List Kind} {s : Nat → Ty} (hs : �
   | .bind d Γ, hw => by simp only [Den.subst, den, den_subst ρ hs hw.1, den_subst ρ hs hw.2]
   | .field l d b, hw => by simp only [Den.subst, den, den_subst ρ hs hw.2.1, den_subst ρ hs hw.2.2]
 
-theorem env_get {ρ : Nat → Sem} : ∀ {Γ : Den} {env : List Val} {x : Nat} {E : Den}, (den ρ Γ).env env → Γ.get x = some E → ∃ v : Val, env[x]? = some v ∧ (den ρ E).val v
+theorem env_get {ρ : Nat → Mng} : ∀ {Γ : Den} {env : List Val} {x : Nat} {E : Den}, (den ρ Γ).env env → Γ.get x = some E → ∃ v : Val, env[x]? = some v ∧ (den ρ E).val v
   | .bind d Γ, _, 0, E, ⟨v, l', h₁, h₂, _⟩, h => by cases h; subst h₁; exact ⟨v, rfl, h₂⟩
   | .bind d Γ, _, x + 1, E, ⟨v, l', h₁, _, h₃⟩, h => by subst h₁; exact env_get (Γ := Γ) (env := l') (x := x) h₃ h
   | .sm _, _, _, _, _, h | .mod _ _, _, _, _, _, h | .fct _ _ _, _, _, _, _, h | .poly _ _ _, _, _, _, _, h | .nil, _, _, _, _, h
   | .field _ _ _, _, _, _, _, h => by cases h
 
-theorem big_look {ρ : Nat → Sem} {m : Flds} {l : String} {d : Den} : ∀ {b : Den}, (den ρ b).big m → b.look l = some d → ∃ v, m l = some v ∧ (den ρ d).val v
+theorem big_look {ρ : Nat → Mng} {m : Flds} {l : String} {d : Den} : ∀ {b : Den}, (den ρ b).big m → b.look l = some d → ∃ v, m l = some v ∧ (den ρ d).val v
   | .field l' c b, h, h' => by
     by_cases e : l = l'
     · simp only [Den.look, e, ite_true, Option.some.injEq] at h'; subst h'; subst e; exact h.1
     · simp only [Den.look, e, ite_false] at h'; exact big_look h.2 h'
   | .sm _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .bind _ _, _, h => by cases h
 
-theorem big_congr {ρ : Nat → Sem} {m m' : Flds} : ∀ {b : Den}, (∀ l ∈ b.labels, m l = m' l) → (den ρ b).big m → (den ρ b).big m'
+theorem big_congr {ρ : Nat → Mng} {m m' : Flds} : ∀ {b : Den}, (∀ l ∈ b.labels, m l = m' l) → (den ρ b).big m → (den ρ b).big m'
   | .field l c b, h, ⟨⟨v, h₁, h₂⟩, h₃⟩ => ⟨⟨v, by rw [← h l List.mem_cons_self]; exact h₁, h₂⟩, big_congr (fun l' h' => h l' (List.mem_cons_of_mem _ h')) h₃⟩
   | .nil, _, h | .sm _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .bind _ _, _, h => h
 
-theorem big_without {ρ : Nat → Sem} {m : Flds} {l : String} : ∀ {b : Den}, (den ρ b).big m → (den ρ (b.without l)).big m
+theorem big_without {ρ : Nat → Mng} {m : Flds} {l : String} : ∀ {b : Den}, (den ρ b).big m → (den ρ (b.without l)).big m
   | .field l' c b, h => by
     by_cases e : l = l'
     · simp only [Den.without, e, ite_true]; exact h.2
     · simp only [Den.without, e, ite_false]; exact ⟨h.1, big_without h.2⟩
   | .nil, h | .sm _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .bind _ _, h => h
 
-theorem den_mod {ρ : Nat → Sem} {d : Den} {r : Ty} {b : Den} (h : d.IsMod r b) (v : Val) :
+theorem den_mod {ρ : Nat → Mng} {d : Den} {r : Ty} {b : Den} (h : d.IsMod r b) (v : Val) :
     (den ρ d).val v ↔ v.IsRec ∧ (mean ρ r).row (flds v) ∧ (den ρ b).big (flds v) := by
   rcases h with ⟨rfl, rfl⟩ | ⟨rfl, _⟩
   · exact ⟨fun h => ⟨h.1, h.2, trivial⟩, fun h => ⟨h.1, h.2.1⟩⟩
@@ -384,14 +439,14 @@ theorem den_mod {ρ : Nat → Sem} {d : Den} {r : Ty} {b : Den} (h : d.IsMod r b
 /-! ## Signatures -/
 
 section
-variable {K : List Kind} {ρ : Nat → Sem} {Γ : Den}
+variable {K : List Kind} {ρ : Nat → Mng} {Γ : Den}
 
 theorem Is_mean {own : Nat → Ty} {ps : List Kind} : ∀ (w : WTy) {t : Ty} {k : Kind}, t.WF ps k → w.Is K (envOf Γ) own t →
-    mean ρ t = w.mean (names ρ Γ) fun j => mean ρ (own j)
+    mean ρ t = w.mean (names ρ Γ) fun j => mng ρ (own j)
   | .int, t, _, _, h | .bool, t, _, _, h | .nil, t, _, _, h => by rw [show t = _ from h]; rfl
   | .own j, t, _, _, h => by rw [show t = _ from h]; rfl
   | .path x ls, t, _, _, ⟨S, u, h₁, h₂, h₃⟩ => by
-    rw [mean_follow ρ ls h₃]; simp only [WTy.mean, names, envOf_get h₁ h₂]
+    rw [mean_follow ρ ls h₃]; simp only [WTy.mean, names, envOf_get h₁ h₂]; rfl
   | .arr a b, _, .ty, hw, ⟨_, _, rfl, h₁, h₂⟩ => by simp only [mean, WTy.mean, Is_mean a hw.1 h₁, Is_mean b hw.2 h₂]
   | .typ a, t, .ty, hw, ⟨t₁, e, h₁⟩ => by subst e; simp only [mean, WTy.mean, Is_mean a (t := t₁) (k := .ty) hw h₁]
   | .rcd a, t, .ty, hw, ⟨t₁, e, h₁⟩ => by subst e; simp only [mean, WTy.mean, Is_mean a (t := t₁) (k := .row []) hw h₁]
@@ -399,13 +454,13 @@ theorem Is_mean {own : Nat → Ty} {ps : List Kind} : ∀ (w : WTy) {t : Ty} {k 
     subst e
     have hi := WF_of_insert hw
     rw [mean_insert ρ (look_of_WF hi.2.2 List.mem_cons_self), WTy.mean, Is_mean a hi.2.1 h₁, Is_mean r hi.2.2 h₂]
-  | .cons l a r, t, .ty, hw, ⟨t₁, t₂, e, h₁, h₂⟩ => by
+  | .cons l a r, t, .ty, hw, ⟨t₁, t₂, e, h₁, h₂⟩ | .cons l a r, t, .con, hw, ⟨t₁, t₂, e, h₁, h₂⟩ => by
     subst e; exfalso; cases t₂ with
     | cons m c r => by_cases h : l < m <;> simp [Ty.insert, h, WF] at hw
     | _ => simp [Ty.insert, WF] at hw
 
 theorem Row_mean {own : Nat → Ty} {ps : List Kind} {tail : Ty} : ∀ (w : WTy) {t : Ty} {ls : List String}, t.WF ps (.row ls) → w.Row K (envOf Γ) own tail t →
-    mean ρ t = w.rowMean (names ρ Γ) (fun j => mean ρ (own j)) (mean ρ tail)
+    mean ρ t = w.rowMean (names ρ Γ) (fun j => mng ρ (own j)) (mean ρ tail)
   | .cons l a r, t, ls, hw, ⟨t₁, t₂, e, h₁, h₂⟩ => by
     subst e
     have hi := WF_of_insert hw
@@ -415,11 +470,11 @@ theorem Row_mean {own : Nat → Ty} {ps : List Kind} {tail : Ty} : ∀ (w : WTy)
 
 /-- A type that fits a written type has its meaning, or a smaller one: as a type, as a row, and as the fields in front of a rest. -/
 theorem Fits_mean {own : Nat → Ty} : ∀ (w : WTy) {t : Ty} {k : Kind}, t.WF K k → w.Fits K (envOf Γ) own t →
-    (∀ v, (mean ρ t).ty v → (w.mean (names ρ Γ) fun j => mean ρ (own j)).ty v) ∧
-    (∀ m, (mean ρ t).row m → (w.mean (names ρ Γ) fun j => mean ρ (own j)).row m) ∧
-    ∀ (tail : Sem) m, (mean ρ t).row m → tail.row m → (w.rowMean (names ρ Γ) (fun j => mean ρ (own j)) tail).row m
+    (∀ v, (mean ρ t).ty v → (w.mean (names ρ Γ) fun j => mng ρ (own j)).ty v) ∧
+    (∀ m, (mean ρ t).row m → (w.mean (names ρ Γ) fun j => mng ρ (own j)).row m) ∧
+    ∀ (tail : Sem) m, (mean ρ t).row m → tail.row m → (w.rowMean (names ρ Γ) (fun j => mng ρ (own j)) tail).row m
   | .arr a b, _, .ty, hw, ⟨_, _, rfl, h₁, h₂⟩ => ⟨fun v h x hx => by
-      have hx : (a.mean (names ρ Γ) fun j => mean ρ (own j)).ty x := hx
+      have hx : (a.mean (names ρ Γ) fun j => mng ρ (own j)).ty x := hx
       rw [← Is_mean a hw.1 h₁] at hx
       obtain ⟨vs, e, h₃, h₄⟩ := h x hx
       exact ⟨vs, e, h₃, fun n => In_mono (Fits_mean b hw.2 h₂).1 (h₄ n)⟩, fun _ h => h.elim, fun _ _ h _ => h.elim⟩
@@ -444,10 +499,10 @@ where
   In_mono {S S' : Val → Prop} (h : ∀ v, S v → S' v) : ∀ {r : Res}, r.In S → r.In S'
     | .val v, h' => h v h'
     | .more, _ => trivial
-  same (w : WTy) (hw' : ∀ tail, w.rowMean (names ρ Γ) (fun j => mean ρ (own j)) tail = tail) {t : Ty} {k : Kind} (hw : t.WF K k) (h : w.Is K (envOf Γ) own t) :
-      (∀ v, (mean ρ t).ty v → (w.mean (names ρ Γ) fun j => mean ρ (own j)).ty v) ∧
-      (∀ m, (mean ρ t).row m → (w.mean (names ρ Γ) fun j => mean ρ (own j)).row m) ∧
-      ∀ (tail : Sem) m, (mean ρ t).row m → tail.row m → (w.rowMean (names ρ Γ) (fun j => mean ρ (own j)) tail).row m := by
+  same (w : WTy) (hw' : ∀ tail, w.rowMean (names ρ Γ) (fun j => mng ρ (own j)) tail = tail) {t : Ty} {k : Kind} (hw : t.WF K k) (h : w.Is K (envOf Γ) own t) :
+      (∀ v, (mean ρ t).ty v → (w.mean (names ρ Γ) fun j => mng ρ (own j)).ty v) ∧
+      (∀ m, (mean ρ t).row m → (w.mean (names ρ Γ) fun j => mng ρ (own j)).row m) ∧
+      ∀ (tail : Sem) m, (mean ρ t).row m → tail.row m → (w.rowMean (names ρ Γ) (fun j => mng ρ (own j)) tail).row m := by
     rw [Is_mean w hw h]; exact ⟨fun _ h => h, fun _ h => h, fun tail m _ h => by rw [hw']; exact h⟩
 
 theorem Res.In.mono {S S' : Val → Prop} (h : ∀ v, S v → S' v) : ∀ {r : Res}, r.In S → r.In S'
@@ -458,7 +513,7 @@ theorem Applies.mono {S S' : Val → Prop} (h : ∀ v, S v → S' v) {v w : Val}
   fun ⟨vs, e, h₁, h₂⟩ => ⟨vs, e, h₁, fun n => (h₂ n).mono h⟩
 
 theorem typeFields_mean {own : Nat → Ty} {ps : List Kind} : ∀ (ts : List String) (n : Nat) {r : Ty} {ls : List String},
-    (Sig.typeFields own ts n r).WF ps (.row ls) → mean ρ (Sig.typeFields own ts n r) = typesMean (fun j => mean ρ (own j)) ts n (mean ρ r) ∧ ∃ ls', r.WF ps (.row ls')
+    (Sig.typeFields own ts n r).WF ps (.row ls) → mean ρ (Sig.typeFields own ts n r) = typesMean (fun j => mng ρ (own j)) ts n (mean ρ r) ∧ ∃ ls', r.WF ps (.row ls')
   | [], _, _, ls, h => ⟨rfl, ls, h⟩
   | l :: ts, n, r, ls, h => by
     have hi := WF_of_insert h
@@ -467,19 +522,19 @@ theorem typeFields_mean {own : Nat → Ty} {ps : List Kind} : ∀ (ts : List Str
 
 /-- What a parameter stands for means the signature. -/
 theorem Self_mean {s : Sig} {own : Nat → Ty} {ps : List Kind} {t : Ty} (hw : t.WF ps .ty) (h : s.Self K (envOf Γ) own t) :
-    mean ρ t = s.mean (names ρ Γ) fun j => mean ρ (own j) := by
+    mean ρ t = s.mean (names ρ Γ) fun j => mng ρ (own j) := by
   obtain ⟨r, h₁, rfl⟩ := h
   obtain ⟨h₂, ls, h₃⟩ := typeFields_mean (ρ := ρ) s.types 0 (ls := []) hw
   rw [mean, h₂, Row_mean s.fields h₃ h₁, Sig.mean]
   cases s.rest <;> rfl
 
 theorem ownMean_eq {s : Sig} (hs : s.WF) {own : Nat → Ty} {ps : List Kind} (ho : ∀ j, j < s.types.length → (own j).WF ps .ty) :
-    mean ρ (.rcd (Sig.typeFields own s.types 0 .nil)) = ownMean (fun j => mean ρ (own j)) s := by
+    mean ρ (.rcd (Sig.typeFields own s.types 0 .nil)) = ownMean (fun j => mng ρ (own j)) s := by
   rw [mean, (typeFields_mean s.types 0 (ls := []) (typeFields_WF s.types 0 [] (types_nodup hs) (by simp) fun j hj => by rw [Nat.zero_add]; exact ho j hj)).1]; rfl
 
 /-- A module that matches is in the meaning of the signature. -/
 theorem Match_mean {s : Sig} {own : Nat → Ty} {r : Ty} (hw : r.WF K (.row [])) (h : s.Match K (envOf Γ) (.rcd r) own) {v : Val} (hv : v.IsRec)
-    (hr : (mean ρ r).row (flds v)) : (s.mean (names ρ Γ) fun j => mean ρ (own j)).ty v := by
+    (hr : (mean ρ r).row (flds v)) : (s.mean (names ρ Γ) fun j => mng ρ (own j)).ty v := by
   obtain ⟨r', h₀, h₁, h₂, h₃⟩ := h
   cases h₀
   refine ⟨hv, ?_⟩
@@ -489,7 +544,7 @@ theorem Match_mean {s : Sig} {own : Nat → Ty} {r : Ty} (hw : r.WF K (.row []))
     | some ls => simp only [Option.isSome_some, ite_true]; rw [(h₃ ls hrest).1]; exact row_without hr
   have fields := (Fits_mean s.fields hw h₂).2.2 _ _ hr tail
   have : ∀ (ts : List String) (n : Nat) (R : Sem), (∀ i l, ts[i]? = some l → r.look l = some (.typ (own (n + i)))) → R.row (flds v) →
-      (typesMean (fun j => mean ρ (own j)) ts n R).row (flds v) := by
+      (typesMean (fun j => mng ρ (own j)) ts n R).row (flds v) := by
     intro ts
     induction ts with
     | nil => intro n R _ h; exact h
@@ -519,7 +574,7 @@ theorem Match_fit {s : Sig} {own : Nat → Ty} {r : Ty} (hw : r.WF K (.row [])) 
       obtain ⟨h₄, h₅⟩ := h₃ ls hrest
       rw [h₄]; exact h₅
 
-theorem fit_mean (hρ : Fit K ρ) {ks : List Kind} {own : Nat → Ty} (h : ∀ (j : Nat) (k : Kind), ks[j]? = some k → (own j).WF K k) : Fit ks fun j => mean ρ (own j) :=
+theorem fit_mean (hρ : Fit K ρ) {ks : List Kind} {own : Nat → Ty} (h : ∀ (j : Nat) (k : Kind), ks[j]? = some k → (own j).WF K k) : Fit ks fun j => mng ρ (own j) :=
   fun j ls hj => row_indep hρ (h j _ hj)
 
 /-! ## Functor fields -/
@@ -537,11 +592,11 @@ theorem own_wf (s : Sig) (K : List Kind) : ∀ j, j < s.types.length → (Ty.con
   rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]; exact kinds_types hj
 
 /-- What a parameter stands for has the modules of the signature, whatever its abstract types mean. -/
-theorem SelfF_mean {s : SigF} (hs : s.WF) (hΓ : Γ.WF K) {p : Den} (h : SelfF s K Γ p) (θ : Nat → Sem) (v : Val) :
+theorem SelfF_mean {s : SigF} (hs : s.WF) (hΓ : Γ.WF K) {p : Den} (h : SelfF s K Γ p) (θ : Nat → Mng) (v : Val) :
     (den (ext K.length ρ θ) p).val v ↔ s.Mem (names ρ Γ) θ v := by
   obtain ⟨r, h₁, h₂, h₃⟩ := h
   have hw := h₂.wf.mp h₃
-  have eo : (fun j => mean (ext K.length ρ θ) (.con (K.length + j))) = θ := funext fun j => ext_new j
+  have eo : (fun j => mng (ext K.length ρ θ) (.con (K.length + j))) = θ := funext fun j => ext_new j
   have en : names (ext K.length ρ θ) Γ = names ρ Γ := names_congr ext_old hΓ
   have e₁ := Self_mean (ρ := ext K.length ρ θ) (t := .rcd r) (hw.1.mono_row (by simp)) h₁
   rw [eo, en] at e₁
@@ -552,12 +607,12 @@ theorem SelfF_mean {s : SigF} (hs : s.WF) (hΓ : Γ.WF K) {p : Den} (h : SelfF s
   rw [← e₁]
   exact ⟨fun ⟨h₁, h₂, h₃⟩ => ⟨⟨h₁, h₂⟩, h₃⟩, fun ⟨⟨h₁, h₂⟩, h₃⟩ => ⟨h₁, h₂, h₃⟩⟩
 
-theorem SelfF_view {s : SigF} (hΓ : Γ.WF K) {p : Den} (h : SelfF s K Γ p) (θ : Nat → Sem) :
-    names (ext K.length ρ θ) (.bind p Γ) = push (s.sig.mean (names ρ Γ) θ) (names ρ Γ) := by
+theorem SelfF_view {s : SigF} (hΓ : Γ.WF K) {p : Den} (h : SelfF s K Γ p) (θ : Nat → Mng) :
+    names (ext K.length ρ θ) (.bind p Γ) = push (s.sig.mean (names ρ Γ) θ).only (names ρ Γ) := by
   obtain ⟨r, h₁, h₂, h₃⟩ := h
   have hw := h₂.wf.mp h₃
   have e₁ := Self_mean (ρ := ext K.length ρ θ) (t := .rcd r) (hw.1.mono_row (by simp)) h₁
-  rw [show (fun j => mean (ext K.length ρ θ) (.con (K.length + j))) = θ from funext fun j => ext_new j, names_congr ext_old hΓ] at e₁
+  rw [show (fun j => mng (ext K.length ρ θ) (.con (K.length + j))) = θ from funext fun j => ext_new j, names_congr ext_old hΓ] at e₁
   rw [names_bind _ (t := .rcd r) (by rcases h₂ with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl), e₁, names_congr ext_old hΓ]
 
 end
@@ -607,23 +662,23 @@ theorem typing_WF {e : ExpF} {K : List Kind} {Γ : Den} {ns : List Kind} {d : De
 /-! ## Safety -/
 
 /-- What is to be shown of a typing: runs do not go wrong, and values are in the meaning, for some meaning of the new abstract types. -/
-def Good₂ (K ns : List Kind) (ρ : Nat → Sem) (d : Den) (v : Val) : Prop :=
+def Good₂ (K ns : List Kind) (ρ : Nat → Mng) (d : Den) (v : Val) : Prop :=
   ∃ ρ', (∀ i, i < K.length → ρ' i = ρ i) ∧ Fit (K ++ ns) ρ' ∧ (den ρ' d).val v
 
 def Sound : Rel where
-  has e K Γ ns d := Typing.has e K Γ ns d ∧ ∀ (ρ : Nat → Sem) (vs : List Val), Γ.WF K → Fit K ρ → (den ρ Γ).env vs → ∀ n, (eval n vs e).In (Good₂ K ns ρ d)
+  has e K Γ ns d := Typing.has e K Γ ns d ∧ ∀ (ρ : Nat → Mng) (vs : List Val), Γ.WF K → Fit K ρ → (den ρ Γ).env vs → ∀ n, (eval n vs e).In (Good₂ K ns ρ d)
   mat s K Γ a own := Typing.mat s K Γ a own ∧ (a.WF K → ∀ (j : Nat) (k : Kind), s.kinds[j]? = some k → (own j).WF K k) ∧
-    ∀ (ρ : Nat → Sem) (v : Val), s.WF → Γ.WF K → a.WF K → Fit K ρ → (den ρ a).val v → s.Mem (names ρ Γ) (fun j => mean ρ (own j)) v
+    ∀ (ρ : Nat → Mng) (v : Val), s.WF → Γ.WF K → a.WF K → Fit K ρ → (den ρ a).val v → s.Mem (names ρ Γ) (fun j => mng ρ (own j)) v
 
 theorem sound_le : Sound.Le Typing := ⟨fun _ _ _ _ _ h => h.1, fun _ _ _ _ _ h => h.1⟩
 
 section
-variable {K : List Kind} {ρ : Nat → Sem} {Γ : Den}
+variable {K : List Kind} {ρ : Nat → Mng} {Γ : Den}
 
 theorem fit_prefix {ns : List Kind} (h : Fit (K ++ ns) ρ) : Fit K ρ := fun i ls hi =>
   h i ls (by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hi).1]; exact hi)
 
-theorem fit_congr {ρ' : Nat → Sem} (he : ∀ i, i < K.length → ρ' i = ρ i) (h : Fit K ρ) : Fit K ρ' := fun i ls hi => by
+theorem fit_congr {ρ' : Nat → Mng} (he : ∀ i, i < K.length → ρ' i = ρ i) (h : Fit K ρ) : Fit K ρ' := fun i ls hi => by
   rw [he i (List.getElem?_eq_some_iff.mp hi).1]; exact h i ls hi
 
 theorem Good₂.here {d : Den} {v : Val} (h : Fit K ρ) (h' : (den ρ d).val v) : Good₂ K [] ρ d v := ⟨ρ, fun _ _ => rfl, by simpa using h, h'⟩
@@ -644,9 +699,9 @@ theorem call_sound {F a : Den} {ns : List Kind} {d : Den} (h : Call Sound F K a 
   have hwb : b.WF (K ++ s.kinds ++ ns) := typing_WF h₃.1 ⟨hp, hΓ.weaken _⟩
   have hρ₁ := fit_ext hρ hθ
   -- from a meaning for the body to one for the result
-  have back : ∀ v, Good₂ (K ++ s.kinds) ns (ext K.length ρ fun j => mean ρ (own j)) b v → Good₂ K ns ρ (b.subst (fill K.length s.kinds.length own)) v := by
+  have back : ∀ v, Good₂ (K ++ s.kinds) ns (ext K.length ρ fun j => mng ρ (own j)) b v → Good₂ K ns ρ (b.subst (fill K.length s.kinds.length own)) v := by
     rintro v ⟨ρ₂, h₄, h₅, h₆⟩
-    let ρ' : Nat → Sem := fun i => if i < K.length then ρ i else ρ₂ (i + s.kinds.length)
+    let ρ' : Nat → Mng := fun i => if i < K.length then ρ i else ρ₂ (i + s.kinds.length)
     have hold : ∀ i, i < K.length → ρ' i = ρ i := fun i hi => by simp [ρ', hi]
     refine ⟨ρ', hold, ?_, ?_⟩
     · intro i ls hi
@@ -657,18 +712,18 @@ theorem call_sound {F a : Den} {ns : List Kind} {d : Den} (h : Call Sound F K a 
         have : (K ++ s.kinds ++ ns)[i + s.kinds.length]? = some (.row ls) := by
           rw [List.getElem?_append_right (by simp; omega), ← hi]; congr 1; simp; omega
         have := h₅ _ ls this
-        show Indep ls (ρ' i).row
+        show Indep ls (ρ' i).sem.row
         simp only [ρ', hlt, ite_false]; exact this
     · rw [den_subst ρ' (fill_WF (ns := ns) ho) hwb]
       rw [den_congr (K := K ++ s.kinds ++ ns) (ρ := ρ₂) (fun i hi => ?_) hwb]; exact h₆
       by_cases h₇ : i < K.length
       · have : ρ₂ i = ρ i := by rw [h₄ i (by simp; omega), ext_old i h₇]
-        simp only [fill, h₇, ite_true, mean, hold i h₇, this]
+        simp only [fill, h₇, ite_true, mng_con, hold i h₇, this]
       · by_cases h₈ : i < K.length + s.kinds.length
         · simp only [fill, h₇, h₈, ite_true, ite_false]
-          rw [mean_congr hold (below_of_WF (ho (i - K.length) _ (List.getElem?_eq_getElem (by omega)))), h₄ i (by simpa using h₈)]
+          rw [mng_congr hold (below_of_WF (ho (i - K.length) _ (List.getElem?_eq_getElem (by omega)))), h₄ i (by simpa using h₈)]
           simp [ext, h₇]
-        · simp only [fill, h₇, h₈, ite_false, mean, ρ', show ¬ i - s.kinds.length < K.length by omega]
+        · simp only [fill, h₇, h₈, ite_false, mng_con, ρ', show ¬ i - s.kinds.length < K.length by omega]
           rw [Nat.sub_add_cancel (by omega)]
   rcases hf with ⟨vs, rfl, hvs⟩ | ⟨r, rfl, hr⟩
   · refine ⟨vs, e, rfl, fun n => ?_⟩
@@ -712,7 +767,7 @@ theorem mat_sound {s : SigF} {a : Den} {own : Nat → Ty} (h : (Step Sound).mat 
   rwa [names_bind ρ (t := .rcd (Sig.typeFields own s.sig.types 0 .nil)) rfl, ownMean_eq hs.1 ho] at this
 
 /-- Sealing: the value stays, the abstract types mean what they were. -/
-theorem seal_good {s : SigF} (hs : s.WF) (hΓ : Γ.WF K) {d : Den} (h : SelfF s K Γ d) (hρ : Fit K ρ) {θ : Nat → Sem} (hθ : Fit s.kinds θ) {v : Val}
+theorem seal_good {s : SigF} (hs : s.WF) (hΓ : Γ.WF K) {d : Den} (h : SelfF s K Γ d) (hρ : Fit K ρ) {θ : Nat → Mng} (hθ : Fit s.kinds θ) {v : Val}
     (hv : s.Mem (names ρ Γ) θ v) : Good₂ K s.kinds ρ d v :=
   ⟨ext K.length ρ θ, ext_old, fit_ext hρ hθ, (SelfF_mean hs hΓ h θ v).mpr hv⟩
 
@@ -898,12 +953,12 @@ theorem typing_sound : Typing.Le Sound := typing_le ⟨fun _ _ _ _ _ h =>
 /-- **Safety.** A program that has a type does not go wrong. -/
 theorem safe {e : ExpF} {ns : List Kind} {d : Den} (h : HasDen e [] .nil ns d) (n : Nat) : eval n [] e ≠ .wrong := by
   intro hn
-  have := (typing_sound.1 _ _ _ _ _ h).2 (fun _ _ => bot) [] trivial (fun i ls h => by simp at h) rfl n
+  have := (typing_sound.1 _ _ _ _ _ h).2 (fun _ => noSem.only) [] trivial (fun i ls h => by simp at h) rfl n
   rw [hn] at this; exact this
 
 /-- A program of type `int` that ends gives an integer. -/
 theorem safe_int {e : ExpF} {ns : List Kind} (h : HasDen e [] .nil ns (.sm .int)) {n : Nat} {v : Val} (hn : eval n [] e = .val v) : v = .int := by
-  have := (typing_sound.1 _ _ _ _ _ h).2 (fun _ _ => bot) [] trivial (fun i ls h => by simp at h) rfl n
+  have := (typing_sound.1 _ _ _ _ _ h).2 (fun _ => noSem.only) [] trivial (fun i ls h => by simp at h) rfl n
   rw [hn] at this; obtain ⟨_, _, _, h⟩ := this; exact h
 
 /-- The higher-order example runs, and gives an integer. -/

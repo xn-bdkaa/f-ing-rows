@@ -160,7 +160,7 @@ def Ask.fresh {P₂ : (Nat → Ty) → Ty → Den → Prop} (K : List Kind) (κ 
       (k n' U' S d.ty hn hS e.2 (by rw [e.1] at hlow; exact hlow)).congr fun θ g _ => by rw [show (d.fillIn θ).ty = d.ty.fillIn θ by rw [e.1]; rfl]
 
 /-- `t` should have the shape `f a b`. -/
-def Ask.expect {P₂ : (Nat → Ty) → Ty → Ty → Den → Prop} (K K' : List Kind) (κ κ₁ κ₂ : Kind) (t : Ty) (f g : Ty → Ty → Ty) (ht : PWF U K' t κ) (hlt : ∀ i ∈ t.unks, i < n)
+def Ask.expect {P₂ : (Nat → Ty) → Ty → Ty → Den → Prop} (K K' : List Kind) (κ κ₁ κ₂ : Kind) [κ.NotCon] (t : Ty) (f g : Ty → Ty → Ty) (ht : PWF U K' t κ) (hlt : ∀ i ∈ t.unks, i < n)
     (hf : ∀ U a b, PWF U K a κ₁ → PWF U K b κ₂ → PWF U K' (f a b) κ) (hu : ∀ a b i, i ∈ (f a b).unks → i ∈ a.unks ∨ i ∈ b.unks)
     (hg : ∀ a b θ, (f a b).fillIn θ = g (a.fillIn θ) (b.fillIn θ)) (hl : ∀ a b, Local n fun θ => P₂ θ a b)
     (k : ∀ n' U' S a b, n ≤ n' → IsSub n U n' U' S → PWF U' K a κ₁ → PWF U' K b κ₂ → (∀ i ∈ a.unks, i < n') → (∀ i ∈ b.unks, i < n') →
@@ -347,21 +347,23 @@ def resolve {K₀ K ks : List Kind} (hK : K₀ <+: K) : (w : WTy) → (κ : Kind
   | .int, .ty, _, _, _, _, _, _, _ => .known .int trivial (by simp [Ty.unks]) fun _ _ _ _ => Iff.rfl
   | .bool, .ty, _, _, _, _, _, _, _ => .known .bool trivial (by simp [Ty.unks]) fun _ _ _ _ => Iff.rfl
   | .nil, .row _, _, _, _, _, _, _, _ => .known .nil trivial (by simp [Ty.unks]) fun _ _ _ _ => Iff.rfl
-  | .int, .row _, _, _, _, _, _, _, _ => .no fun _ _ t hw h => by rw [show t = _ from h] at hw; exact hw
-  | .bool, .row _, _, _, _, _, _, _, _ => .no fun _ _ t hw h => by rw [show t = _ from h] at hw; exact hw
-  | .nil, .ty, _, _, _, _, _, _, _ => .no fun _ _ t hw h => by rw [show t = _ from h] at hw; exact hw
+  | .int, .row _, _, _, _, _, _, _, _ | .int, .con, _, _, _, _, _, _, _ => .no fun _ _ t hw h => by rw [show t = _ from h] at hw; exact hw
+  | .bool, .row _, _, _, _, _, _, _, _ | .bool, .con, _, _, _, _, _, _, _ => .no fun _ _ t hw h => by rw [show t = _ from h] at hw; exact hw
+  | .nil, .ty, _, _, _, _, _, _, _ | .nil, .con, _, _, _, _, _, _, _ => .no fun _ _ t hw h => by rw [show t = _ from h] at hw; exact hw
   | .own i, κ, n, U, Γ, own, _, _, ho =>
     match hk : ks[i]? with
     | none =>
       have hn : own i = .nil := (ho i).elim (fun ⟨_, h, _⟩ => by rw [hk] at h; cases h) (·.2)
       match κ with
-      | .ty => .no fun θ _ t hw h => by rw [show t = (own i).fillIn θ from h, hn] at hw; exact hw
+      | .ty | .con => .no fun θ _ t hw h => by rw [show t = (own i).fillIn θ from h, hn] at hw; exact hw
       | .row _ => .known .nil trivial (by simp [Ty.unks]) fun θ _ t _ => by show t = (own i).fillIn θ ↔ _; rw [hn]
     | some κ' =>
       have h : PWF U K (own i) κ' ∧ ∀ k ∈ (own i).unks, k < n :=
         (ho i).elim (fun ⟨_, h, h'⟩ => by rw [hk] at h; cases h; exact h') fun h => by rw [hk] at h; cases h.1
       match κ, κ' with
-      | .ty, .ty => .known (own i) h.1 h.2 fun θ _ t _ => Iff.rfl
+      | .ty, .ty | .con, .con => .known (own i) h.1 h.2 fun θ _ t _ => Iff.rfl
+      | .ty, .con | .row _, .con => .no fun θ hθ t hw h' => by rw [show t = _ from h'] at hw; exact Kind.noConfusion (not_con (fillIn_WF hθ h.1) hw)
+      | .con, .ty | .con, .row _ => .no fun θ hθ t hw h' => by rw [show t = _ from h'] at hw; exact Kind.noConfusion (not_con hw (fillIn_WF hθ h.1))
       | .row ls, .row ls' =>
         Ask.congr (P := fun θ d => ∃ a b : Ty, a.WF K (.row ls) ∧ b.WF K .ty ∧ (own i).fillIn θ = a ∧ d = .sm a)
           (fun θ d _ => ⟨fun ⟨a, _, ha, _, h, e⟩ => ⟨a, e, ha, h.symm⟩, fun ⟨t, e, ht, h⟩ => ⟨t, .int, ht, trivial, h.symm, e⟩⟩) <|
@@ -392,7 +394,7 @@ def resolve {K₀ K ks : List Kind} (hK : K₀ <+: K) : (w : WTy) → (κ : Kind
         · intro h; obtain ⟨S, h₃, h₄⟩ := (env_iff (K := K₀)).mpr hv; exact ⟨S, _, h₃, h₄, h⟩
       match κ with
       | .ty => (follow_ask (K := K) ls u (hu.1.of_prefix hK) hu.2).congr fun θ d _ => exists_congr fun t => and_congr Iff.rfl (and_congr Iff.rfl (hq θ t).symm)
-      | .row _ => .no fun θ hθ t hw h => by
+      | .row _ | .con => .no fun θ hθ t hw h => by
           have h := (hq θ t).mp h
           have hwu := fillIn_WF hθ hu.1
           have : ∀ (ls : List String) (u t : Ty), u.WF K₀ .ty → u.follow ls = some t → t.WF K₀ .ty := by
@@ -407,11 +409,12 @@ def resolve {K₀ K ks : List Kind} (hK : K₀ <+: K) : (w : WTy) → (κ : Kind
                 obtain ⟨a, h₁, h₂⟩ := h'
                 exact ih a t (WF_look (ls := []) h h₁).2.1 h₂
               | _ => simp [follow] at h'
-          exact not_both (WF_prefix hK (show t.WF K₀ .ty from this ls _ (.typ t) hwu h)) hw
-  | .arr a b, .row _, _, _, _, _, _, _, _ => .no fun _ _ t hw ⟨_, _, e, _⟩ => by rw [e] at hw; exact hw
-  | .typ a, .row _, _, _, _, _, _, _, _ => .no fun _ _ t hw ⟨_, e, _⟩ => by rw [e] at hw; exact hw
-  | .rcd a, .row _, _, _, _, _, _, _, _ => .no fun _ _ t hw ⟨_, e, _⟩ => by rw [e] at hw; exact hw
-  | .cons l a r, .ty, _, _, _, _, _, _, _ => .no fun _ _ t hw ⟨t₁, t₂, e, _⟩ => by
+          have hwt := WF_prefix hK (show t.WF K₀ .ty from this ls _ (.typ t) hwu h)
+          first | exact not_both hwt hw | exact Kind.noConfusion (not_con hw hwt)
+  | .arr a b, .row _, _, _, _, _, _, _, _ | .arr a b, .con, _, _, _, _, _, _, _ => .no fun _ _ t hw ⟨_, _, e, _⟩ => by rw [e] at hw; exact hw
+  | .typ a, .row _, _, _, _, _, _, _, _ | .typ a, .con, _, _, _, _, _, _, _ => .no fun _ _ t hw ⟨_, e, _⟩ => by rw [e] at hw; exact hw
+  | .rcd a, .row _, _, _, _, _, _, _, _ | .rcd a, .con, _, _, _, _, _, _, _ => .no fun _ _ t hw ⟨_, e, _⟩ => by rw [e] at hw; exact hw
+  | .cons l a r, .ty, _, _, _, _, _, _, _ | .cons l a r, .con, _, _, _, _, _, _, _ => .no fun _ _ t hw ⟨t₁, t₂, e, _⟩ => by
       rw [e] at hw; cases t₂ with
       | cons m c r => by_cases h : l < m <;> simp [Ty.insert, h, WF] at hw
       | _ => simp [Ty.insert, WF] at hw

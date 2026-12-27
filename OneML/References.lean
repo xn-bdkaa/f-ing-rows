@@ -606,7 +606,7 @@ theorem call_fine {n : Nat} (ih : ∀ {e : ExpF} {Γ : Den} {ns : List Kind} {d 
       refine ⟨Ψ', hpre, ho', ?_⟩
       have hup : Repl (s.kinds ++ ms) ([] ++ ms) (up s.kinds.length ([] : List Kind).length own) := hown.up ms
       have hs' := Repl.comp hup hτ
-      rw [Den.subst_subst hup hd₀] at hx
+      rw [Den.subst_subst hup hτ hd₀] at hx
       have h₂ := (subst_typing.2 _ _ _ _ _ hm₀).2 [] _ hs' (show (Den.bind p Γ).WF _ from ⟨hpw.weaken ms, (hF.2.weaken s.kinds).weaken ms⟩) hr hd₀
       -- the parameter does not mention what the call makes
       have ep : p.subst (fun i => (up s.kinds.length ([] : List Kind).length own i).subst τ) = p.subst own := by
@@ -739,7 +739,7 @@ theorem run_fine : ∀ (n : Nat) {Ψ : List Ty} {e : ExpF} {Γ : Den} {ns : List
           obtain ⟨Ψ₃, hp₃, ho₃, τ', hτ', hx⟩ := this
           have hup : Repl (ms ++ ns') ([] ++ ns') (up ms.length ([] : List Kind).length τ) := hτ.up ns'
           refine ⟨Ψ₃, hp₃, ho₃, _, Repl.comp hup hτ', ?_⟩
-          rw [← Den.subst_subst hup hdw]; exact hx
+          rw [← Den.subst_subst hup hτ' hdw]; exact hx
 
 /-- **Safety, with references.** A program that has a type does not go wrong. -/
 theorem run_safe {e : ExpF} {ns : List Kind} {d : Den} (h : HasDen e [] .nil ns d) (n : Nat) : run n [] [] e ≠ .wrong := fun hn => by

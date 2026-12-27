@@ -21,7 +21,7 @@ theorem Ask.after_some {O₀ : Shape} {P : (Nat → Ty) → Den → Prop} {P₂ 
   | no a => rfl
   | ok n' U' S d h => simpa [Ask.after, Ans.bindO] using hk n' U' S d h
 
-theorem Ask.expect_some {P₂ : (Nat → Ty) → Ty → Ty → Den → Prop} {K' : List Kind} {κ κ₁ κ₂ : Kind} {t : Ty} {f g : Ty → Ty → Ty} {ht : PWF U K' t κ} {hlt : ∀ i ∈ t.unks, i < n}
+theorem Ask.expect_some {P₂ : (Nat → Ty) → Ty → Ty → Den → Prop} {K' : List Kind} {κ κ₁ κ₂ : Kind} [κ.NotCon] {t : Ty} {f g : Ty → Ty → Ty} {ht : PWF U K' t κ} {hlt : ∀ i ∈ t.unks, i < n}
     {hf : ∀ U a b, PWF U K a κ₁ → PWF U K b κ₂ → PWF U K' (f a b) κ} {hu : ∀ a b i, i ∈ (f a b).unks → i ∈ a.unks ∨ i ∈ b.unks}
     {hg : ∀ a b θ, (f a b).fillIn θ = g (a.fillIn θ) (b.fillIn θ)} {hl : ∀ a b, Local n fun θ => P₂ θ a b}
     {k : ∀ n' U' S a b, n ≤ n' → IsSub n U n' U' S → PWF U' K a κ₁ → PWF U' K b κ₂ → (∀ i ∈ a.unks, i < n') → (∀ i ∈ b.unks, i < n') →
@@ -60,7 +60,7 @@ theorem Ask.look_some {P₂ : (Nat → Ty) → Ty → Den → Prop} {κ : Kind} 
     {k : ∀ n' U' S a, n ≤ n' → IsSub n U n' U' S → PWF U' K a .ty → (∀ i ∈ a.unks, i < n') → Ask n' U' O fun θ' => P₂ (Principal.after n U S θ') (a.fillIn θ')}
     (hk : ∀ n' U' S a h₁ h₂ h₃ h₄, (k n' U' S a h₁ h₂ h₃ h₄).isSome) : (Ask.look w l r hr hlr hl k).isSome := by
   cases κ with
-  | ty => rfl
+  | ty | con => rfl
   | row ls =>
     unfold Ask.look; dsimp only
     split
@@ -86,31 +86,27 @@ theorem resolve_some {K₀ ks : List Kind} {hK : K₀ <+: K} : ∀ (w : WTy) {κ
     unfold resolve; split
     · split <;> rfl
     · dsimp only; split
-      · rfl
-      · exact Ask.congr_some (Ask.expect_some fun _ _ _ _ _ _ _ _ _ _ _ => rfl)
-      · rfl
-      · rfl
+      all_goals first | rfl | exact Ask.congr_some (Ask.expect_some fun _ _ _ _ _ _ _ _ _ _ _ => rfl)
   | .path x ls, κ, _, _, _, _, _, _, _ => by
     unfold resolve; split
     · rfl
     · dsimp only; split
-      · exact Ask.congr_some (follow_some _ _ _)
-      · rfl
+      all_goals first | rfl | exact Ask.congr_some (follow_some _ _ _)
   | .arr a b, κ, _, _, _, _, _, _, _ => by
     cases κ with
-    | row _ => rfl
+    | row _ | con => rfl
     | ty => unfold resolve; exact Ask.congr_some (AskT.next_some (resolve_some a) fun _ _ _ _ _ _ _ _ => Ask.congr_some (AskT.next_some (resolve_some b) fun _ _ _ _ _ _ _ _ => rfl))
   | .typ a, κ, _, _, _, _, _, _, _ => by
     cases κ with
-    | row _ => rfl
+    | row _ | con => rfl
     | ty => unfold resolve; exact Ask.congr_some (AskT.next_some (resolve_some a) fun _ _ _ _ _ _ _ _ => rfl)
   | .rcd a, κ, _, _, _, _, _, _, _ => by
     cases κ with
-    | row _ => rfl
+    | row _ | con => rfl
     | ty => unfold resolve; exact Ask.congr_some (AskT.next_some (resolve_some a) fun _ _ _ _ _ _ _ _ => rfl)
   | .cons l a r, κ, _, _, _, _, _, _, _ => by
     cases κ with
-    | ty => rfl
+    | ty | con => rfl
     | row ls =>
       unfold resolve; split
       · rfl
@@ -135,24 +131,26 @@ theorem heads_some {s : Sig} {hs : s.WF} {r : Ty} {hr : PWF U K r (.row [])} {hl
   · exact Ask.congr_some (types_some _)
   · exact Ask.congr_some (AskT.next_some (strip_some _) fun _ _ _ _ _ _ _ _ => Ask.congr_some (types_some _))
 
-theorem is_some {ks : List Kind} {w : WTy} {κ : Kind} {Γ : Den} {own : Nat → Ty} {t : Ty} {hΓ : Γ.PW U K} {hΓl : Γ.Low n} {ho : OwnOK n U K ks own} {ht : PWF U K t κ} {hl : ∀ i ∈ t.unks, i < n} :
+theorem is_some {ks : List Kind} {w : WTy} {κ : Kind} [κ.NotCon] {Γ : Den} {own : Nat → Ty} {t : Ty} {hΓ : Γ.PW U K} {hΓl : Γ.Low n} {ho : OwnOK n U K ks own} {ht : PWF U K t κ} {hl : ∀ i ∈ t.unks, i < n} :
     (isA w Γ own t hΓ hΓl ho ht hl).isSome := by
   unfold isA; exact Ask.congr_some (AskT.next_some (resolve_some w) fun _ _ _ _ _ _ _ _ => Ask.congr_some rfl)
 
-theorem fits_some {ks : List Kind} : ∀ (w : WTy) {κ : Kind} {n : Nat} {U : Unks} {Γ : Den} {own : Nat → Ty} {t : Ty} {hΓ : Γ.PW U K} {hΓl : Γ.Low n} {ho : OwnOK n U K ks own} {ht : PWF U K t κ}
+theorem fits_some {ks : List Kind} : ∀ (w : WTy) {κ : Kind} [κ.NotCon] {n : Nat} {U : Unks} {Γ : Den} {own : Nat → Ty} {t : Ty} {hΓ : Γ.PW U K} {hΓl : Γ.Low n} {ho : OwnOK n U K ks own} {ht : PWF U K t κ}
     {hl : ∀ i ∈ t.unks, i < n}, (fitsA w Γ own t hΓ hΓl ho ht hl).isSome
-  | .int, _, _, _, _, _, _, _, _, _, _, _ | .bool, _, _, _, _, _, _, _, _, _, _, _ | .own _, _, _, _, _, _, _, _, _, _, _, _ | .path _ _, _, _, _, _, _, _, _, _, _, _, _
-  | .typ _, _, _, _, _, _, _, _, _, _, _, _ => by unfold fitsA; exact is_some
-  | .nil, _, _, _, _, _, _, _, _, _, _, _ => by unfold fitsA; rfl
-  | .rcd r, κ, _, _, _, _, _, _, _, _, _, _ => by
+  | .int, _, _, _, _, _, _, _, _, _, _, _, _ | .bool, _, _, _, _, _, _, _, _, _, _, _, _ | .own _, _, _, _, _, _, _, _, _, _, _, _, _ | .path _ _, _, _, _, _, _, _, _, _, _, _, _, _
+  | .typ _, _, _, _, _, _, _, _, _, _, _, _, _ => by unfold fitsA; exact is_some
+  | .nil, _, _, _, _, _, _, _, _, _, _, _, _ => by unfold fitsA; rfl
+  | .rcd r, κ, _, _, _, _, _, _, _, _, _, _, _ => by
     cases κ with
+    | con => exact absurd rfl (Kind.NotCon.ne (κ := .con))
     | row _ => unfold fitsA; rfl
     | ty => unfold fitsA; exact Ask.congr_some (Ask.expect_some fun _ _ _ _ _ _ _ _ _ _ _ => Ask.congr_some (fits_some r))
-  | .arr a b, κ, _, _, _, _, _, _, _, _, _, _ => by
+  | .arr a b, κ, _, _, _, _, _, _, _, _, _, _, _ => by
     cases κ with
+    | con => exact absurd rfl (Kind.NotCon.ne (κ := .con))
     | row _ => unfold fitsA; rfl
     | ty => unfold fitsA; exact Ask.congr_some (Ask.expect_some fun _ _ _ _ _ _ _ _ _ _ _ => Ask.congr_some (Ask.check_some is_some fun _ _ _ _ _ => Ask.congr_some (fits_some b)))
-  | .cons l a r, κ, _, _, _, _, _, _, _, _, _, _ => by
+  | .cons l a r, κ, _, _, _, _, _, _, _, _, _, _, _ => by
     unfold fitsA; exact Ask.congr_some (Ask.look_some fun _ _ _ _ _ _ _ _ => Ask.congr_some (Ask.check_some (fits_some a) fun _ _ _ _ _ => Ask.congr_some (fits_some r)))
 
 theorem match_some {s : Sig} {hs : s.WF} {Γ : Den} {hΓ : Γ.PW U K} {hΓl : Γ.Low n} {r : Ty} {hr : PWF U K r (.row [])} {hl : ∀ i ∈ r.unks, i < n} :

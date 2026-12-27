@@ -125,7 +125,7 @@ end SigF
 
 /-! ## The module of the abstract types -/
 
-theorem insert_fill {U : Unks} {K : List Kind} {θ : Nat → Ty} {l : String} {a r : Ty} {ls : List String} (h : l ∉ ls) (ha : PWF U K a .ty) (hr : PWF U K r (.row (l :: ls))) :
+theorem insert_fill {U : Unks} {K : List Kind} {θ : Nat → Ty} {l : String} {a r : Ty} {ls : List String} {o : Bool} (h : l ∉ ls) (ha : PWF U K a .ty o) (hr : PWF U K r (.row (l :: ls)) o) :
     (r.insert l a).fillIn θ = (r.fillIn θ).insert l (a.fillIn θ) := by
   have h₀ := look_of_PWF hr List.mem_cons_self
   rw [fill_split (PWF_insert h ha hr) (look_insert h₀), without_insert h₀]
@@ -185,7 +185,7 @@ def news (k m : Nat) (i : Nat) : Ty := if i < m then .con (k + i) else .nil
 
 theorem con_PWF {κ : Kind} {i : Nat} (h : K[i]? = some κ) : PWF U K (.con i) κ := by
   cases κ with
-  | ty => exact h
+  | ty | con => exact h
   | row ls => exact ⟨ls, h, fun _ h => h⟩
 
 theorem news_ok (ks : List Kind) : OwnOK n U (K ++ ks) ks (news K.length ks.length) := fun i => by
