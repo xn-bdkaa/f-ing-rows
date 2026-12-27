@@ -150,10 +150,10 @@ def AskC.eq {κ : Kind} [hκ : κ.NotCon] (t t' : Ty) (h : PWF U K t κ) (h' : P
 
 theorem look_ty {l : String} : ∀ {t : Ty}, t.WF K .ty → t.look l = none
   | .cons _ _ _, h => h.elim
-  | .int, _ | .bool, _ | .con _, _ | .unk _, _ | .arr _ _, _ | .typ _, _ | .rcd _, _ | .nil, _ | .app _ _, _ | .lam _, _ | .bv, _ => rfl
+  | .int, _ | .bool, _ | .con _, _ | .unk _, _ | .arr _ _, _ | .typ _, _ | .rcd _, _ | .nil, _ | .app _ _, _ | .lam _ _, _ | .bv _ _, _ => rfl
 
-theorem look_con {l : String} : ∀ {t : Ty}, t.WF K .con → t.look l = none
-  | .con _, _ | .lam _, _ => rfl
+theorem look_con {l : String} {m : Nat} : ∀ {t : Ty}, t.WF K (.con m) → t.look l = none
+  | .con _, _ | .lam _ _, _ => rfl
 
 /-- A field, or a type field -/
 def wrap : Bool → Ty → Ty
@@ -166,7 +166,7 @@ def Ask.look {P₂ : (Nat → Ty) → Ty → Den → Prop} {κ : Kind} (w : Bool
     Ask n U O fun θ g => ∃ a : Ty, a.WF K .ty ∧ (r.fillIn θ).look l = some (wrap w a) ∧ P₂ θ a g :=
   match κ, hr with
   | .ty, hr => .no fun θ g hθ ⟨a, _, h, _⟩ => by rw [look_ty (fillIn_WF hθ hr)] at h; cases h
-  | .con, hr => .no fun θ g hθ ⟨a, _, h, _⟩ => by rw [look_con (fillIn_WF hθ hr)] at h; cases h
+  | .con _, hr => .no fun θ g hθ ⟨a, _, h, _⟩ => by rw [look_con (fillIn_WF hθ hr)] at h; cases h
   | .row ls, hr =>
     if h : l ∈ ls then .no fun θ g hθ ⟨a, _, h', _⟩ => by rw [look_of_WF (fillIn_WF hθ hr) h] at h'; cases h' else
     Ask.congr (P := fun θ g => ∃ a r' : Ty, a.WF K .ty ∧ r'.WF K (.row (l :: ls)) ∧ r.fillIn θ = r'.insert l (wrap w a) ∧ P₂ θ a g)
@@ -257,7 +257,7 @@ theorem Fits_own {K : List Kind} {Γ : Env} {own own' : Nat → Ty} : ∀ {w : W
   | .typ a, _, h, h' => Is_own (w := .typ a) h h'
   | .ownA i a, _, h, h' => Is_own (w := .ownA i a) h h'
   | .pathA x ls a, _, h, h' => Is_own (w := .pathA x ls a) h h'
-  | .int, _, _, h | .bool, _, _, h | .path _ _, _, _, h | .bv, _, _, h => h
+  | .int, _, _, h | .bool, _, _, h | .path _ _, _, _, h | .bv _ _, _, _, h => h
 
 def FitsM (K : List Kind) (Γ : Den) (own : Nat → Ty) (w : WTy) (t : Ty) (θ : Nat → Ty) : Prop := w.Fits K (envOf (Γ.fillIn θ)) (fun j => (own j).fillIn θ) (t.fillIn θ)
 
@@ -292,7 +292,7 @@ def fitsA {K ks : List Kind} : (w : WTy) → {κ : Kind} → [κ.NotCon] → {n 
   | .typ a, _, _, _, _, Γ, own, t, hΓ, hΓl, ho, ht, hl => isA (.typ a) Γ own t hΓ hΓl ho ht hl
   | .ownA i a, _, _, _, _, Γ, own, t, hΓ, hΓl, ho, ht, hl => isA (.ownA i a) Γ own t hΓ hΓl ho ht hl
   | .pathA x ls a, _, _, _, _, Γ, own, t, hΓ, hΓl, ho, ht, hl => isA (.pathA x ls a) Γ own t hΓ hΓl ho ht hl
-  | .bv, _, _, _, _, Γ, own, t, hΓ, hΓl, ho, ht, hl => isA .bv Γ own t hΓ hΓl ho ht hl
+  | .bv m i, _, _, _, _, Γ, own, t, hΓ, hΓl, ho, ht, hl => isA (.bv m i) Γ own t hΓ hΓl ho ht hl
   | .nil, _, _, _, _, _, _, _, _, _, _, _, _ => .true fun _ _ => trivial
   | .rcd r, .row _, _, _, _, _, _, _, _, _, _, ht, _ => .false fun θ hθ ⟨t₁, e, _⟩ => by have := fillIn_WF hθ ht; rw [e] at this; exact this
   | .arr a b, .row _, _, _, _, _, _, _, _, _, _, ht, _ => .false fun θ hθ ⟨t₁, t₂, e, _⟩ => by have := fillIn_WF hθ ht; rw [e] at this; exact this
@@ -303,7 +303,7 @@ def fitsA {K ks : List Kind} : (w : WTy) → {κ : Kind} → [κ.NotCon] → {n 
       (fun _ _ _ h _ => h) (fun _ _ _ h => .inl h) (fun _ _ _ => rfl) (fun a _ θ θ₂ g he ⟨e, h⟩ => ⟨e, by rw [← Den.fill_low he hΓl, ← ho.low he]; exact h⟩)
       fun n' U' S a b _ hS ha _ hla _ => (fitsA r (Γ.fillIn S) (fun i => (own i).fillIn S) a (Den.sub_PW hS hΓ hΓl) (Den.sub_low hS hΓl) (ho.sub hS) ha hla).congr fun θ g _ => by
         unfold FitsM; rw [Den.fill_after hS θ hΓ hΓl, ho.after hS θ]
-  | .rcd r, .con, h, _, _, _, _, _, _, _, _, _, _ | .arr a b, .con, h, _, _, _, _, _, _, _, _, _, _ => absurd rfl h.ne
+  | .rcd r, .con _, h, _, _, _, _, _, _, _, _, _, _ | .arr a b, .con _, h, _, _, _, _, _, _, _, _, _, _ => absurd h.ne id
   | .arr a b, .ty, _, n, U, Γ, own, t, hΓ, hΓl, ho, ht, hl =>
     Ask.congr (P := fun θ g => ∃ t₁ t₂ : Ty, t₁.WF K .ty ∧ t₂.WF K .ty ∧ t.fillIn θ = .arr t₁ t₂ ∧ a.Is K (envOf (Γ.fillIn θ)) (fun j => (own j).fillIn θ) t₁ ∧
         g = .nil ∧ b.Fits K (envOf (Γ.fillIn θ)) (fun j => (own j).fillIn θ) t₂)
@@ -326,7 +326,7 @@ def fitsA {K ks : List Kind} : (w : WTy) → {κ : Kind} → [κ.NotCon] → {n 
           cases κ with
           | row ls => exact (WF_look this e).2.1
           | ty => rw [look_ty this] at e; cases e
-          | con => rw [look_con this] at e; cases e), e, h₁, e', h₂⟩⟩) <|
+          | con _ => rw [look_con this] at e; cases e), e, h₁, e', h₂⟩⟩) <|
     .look (P₂ := fun θ t₁ g => a.Fits K (envOf (Γ.fillIn θ)) (fun j => (own j).fillIn θ) t₁ ∧ g = .nil ∧ FitsM K Γ own r t θ) false l t ht hl
       (fun t₁ θ θ₂ g he ⟨h, e, h'⟩ => ⟨by rw [Den.fill_low he hΓl, ho.low he] at h; exact h, e, h'.low hΓl ho hl he⟩) fun n₁ U₁ S₁ t₁ _ hS w₁ l₁ =>
     have hΓ' := Den.sub_PW hS hΓ hΓl; have hΓl' := Den.sub_low hS hΓl; have ho' := ho.sub hS; have ht' := sub_PWF hS ht hl; have hl' := sub_low hS hl
@@ -546,7 +546,7 @@ def modA (ls : List String) (d : Den) (hd : d.PW U K) (hl : d.Low n) : AskT n U 
         · exact (Den.mod.inj h).1), e⟩⟩) <|
     .expect (P₂ := fun _ a _ g => g = .sm a) K K (.row []) (.row ls) .ty r (fun a _ => a) (fun a _ => a) (hd.1.mono_row (by simp)) hl.1 (fun _ _ _ h _ => h.mono_row (by simp)) (fun _ _ _ h => .inl h) (fun _ _ _ => rfl)
       (fun _ _ _ _ _ _ h => h) fun n' U' S a c _ _ ha _ hla _ => .pure (.sm a) ⟨a, rfl, ha⟩ hla fun _ _ _ => Iff.rfl
-  | .tc _, _, _ | .fct _ _ _, _, _ | .poly _ _ _, _, _ | .nil, _, _ | .tail _, _, _ | .bind _ _, _, _ | .field _ _ _, _, _ => .no fun θ _ t _ h => by
+  | .tc _ _, _, _ | .fct _ _ _, _, _ | .poly _ _ _, _, _ | .nil, _, _ | .tail _, _, _ | .bind _ _, _, _ | .field _ _ _, _, _ => .no fun θ _ t _ h => by
       rcases h with ⟨h, _⟩ | ⟨h, _⟩ <;> cases h
 
 end

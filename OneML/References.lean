@@ -75,7 +75,7 @@ def run : Nat → List V → List V → ExpF → R
     | .ext e l e' | .extP e l e' => (run n env σ e).then fun u σ => (run n env σ e').then fun v σ => if u.isRec then .val (.rcons l v u) σ else .wrong
     | .drop e l => (run n env σ e).then fun u σ => if u.isRec then .val (u.remove l) σ else .wrong
     | .dot e l => (run n env σ e).then fun u σ => match u.look l with | some w => .val w σ | none => .wrong
-    | .typ _ | .tcon _ => .val .tyv σ
+    | .typ _ | .tcon _ _ => .val .tyv σ
     | .seal e _ => run n env σ e
     | .let_ e e' => (run n env σ e).then fun v σ => run n (v :: env) σ e'
     | .ref e => (run n env σ e).then fun v σ => .val (.rcons "get" (.rd σ.length) (.rcons "set" (.wr σ.length) .rnil)) (σ ++ [v])
@@ -89,7 +89,7 @@ def value (env : List V) : ExpF → Option V
   | .bool => some .bool
   | .lam e | .fn _ e => some (.clo env e)
   | .emp => some .rnil
-  | .typ _ | .tcon _ => some .tyv
+  | .typ _ | .tcon _ _ => some .tyv
   | .ext e l e' | .extP e l e' => (value env e).bind fun u => (value env e').bind fun v => if u.isRec then some (.rcons l v u) else none
   | .drop e l => (value env e).bind fun u => if u.isRec then some (u.remove l) else none
   | .dot e l => (value env e).bind fun u => u.look l
@@ -99,7 +99,7 @@ def value (env : List V) : ExpF → Option V
 theorem run_value {env σ : List V} : ∀ {e : ExpF} {v : V} (n : Nat), e.isValue → value env e = some v → run n env σ e = .more ∨ run n env σ e = .val v σ
   | _, _, 0, _, _ => .inl rfl
   | .var x, v, n + 1, _, h => .inr (by simp only [value] at h; simp only [run, h])
-  | .int, v, n + 1, _, h | .bool, v, n + 1, _, h | .lam _, v, n + 1, _, h | .fn _ _, v, n + 1, _, h | .emp, v, n + 1, _, h | .typ _, v, n + 1, _, h | .tcon _, v, n + 1, _, h => by
+  | .int, v, n + 1, _, h | .bool, v, n + 1, _, h | .lam _, v, n + 1, _, h | .fn _ _, v, n + 1, _, h | .emp, v, n + 1, _, h | .typ _, v, n + 1, _, h | .tcon _ _, v, n + 1, _, h => by
     simp only [value, Option.some.injEq] at h; subst h; exact .inr rfl
   | .low e, v, n + 1, hv, h => run_value (e := e) n hv h
   | .ext e l e', v, n + 1, hv, h | .extP e l e', v, n + 1, hv, h => by
@@ -155,24 +155,24 @@ theorem SubRow.insert {r r' : Ty} {l : String} {u u₀ : Ty} (h : SubRow r r') (
 section
 variable {K : List Kind} {Γ : Den}
 
-theorem Is_one {own : Nat → Ty} : ∀ (w : WTy) {t t' : Ty} {N : List Kind}, w.Is K (envOf Γ) own t N → w.Is K (envOf Γ) own t' N → t = t'
-  | .int, _, _, _, h, h' | .bool, _, _, _, h, h' | .own _, _, _, _, h, h' | .nil, _, _, _, h, h' | .bv, _, _, _, h, h' => h.trans h'.symm
-  | .ownA _ a, _, _, _, ⟨_, e, _, h₁⟩, ⟨_, e', _, h₁'⟩ => by rw [e, e', Is_one a h₁ h₁']
-  | .pathA _ ls a, _, _, _, ⟨S, C, b, u, h₁, h₂, e, _, h₃⟩, ⟨S', C', b', u', h₁', h₂', e', _, h₃'⟩ => by
+theorem Is_one {own : Nat → Ty} : ∀ (w : WTy) {t t' : Ty} {N : List Kind} {p : Option Nat}, w.Is K (envOf Γ) own t N p → w.Is K (envOf Γ) own t' N p → t = t'
+  | .int, _, _, _, _, h, h' | .bool, _, _, _, _, h, h' | .own _, _, _, _, _, h, h' | .nil, _, _, _, _, h, h' | .bv _ _, _, _, _, _, h, h' => h.trans h'.symm
+  | .ownA _ a, _, _, _, _, ⟨_, e, _, _, h₁⟩, ⟨_, e', _, _, h₁'⟩ => by rw [e, e', Is_one a h₁ h₁']
+  | .pathA _ ls a, _, _, _, _, ⟨S, C, m, b, u, h₁, h₂, e, _, _, h₃⟩, ⟨S', C', m', b', u', h₁', h₂', e', _, _, h₃'⟩ => by
     have := envOf_con h₁ h₂; rw [envOf_con h₁' h₂'] at this; cases this
     rw [e, e', Is_one a h₃ h₃']
-  | .path _ ls, _, _, _, ⟨S, C, u, h₁, h₂, h₃⟩, ⟨S', C', u', h₁', h₂', h₃'⟩ => by
+  | .path _ ls, _, _, _, _, ⟨S, C, u, h₁, h₂, h₃⟩, ⟨S', C', u', h₁', h₂', h₃'⟩ => by
     have := envOf_get h₁ h₂; rw [envOf_get h₁' h₂'] at this; cases this
     rw [h₃] at h₃'; cases h₃'; rfl
-  | .arr a b, _, _, _, ⟨_, _, e, h₁, h₂⟩, ⟨_, _, e', h₁', h₂'⟩ => by rw [e, e', Is_one a h₁ h₁', Is_one b h₂ h₂']
-  | .typ a, _, _, _, ⟨_, e, h₁⟩, ⟨_, e', h₁'⟩ => by rw [e, e', Is_one a h₁ h₁']
-  | .rcd a, _, _, _, ⟨_, e, h₁⟩, ⟨_, e', h₁'⟩ => by rw [e, e', Is_one a h₁ h₁']
-  | .cons _ a r, _, _, _, ⟨_, _, e, h₁, h₂⟩, ⟨_, _, e', h₁', h₂'⟩ => by rw [e, e', Is_one a h₁ h₁', Is_one r h₂ h₂']
+  | .arr a b, _, _, _, _, ⟨_, _, e, h₁, h₂⟩, ⟨_, _, e', h₁', h₂'⟩ => by rw [e, e', Is_one a h₁ h₁', Is_one b h₂ h₂']
+  | .typ a, _, _, _, _, ⟨_, e, h₁⟩, ⟨_, e', h₁'⟩ => by rw [e, e', Is_one a h₁ h₁']
+  | .rcd a, _, _, _, _, ⟨_, e, h₁⟩, ⟨_, e', h₁'⟩ => by rw [e, e', Is_one a h₁ h₁']
+  | .cons _ a r, _, _, _, _, ⟨_, _, e, h₁, h₂⟩, ⟨_, _, e', h₁', h₂'⟩ => by rw [e, e', Is_one a h₁ h₁', Is_one r h₂ h₂']
 
 theorem Row_one {own : Nat → Ty} {tail : Ty} : ∀ (w : WTy) {t t' : Ty} {N : List Kind}, w.Row K (envOf Γ) own tail t N → w.Row K (envOf Γ) own tail t' N → t = t'
   | .cons _ a r, _, _, _, ⟨_, _, e, h₁, h₂⟩, ⟨_, _, e', h₁', h₂'⟩ => by rw [e, e', Is_one a h₁ h₁', Row_one r h₂ h₂']
   | .int, _, _, _, h, h' | .bool, _, _, _, h, h' | .own _, _, _, _, h, h' | .path _ _, _, _, _, h, h' | .arr _ _, _, _, _, h, h' | .typ _, _, _, _, h, h' | .rcd _, _, _, _, h, h'
-  | .nil, _, _, _, h, h' | .ownA _ _, _, _, _, h, h' | .pathA _ _ _, _, _, _, h, h' | .bv, _, _, _, h, h' => h.trans h'.symm
+  | .nil, _, _, _, h, h' | .ownA _ _, _, _, _, h, h' | .pathA _ _ _, _, _, _, h, h' | .bv _ _, _, _, _, h, h' => h.trans h'.symm
 
 theorem Self_one {s : SigF} {p p' β : Den} (h : SelfF s K Γ p β) (h' : SelfF s K Γ p' β) : p = p' := by
   obtain ⟨r, ⟨r₀, h₁, e⟩, h₂, _⟩ := h
@@ -206,7 +206,7 @@ theorem Fits_sub {own : Nat → Ty} : ∀ (w : WTy) {t t' : Ty}, w.Fits K (envOf
   | .typ a, _, _, h, h' => same (.typ a) h h'
   | .ownA i a, _, _, h, h' => same (.ownA i a) h h'
   | .pathA x ls a, _, _, h, h' => same (.pathA x ls a) h h'
-  | .bv, _, _, h, h' => same .bv h h'
+  | .bv m i, _, _, h, h' => same (.bv m i) h h'
 where
   same (w : WTy) {t t' : Ty} (h : w.Is K (envOf Γ) own t) (h' : w.Is K (envOf Γ) own t') : (∀ ps, t'.WF ps .ty → Sub t t') ∧ ∀ ps ls, t'.WF ps (.row ls) → SubRow t t' := by
     rw [Is_one w h h']; exact ⟨fun _ _ => .refl _, fun _ _ _ _ u h => ⟨u, h, .refl _⟩⟩
@@ -218,7 +218,7 @@ theorem Row_sub {own : Nat → Ty} {tail : Ty} {t : Ty} (ht : SubRow t tail) : �
     have hi := WF_of_insert hw
     exact (Row_sub ht r h₃ hi.2.2 h₃').insert (look_of_WF hi.2.2 List.mem_cons_self) h₁ ((Fits_sub a h₂ h₂').1 ps hi.2.1)
   | .int, _, _, _, _, _, h | .bool, _, _, _, _, _, h | .own _, _, _, _, _, _, h | .path _ _, _, _, _, _, _, h | .arr _ _, _, _, _, _, _, h | .typ _, _, _, _, _, _, h
-  | .rcd _, _, _, _, _, _, h | .nil, _, _, _, _, _, h | .ownA _ _, _, _, _, _, _, h | .pathA _ _ _, _, _, _, _, _, h | .bv, _, _, _, _, _, h => by rw [show _ = tail from h]; exact ht
+  | .rcd _, _, _, _, _, _, h | .nil, _, _, _, _, _, h | .ownA _ _, _, _, _, _, _, h | .pathA _ _ _, _, _, _, _, _, h | .bv _ _, _, _, _, _, _, h => by rw [show _ = tail from h]; exact ht
 
 /-- A module that matches a signature has the fields of the signature, at the types that it gives to the abstract ones. -/
 theorem Match_sub {s : Sig} {own : Nat → Ty} {r : Ty} {t : Ty} {ps : List Kind} (h : s.Match K (envOf Γ) (.rcd r) own) (hw : t.WF ps .ty) (ht : s.Self K (envOf Γ) own t) :
@@ -259,7 +259,7 @@ inductive Has (Ψ : List Ty) : List V → Den → Prop where
   | int : Has Ψ [.int] (.sm .int)
   | bool : Has Ψ [.bool] (.sm .bool)
   | typ (v : V) (a : Ty) : Has Ψ [v] (.sm (.typ a))
-  | tc (v : V) (b : Ty) : Has Ψ [v] (.tc b)
+  | tc (v : V) (m : Nat) (b : Ty) : Has Ψ [v] (.tc m b)
   | lam {vs : List V} {e : ExpF} {Γ : Den} {a b b₀ : Ty} {ms : List Kind} (h : Has Ψ vs Γ) (hΓ : Γ.WF []) (ht : Typing.has e [] (.bind (.sm a) Γ) ms (.sm b₀)) (hb : b₀.WF [] .ty)
       (hs : Sub b₀ b) : Has Ψ [.clo vs e] (.sm (.arr a b))
   | rd {i : Nat} {a b : Ty} (h : Ψ[i]? = some a) (hs : Sub a b) : Has Ψ [.rd i] (.sm (.arr (.rcd .nil) b))
@@ -289,7 +289,7 @@ theorem Has.more {Ψ Ψ' : List Ty} (hp : Ψ <+: Ψ') {vs : List V} {d : Den} (h
   | int => exact .int
   | bool => exact .bool
   | typ v a => exact .typ v a
-  | tc v b => exact .tc v b
+  | tc v m b => exact .tc v m b
   | lam _ hΓ ht hb hs ih => exact .lam ih hΓ ht hb hs
   | rd h hs => exact .rd (get h) hs
   | wr h hs => exact .wr (get h) hs
@@ -357,7 +357,7 @@ theorem big_look {v : V} {l : String} {d : Den} : ∀ {b : Den}, Has Ψ [v] b �
     by_cases e : l = l'
     · simp only [Den.look, e, ite_true, Option.some.injEq] at h'; subst h' e; exact ⟨_, hl, h₁⟩
     · simp only [Den.look, e, ite_false] at h'; exact big_look h₂ h'
-  | .sm _, _, h | .tc _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .tail _, _, h | .bind _ _, _, h => by cases h
+  | .sm _, _, h | .tc _ _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .tail _, _, h | .bind _ _, _, h => by cases h
 
 theorem big_congr {v v' : V} : ∀ {b : Den}, Big b → (∀ l ∈ b.labels, v'.look l = v.look l) → Has Ψ [v] b → Has Ψ [v'] b
   | .field l c b, hb, h, .field hl h₁ h₂ => .field (by rw [h l List.mem_cons_self]; exact hl) h₁ (big_congr hb (fun l' h' => h l' (List.mem_cons_of_mem _ h')) h₂)
@@ -384,7 +384,7 @@ theorem big_others {v : V} (s : SigF) : ∀ {b : Den}, Big b → Has Ψ [v] b �
 theorem get_has {E : Den} : ∀ {Γ : Den} {vs : List V} {x : Nat}, Has Ψ vs Γ → Γ.get x = some E → ∃ v, vs[x]? = some v ∧ Has Ψ [v] E
   | .bind _ _, _, 0, .bind h _, h' => by cases h'; exact ⟨_, rfl, h⟩
   | .bind _ Γ, _, x + 1, .bind _ h, h' => get_has (Γ := Γ) (x := x) h h'
-  | .sm _, _, _, _, h | .tc _, _, _, _, h | .mod _ _, _, _, _, h | .fct _ _ _, _, _, _, h | .poly _ _ _, _, _, _, h | .nil, _, _, _, h | .tail _, _, _, _, h | .field _ _ _, _, _, _, h => by cases h
+  | .sm _, _, _, _, h | .tc _ _, _, _, _, h | .mod _ _, _, _, _, h | .fct _ _ _, _, _, _, h | .poly _ _ _, _, _, _, h | .nil, _, _, _, h | .tail _, _, _, _, h | .field _ _ _, _, _, _, h => by cases h
 
 theorem look_remove_ne {l l' : String} (h : l' ≠ l) : ∀ r : V, (r.remove l).look l' = r.look l'
   | .rcons m v r => by
@@ -461,7 +461,7 @@ theorem low_has {R : Rel} (hR : R.Le Typing) (use : ∀ {d : Den} {t : Ty} {w : 
         · rw [look_insert_ne e] at h; exact low_has hR use hr₀ hw.2.2 hls' hr' h₂ hb l' t' h
     · cases hb with
       | field _ _ hb => exact low_has hR use hr₀ hw.2.2 (fun l' h' => hls l' (List.mem_cons_of_mem _ h')) (hr.mono_row fun l' h => List.mem_cons_of_mem _ h) h hb
-  | .sm _, _, _, _, _, _, h, _ | .tc _, _, _, _, _, _, h, _ | .mod _ _, _, _, _, _, _, h, _ | .fct _ _ _, _, _, _, _, _, h, _ | .poly _ _ _, _, _, _, _, _, h, _ | .bind _ _, _, _, _, _, _, h, _ => h.elim
+  | .sm _, _, _, _, _, _, h, _ | .tc _ _, _, _, _, _, _, h, _ | .mod _ _, _, _, _, _, _, h, _ | .fct _ _ _, _, _, _, _, _, h, _ | .poly _ _ _, _, _, _, _, _, h, _ | .bind _ _, _, _, _, _, _, h, _ => h.elim
 
 theorem low_use {R : Rel} (hR : R.Le Typing) (use : ∀ {d : Den} {t : Ty} {w : V}, R.has (.low (.var 0)) [] (.bind d .nil) [] (.sm t) → d.WF [] → Has Ψ [w] d → Has Ψ [w] (.sm t))
     {m : Den} {t : Ty} {u : V} (hwm : m.WF []) (hd : m = .sm t ∨ ∃ r big r', m = .mod r big ∧ LowAt R [] (fun _ => true) r big r' ∧ t = .rcd r') (h₄ : Has Ψ [u] m) : Has Ψ [u] (.sm t) := by
@@ -505,7 +505,7 @@ theorem value_step : (Step (ValR Ψ)).Le (ValR Ψ) := by
   | bool => obtain ⟨_, rfl⟩ := ht; exact ⟨_, rfl, .bool⟩
   | emp => obtain ⟨_, rfl⟩ := ht; exact ⟨_, rfl, (mod_iff (.inl ⟨rfl, rfl⟩)).mpr ⟨rfl, (fun _ _ h => by cases h), trivial, .nil _⟩⟩
   | typ _ => obtain ⟨_, _, rfl, _⟩ := ht; exact ⟨_, rfl, .typ _ _⟩
-  | tcon _ => obtain ⟨_, _, rfl, _⟩ := ht; exact ⟨_, rfl, .tc _ _⟩
+  | tcon _ _ => obtain ⟨_, _, rfl, _⟩ := ht; exact ⟨_, rfl, .tc _ _ _⟩
   | lam e => obtain ⟨_, a, b, ms, rfl, _, h₁, hb⟩ := ht; exact ⟨_, rfl, .lam h hΓ h₁.1 hb (.refl _)⟩
   | fn s e => obtain ⟨_, rfl, _⟩ := ht; exact ⟨_, rfl, .fct h⟩
   | ext e l e' =>
@@ -573,7 +573,7 @@ theorem self_at {s : SigF} {Γ p : Den} {own : Nat → Ty} (hs : s.WF) (hΓ : Γ
     | none => rw [hr] at h₄; exact h₄
     | some _ => rw [hr] at h₄; simpa [Ty.subst] using h₄
   · have := Den.isMod_subst own h₂
-    rw [funs_subst (own := fun j => .con (([] : List Kind).length + j)) ho s _ fun m hm => own_wf s [] (s.sig.kinds.length + m) _ (kinds_con hm), Den.subst, typesOf_subst hs ho (own_wf s []), eo, closed_subst hΓ, closed_subst hβ, e₁] at this; exact this
+    rw [funs_subst (own := fun j => .con (([] : List Kind).length + j)) ho s _ fun j m hm => own_wf s [] (s.sig.kinds.length + j) _ (kinds_con hm), Den.subst, typesOf_subst hs ho (own_wf s []), eo, closed_subst hΓ, closed_subst hβ, e₁] at this; exact this
   · have := Ty.subst_WF (k := .row []) ho (hw.1.mono_row (by simp))
     rw [e₁] at this; exact this
 
@@ -609,10 +609,10 @@ theorem funs_has {Γ m₀ big : Den} {v : V} (hΓ : Γ.WF []) (hm₀ : m₀.WF [
       · simp [Ty.subst]
       · next hi => exact (hnil i (Nat.le_of_not_lt hi)).symm] at h₅
     rw [Is_one w ht' h₅]; exact h₄
-  | .con l s, n, hβ, ⟨⟨b, h₁, _⟩, h₂⟩ => by
+  | .con l _ s, n, hβ, ⟨⟨b, h₁, _⟩, h₂⟩ => by
     obtain ⟨w, h₃, _⟩ := big_look h h₁
     have := funs_has hΓ hm₀ h₀ hb h (s := s) hβ h₂
-    exact ⟨this.1, .field h₃ (.tc _ _) this.2⟩
+    exact ⟨this.1, .field h₃ (.tc _ _ _) this.2⟩
   | .func l a b s, n, hβ, ⟨⟨F, p, ms, d, own', h₁, ha, hr, hp, hc, hok, hm⟩, h₂⟩ => by
     obtain ⟨w, h₃, h₄⟩ := big_look h h₁
     have := funs_has hΓ hm₀ h₀ hb h (s := s) hβ h₂
@@ -787,7 +787,7 @@ theorem run_fine : ∀ (n : Nat) {Ψ : List Ty} {e : ExpF} {Γ : Den} {ns : List
     | bool => exact val rfl ht h.1 fun v hv => by cases hv; rfl
     | emp => exact val rfl ht h.1 fun v hv => by cases hv; rfl
     | typ w => exact val rfl ht h.1 fun v hv => by cases hv; rfl
-    | tcon w => exact val rfl ht h.1 fun v hv => by cases hv; rfl
+    | tcon m w => exact val rfl ht h.1 fun v hv => by cases hv; rfl
     | lam e => exact val rfl ht h.1 fun v hv => by cases hv; rfl
     | fn s e => exact val rfl ht h.1 fun v hv => by cases hv; rfl
     | any s => trivial

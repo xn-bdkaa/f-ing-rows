@@ -8,7 +8,7 @@ What is proved is in the last section; the rest is not. Tools: programs for the 
 | Feature | Does the theorem survive? | Evidence |
 |---|---|---|
 | Polymorphic values in signatures | **Not without a new rule**, G below | a counterexample; with rule G proved in Lean, also for rests that hold them (last section) |
-| Type constructors, abstract or not | **yes**, no new rule | proved in Lean, with one parameter (last section) |
+| Type constructors, abstract or not | **yes**, no new rule | proved in Lean, with any number of parameters (last section) |
 | Pure functors | **yes**, no new rule | written with hidden type constructors, `OneML/Pure.lean` (last section) |
 | Purity of functions | seems so, if a rest keeps purity as it is | programs; the prototype does it differently (below) |
 | Sums, recursive types | expected | not looked at |
@@ -81,14 +81,17 @@ the algorithm that always stops, and the fast version. The theorems have the sam
 
 What is left out:
 
-* Constructors have one parameter, which is a small type. No `type t a b`, and no constructors that take constructors.
+* The parameters of constructors are small types. No constructors that take constructors.
 * A signature can only hide a constructor. It cannot say what it is (`type t a = {x : a}` in a signature).
 * As in 1ML, a function without a signature does not take a module with a constructor, and an undeclared rest does not hold one. The search says this could be allowed (above); it is not proved.
+
+**Several parameters (done, 2026-12-27).** `type t a b`, hidden or not, with all theorems as before: best types, both safety theorems, the solver, inference that stops, signatures, the fast version. In Lean the arguments are coded as one type, `a₀ → … → aₘ`; the kind of the constructor says how many there are.
+Overlays, scopes and the solver treat function types already, so only the rules for constructors changed. How many arguments a program gives is read off the *written* type: a name for a function type is one argument. Programs: "Several parameters" in `OneML/ExamplesPrincipal.lean`.
 
 Points that came up:
 
 * *Overlays.* The bodies of two constructors can be overlaid if the parameter is in the same places (`Uni`). Then applying and overlaying commute (`merge_inst`).
-* *Signatures in later scopes* (`principal_signature`) hold with hidden constructors. The proof replaces later constants by all types and reads the type back. This works if the replacements use their parameter: from `b[a] = b[a']` follows `a = a'`.
+* *Signatures in later scopes* (`principal_signature`) hold with hidden constructors. The proof replaces later constants by all types and reads the type back. This works if the replacements use all their parameters: from `b[a] = b[a']` follows `a = a'`.
 * *Signatures under replacement* (`stable_signature`, `right_once`) do **not** hold with hidden constructors, and are now stated for scopes without them. If a body needs `t 'a = t int`, then `'a` is `int` as long as `t` is hidden. If a call of an outer functor makes `t` a constructor that ignores its parameter,
   `type t a = bool`, then `'a` can be anything, and the inner functor has more types than its signature says. Best types still exist, since a call types the body again; only the short cut is lost. `inferFast` does not take it in such scopes.
 * *A constructor is known once its module is known.* So a constructor is never an unknown for the solver, and unification stays first-order. This is what makes constructors harmless for inference.
@@ -130,9 +133,9 @@ is written as
 
     type f.u a;   f : (X : {type t; v : t}) -> {u : [= f.u X.t]; w : f.u X.t; get : f.u X.t -> X.t}
 
-(`pureSig`, `pureSeal` in `OneML/Pure.lean`). Nothing was added to the language, so all theorems hold: best types, safety, inference that stops.
+(`pureSig`, `pureSeal` in `OneML/Pure.lean`). With several types in the argument, `f.u` has several parameters: a map functor over `{type key; type value}` is an example there. Nothing was added to the language, so all theorems hold: best types, safety, inference that stops.
 
-* `pure_call`, `pure_same`: a call makes no new types, and in its result `u` is `f.u τ`, where `τ` is the type in the argument. Two calls with the same `τ` have the same `u`.
+* `pure_call`, `pure_same`: a call makes no new types, and in its result `u` is `f.u τ₀ … τₘ`, where the `τᵢ` are the types in the argument. Two calls with the same `τᵢ` have the same `u`.
 * The programs of `parity.txt` for pure functors give the expected answers, as far as they can be written: shared types, different types for different arguments, the hidden type found by inference, pure functors as parameters, and open types next to them.
 
 *Purity is not tracked.* This is type-safe, but not more. In 1ML a functor can only get a pure type if its body has no effects, since a body with effects could give another type each time. Here the types are fixed when the program is checked: whoever seals the functor says what `f.u` is, as a function of `X.t`, and the types of the
@@ -144,5 +147,4 @@ and track effects and the identity of values to avoid it. Here, whoever wants di
 What is left out:
 
 * The type `f.u` must be written by the programmer; 1ML finds it from the body.
-* Constructors have one parameter, so a hidden type can depend on one type of the argument. With several (`{type key; type value}`) constructors with several parameters are needed.
-* A hidden constructor in the result of a pure functor (`type t a` that also depends on `X`) needs the same.
+* A hidden constructor in the result of a pure functor (`type t a` that also depends on `X`) could be written with one more parameter; not done.

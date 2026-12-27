@@ -136,7 +136,7 @@ theorem fillIn_insert {f : Nat → Ty} {l : String} {a : Ty} : ∀ {r : Ty}, r.l
       · simp [Ty.insert, h', fillIn]
       · simp only [Ty.insert, h', ite_false, fillIn]
         rw [fillIn_insert (by simpa [look, e] using h), insert_comm e]
-  | .int, _ | .bool, _ | .con _, _ | .unk _, _ | .arr _ _, _ | .typ _, _ | .rcd _, _ | .nil, _ | .app _ _, _ | .lam _, _ | .bv, _ => rfl
+  | .int, _ | .bool, _ | .con _, _ | .unk _, _ | .arr _ _, _ | .typ _, _ | .rcd _, _ | .nil, _ | .app _ _, _ | .lam _ _, _ | .bv _ _, _ => rfl
 
 theorem look_fill_isSome {f : Nat → Ty} {l : String} : ∀ {r : Ty}, (r.look l).isSome → ((r.fillIn f).look l).isSome
   | .cons m c r, h => by
@@ -145,9 +145,9 @@ theorem look_fill_isSome {f : Nat → Ty} {l : String} : ∀ {r : Ty}, (r.look l
     · simp only [fillIn]; rw [look_insert_ne e]; exact look_fill_isSome (by simpa [look, e] using h)
 
 /-- Every choice comes from the general one. -/
-theorem fill_fit {p k c : Nat} {f : Nat → Ty} {M : List Kind} (hf : ∀ j, c ≤ j → f j = .nil) : ∀ {x : Ty} {κ : Kind} {o : Bool}, (x.fillIn (gen p c)).WF M κ o → x.Cs (· < p) →
+theorem fill_fit {p k c : Nat} {f : Nat → Ty} {M : List Kind} (hf : ∀ j, c ≤ j → f j = .nil) : ∀ {x : Ty} {κ : Kind} {o : Option Nat}, (x.fillIn (gen p c)).WF M κ o → x.Cs (· < p) →
     (x.fillIn (gen p c)).subst (fit p k f) = (x.subst (lift 0 k)).fillIn f
-  | .int, _, _, _, _ | .bool, _, _, _, _ | .nil, _, _, _, _ | .bv, _, _, _, _ => rfl
+  | .int, _, _, _, _ | .bool, _, _, _, _ | .nil, _, _, _, _ | .bv _ _, _, _, _, _ => rfl
   | .con i, _, _, _, h => by simp only [fillIn, Ty.subst, fit, lift, show i < p from h, ite_true, Nat.not_lt_zero, ite_false]
   | .unk j, _, _, _, _ => by
     simp only [fillIn, Ty.subst, gen]
@@ -158,10 +158,10 @@ theorem fill_fit {p k c : Nat} {f : Nat → Ty} {M : List Kind} (hf : ∀ j, c �
   | .typ a, .ty, _, h, h' => by simp only [fillIn, Ty.subst]; rw [fill_fit (x := a) hf h h']
   | .rcd a, .ty, _, h, h' => by simp only [fillIn, Ty.subst]; rw [fill_fit (x := a) hf h h']
   | .app c a, .ty, _, h, h' => by simp only [fillIn, Ty.subst, fit, lift, show c < p from h'.1, ite_true, Nat.not_lt_zero, ite_false, appTy]; rw [fill_fit (x := a) hf h.2 h'.2]
-  | .lam a, .con, _, h, h' => by simp only [fillIn, Ty.subst]; rw [fill_fit (x := a) hf h h']
+  | .lam _ a, .con _, _, h, h' => by simp only [fillIn, Ty.subst]; rw [fill_fit (x := a) hf h.2 h']
   | .cons l a r, κ, o, h, h' => by
     cases κ with
-    | ty | con =>
+    | ty | con _ =>
       exfalso
       have := look_insert_isSome l (a.fillIn (gen p c)) (r.fillIn (gen p c))
       simp only [fillIn] at h
@@ -186,26 +186,26 @@ def Ty.abs (p : Nat) : Ty → Ty
   | .rcd r => .rcd (r.abs p)
   | .cons l a r => .cons l (a.abs p) (r.abs p)
   | .app c a => .app c (a.abs p)
-  | .lam a => .lam (a.abs p)
+  | .lam m a => .lam m (a.abs p)
   | t => t
 
 /-- The unknowns are not type constructors. -/
-theorem Ty.abs_cs {p : Nat} {M : List Kind} (hM : ∀ i, p ≤ i → M[i]? ≠ some .con) : ∀ {t : Ty} {κ : Kind} {o : Bool}, t.WF M κ o → (t.abs p).Cs (· < p)
+theorem Ty.abs_cs {p : Nat} {M : List Kind} (hM : ∀ i m, p ≤ i → M[i]? ≠ some (.con m)) : ∀ {t : Ty} {κ : Kind} {o : Option Nat}, t.WF M κ o → (t.abs p).Cs (· < p)
   | .con i, _, _, _ => by unfold Ty.abs; split <;> first | assumption | trivial
   | .arr _ _, .ty, _, h => ⟨abs_cs hM h.1, abs_cs hM h.2⟩
   | .typ a, .ty, _, h => abs_cs (t := a) hM h
   | .rcd a, .ty, _, h => abs_cs (t := a) hM h
   | .cons _ _ _, .row _, _, h => ⟨abs_cs hM h.2.1, abs_cs hM h.2.2.1⟩
-  | .app c _, .ty, _, h => ⟨Nat.lt_of_not_le fun hc => hM c hc h.1, abs_cs hM h.2⟩
-  | .lam a, .con, _, h => abs_cs (t := a) hM h
-  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .bv, _, _, _ => trivial
+  | .app c _, .ty, _, h => ⟨Nat.lt_of_not_le fun hc => h.1.elim fun m h => hM c m hc h.1, abs_cs hM h.2⟩
+  | .lam _ a, .con _, _, h => abs_cs (t := a) hM h.2
+  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .bv _ _, _, _, _ => trivial
 
-theorem Ty.abs_gen {p c : Nat} {M : List Kind} (hM : M.length = p + c) : ∀ {t : Ty} {κ : Kind} {o : Bool}, t.WF M κ o → (t.abs p).fillIn (gen p c) = t
-  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .bv, _, _, _ => rfl
+theorem Ty.abs_gen {p c : Nat} {M : List Kind} (hM : M.length = p + c) : ∀ {t : Ty} {κ : Kind} {o : Option Nat}, t.WF M κ o → (t.abs p).fillIn (gen p c) = t
+  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .bv _ _, _, _, _ => rfl
   | .con i, κ, _, h => by
     have hi : i < M.length := by
       cases κ with
-      | ty | con => exact (List.getElem?_eq_some_iff.mp h).1
+      | ty | con _ => exact (List.getElem?_eq_some_iff.mp h).1
       | row _ => obtain ⟨_, h, _⟩ := h; exact (List.getElem?_eq_some_iff.mp h).1
     unfold Ty.abs; split
     · rfl
@@ -214,14 +214,14 @@ theorem Ty.abs_gen {p c : Nat} {M : List Kind} (hM : M.length = p + c) : ∀ {t 
   | .typ a, .ty, _, h => by simp only [Ty.abs, fillIn]; rw [abs_gen (t := a) hM h]
   | .rcd a, .ty, _, h => by simp only [Ty.abs, fillIn]; rw [abs_gen (t := a) hM h]
   | .app _ _, .ty, _, h => by simp only [Ty.abs, fillIn]; rw [abs_gen hM h.2]
-  | .lam a, .con, _, h => by simp only [Ty.abs, fillIn]; rw [abs_gen (t := a) hM h]
+  | .lam _ a, .con _, _, h => by simp only [Ty.abs, fillIn]; rw [abs_gen (t := a) hM h.2]
   | .cons _ _ _, .row _, _, h => by simp only [Ty.abs, fillIn]; rw [abs_gen hM h.2.1, abs_gen hM h.2.2.1, insert_above h.2.2.1 h.2.2.2]
 
 /-- The same for `Den` -/
 theorem Den.fill_fit {p k c : Nat} {f : Nat → Ty} {M : List Kind} (hf : ∀ j, c ≤ j → f j = .nil) : ∀ {d : Den}, (d.fillIn (gen p c)).WF M → d.Cs (· < p) →
     (d.fillIn (gen p c)).subst (fit p k f) = OneML.Principal.at_ k d f
   | .sm t, h, h' => by simp only [at_, fillIn, subst]; rw [Principal.fill_fit (x := t) (κ := .ty) hf h h']
-  | .tc t, h, h' => by simp only [at_, fillIn, subst]; rw [Principal.fill_fit (x := t) (κ := .ty) hf h h']
+  | .tc _ t, h, h' => by simp only [at_, fillIn, subst]; rw [Principal.fill_fit (x := t) (κ := .ty) hf h h']
   | .mod _ b, h, h' => by
     have := fill_fit (k := k) hf h.2 h'.2
     simp only [at_, fillIn, subst] at this ⊢; rw [Principal.fill_fit (k := k) hf h.1 h'.1, this]
@@ -265,14 +265,14 @@ theorem views_subst (s : Nat → Ty) : ∀ Γ : Den, views (Γ.subst s) = (views
       | poly _ _ a => cases a <;> rfl
       | _ => rfl
     simp [views, Den.subst, views_subst s Γ, this]
-  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .field _ _ _ => rfl
+  | .sm _ | .tc _ _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .field _ _ _ => rfl
 
 theorem views_WF {K : List Kind} {t : Ty} : ∀ {Γ : Den}, Γ.WF K → some t ∈ views Γ → t.WF K .ty
   | .bind d Γ, h, h' => by
     rcases List.mem_cons.mp h' with e | h'
     · exact Den.view_WF h.1 e.symm
     · exact views_WF (Γ := Γ) h.2 h'
-  | .sm _, _, h | .tc _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .tail _, _, h | .field _ _ _, _, h => by simp [views] at h
+  | .sm _, _, h | .tc _ _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .tail _, _, h | .field _ _ _, _, h => by simp [views] at h
 
 /-- The signature is right for the definition under every replacement of the constants in scope. `D` is the result with definitions. -/
 def Right (K : List Kind) (s : SigF) (e : ExpF) (Γ : Den) (us : List Known) (news : List Kind) (D : Den) : Prop :=
@@ -405,7 +405,7 @@ theorem Body.subst {s : SigF} {e : ExpF} {Γ : Den} {K K₂ ns : List Kind} {b :
   exact ⟨_, _, SelfF_subst hr hΓ hs (β := .tail false) trivial h₁, h₃⟩
 
 /-- A field that is there already makes a filled-in row ill-formed. -/
-theorem look_of_fill {f : Nat → Ty} {M : List Kind} {l : String} {a : Ty} : ∀ {r : Ty} {ls : List String} {o : Bool}, ((r.insert l a).fillIn f).WF M (.row ls) o → r.look l = none
+theorem look_of_fill {f : Nat → Ty} {M : List Kind} {l : String} {a : Ty} : ∀ {r : Ty} {ls : List String} {o : Option Nat}, ((r.insert l a).fillIn f).WF M (.row ls) o → r.look l = none
   | .cons m c r, ls, o, h => by
     by_cases h₁ : l < m
     · simp only [Ty.insert, h₁, ite_true] at h
@@ -422,12 +422,12 @@ theorem look_of_fill {f : Nat → Ty} {M : List Kind} {l : String} {a : Ty} : �
         have := look_fill_isSome (f := f) (look_insert_isSome l a r)
         rw [h₀] at this; cases this
       · simp only [look, e, ite_false]; exact look_of_fill hw.2.2
-  | .int, _, _, _ | .bool, _, _, _ | .con _, _, _, _ | .unk _, _, _, _ | .arr _ _, _, _, _ | .typ _, _, _, _ | .rcd _, _, _, _ | .nil, _, _, _ | .app _ _, _, _, _ | .lam _, _, _, _ | .bv, _, _, _ => rfl
+  | .int, _, _, _ | .bool, _, _, _ | .con _, _, _, _ | .unk _, _, _, _ | .arr _ _, _, _, _ | .typ _, _, _, _ | .rcd _, _, _, _ | .nil, _, _, _ | .app _ _, _, _, _ | .lam _ _, _, _, _ | .bv _ _, _, _, _ => rfl
 
 /-- The unknowns of a result as constants before the others, and after them -/
-theorem gen_move {p c : Nat} {M : List Kind} : ∀ {x : Ty} {κ : Kind} {o : Bool}, ((x.subst (lift 0 c)).fillIn (gen 0 c)).WF M κ o → x.Cs (· < p) →
+theorem gen_move {p c : Nat} {M : List Kind} : ∀ {x : Ty} {κ : Kind} {o : Option Nat}, ((x.subst (lift 0 c)).fillIn (gen 0 c)).WF M κ o → x.Cs (· < p) →
     ((x.subst (lift 0 c)).fillIn (gen 0 c)).subst (ren (toDef 0 c p)) = x.fillIn (gen p c)
-  | .int, _, _, _, _ | .bool, _, _, _, _ | .nil, _, _, _, _ | .bv, _, _, _, _ => rfl
+  | .int, _, _, _, _ | .bool, _, _, _, _ | .nil, _, _, _, _ | .bv _ _, _, _, _, _ => rfl
   | .con i, _, _, _, h => by
     simp only [Ty.subst, lift, Nat.not_lt_zero, ite_false, fillIn, ren, toDef, Nat.zero_add, show ¬ i + c < c by omega, Nat.add_sub_cancel]
   | .unk j, _, _, _, _ => by
@@ -439,11 +439,11 @@ theorem gen_move {p c : Nat} {M : List Kind} : ∀ {x : Ty} {κ : Kind} {o : Boo
   | .rcd a, .ty, _, h, h' => by simp only [Ty.subst, fillIn] at h ⊢; rw [gen_move (x := a) (κ := .row []) h h']
   | .app i a, .ty, _, h, h' => by
     simp only [Ty.subst, lift, Nat.not_lt_zero, ite_false, appTy, fillIn, ren, toDef, Nat.zero_add, show ¬ i + c < c by omega, Nat.add_sub_cancel] at h ⊢; rw [← gen_move (x := a) (κ := .ty) h.2 h'.2]
-  | .lam a, .con, _, h, h' => by simp only [Ty.subst, fillIn] at h ⊢; rw [gen_move (x := a) (κ := .ty) h h']
+  | .lam _ a, .con _, _, h, h' => by simp only [Ty.subst, fillIn] at h ⊢; rw [gen_move (x := a) (κ := .ty) h.2 h']
   | .cons l a r, κ, o, h, h' => by
     simp only [Ty.subst] at h ⊢
     cases κ with
-    | ty | con =>
+    | ty | con _ =>
       exfalso
       have := look_fill_isSome (f := gen 0 c) (look_insert_isSome l (a.subst (lift 0 c)) (r.subst (lift 0 c)))
       generalize ((r.subst (lift 0 c)).insert l (a.subst (lift 0 c))).fillIn (gen 0 c) = z at h this
@@ -456,7 +456,7 @@ theorem gen_move {p c : Nat} {M : List Kind} : ∀ {x : Ty} {κ : Kind} {o : Boo
 
 theorem Den.gen_move {p c : Nat} {M : List Kind} : ∀ {d : Den}, (OneML.Principal.at_ c d (gen 0 c)).WF M → d.Cs (· < p) → (OneML.Principal.at_ c d (gen 0 c)).subst (ren (toDef 0 c p)) = d.fillIn (gen p c)
   | .sm t, h, h' => by simp only [at_, Den.subst, Den.fillIn] at h ⊢; rw [Principal.gen_move (x := t) (κ := .ty) h h']
-  | .tc t, h, h' => by simp only [at_, Den.subst, Den.fillIn] at h ⊢; rw [Principal.gen_move (x := t) (κ := .ty) h h']
+  | .tc _ t, h, h' => by simp only [at_, Den.subst, Den.fillIn] at h ⊢; rw [Principal.gen_move (x := t) (κ := .ty) h h']
   | .mod _ b, h, h' => by
     have := gen_move (d := b) h.2 h'.2
     simp only [at_, Den.subst, Den.fillIn] at h this ⊢; rw [Principal.gen_move h.1 h'.1, this]
@@ -504,7 +504,7 @@ theorem fills_iff {K K₂ ps ns : List Kind} {us : List Use} {r f : Nat → Ty} 
 open Classical in
 /-- `stable_signature` in the form of `Right`, together with a body type for the most general choice of the unknowns -/
 theorem right_signature {K : List Kind} {s : SigF} {e : ExpF} {Γ : Den} (hK : NoCon K) (hs : s.WF) (hΓ : Γ.WF K) (h₀ : ∃ ns b, Body s e Γ K ns b) :
-    ∃ us news D, (∀ u ∈ us, u.kind ≠ .con) ∧ (∀ κ t, Known.is κ t ∈ us → t.WF K κ) ∧ Right K s e Γ us news D ∧ D.Cs (· < (s.kinds ++ news).length) ∧
+    ∃ us news D, (∀ u ∈ us, u.kind.NC) ∧ (∀ κ t, Known.is κ t ∈ us → t.WF K κ) ∧ Right K s e Γ us news D ∧ D.Cs (· < (s.kinds ++ news).length) ∧
       ∃ r₀, Repl K (us.map Known.kind) r₀ ∧ Body s e (Γ.subst r₀) (us.map Known.kind) news (at_ us.length D (gen 0 us.length)) := by
   obtain ⟨σ, hinj, hlt, hopn, hcs, hσ⟩ := stable_signature hK hs hΓ h₀
   let us := σ.us.map (Use.toKnown K)
@@ -523,7 +523,7 @@ theorem right_signature {K : List Kind} {s : SigF} {e : ExpF} {Γ : Den} (hK : N
   have hr₀ : Repl K cs r₀ := fun i k hi => by
     simp only [r₀]; split
     · next h => refine con_WF ?_; rw [hget _ _ h.choose_spec]; simp [Use.toKnown, Known.kind, hi]
-    · rw [hi]; cases k <;> first | trivial | exact absurd rfl (hK.at hi)
+    · rw [hi]; cases k <;> first | trivial | exact (hK.at hi).elim
   have hf₀ : Fills σ.us r₀ cs s.kinds σ.news (gen 0 c) := by
     refine ⟨fun j i hj => ?_, fun j n κ hj => ?_, fun j hj => by simp [gen, hcu]; omega⟩
     · have hjl := (List.getElem?_eq_some_iff.mp hj).1
@@ -582,7 +582,7 @@ theorem free_signature {K : List Kind} {d : Den} (h : Live K d) : d.WF K → ∃
     have hcK : NoCon (us.map Known.kind) := fun k hk => by obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hk; exact huK u hu
     have hnK := h₁ _ r₀ hcK hr₀ _ _ hbody
     obtain ⟨D, hD⟩ := ih _ r₀ hcK hr₀ _ _ hbody hwb
-    have hno : ∀ i, (s.kinds ++ news).length ≤ i → (genK s.kinds news us)[i]? ≠ some .con := fun i _ h => ((hsK.1.append hnK).append hcK).at h rfl
+    have hno : ∀ i m, (s.kinds ++ news).length ≤ i → (genK s.kinds news us)[i]? ≠ some (.con m) := fun i m _ h => ((hsK.1.append hnK).append hcK).at h
     have hD' := hD.subst (gen_repl s.kinds news us) hwb
     rw [Den.gen_move hwb hcs] at hD'
     have hlen : (genK s.kinds news us).length = (s.kinds ++ news).length + us.length := by simp [genK]; omega
@@ -598,7 +598,7 @@ def SigF.FO : SigF → Prop
   | .base _ => True
   | .large _ _ _ => False
   | .func _ _ _ _ => False
-  | .con _ _ => False
+  | .con _ _ _ => False
   | .val _ _ _ _ => False
 
 /-- No signature in the program has a functor field, a type constructor, a polymorphic value or a large rest, and no field is polymorphic. Functors may return functors, and may be fields of modules. -/
@@ -612,7 +612,7 @@ def ExpF.FO : ExpF → Prop
   | .fn s e => s.FO ∧ e.FO
   | .any s => s.FO
   | .ref e => e.FO
-  | .tcon _ | .extP _ _ _ | .low _ | .anyV _ _ => False
+  | .tcon _ _ | .extP _ _ _ | .low _ | .anyV _ _ => False
   | _ => True
 
 theorem self_FO {s : SigF} {K : List Kind} {Γ p : Den} (hs : s.FO) (h : SelfF s K Γ p) : ∃ t, p = .sm t := by
@@ -629,12 +629,14 @@ theorem self_FO {s : SigF} {K : List Kind} {Γ p : Den} (hs : s.FO) (h : SelfF s
 
 theorem small_FO {s : SigF} (hs : s.FO) : s.isLarge = false := by cases s <;> first | rfl | exact hs.elim
 
-theorem self_NoCon {s : SigF} (hs : s.FO) : NoCon s.kinds := fun k hk h => by
-  subst h
+theorem self_NoCon {s : SigF} (hs : s.FO) : NoCon s.kinds := fun k hk => by
   cases s with
   | base g =>
     obtain ⟨j, hj⟩ := List.getElem?_of_mem hk
-    rcases kinds_cases hj with h | ⟨m, hm, _⟩
+    cases k with
+    | ty | row _ => trivial
+    | con _ =>
+    rcases kinds_cases hj with h | ⟨_, m, hm, _⟩
     · exact sig_not_con h
     · simp [SigF.conKinds] at hm
   | func _ _ _ _ => exact hs.elim
@@ -669,7 +671,7 @@ theorem Live.down {K ms : List Kind} {d : Den} (hK : NoCon (K ++ ms)) (h : Live 
   have hr : Repl (K ++ ms) K (forget K ms) := fun i k hi => by
     unfold forget; split
     · next h => rw [List.getElem?_append_left h] at hi; exact con_WF hi
-    · rw [hi]; cases k <;> first | trivial | exact absurd rfl (hK.at hi)
+    · rw [hi]; cases k <;> first | trivial | exact (hK.at hi).elim
   have := h.subst hK.left hr (hw.weaken ms)
   rwa [Den.subst_id (K := K) (fun i hi => by simp [forget, hi]) hw] at this
 
@@ -690,7 +692,7 @@ theorem Live.look {K : List Kind} {l : String} {F : Den} : ∀ {b : Den}, Live K
       by_cases e : l = l'
       · simp only [Den.look, e, ite_true, Option.some.injEq] at h'; exact h' ▸ hd
       · simp only [Den.look, e, ite_false] at h'; exact Live.look hb h'
-  | .sm _, _, h | .tc _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .tail _, _, h | .bind _ _, _, h => by cases h
+  | .sm _, _, h | .tc _ _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .nil, _, h | .tail _, _, h | .bind _ _, _, h => by cases h
 
 theorem Live.without {K : List Kind} {l : String} : ∀ {b : Den}, Live K b → Live K (b.without l)
   | .field l' d b, h => by
@@ -699,7 +701,7 @@ theorem Live.without {K : List Kind} {l : String} : ∀ {b : Den}, Live K b → 
       by_cases e : l = l'
       · simp only [Den.without, e, ite_true]; exact hb
       · simp only [Den.without, e, ite_false]; exact .field _ hd (Live.without hb)
-  | .sm _, h | .tc _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .tail _, h | .bind _ _, h => h
+  | .sm _, h | .tc _ _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .tail _, h | .bind _ _, h => h
 
 /-- The value of a name: what it stands for is live, or it stands for a value whose types are. -/
 def LiveV (K : List Kind) (d : Den) : Prop :=

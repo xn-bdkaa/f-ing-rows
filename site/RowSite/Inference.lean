@@ -91,7 +91,7 @@ Our copy of the 1ML prototype has its own inference for a larger language. It is
 :::
 
 :::claim "open" "The rest of 1ML"
-Recursive types and sums are not covered. Type constructors are, with one parameter, and so are
+Recursive types and sums are not covered. Type constructors such as `type t a b` are, and so are
 polymorphic values in signatures, such as `id : 'a => a -> a`. Pure functors are written with hidden type constructors (`pure_call`);
 as in most ML systems, this can share types that should be different. A rest
 that is marked may hold all of these; checking the definition of a functor is then still enough for all its calls: `call_ok`. Inference

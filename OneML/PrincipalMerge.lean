@@ -26,7 +26,7 @@ def size : Ty → Nat
   | rcd r => r.size + 1
   | cons _ a r => a.size + r.size + 1
   | app _ a => a.size + 1
-  | lam b => b.size + 1
+  | lam _ b => b.size + 1
   | _ => 1
 
 /-! ## Rows -/
@@ -156,7 +156,7 @@ theorem size_without {l : String} : ∀ {r : Ty}, (r.look l).isSome → (r.witho
 
 /-! ## Well-formed rows -/
 
-theorem WF.mono_row {K : List Kind} {o : Bool} : ∀ {r : Ty} {ls ls' : List String}, r.WF K (.row ls) o → (∀ l ∈ ls', l ∈ ls) → r.WF K (.row ls') o
+theorem WF.mono_row {K : List Kind} {o : Option Nat} : ∀ {r : Ty} {ls ls' : List String}, r.WF K (.row ls) o → (∀ l ∈ ls', l ∈ ls) → r.WF K (.row ls') o
   | .con _, _, _, ⟨ls₀, h, h'⟩, hs => ⟨ls₀, h, fun l hl => h' l (hs l hl)⟩
   | .nil, _, _, _, _ => trivial
   | .cons l a r, ls, ls', ⟨h₁, h₂, h₃, h₄⟩, hs =>
@@ -165,7 +165,7 @@ theorem WF.mono_row {K : List Kind} {o : Bool} : ∀ {r : Ty} {ls ls' : List Str
       · exact List.mem_cons_self
       · exact List.mem_cons_of_mem _ (hs l' h), h₄⟩
 
-theorem look_of_WF {K : List Kind} {o : Bool} {l : String} : ∀ {r : Ty} {ls : List String}, r.WF K (.row ls) o → l ∈ ls → r.look l = none
+theorem look_of_WF {K : List Kind} {o : Option Nat} {l : String} : ∀ {r : Ty} {ls : List String}, r.WF K (.row ls) o → l ∈ ls → r.look l = none
   | .con _, _, _, _ => rfl
   | .nil, _, _, _ => rfl
   | .cons l' a r, ls, ⟨h₁, _, h₃, _⟩, hl => by
@@ -177,7 +177,7 @@ theorem above_insert {l l' : String} {a r : Ty} (h : l < l') (h' : r.Above l) : 
   | cons m c r => by_cases h₁ : l' < m <;> simp [insert, h₁, Above, h] <;> exact h'
   | _ => simpa [insert, Above] using h
 
-theorem WF_insert {K : List Kind} {o : Bool} {l : String} {a : Ty} : ∀ {r : Ty} {ls : List String},
+theorem WF_insert {K : List Kind} {o : Option Nat} {l : String} {a : Ty} : ∀ {r : Ty} {ls : List String},
     l ∉ ls → a.WF K .ty o → r.WF K (.row (l :: ls)) o → (r.insert l a).WF K (.row ls) o
   | .con _, _, h₁, h₂, h₃ => ⟨h₁, h₂, h₃, trivial⟩
   | .nil, _, h₁, h₂, h₃ => ⟨h₁, h₂, h₃, trivial⟩
@@ -193,7 +193,7 @@ theorem WF_insert {K : List Kind} {o : Bool} {l : String} {a : Ty} : ∀ {r : Ty
         · exact h₁ h'
       · intro x hx; simp only [List.mem_cons] at hx ⊢; rcases hx with h | h | h <;> simp [h]
 
-theorem WF_of_insert {K : List Kind} {o : Bool} {l : String} {a : Ty} : ∀ {r : Ty} {ls : List String},
+theorem WF_of_insert {K : List Kind} {o : Option Nat} {l : String} {a : Ty} : ∀ {r : Ty} {ls : List String},
     (r.insert l a).WF K (.row ls) o → l ∉ ls ∧ a.WF K .ty o ∧ r.WF K (.row (l :: ls)) o
   | .cons m c r, ls, h => by
     by_cases h₁ : l < m
@@ -213,9 +213,9 @@ theorem WF_of_insert {K : List Kind} {o : Bool} {l : String} {a : Ty} : ∀ {r :
           · simp only [insert, h₉, ite_true] at h₅; exact slt_trans h₅ h₉
           · simp only [insert, h₉, ite_false] at h₅; exact h₅
         | _ => trivial
-  | .con _, _, h | .nil, _, h | .int, _, h | .bool, _, h | .unk _, _, h | .arr _ _, _, h | .typ _, _, h | .rcd _, _, h | .app _ _, _, h | .lam _, _, h | .bv, _, h => ⟨h.1, h.2.1, h.2.2.1⟩
+  | .con _, _, h | .nil, _, h | .int, _, h | .bool, _, h | .unk _, _, h | .arr _ _, _, h | .typ _, _, h | .rcd _, _, h | .app _ _, _, h | .lam _ _, _, h | .bv _ _, _, h => ⟨h.1, h.2.1, h.2.2.1⟩
 
-theorem lt_of_look {K : List Kind} {o : Bool} {l : String} {a : Ty} : ∀ {r : Ty} {m : String} {ls : List String},
+theorem lt_of_look {K : List Kind} {o : Option Nat} {l : String} {a : Ty} : ∀ {r : Ty} {m : String} {ls : List String},
     r.WF K (.row ls) o → r.Above m → r.look l = some a → m < l
   | .cons m' c r, m, ls, ⟨_, _, h₃, h₄⟩, h, h' => by
     by_cases hl : l = m'
@@ -223,7 +223,7 @@ theorem lt_of_look {K : List Kind} {o : Bool} {l : String} {a : Ty} : ∀ {r : T
     · exact slt_trans h (lt_of_look h₃ h₄ (by simpa [look, hl] using h'))
 
 /-- A well-formed row is put together again from a field and the rest. -/
-theorem insert_look_without {K : List Kind} {o : Bool} {l : String} {a : Ty} : ∀ {r : Ty} {ls : List String},
+theorem insert_look_without {K : List Kind} {o : Option Nat} {l : String} {a : Ty} : ∀ {r : Ty} {ls : List String},
     r.WF K (.row ls) o → r.look l = some a → (r.without [l]).insert l a = r
   | .cons m c r, ls, ⟨h₁, h₂, h₃, h₄⟩, h => by
     by_cases hl : l = m
@@ -240,7 +240,7 @@ theorem insert_look_without {K : List Kind} {o : Bool} {l : String} {a : Ty} : �
       have := insert_look_without h₃ h'
       simp only [without, List.mem_singleton, Ne.symm hl, ite_false, insert, slt_asymm hlt, this]
 
-theorem WF_look {K : List Kind} {o : Bool} {l : String} {a r : Ty} {ls : List String} (h : r.WF K (.row ls) o) (h' : r.look l = some a) :
+theorem WF_look {K : List Kind} {o : Option Nat} {l : String} {a r : Ty} {ls : List String} (h : r.WF K (.row ls) o) (h' : r.look l = some a) :
     l ∉ ls ∧ a.WF K .ty o ∧ (r.without [l]).WF K (.row (l :: ls)) o :=
   WF_of_insert (by rw [insert_look_without h h']; exact h)
 
@@ -272,67 +272,160 @@ theorem below_without {n : Nat} {ls : List String} : ∀ {r : Ty}, r.Below n →
 
 /-! ## Type constructors -/
 
-theorem inst_insert {K : List Kind} {o : Bool} {l : String} {a c : Ty} : ∀ {r : Ty} {ls : List String}, r.WF K (.row ls) o → (r.insert l c).inst a = (r.inst a).insert l (c.inst a)
+theorem inst_insert {K : List Kind} {o : Option Nat} {l : String} {a c : Ty} : ∀ {r : Ty} {ls : List String}, r.WF K (.row ls) o → (r.insert l c).inst a = (r.inst a).insert l (c.inst a)
   | .cons m b r, _, h => by
     by_cases h' : l < m
     · simp [Ty.insert, h', inst]
     · simp only [Ty.insert, h', ite_false, inst]; rw [inst_insert h.2.2.1]
   | .nil, _, _ | .con _, _, _ => rfl
 
-theorem inst_inst (a c : Ty) : ∀ b : Ty, (b.inst c).inst a = b.inst (c.inst a)
-  | .arr b b' => by simp only [inst, inst_inst a c b, inst_inst a c b']
-  | .typ b => by simp only [inst, inst_inst a c b]
-  | .rcd b => by simp only [inst, inst_inst a c b]
-  | .cons _ b b' => by simp only [inst, inst_inst a c b, inst_inst a c b']
-  | .app _ b => by simp only [inst, inst_inst a c b]
-  | .int | .bool | .con _ | .unk _ | .nil | .lam _ | .bv => rfl
+/-- Well-formed arguments have well-formed parts. -/
+theorem nth_WF {K : List Kind} {o : Option Nat} : ∀ {m i : Nat} {a : Ty}, a.WF K .ty o → a.Shape m → (a.nth m i).WF K .ty o
+  | 0, _, a, h, _ => by cases a <;> exact h
+  | _ + 1, 0, .arr _ _, h, _ => h.1
+  | _ + 1, _ + 1, .arr _ b, h, h' => nth_WF (a := b) h.2 h'
 
-/-- A type that does not mention the parameter may be used where it may be mentioned. -/
-theorem WF.relax {K : List Kind} {o : Bool} : ∀ {t : Ty} {k : Kind}, t.WF K k → t.WF K k o
+theorem nth_zero (i : Nat) (a : Ty) : a.nth 0 i = a := by cases a <;> rfl
+
+theorem shape_inst (a : Ty) : ∀ {m : Nat} {c : Ty}, c.Shape m → (c.inst a).Shape m
+  | 0, _, _ => trivial
+  | _ + 1, .arr _ b, h => shape_inst a (c := b) h
+
+theorem nth_inst (a : Ty) : ∀ {m i : Nat} {c : Ty}, c.Shape m → (c.nth m i).inst a = (c.inst a).nth m i
+  | 0, _, _, _ => by rw [nth_zero, nth_zero]
+  | _ + 1, 0, .arr _ _, _ => rfl
+  | _ + 1, _ + 1, .arr _ b, h => nth_inst a (c := b) h
+
+theorem shape_subst (s : Nat → Ty) : ∀ {m : Nat} {c : Ty}, c.Shape m → (c.subst s).Shape m
+  | 0, _, _ => trivial
+  | _ + 1, .arr _ b, h => shape_subst s (c := b) h
+
+theorem nth_subst (s : Nat → Ty) : ∀ {m i : Nat} {c : Ty}, c.Shape m → (c.nth m i).subst s = (c.subst s).nth m i
+  | 0, _, _, _ => by rw [nth_zero, nth_zero]
+  | _ + 1, 0, .arr _ _, _ => rfl
+  | _ + 1, _ + 1, .arr _ b, h => nth_subst s (c := b) h
+
+theorem shape_fillIn (s : Nat → Ty) : ∀ {m : Nat} {c : Ty}, c.Shape m → (c.fillIn s).Shape m
+  | 0, _, _ => trivial
+  | _ + 1, .arr _ b, h => shape_fillIn s (c := b) h
+
+theorem nth_fillIn (s : Nat → Ty) : ∀ {m i : Nat} {c : Ty}, c.Shape m → (c.nth m i).fillIn s = (c.fillIn s).nth m i
+  | 0, _, _, _ => by rw [nth_zero, nth_zero]
+  | _ + 1, 0, .arr _ _, _ => rfl
+  | _ + 1, _ + 1, .arr _ b, h => nth_fillIn s (c := b) h
+
+theorem below_nth {n : Nat} : ∀ {m i : Nat} {a : Ty}, a.Below n → (a.nth m i).Below n
+  | 0, _, _, h => by rw [nth_zero]; exact h
+  | _ + 1, 0, .arr _ _, h => h.1
+  | _ + 1, _ + 1, .arr _ b, h => below_nth (a := b) h.2
+  | _ + 1, _, .int, h | _ + 1, _, .bool, h | _ + 1, _, .con _, h | _ + 1, _, .unk _, h | _ + 1, _, .typ _, h | _ + 1, _, .rcd _, h | _ + 1, _, .nil, h | _ + 1, _, .cons _ _ _, h
+  | _ + 1, _, .app _ _, h | _ + 1, _, .lam _ _, h | _ + 1, _, .bv _ _, h => h
+
+theorem idsFrom_shape (m : Nat) : ∀ (n i : Nat), (idsFrom m i n).Shape n
+  | 0, _ => trivial
+  | n + 1, i => idsFrom_shape m n (i + 1)
+
+theorem ids_shape (m : Nat) : (ids m).Shape m := idsFrom_shape m m 0
+
+theorem idsFrom_WF {K : List Kind} (m : Nat) : ∀ (n i : Nat), i + n = m → (idsFrom m i n).WF K .ty (some m)
+  | 0, _, h => ⟨rfl, by omega⟩
+  | n + 1, i, h => ⟨⟨rfl, by omega⟩, idsFrom_WF m n (i + 1) (by omega)⟩
+
+theorem ids_WF {K : List Kind} (m : Nat) : (ids m).WF K .ty (some m) := idsFrom_WF m m 0 (by omega)
+
+theorem idsFrom_nth (m : Nat) : ∀ (n i j : Nat), j ≤ n → (idsFrom m i n).nth n j = .bv m (i + j)
+  | 0, i, j, h => by obtain rfl : j = 0 := by omega
+                     rfl
+  | _ + 1, _, 0, _ => rfl
+  | n + 1, i, j + 1, h => by have := idsFrom_nth m n (i + 1) j (by omega); rw [show i + (j + 1) = i + 1 + j by omega]; exact this
+
+theorem ids_nth {m i : Nat} (h : i ≤ m) : (ids m).nth m i = .bv m i := by have := idsFrom_nth m m 0 i h; rwa [Nat.zero_add] at this
+
+/-- Arguments are given by their parts. -/
+theorem idsFrom_inst {M : Nat} {a : Ty} : ∀ (n i : Nat) {a' : Ty}, a'.Shape n → (∀ j, j ≤ n → a.nth M (i + j) = a'.nth n j) → (idsFrom M i n).inst a = a'
+  | 0, i, a', _, h => by have := h 0 (Nat.le_refl _); rw [nth_zero] at this; exact this
+  | n + 1, i, .arr b c, hs, h => by
+    show Ty.arr (a.nth M i) ((idsFrom M (i + 1) n).inst a) = _
+    rw [show a.nth M i = b from h 0 (Nat.zero_le _), idsFrom_inst n (i + 1) (a' := c) hs fun j hj => by
+      have := h (j + 1) (by omega); rw [show i + (j + 1) = i + 1 + j by omega] at this; exact this]
+
+theorem ids_inst {m : Nat} {a : Ty} (h : a.Shape m) : (ids m).inst a = a := idsFrom_inst m 0 h fun j _ => by rw [Nat.zero_add]
+
+theorem Takes.lt {K : List Kind} {c : Nat} {a : Ty} : Takes K c a → c < K.length := fun ⟨_, h, _⟩ => (List.getElem?_eq_some_iff.mp h).1
+theorem Takes.imp {K K' : List Kind} {c c' : Nat} {a a' : Ty} (h : Takes K c a) (hc : ∀ m, K[c]? = some (.con m) → K'[c']? = some (.con m)) (ha : ∀ m, a.Shape m → a'.Shape m) : Takes K' c' a' :=
+  Exists.imp (fun m h => ⟨hc m h.1, ha m h.2⟩) h
+
+theorem inst_inst {K : List Kind} {m : Nat} (a : Ty) {c : Ty} (hc : c.Shape m) : ∀ {b : Ty} {k : Kind}, b.WF K k (some m) → (b.inst c).inst a = b.inst (c.inst a)
+  | .arr _ _, .ty, h => by simp only [inst, inst_inst a hc h.1, inst_inst a hc h.2]
+  | .typ b, .ty, h => by simp only [inst, inst_inst a hc (b := b) (k := .ty) h]
+  | .rcd b, .ty, h => by simp only [inst, inst_inst a hc (b := b) (k := .row []) h]
+  | .cons _ _ _, .row _, h => by simp only [inst, inst_inst a hc h.2.1, inst_inst a hc h.2.2.1]
+  | .app _ _, .ty, h => by simp only [inst, inst_inst a hc h.2]
+  | .bv _ _, .ty, h => by obtain ⟨h, _⟩ := h; cases h; exact nth_inst a hc
+  | .int, _, _ | .bool, _, _ | .con _, _, _ | .nil, _, _ | .lam _ _, _, _ => rfl
+
+/-- A type that does not mention the parameters may be used where they may be mentioned. -/
+theorem WF.relax {K : List Kind} {o : Option Nat} : ∀ {t : Ty} {k : Kind}, t.WF K k → t.WF K k o
   | .int, .ty, _ | .bool, .ty, _ | .nil, .row _, _ => trivial
-  | .con _, .ty, h | .con _, .row _, h | .con _, .con, h => h
+  | .con _, .ty, h | .con _, .row _, h | .con _, .con _, h => h
   | .arr _ _, .ty, h => ⟨h.1.relax, h.2.relax⟩
   | .typ a, .ty, h => WF.relax (t := a) (k := .ty) h
   | .rcd a, .ty, h => WF.relax (t := a) (k := .row []) h
   | .cons _ _ _, .row _, ⟨h₁, h₂, h₃, h₄⟩ => ⟨h₁, h₂.relax, h₃.relax, h₄⟩
   | .app _ _, .ty, h => ⟨h.1, h.2.relax⟩
-  | .lam _, .con, h => h
-  | .bv, .ty, h => by cases h
+  | .lam _ _, .con _, h => h
+  | .bv _ _, .ty, h => by cases h.1
 
 theorem inst_closed {K : List Kind} {a : Ty} : ∀ {t : Ty} {k : Kind}, t.WF K k → t.inst a = t
-  | .int, _, _ | .bool, _, _ | .nil, _, _ | .con _, _, _ | .lam _, _, _ => rfl
+  | .int, _, _ | .bool, _, _ | .nil, _, _ | .con _, _, _ | .lam _ _, _, _ => rfl
   | .arr _ _, .ty, h => by simp only [inst, inst_closed h.1, inst_closed h.2]
   | .typ b, .ty, h => by simp only [inst, inst_closed (t := b) (k := .ty) h]
   | .rcd b, .ty, h => by simp only [inst, inst_closed (t := b) (k := .row []) h]
   | .cons _ _ _, .row _, h => by simp only [inst, inst_closed h.2.1, inst_closed h.2.2.1]
   | .app _ _, .ty, h => by simp only [inst, inst_closed h.2]
-  | .bv, .ty, h => by cases h
+  | .bv _ _, .ty, h => by cases h.1
 
-theorem inst_above {K : List Kind} {o : Bool} {a : Ty} {l : String} : ∀ {r : Ty} {ls : List String}, r.WF K (.row ls) o → r.Above l → (r.inst a).Above l
+/-- Putting the parameters for themselves changes nothing. -/
+theorem inst_ids {K : List Kind} {m : Nat} : ∀ {t : Ty} {k : Kind}, t.WF K k (some m) → t.inst (ids m) = t
+  | .int, _, _ | .bool, _, _ | .nil, _, _ | .con _, _, _ | .lam _ _, _, _ => rfl
+  | .arr _ _, .ty, h => by simp only [inst, inst_ids h.1, inst_ids h.2]
+  | .typ b, .ty, h => by simp only [inst, inst_ids (t := b) (k := .ty) h]
+  | .rcd b, .ty, h => by simp only [inst, inst_ids (t := b) (k := .row []) h]
+  | .cons _ _ _, .row _, h => by simp only [inst, inst_ids h.2.1, inst_ids h.2.2.1]
+  | .app _ _, .ty, h => by simp only [inst, inst_ids h.2]
+  | .bv _ _, .ty, h => by obtain ⟨h, h'⟩ := h; cases h; exact ids_nth h'
+
+theorem inst_above {K : List Kind} {o : Option Nat} {a : Ty} {l : String} : ∀ {r : Ty} {ls : List String}, r.WF K (.row ls) o → r.Above l → (r.inst a).Above l
   | .cons _ _ _, _, _, h => h
   | .nil, _, _, _ | .con _, _, _, _ => trivial
 
-theorem inst_WF {K : List Kind} {o : Bool} {a : Ty} (ha : a.WF K .ty o) : ∀ {b : Ty} {k : Kind}, b.WF K k true → (b.inst a).WF K k o
+theorem inst_WF {K : List Kind} {o : Option Nat} {m : Nat} {a : Ty} (ha : a.WF K .ty o) (hs : a.Shape m) : ∀ {b : Ty} {k : Kind}, b.WF K k (some m) → (b.inst a).WF K k o
   | .int, .ty, _ | .bool, .ty, _ | .nil, .row _, _ => trivial
-  | .con _, .ty, h | .con _, .row _, h | .con _, .con, h => h
-  | .arr _ _, .ty, h => ⟨inst_WF ha h.1, inst_WF ha h.2⟩
-  | .typ b, .ty, h => inst_WF ha (b := b) (k := .ty) h
-  | .rcd b, .ty, h => inst_WF ha (b := b) (k := .row []) h
-  | .cons _ _ _, .row _, ⟨h₁, h₂, h₃, h₄⟩ => ⟨h₁, inst_WF ha h₂, inst_WF ha h₃, inst_above h₃ h₄⟩
-  | .app _ _, .ty, h => ⟨h.1, inst_WF ha h.2⟩
-  | .lam _, .con, h => h
-  | .bv, .ty, _ => ha
+  | .con _, .ty, h | .con _, .row _, h | .con _, .con _, h => h
+  | .arr _ _, .ty, h => ⟨inst_WF ha hs h.1, inst_WF ha hs h.2⟩
+  | .typ b, .ty, h => inst_WF ha hs (b := b) (k := .ty) h
+  | .rcd b, .ty, h => inst_WF ha hs (b := b) (k := .row []) h
+  | .cons _ _ _, .row _, ⟨h₁, h₂, h₃, h₄⟩ => ⟨h₁, inst_WF ha hs h₂, inst_WF ha hs h₃, inst_above h₃ h₄⟩
+  | .app _ _, .ty, h => ⟨h.1.imp (fun _ h => h) fun _ => shape_inst a, inst_WF ha hs h.2⟩
+  | .lam _ _, .con _, h => h
+  | .bv _ _, .ty, h => by obtain ⟨h, _⟩ := h; cases h; exact nth_WF ha hs
 
-theorem appTy_WF {K : List Kind} {o : Bool} {h a : Ty} (hh : h.WF K .con) (ha : a.WF K .ty o) : (appTy h a).WF K .ty o := by
+theorem appTy_WF {K : List Kind} {o : Option Nat} {m : Nat} {h a : Ty} (hh : h.WF K (.con m)) (ha : a.WF K .ty o) (hs : a.Shape m) : (appTy h a).WF K .ty o := by
   cases h with
-  | con i => exact ⟨hh, ha⟩
-  | lam b => exact inst_WF ha hh
+  | con i => exact ⟨⟨m, hh, hs⟩, ha⟩
+  | lam m' b => obtain ⟨rfl, hh⟩ := hh; exact inst_WF ha hs hh
   | _ => exact hh.elim
 
-theorem inst_appTy {K : List Kind} {h : Ty} (hh : h.WF K .con) (c a : Ty) : (appTy h c).inst a = appTy h (c.inst a) := by
+theorem body_WF {K : List Kind} {m : Nat} {h : Ty} (hh : h.WF K (.con m)) : (h.body m).WF K .ty (some m) := by
+  cases h with
+  | con i => exact ⟨⟨m, hh, ids_shape m⟩, ids_WF m⟩
+  | lam m' b => obtain ⟨rfl, hh⟩ := hh; exact hh
+  | _ => exact hh.elim
+
+theorem inst_appTy {K : List Kind} {m : Nat} {h c : Ty} (hh : h.WF K (.con m)) (hs : c.Shape m) (a : Ty) : (appTy h c).inst a = appTy h (c.inst a) := by
   cases h with
   | con i => rfl
-  | lam b => exact inst_inst a c b
+  | lam m' b => obtain ⟨rfl, hh⟩ := hh; exact inst_inst a hs hh
   | _ => exact hh.elim
 
 theorem below_inst {n : Nat} {a : Ty} (ha : a.Below n) : ∀ {b : Ty}, b.Below n → (b.inst a).Below n
@@ -341,14 +434,14 @@ theorem below_inst {n : Nat} {a : Ty} (ha : a.Below n) : ∀ {b : Ty}, b.Below n
   | .rcd b, h => below_inst ha (b := b) h
   | .cons _ _ _, h => ⟨below_inst ha h.1, below_inst ha h.2⟩
   | .app _ _, h => ⟨h.1, below_inst ha h.2⟩
-  | .lam _, h => h
+  | .lam _ _, h => h
   | .con _, h => h
-  | .bv, _ => ha
+  | .bv _ _, _ => below_nth ha
   | .int, _ | .bool, _ | .nil, _ | .unk _, _ => trivial
 
 theorem below_appTy {n : Nat} {h a : Ty} (hh : h.Below n) (ha : a.Below n) : (appTy h a).Below n := by
   cases h with
-  | lam b => exact below_inst ha hh
+  | lam _ b => exact below_inst ha hh
   | con c => exact ⟨hh, ha⟩
   | _ => trivial
 
@@ -360,7 +453,7 @@ open Ty
 
 /-- Types without parts. -/
 def Atom : Ty → Prop
-  | .int | .bool | .con _ | .nil | .bv => True
+  | .int | .bool | .con _ | .nil | .bv _ _ => True
   | _ => False
 
 section
@@ -368,7 +461,7 @@ variable {I : Type} [Nonempty I] (L : List String)
 
 def dom : Ty → Ty | .arr a _ => a | t => t
 def cod : Ty → Ty | .arr _ b => b | t => t
-def arg : Ty → Ty | .typ a => a | .rcd r => r | .app _ a => a | .lam b => b | t => t
+def arg : Ty → Ty | .typ a => a | .rcd r => r | .app _ a => a | .lam _ b => b | t => t
 /-- The field `l`, if there is one -/
 def fld (l : String) (r : Ty) : Ty := (r.look l).getD .nil
 
@@ -384,7 +477,7 @@ noncomputable def merge (φ : (I → Ty) → Ty) (f : I → Ty) : Ty :=
   else if _ : ∀ i, ∃ a, f i = .typ a then .typ (merge φ fun i => arg (f i))
   else if _ : ∀ i, ∃ r, f i = .rcd r then .rcd (merge φ fun i => arg (f i))
   else if h : ∃ c, ∀ i, ∃ a, f i = .app c a then .app h.choose (merge φ fun i => arg (f i))
-  else if _ : ∀ i, ∃ b, f i = .lam b then .lam (merge φ fun i => arg (f i))
+  else if h : ∃ m, ∀ i, ∃ b, f i = .lam m b then .lam h.choose (merge φ fun i => arg (f i))
   else if h : ∃ l ∈ L, ∀ i, ((f i).look l).isSome then
     (merge φ fun i => (f i).without [h.choose]).insert h.choose (merge φ fun i => fld h.choose (f i))
   else φ f
@@ -395,14 +488,14 @@ decreasing_by
   · obtain ⟨a, h⟩ := ‹∀ i, ∃ a, f i = .typ a› pick; rw [h]; simp [arg, size]
   · obtain ⟨a, h⟩ := ‹∀ i, ∃ a, f i = .rcd a› pick; rw [h]; simp [arg, size]
   · obtain ⟨a, h⟩ := h.choose_spec pick; rw [h]; simp [arg, size]
-  · obtain ⟨a, h⟩ := ‹∀ i, ∃ a, f i = .lam a› pick; rw [h]; simp [arg, size]
+  · obtain ⟨a, h⟩ := h.choose_spec pick; rw [h]; simp [arg, size]
   · exact size_without (h.choose_spec.2 pick)
   · exact size_look (fld_eq (h.choose_spec.2 pick))
 
 /-- Nothing in common. -/
 def Differ (f : I → Ty) : Prop :=
   (¬ ∃ c, Atom c ∧ ∀ i, f i = c) ∧ (¬ ∀ i, ∃ a b, f i = .arr a b) ∧ (¬ ∀ i, ∃ a, f i = .typ a) ∧ (¬ ∀ i, ∃ r, f i = .rcd r) ∧
-    (¬ ∃ c, ∀ i, ∃ a, f i = .app c a) ∧ (¬ ∀ i, ∃ b, f i = .lam b) ∧ ¬ ∃ l ∈ L, ∀ i, ((f i).look l).isSome
+    (¬ ∃ c, ∀ i, ∃ a, f i = .app c a) ∧ (¬ ∃ m, ∀ i, ∃ b, f i = .lam m b) ∧ ¬ ∃ l ∈ L, ∀ i, ((f i).look l).isSome
 
 variable {L}
 
@@ -428,10 +521,30 @@ theorem merge_app (φ : (I → Ty) → Ty) (c : Nat) (a : I → Ty) : merge L φ
   rw [merge, dite_eq_right (not_atom fun _ => id), dite_eq_right (fun h => by obtain ⟨_, _, h⟩ := h pick; cases h),
     dite_eq_right (fun h => by obtain ⟨_, h⟩ := h pick; cases h), dite_eq_right (fun h => by obtain ⟨_, h⟩ := h pick; cases h), dite_eq_left h, hc]; rfl
 
-theorem merge_lam (φ : (I → Ty) → Ty) (b : I → Ty) : merge L φ (fun i => .lam (b i)) = .lam (merge L φ b) := by
+theorem merge_lam (φ : (I → Ty) → Ty) (m : Nat) (b : I → Ty) : merge L φ (fun i => .lam m (b i)) = .lam m (merge L φ b) := by
+  have h : ∃ m', ∀ i, ∃ b', (fun i => Ty.lam m (b i)) i = .lam m' b' := ⟨m, fun i => ⟨b i, rfl⟩⟩
+  have hc : h.choose = m := by obtain ⟨_, h'⟩ := h.choose_spec pick; injection h' with h' _; exact h'.symm
   rw [merge, dite_eq_right (not_atom fun _ => id), dite_eq_right (fun h => by obtain ⟨_, _, h⟩ := h pick; cases h),
     dite_eq_right (fun h => by obtain ⟨_, h⟩ := h pick; cases h), dite_eq_right (fun h => by obtain ⟨_, h⟩ := h pick; cases h),
-    dite_eq_right (fun h => by obtain ⟨_, h⟩ := h; obtain ⟨_, h⟩ := h pick; cases h), dite_eq_left fun i => ⟨b i, rfl⟩]; rfl
+    dite_eq_right (fun h => by obtain ⟨_, h⟩ := h; obtain ⟨_, h⟩ := h pick; cases h), dite_eq_left h, hc]; rfl
+
+/-- Arguments are overlaid one by one. -/
+theorem shape_merge (φ : (I → Ty) → Ty) : ∀ {m : Nat} {a : I → Ty}, (∀ i, (a i).Shape m) → (merge L φ a).Shape m
+  | 0, _, _ => trivial
+  | m + 1, a, h => by
+    have ha : ∀ i, ∃ b c, a i = .arr b c := fun i => by have := h i; cases hi : a i <;> first | exact ⟨_, _, rfl⟩ | (rw [hi] at this; exact this.elim)
+    rw [show a = fun i => .arr (dom (a i)) (cod (a i)) from funext fun i => by obtain ⟨_, _, h⟩ := ha i; rw [h]; rfl, merge_arr]
+    exact shape_merge φ (m := m) fun i => by obtain ⟨_, _, h'⟩ := ha i; have := h i; rw [h'] at this ⊢; exact this
+
+theorem merge_nth (φ : (I → Ty) → Ty) : ∀ {m j : Nat} {a : I → Ty}, (∀ i, (a i).Shape m) → merge L φ (fun i => (a i).nth m j) = (merge L φ a).nth m j
+  | 0, _, _, _ => by simp only [nth_zero]
+  | m + 1, j, a, h => by
+    have ha : ∀ i, ∃ b c, a i = .arr b c := fun i => by have := h i; cases hi : a i <;> first | exact ⟨_, _, rfl⟩ | (rw [hi] at this; exact this.elim)
+    obtain ⟨b, c, e⟩ : ∃ b c : I → Ty, a = fun i => .arr (b i) (c i) := ⟨fun i => dom (a i), fun i => cod (a i), funext fun i => by obtain ⟨_, _, h⟩ := ha i; simp only [h, dom, cod]⟩
+    subst e; rw [merge_arr]
+    cases j with
+    | zero => rfl
+    | succ j => exact merge_nth φ (m := m) (a := c) h
 
 theorem merge_differ (φ : (I → Ty) → Ty) {f : I → Ty} (h : Differ L f) : merge L φ f = φ f := by
   obtain ⟨h₁, h₂, h₃, h₄, h₆, h₇, h₅⟩ := h
@@ -448,7 +561,7 @@ private theorem merge_some (φ : (I → Ty) → Ty) {f : I → Ty} (h : ∃ l �
     dite_eq_right (fun h' => by obtain ⟨_, _, _, h⟩ := hc pick; obtain ⟨_, h'⟩ := h' pick; rw [h] at h'; cases h'),
     dite_eq_right (fun h' => by obtain ⟨_, _, _, h⟩ := hc pick; obtain ⟨_, h'⟩ := h' pick; rw [h] at h'; cases h'),
     dite_eq_right (fun h' => by obtain ⟨_, _, _, h⟩ := hc pick; obtain ⟨_, h'⟩ := h'; obtain ⟨_, h'⟩ := h' pick; rw [h] at h'; cases h'),
-    dite_eq_right (fun h' => by obtain ⟨_, _, _, h⟩ := hc pick; obtain ⟨_, h'⟩ := h' pick; rw [h] at h'; cases h'), dite_eq_left h]
+    dite_eq_right (fun h' => by obtain ⟨_, _, _, h⟩ := hc pick; obtain ⟨_, h'⟩ := h'; obtain ⟨_, h'⟩ := h' pick; rw [h] at h'; cases h'), dite_eq_left h]
 
 /-- The label may be chosen freely. -/
 theorem merge_look (φ : (I → Ty) → Ty) {l : String} (hl : l ∈ L) : ∀ {f : I → Ty}, (∀ i, ((f i).look l).isSome) →
@@ -486,7 +599,7 @@ theorem merge_insert (φ : (I → Ty) → Ty) {l : String} (hl : l ∈ L) {a r :
 /-- Induction over the parts that a family has in common. -/
 theorem family_induct {P : (I → Ty) → Prop} (atom : ∀ c, Atom c → P fun _ => c) (arr : ∀ a b, P a → P b → P fun i => .arr (a i) (b i))
     (typ : ∀ a, P a → P fun i => .typ (a i)) (rcd : ∀ a, P a → P fun i => .rcd (a i))
-    (app : ∀ c a, P a → P fun i => .app c (a i)) (lam : ∀ b, P b → P fun i => .lam (b i))
+    (app : ∀ c a, P a → P fun i => .app c (a i)) (lam : ∀ m b, P b → P fun i => .lam m (b i))
     (row : ∀ l ∈ L, ∀ f, (∀ i, ((f i).look l).isSome) → P (fun i => fld l (f i)) → P (fun i => (f i).without [l]) → P f)
     (differ : ∀ f, Differ L f → P f) : ∀ f, P f := by
   suffices H : ∀ n, ∀ f : I → Ty, (f pick).size ≤ n → P f from fun f => H _ f (Nat.le_refl _)
@@ -510,9 +623,10 @@ theorem family_induct {P : (I → Ty) → Prop} (atom : ∀ c, Atom c → P fun 
     · obtain ⟨c, h₆⟩ := h₆
       have e : f = fun i => .app c (arg (f i)) := funext fun i => by obtain ⟨a, h⟩ := h₆ i; rw [h]; rfl
       rw [e] at hs ⊢; simp only [size] at hs; exact app _ _ (ih _ (by omega))
-    by_cases h₇ : ∀ i, ∃ b, f i = .lam b
-    · have e : f = fun i => .lam (arg (f i)) := funext fun i => by obtain ⟨a, h⟩ := h₇ i; rw [h]; rfl
-      rw [e] at hs ⊢; simp only [size] at hs; exact lam _ (ih _ (by omega))
+    by_cases h₇ : ∃ m, ∀ i, ∃ b, f i = .lam m b
+    · obtain ⟨m, h₇⟩ := h₇
+      have e : f = fun i => .lam m (arg (f i)) := funext fun i => by obtain ⟨a, h⟩ := h₇ i; rw [h]; rfl
+      rw [e] at hs ⊢; simp only [size] at hs; exact lam _ _ (ih _ (by omega))
     by_cases h₅ : ∃ l ∈ L, ∀ i, ((f i).look l).isSome
     · obtain ⟨l, hl, h⟩ := h₅
       have s₁ := size_look (fld_eq (h pick)); have s₂ := size_without (h pick)

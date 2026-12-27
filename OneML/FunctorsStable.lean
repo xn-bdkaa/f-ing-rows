@@ -47,13 +47,13 @@ theorem nodup_same {α : Type} (l : List α) : ∃ l' : List α, l'.Nodup ∧ �
     · exact ⟨a :: l', List.nodup_cons.mpr ⟨fun h => ha ((h' a).mp h), h⟩, fun b => by simp [h']⟩
 
 /-- No constant is a type constructor. -/
-def NoCon (K : List Kind) : Prop := ∀ k ∈ K, k ≠ .con
+def NoCon (K : List Kind) : Prop := ∀ k ∈ K, k.NC
 
-theorem NoCon.at {K : List Kind} (h : NoCon K) {j : Nat} {k : Kind} (hj : K[j]? = some k) : k ≠ .con := h k (List.mem_of_getElem? hj)
+theorem NoCon.at {K : List Kind} (h : NoCon K) {j : Nat} {k : Kind} (hj : K[j]? = some k) : k.NC := h k (List.mem_of_getElem? hj)
 
-theorem Ty.WF.good {K : List Kind} {t : Ty} {k : Kind} (hk : k ≠ .con) (h : t.WF K k) : t.Good := by
+theorem Ty.WF.good {K : List Kind} {t : Ty} {k : Kind} (hk : k.NC) (h : t.WF K k) : t.Good := by
   cases t with
-  | lam b => cases k <;> first | exact absurd rfl hk | exact h.elim
+  | lam _ b => cases k <;> first | exact hk.elim | exact h.elim
   | _ => trivial
 
 theorem Choice.repl {S ms : List Kind} (t : Choice S ms) : Repl ms S t.1 := fun i k h => (t.2 i k h).1
@@ -64,28 +64,28 @@ section
 variable {I : Type} [Nonempty I] {L : List String} {K : List Kind}
 
 /-- A family of all replacements overlays to the constant's answer. -/
-theorem merge_repl (hK : NoCon K) {φ : (I → Ty) → Ty} {r : I → Choice [] K} (hr : ∀ c, ∃ i, r i = c) {s : Nat → Ty} (hφ : ∀ j, j < K.length → φ (fun i => (r i).1 j) = s j) : ∀ {x : Ty} {k : Kind} {o : Bool}, x.WF K k o → x.LabIn L →
+theorem merge_repl (hK : NoCon K) {φ : (I → Ty) → Ty} {r : I → Choice [] K} (hr : ∀ c, ∃ i, r i = c) {s : Nat → Ty} (hφ : ∀ j, j < K.length → φ (fun i => (r i).1 j) = s j) : ∀ {x : Ty} {k : Kind} {o : Option Nat}, x.WF K k o → x.LabIn L →
     merge L φ (fun i => x.subst (r i).1) = x.subst s
-  | .int, _, _, _, _ | .bool, _, _, _, _ | .nil, _, _, _, _ | .bv, _, _, _, _ => merge_atom _ trivial
-  | .lam a, .con, _, h, hl => by simp only [Ty.subst, merge_lam]; rw [merge_repl (x := a) hK hr hφ h hl]
-  | .app _ _, .ty, _, h, _ => absurd rfl (hK.at h.1)
+  | .int, _, _, _, _ | .bool, _, _, _, _ | .nil, _, _, _, _ | .bv _ _, _, _, _, _ => merge_atom _ trivial
+  | .lam _ a, .con _, _, h, hl => by simp only [Ty.subst, merge_lam]; rw [merge_repl (x := a) hK hr hφ h.2 hl]
+  | .app _ _, .ty, _, h, _ => (hK.at h.1.choose_spec.1).elim
   | .con j, k, o, h, _ => by
     have hj : j < K.length := by
       cases k with
-      | ty | con => exact (List.getElem?_eq_some_iff.mp h).1
+      | ty | con _ => exact (List.getElem?_eq_some_iff.mp h).1
       | row _ => obtain ⟨_, h, _⟩ := h; exact (List.getElem?_eq_some_iff.mp h).1
-    have hw : (Ty.con j).WF ([] ++ K) k true := by cases k <;> exact h
-    have hkc : k ≠ .con := by rintro rfl; exact absurd rfl (hK.at h)
+    have hw : (Ty.con j).WF ([] ++ K) k := by cases k <;> exact h
+    have hkc : k.NC := by cases k <;> first | trivial | exact (hK.at h).elim
     show merge L φ (fun i => (r i).1 j) = s j
     rw [merge_differ, hφ j hj]
     have hd : Differ L fun c : Choice [] K => c.1 j := by
-      have := Cand.differ (S := []) (ms := K) (L := []) (L' := L) (N := []) (x := .con j) ⟨⟨j, hj, by simp [IsVar]⟩, ⟨k, hkc, hw⟩, trivial, rfl⟩
+      have := Cand.differ (S := []) (ms := K) (L := []) (L' := L) (N := []) (x := .con j) ⟨⟨j, hj, by simp [IsVar]⟩, ⟨k, _, hkc, hw⟩, trivial, rfl⟩
       simpa [Ty.subst, apply] using this
     obtain ⟨h₁, h₂, h₃, h₄, h₆, h₇, h₅⟩ := hd
     have all : ∀ {P : Ty → Prop}, (∀ i, P ((r i).1 j)) → ∀ c : Choice [] K, P (c.1 j) := fun h c => by obtain ⟨i, rfl⟩ := hr c; exact h i
     exact ⟨fun ⟨c, hc, h⟩ => h₁ ⟨c, hc, all (P := (· = c)) h⟩, fun h => h₂ (all (P := fun t => ∃ a b, t = .arr a b) h), fun h => h₃ (all (P := fun t => ∃ a, t = .typ a) h),
       fun h => h₄ (all (P := fun t => ∃ a, t = .rcd a) h),
-      fun ⟨c, h⟩ => h₆ ⟨c, all (P := fun t => ∃ a, t = .app c a) h⟩, fun h => h₇ (all (P := fun t => ∃ a, t = .lam a) h), fun ⟨l, hl, h⟩ => h₅ ⟨l, hl, all (P := fun t => (t.look l).isSome) h⟩⟩
+      fun ⟨c, h⟩ => h₆ ⟨c, all (P := fun t => ∃ a, t = .app c a) h⟩, fun ⟨m, h⟩ => h₇ ⟨m, all (P := fun t => ∃ a, t = .lam m a) h⟩, fun ⟨l, hl, h⟩ => h₅ ⟨l, hl, all (P := fun t => (t.look l).isSome) h⟩⟩
   | .arr _ _, .ty, _, h, hl => by simp only [Ty.subst, merge_arr]; rw [merge_repl hK hr hφ h.1 hl.1, merge_repl hK hr hφ h.2 hl.2]
   | .typ a, .ty, _, h, hl => by simp only [Ty.subst, merge_typ]; rw [merge_repl (x := a) hK hr hφ h hl]
   | .rcd a, .ty, _, h, hl => by simp only [Ty.subst, merge_rcd]; rw [merge_repl (x := a) hK hr hφ h hl]
@@ -93,17 +93,17 @@ theorem merge_repl (hK : NoCon K) {φ : (I → Ty) → Ty} {r : I → Choice [] 
     simp only [Ty.subst]
     rw [merge_insert _ hl.1 fun i => look_of_WF (Ty.subst_WF (r i).repl h.2.2.1) List.mem_cons_self, merge_repl hK hr hφ h.2.1 hl.2.1, merge_repl hK hr hφ h.2.2.1 hl.2.2]
 
-theorem repl_uni (hK : NoCon K) {r : I → Choice [] K} : ∀ {x : Ty} {k : Kind}, k.In L → x.WF K k true → x.LabIn L → Uni L [] (fun i => x.subst (r i).1) k
+theorem repl_uni (hK : NoCon K) {r : I → Choice [] K} {o : Option Nat} : ∀ {x : Ty} {k : Kind}, k.In L → x.WF K k o → x.LabIn L → Uni L [] o (fun i => x.subst (r i).1) k
   | .int, .ty, hk, h, _ => .atom _ _ trivial hk h
   | .bool, .ty, hk, h, _ => .atom _ _ trivial hk h
-  | .bv, .ty, hk, h, _ => .atom _ _ trivial hk h
+  | .bv _ _, .ty, hk, h, _ => .atom _ _ trivial hk h
   | .nil, .row _, hk, h, _ => .atom _ _ trivial hk h
   | .con c, .ty, hk, h, _ => Uni.closed _ _ hk fun i => (r i).repl c _ h
-  | .con c, .row _, hk, h, _ => Uni.closed _ _ hk fun i => Ty.subst_WF (t := .con c) (r i).repl (o := false) h
+  | .con c, .row _, hk, h, _ => Uni.closed _ _ hk fun i => Ty.subst_WF (t := .con c) (r i).repl (o := none) h
   | .arr _ _, .ty, _, h, hl => .arr _ _ (repl_uni hK trivial h.1 hl.1) (repl_uni hK trivial h.2 hl.2)
   | .typ a, .ty, _, h, hl => .typ _ (repl_uni hK (x := a) (k := .ty) trivial h hl)
   | .rcd a, .ty, _, h, hl => .rcd _ (repl_uni hK (x := a) (k := .row []) (by simp [Kind.In]) h hl)
-  | .app _ _, .ty, _, h, _ => absurd rfl (hK.at h.1)
+  | .app _ _, .ty, _, h, _ => (hK.at h.1.choose_spec.1).elim
   | .cons l a x, .row ls, hk, h, hl =>
     .row l (fun i => x.subst (r i).1) (fun i => a.subst (r i).1) ls hl.1 h.1 (repl_uni hK (in_cons hl.1 hk) h.2.2.1 hl.2.2) (repl_uni hK trivial h.2.1 hl.2.1)
 
@@ -112,8 +112,8 @@ theorem over_repl (hK : NoCon K) {φ : (I → Ty) → Ty} {r : I → Choice [] K
   | .sm t, h, hl => by
     have := Over.sm (L := L) (φ := φ) (fun i => t.subst (r i).1) (f := fun i => (Den.sm t).subst (r i).1) fun _ => rfl
     rwa [merge_repl hK hr hφ (k := .ty) (x := t) h hl] at this
-  | .tc t, h, hl => by
-    have := Over.tc (L := L) (φ := φ) (fun i => t.subst (r i).1) [] (f := fun i => (Den.tc t).subst (r i).1) (fun _ => rfl) (repl_uni hK trivial h hl)
+  | .tc m t, h, hl => by
+    have := Over.tc (L := L) (φ := φ) m (fun i => t.subst (r i).1) [] (f := fun i => (Den.tc m t).subst (r i).1) (fun _ => rfl) (repl_uni hK trivial h hl)
     rwa [merge_repl hK hr hφ (x := t) (k := .ty) h hl] at this
   | .mod x b, h, hl => by
     have := Over.mod (L := L) (φ := φ) (fun i => x.subst (r i).1) _ (f := fun i => (Den.mod x b).subst (r i).1) (fun _ => rfl) (over_repl hK hr hφ h.2 hl.2)
@@ -126,23 +126,23 @@ theorem over_repl (hK : NoCon K) {φ : (I → Ty) → Ty} {r : I → Choice [] K
   | .field l _ _, h, hl => .field l _ _ hl.1 (fun _ => rfl) (over_repl hK hr hφ h.2.1 hl.2.1) (over_repl hK hr hφ h.2.2 hl.2.2)
 
 /-- What is well-kinded for all replacements of a constant is so for the constant's kind. -/
-theorem repl_kind {N : List Kind} {j : Nat} {k₀ κ : Kind} (hc : k₀ ≠ .con) (hκ : κ ≠ .con) (hj : K[j]? = some k₀) (h : ∀ c : Choice [] K, (c.1 j).WF N κ)
+theorem repl_kind {N : List Kind} {j : Nat} {k₀ κ : Kind} (hc : k₀.NC) (hκ : κ.NC) (hj : K[j]? = some k₀) (h : ∀ c : Choice [] K, (c.1 j).WF N κ)
     {t : Ty} {K₂ : List Kind} (ht : t.WF K₂ k₀) : t.WF K₂ κ := by
   have use : ∀ a : Ty, a.WF [] k₀ → a.WF N κ := fun a ha => by
     have := h ⟨choose1 K j a, choose1_ok fun k' h' => by rw [hj] at h'; cases h'; exact ⟨ha, ha.good hc⟩⟩
     simpa [choose1] using this
   cases k₀ with
-  | con => exact absurd rfl hc
+  | con => exact hc.elim
   | ty =>
     cases κ with
     | ty => exact ht
     | row ls => exact (use .int trivial).elim
-    | con => exact absurd rfl hκ
+    | con => exact hκ.elim
   | row ls₀ =>
     cases κ with
     | ty => exact (use .nil trivial).elim
     | row ls => exact ht.mono_row fun l hl => Classical.byContradiction fun hn => (use (.cons l .int .nil) ⟨hn, trivial, trivial, trivial⟩).1 hl
-    | con => exact absurd rfl hκ
+    | con => exact hκ.elim
 
 end
 
@@ -151,7 +151,7 @@ open Classical in
 constructor: if `t` becomes `λa. int`, then `t int` and `t bool` become equal, and the body may get types that it did not have. -/
 theorem stable_signature {s : SigF} {e : ExpF} {Γ : Den} {K : List Kind} (hK : NoCon K) (hs : s.WF) (hΓ : Γ.WF K) (h₀ : ∃ ns b, Body s e Γ K ns b) :
     ∃ σ : StSig, (∀ j j' i : Nat, σ.us[j]? = some (Use.known i) → σ.us[j']? = some (Use.known i) → j = j') ∧ (∀ j i : Nat, σ.us[j]? = some (Use.known i) → i < K.length) ∧
-      (∀ n κ, Use.opn n κ ∈ σ.us → κ ≠ .con) ∧
+      (∀ n κ, Use.opn n κ ∈ σ.us → κ.NC) ∧
       σ.res.Cs (· < (s.kinds ++ σ.news).length) ∧
       ∀ (K₂ : List Kind) (r : Nat → Ty), Repl K K₂ r → ∀ ns b, Body s e (Γ.subst r) K₂ ns b ↔ σ.Inst r K₂ s.kinds ns b := by
   obtain ⟨ns₀, b₀, p₀₀, hself₀, hty₀⟩ := h₀
@@ -191,11 +191,14 @@ theorem stable_signature {s : SigF} {e : ExpF} {Γ : Den} {K : List Kind} (hK : 
     · exact ⟨(0, .ty), fun h => absurd h hg⟩
   let q : (I → Ty) → Nat × Kind := fun g => (hc g).choose
   have hq := fun g => (hc g).choose_spec
-  have hqc : ∀ g ∈ F, (q g).2 ≠ .con := fun g hg h => by
+  have hqc : ∀ g ∈ F, (q g).2.NC := fun g hg => by
     obtain ⟨k, hk, hw⟩ := hF g hg
-    have := (hq g hg).2.2 k hk hw [.con] (.con 0) (by rw [show (hc g).choose.2 = _ from h]; rfl)
+    cases h : (q g).2 with
+    | ty | row _ => trivial
+    | con m =>
+    have := (hq g hg).2.2 k hk hw [.con m] (.con 0) (by rw [show (hc g).choose.2 = _ from h]; rfl)
     cases k with
-    | con => exact hk.elim
+    | con _ => exact hk.elim
     | ty => cases this
     | row _ => obtain ⟨_, h, _⟩ := this; simp at h
   have hj : ∀ g : I → Ty, ∃ j, g ∈ F → F[j]? = some g := fun g => by
@@ -212,7 +215,7 @@ theorem stable_signature {s : SigF} {e : ExpF} {Γ : Den} {K : List Kind} (hK : 
   let var : Nat → I → Ty := fun j i => (rr i).1 j
   have var_inj : ∀ {j j'}, j < K.length → j' < K.length → var j = var j' → j = j' := fun {j j'} hj hj' h => by
     have cand : ∀ {x}, x < K.length → Cand [] [] (fun c : Choice [] K => c.1 x) (.con x) := fun {x} hx => by
-      refine ⟨⟨x, hx, by simp [IsVar]⟩, ⟨_, hK.at (List.getElem?_eq_getElem hx), (con_WF (List.getElem?_eq_getElem hx)).relax⟩, trivial, ?_⟩
+      refine ⟨⟨x, hx, by simp [IsVar]⟩, ⟨_, none, hK.at (List.getElem?_eq_getElem hx), con_WF (List.getElem?_eq_getElem hx)⟩, trivial, ?_⟩
       funext c; simp [Ty.subst, apply]
     have e : (fun c : Choice [] K => c.1 j) = fun c => c.1 j' := funext fun c => by
       obtain ⟨i, hi⟩ := hall c; have := congrFun h i; simp only [var, rr, hi] at this; exact this
@@ -378,7 +381,7 @@ theorem stable_signature {s : SigF} {e : ExpF} {Γ : Den} {K : List Kind} (hK : 
       rw [vr_var hj']; exact hfk _ _ (by rw [List.getElem?_map, (hj _).choose_spec hg]; exact congrArg some (use_var hj'))
     have hf' : ∀ {g}, g ∈ F → ¬ P g → (f (hj g).choose).WF (K₂ ++ s.kinds ++ ns) (q g).2 ∧ (f (hj g).choose).Below (K₂.length + (q g).1) := fun {g} hg hP =>
       hf _ _ _ (by rw [List.getElem?_map, (hj g).choose_spec hg]; show some (use g) = _; simp only [use]; rw [dite_eq_right hP])
-    have hvr : ∀ {g κ}, κ ≠ .con → P g → ∀ {M : List Kind}, (∀ i, (g i).WF M κ) → (vr g).WF K₂ κ := fun {g κ} hκ hP {M} h => by
+    have hvr : ∀ {g κ}, κ.NC → P g → ∀ {M : List Kind}, (∀ i, (g i).WF M κ) → (vr g).WF K₂ κ := fun {g κ} hκ hP {M} h => by
       obtain ⟨j, hj', rfl⟩ := hP
       obtain ⟨k₀, hk₀⟩ : ∃ k, K[j]? = some k := ⟨_, List.getElem?_eq_getElem hj'⟩
       rw [vr_var hj']
@@ -387,7 +390,7 @@ theorem stable_signature {s : SigF} {e : ExpF} {Γ : Den} {K : List Kind} (hK : 
     have hwfφ : ∀ (g : I → Ty) κ, κ.In L → (∀ i, (g i).WF (K₂ ++ s.kinds ++ ns) κ) → (φ g).WF (K₂ ++ s.kinds ++ ns) κ := fun g κ hκ h => by
       show (ite _ _ _ : Ty).WF _ _
       split
-      · next hP => exact ((hvr (hκ.ne) hP h).weaken _).weaken _
+      · next hP => exact ((hvr (hκ.nc) hP h).weaken _).weaken _
       · next hP =>
         split
         · next hg =>
@@ -463,14 +466,14 @@ theorem stable_signature {s : SigF} {e : ExpF} {Γ : Den} {K : List Kind} (hK : 
     have hψ₀ : ∀ (g : I → Ty) κ, κ.In L → (∀ i, (g i).WF N κ) → (ψ g).WF (N ++ K₂) κ := fun g κ hκ h => by
       show (ite _ _ _ : Ty).WF _ _
       split
-      · next hP => exact Ty.subst_WF hRd (((hvr hκ.ne hP h).weaken _).weaken _)
+      · next hP => exact Ty.subst_WF hRd (((hvr hκ.nc hP h).weaken _).weaken _)
       · next hP =>
         split
         · next hg => exact Ty.subst_WF hRd ((hq g hg).2.2 κ hκ h _ _ (hf' hg hP).1)
         · exact (h pick).weaken _
-    have happ : ∀ c : Nat, N[c]? = some .con → (N ++ K₂)[c]? = some .con := fun c hc => by
+    have happ : ∀ c m : Nat, N[c]? = some (.con m) → (N ++ K₂)[c]? = some (.con m) := fun c _ hc => by
       rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hc).1]; exact hc
-    have hψw : ∀ (g : I → Ty) κ, Uni L N g κ → (merge L ψ g).WF (N ++ K₂) κ true := fun g κ h =>
+    have hψw : ∀ (o : Option Nat) (g : I → Ty) κ, Uni L N o g κ → (merge L ψ g).WF (N ++ K₂) κ o := fun o g κ h =>
       merge_uni₂ (K := N) hψ₀ (fun c κ _ _ h => h.weaken _) happ h
     have hover := hψ.ren hinv (fun i k hi => hRc i k (by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hi).1]; exact hi)) hφψ hψw hw
     have hres : (D.fillIn s₂).subst (ren (toCall 0 m w)) = (D.subst (ren (toCall 0 m w))).fillIn f := by

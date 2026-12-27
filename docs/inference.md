@@ -228,10 +228,10 @@ the other fields. A module that matches a signature is in the meaning of the sig
 * *The prototype* (`1ml/`) has its own inference, for a larger language; it is tested, not verified.
 * *A smaller language than 1ML.* The parameter of a functor is a module, not another functor directly (wrap it in a module). An unannotated parameter cannot be, or
   contain, a functor (as in 1ML). Abstract types of a signature are declared at its top,
-  not in nested signatures. Type constructors are covered with one parameter (`type t a`, as hidden fields of signatures; see [`inference-parity.md`](inference-parity.md)).
+  not in nested signatures. Type constructors are covered (`type t a b`, as hidden fields of signatures; see [`inference-parity.md`](inference-parity.md)).
   Polymorphic values in signatures (`id : 'a => a -> a`) are covered. A rest holds small types, unless it is marked: then it
   may also hold polymorphic values, type constructors and functors (`call_ok`, `OneML/FunctorsLarge.lean`).
-  Pure functors are written with hidden type constructors (`OneML/Pure.lean`), for one type of the argument at a time. No recursive types or sums.
+  Pure functors are written with hidden type constructors (`OneML/Pure.lean`). No recursive types or sums.
 * *Rule C* is assumed: names are resolved before typing.
 
 ## Literature check (2026-12-26)

@@ -20,29 +20,30 @@ abbrev Unks := Nat → List Kind × Kind
 def Kind.Le : Kind → Kind → Prop
   | .ty, .ty => True
   | .row ls, .row ls' => ∀ l ∈ ls, l ∈ ls'
-  | .con, .con => True
+  | .con m, .con m' => m = m'
   | _, _ => False
 
 theorem WF.le {K : List Kind} {t : Ty} : ∀ {κ κ' : Kind}, κ.Le κ' → t.WF K κ' → t.WF K κ
-  | .ty, .ty, _, h | .con, .con, _, h => h
+  | .ty, .ty, _, h => h
+  | .con _, .con _, h', h => by cases h'; exact h
   | .row _, .row _, h', h => h.mono_row h'
 
 /-- Well-kinded types with unknowns. The order of fields does not matter. -/
-def PWF (U : Unks) (K : List Kind) (t : Ty) (κ : Kind) (o : Bool := false) : Prop :=
+def PWF (U : Unks) (K : List Kind) (t : Ty) (κ : Kind) (o : Option Nat := none) : Prop :=
   match t, κ with
   | .int, .ty | .bool, .ty => True
   | .con i, .ty => K[i]? = some .ty
   | .con i, .row ls => ∃ ls', K[i]? = some (.row ls') ∧ ∀ l ∈ ls, l ∈ ls'
-  | .con i, .con => K[i]? = some .con
+  | .con i, .con m => K[i]? = some (.con m)
   | .unk i, κ => (U i).1 <+: K ∧ κ.Le (U i).2
   | .arr a b, .ty => PWF U K a .ty o ∧ PWF U K b .ty o
   | .typ a, .ty => PWF U K a .ty o
   | .rcd r, .ty => PWF U K r (.row []) o
   | .nil, .row _ => True
   | .cons l a r, .row ls => l ∉ ls ∧ PWF U K a .ty o ∧ PWF U K r (.row (l :: ls)) o
-  | .app c a, .ty => K[c]? = some .con ∧ PWF U K a .ty o
-  | .lam b, .con => PWF U K b .ty true
-  | .bv, .ty => o = true
+  | .app c a, .ty => Takes K c a ∧ PWF U K a .ty o
+  | .lam m b, .con m' => m = m' ∧ PWF U K b .ty (some m)
+  | .bv m i, .ty => o = some m ∧ i ≤ m
   | _, _ => False
 
 /-- A solution gives each unknown a type in its scope, of its kind. -/
@@ -57,72 +58,73 @@ structure Eqn where
 structure Eqn.OK (U : Unks) (e : Eqn) : Prop where
   l : PWF U e.scope e.lhs e.kind
   r : PWF U e.scope e.rhs e.kind
-  ne : e.kind ≠ .con
+  ne : e.kind.NC
 def Eqn.Holds (θ : Nat → Ty) (e : Eqn) : Prop := e.lhs.fillIn θ = e.rhs.fillIn θ
 def Eqn.fill (S : Nat → Ty) (e : Eqn) : Eqn := { e with lhs := e.lhs.fillIn S, rhs := e.rhs.fillIn S }
 
 /-! ## Kinding -/
 
-theorem WF_prefix {K K' : List Kind} (h : K <+: K') {t : Ty} {κ : Kind} {o : Bool} (h' : t.WF K κ o) : t.WF K' κ o := by
+theorem WF_prefix {K K' : List Kind} (h : K <+: K') {t : Ty} {κ : Kind} {o : Option Nat} (h' : t.WF K κ o) : t.WF K' κ o := by
   obtain ⟨ms, rfl⟩ := h; exact h'.weaken ms
 
 theorem get_prefix {K K' : List Kind} (h : K <+: K') {i : Nat} {κ : Kind} (h' : K[i]? = some κ) : K'[i]? = some κ := by
   obtain ⟨ms, rfl⟩ := h; rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp h').1]; exact h'
 
-theorem fillIn_WF {U : Unks} {K : List Kind} {θ : Nat → Ty} (hθ : Sol U θ) : ∀ {t : Ty} {κ : Kind} {o : Bool}, PWF U K t κ o → (t.fillIn θ).WF K κ o
+theorem fillIn_WF {U : Unks} {K : List Kind} {θ : Nat → Ty} (hθ : Sol U θ) : ∀ {t : Ty} {κ : Kind} {o : Option Nat}, PWF U K t κ o → (t.fillIn θ).WF K κ o
   | .int, .ty, _, _ | .bool, .ty, _, _ | .nil, .row _, _, _ => trivial
-  | .con _, .ty, _, h | .con _, .con, _, h => h
+  | .con _, .ty, _, h | .con _, .con _, _, h => h
   | .con _, .row _, _, h => h
   | .unk i, κ, _, h => (WF_prefix h.1 (WF.le h.2 (hθ i))).relax
   | .arr _ _, .ty, _, h => ⟨fillIn_WF hθ h.1, fillIn_WF hθ h.2⟩
   | .typ a, .ty, _, h => fillIn_WF (t := a) (κ := .ty) hθ h
   | .rcd a, .ty, _, h => fillIn_WF (t := a) (κ := .row []) hθ h
   | .cons _ _ _, .row _, _, h => WF_insert h.1 (fillIn_WF hθ h.2.1) (fillIn_WF hθ h.2.2)
-  | .app _ _, .ty, _, h => ⟨h.1, fillIn_WF hθ h.2⟩
-  | .lam b, .con, _, h => fillIn_WF (t := b) (κ := .ty) hθ h
-  | .bv, .ty, _, h => h
+  | .app _ _, .ty, _, h => ⟨h.1.imp (fun _ h => h) fun _ => shape_fillIn _, fillIn_WF hθ h.2⟩
+  | .lam _ b, .con _, _, h => ⟨h.1, fillIn_WF (t := b) (κ := .ty) hθ h.2⟩
+  | .bv _ _, .ty, _, h => h
 
-theorem PWF.relax {U : Unks} {K : List Kind} {o : Bool} : ∀ {t : Ty} {κ : Kind}, PWF U K t κ → PWF U K t κ o
+theorem PWF.relax {U : Unks} {K : List Kind} {o : Option Nat} : ∀ {t : Ty} {κ : Kind}, PWF U K t κ → PWF U K t κ o
   | .int, .ty, _ | .bool, .ty, _ | .nil, .row _, _ => trivial
-  | .con _, .ty, h | .con _, .row _, h | .con _, .con, h | .unk _, .ty, h | .unk _, .row _, h | .unk _, .con, h => h
+  | .con _, .ty, h | .con _, .row _, h | .con _, .con _, h | .unk _, .ty, h | .unk _, .row _, h | .unk _, .con _, h => h
   | .arr _ _, .ty, h => ⟨h.1.relax, h.2.relax⟩
   | .typ a, .ty, h => PWF.relax (t := a) (κ := .ty) h
   | .rcd a, .ty, h => PWF.relax (t := a) (κ := .row []) h
   | .cons _ _ _, .row _, h => ⟨h.1, h.2.1.relax, h.2.2.relax⟩
   | .app _ _, .ty, h => ⟨h.1, h.2.relax⟩
-  | .lam _, .con, h => h
-  | .bv, .ty, h => by cases h
+  | .lam _ _, .con _, h => h
+  | .bv _ _, .ty, h => by cases h.1
 
-theorem PWF.mono_row {U : Unks} {K : List Kind} {o : Bool} : ∀ {r : Ty} {ls ls' : List String}, PWF U K r (.row ls) o → (∀ l ∈ ls', l ∈ ls) → PWF U K r (.row ls') o
+theorem PWF.mono_row {U : Unks} {K : List Kind} {o : Option Nat} : ∀ {r : Ty} {ls ls' : List String}, PWF U K r (.row ls) o → (∀ l ∈ ls', l ∈ ls) → PWF U K r (.row ls') o
   | .con _, _, _, ⟨ls₀, h, h'⟩, hs => ⟨ls₀, h, fun l hl => h' l (hs l hl)⟩
   | .nil, _, _, _, _ => trivial
   | .unk i, _, _, ⟨h, h'⟩, hs => ⟨h, by
       cases hk : (U i).2 with
-      | ty | con => rw [hk] at h'; exact h'.elim
+      | ty | con _ => rw [hk] at h'; exact h'.elim
       | row ls₀ => rw [hk] at h'; exact fun l hl => h' l (hs l hl)⟩
   | .cons l a r, ls, ls', ⟨h₁, h₂, h₃⟩, hs => ⟨fun h => h₁ (hs l h), h₂, h₃.mono_row fun l' h => by
       rcases List.mem_cons.mp h with rfl | h
       · exact List.mem_cons_self
       · exact List.mem_cons_of_mem _ (hs l' h)⟩
 
-theorem PWF.le {U : Unks} {K : List Kind} {t : Ty} {o : Bool} : ∀ {κ κ' : Kind}, κ.Le κ' → PWF U K t κ' o → PWF U K t κ o
-  | .ty, .ty, _, h | .con, .con, _, h => h
+theorem PWF.le {U : Unks} {K : List Kind} {t : Ty} {o : Option Nat} : ∀ {κ κ' : Kind}, κ.Le κ' → PWF U K t κ' o → PWF U K t κ o
+  | .ty, .ty, _, h => h
+  | .con _, .con _, h', h => by cases h'; exact h
   | .row _, .row _, h', h => h.mono_row h'
 
-theorem PWF.of_prefix {U : Unks} {K K' : List Kind} (hK : K <+: K') : ∀ {t : Ty} {κ : Kind} {o : Bool}, PWF U K t κ o → PWF U K' t κ o
+theorem PWF.of_prefix {U : Unks} {K K' : List Kind} (hK : K <+: K') : ∀ {t : Ty} {κ : Kind} {o : Option Nat}, PWF U K t κ o → PWF U K' t κ o
   | .int, .ty, _, _ | .bool, .ty, _, _ | .nil, .row _, _, _ => trivial
-  | .con i, .ty, _, h | .con i, .con, _, h => get_prefix hK h
+  | .con i, .ty, _, h | .con i, .con _, _, h => get_prefix hK h
   | .con i, .row ls, _, ⟨ls', h, h'⟩ => ⟨ls', get_prefix hK h, h'⟩
   | .unk i, κ, _, h => ⟨h.1.trans hK, h.2⟩
   | .arr _ _, .ty, _, h => ⟨h.1.of_prefix hK, h.2.of_prefix hK⟩
   | .typ a, .ty, _, h => PWF.of_prefix (t := a) (κ := .ty) hK h
   | .rcd a, .ty, _, h => PWF.of_prefix (t := a) (κ := .row []) hK h
   | .cons _ _ _, .row _, _, h => ⟨h.1, h.2.1.of_prefix hK, h.2.2.of_prefix hK⟩
-  | .app _ _, .ty, _, h => ⟨get_prefix hK h.1, h.2.of_prefix hK⟩
-  | .lam b, .con, _, h => PWF.of_prefix (t := b) (κ := .ty) hK h
-  | .bv, .ty, _, h => h
+  | .app _ _, .ty, _, h => ⟨h.1.imp (fun _ => get_prefix hK) fun _ h => h, h.2.of_prefix hK⟩
+  | .lam _ b, .con _, _, h => ⟨h.1, PWF.of_prefix (t := b) (κ := .ty) hK h.2⟩
+  | .bv _ _, .ty, _, h => h
 
-theorem PWF_insert {U : Unks} {K : List Kind} {l : String} {a : Ty} {o : Bool} : ∀ {r : Ty} {ls : List String}, l ∉ ls → PWF U K a .ty o → PWF U K r (.row (l :: ls)) o →
+theorem PWF_insert {U : Unks} {K : List Kind} {l : String} {a : Ty} {o : Option Nat} : ∀ {r : Ty} {ls : List String}, l ∉ ls → PWF U K a .ty o → PWF U K r (.row (l :: ls)) o →
     PWF U K (r.insert l a) (.row ls) o
   | .cons m c r, ls, h₁, h₂, ⟨h₃, h₄, h₅⟩ => by
     have hne : m ≠ l := fun h => h₃ (h ▸ List.mem_cons_self)
@@ -136,30 +138,30 @@ theorem PWF_insert {U : Unks} {K : List Kind} {l : String} {a : Ty} {o : Bool} :
       · intro x hx; simp only [List.mem_cons] at hx ⊢; rcases hx with h | h | h <;> simp [h]
   | .con _, _, h₁, h₂, h₃ | .nil, _, h₁, h₂, h₃ | .unk _, _, h₁, h₂, h₃ => ⟨h₁, h₂, h₃⟩
 
-theorem PWF.fill {U U' : Unks} {S : Nat → Ty} (hS : ∀ i, PWF U' (U i).1 (S i) (U i).2) {K : List Kind} : ∀ {t : Ty} {κ : Kind} {o : Bool}, PWF U K t κ o → PWF U' K (t.fillIn S) κ o
+theorem PWF.fill {U U' : Unks} {S : Nat → Ty} (hS : ∀ i, PWF U' (U i).1 (S i) (U i).2) {K : List Kind} : ∀ {t : Ty} {κ : Kind} {o : Option Nat}, PWF U K t κ o → PWF U' K (t.fillIn S) κ o
   | .int, .ty, _, _ | .bool, .ty, _, _ | .nil, .row _, _, _ => trivial
-  | .con _, .ty, _, h | .con _, .con, _, h => h
+  | .con _, .ty, _, h | .con _, .con _, _, h => h
   | .con _, .row _, _, h => h
   | .unk i, κ, _, h => (((hS i).le h.2).of_prefix h.1).relax
   | .arr _ _, .ty, _, h => ⟨h.1.fill hS, h.2.fill hS⟩
   | .typ a, .ty, _, h => PWF.fill (t := a) (κ := .ty) hS h
   | .rcd a, .ty, _, h => PWF.fill (t := a) (κ := .row []) hS h
   | .cons _ _ _, .row _, _, h => PWF_insert h.1 (h.2.1.fill hS) (h.2.2.fill hS)
-  | .app _ _, .ty, _, h => ⟨h.1, h.2.fill hS⟩
-  | .lam b, .con, _, h => PWF.fill (t := b) (κ := .ty) hS h
-  | .bv, .ty, _, h => h
+  | .app _ _, .ty, _, h => ⟨h.1.imp (fun _ h => h) fun _ => shape_fillIn _, h.2.fill hS⟩
+  | .lam _ b, .con _, _, h => ⟨h.1, PWF.fill (t := b) (κ := .ty) hS h.2⟩
+  | .bv _ _, .ty, _, h => h
 
-theorem look_of_PWF {U : Unks} {K : List Kind} {l : String} {o : Bool} : ∀ {r : Ty} {ls : List String}, PWF U K r (.row ls) o → l ∈ ls → r.look l = none
+theorem look_of_PWF {U : Unks} {K : List Kind} {l : String} {o : Option Nat} : ∀ {r : Ty} {ls : List String}, PWF U K r (.row ls) o → l ∈ ls → r.look l = none
   | .con _, _, _, _ | .nil, _, _, _ | .unk _, _, _, _ => rfl
   | .cons l' a r, ls, ⟨h₁, _, h₃⟩, hl => by
     have : l ≠ l' := fun h => h₁ (h ▸ hl)
     simp [look, this, look_of_PWF h₃ (List.mem_cons_of_mem _ hl)]
 
-theorem fill_fill {U U' : Unks} {S : Nat → Ty} (hS : ∀ i, PWF U' (U i).1 (S i) (U i).2) (θ : Nat → Ty) {K : List Kind} : ∀ {t : Ty} {κ : Kind} {o : Bool}, PWF U K t κ o →
+theorem fill_fill {U U' : Unks} {S : Nat → Ty} (hS : ∀ i, PWF U' (U i).1 (S i) (U i).2) (θ : Nat → Ty) {K : List Kind} : ∀ {t : Ty} {κ : Kind} {o : Option Nat}, PWF U K t κ o →
     (t.fillIn S).fillIn θ = t.fillIn fun i => (S i).fillIn θ
-  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .con _, _, _, _ | .unk _, _, _, _ | .bv, _, _, _ => rfl
+  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .con _, _, _, _ | .unk _, _, _, _ | .bv _ _, _, _, _ => rfl
   | .app _ _, .ty, _, h => by simp only [fillIn, fill_fill hS θ h.2]
-  | .lam a, .con, _, h => by simp only [fillIn, fill_fill (t := a) (κ := .ty) hS θ h]
+  | .lam _ a, .con _, _, h => by simp only [fillIn, fill_fill (t := a) (κ := .ty) hS θ h.2]
   | .arr _ _, .ty, _, h => by simp only [fillIn, fill_fill hS θ h.1, fill_fill hS θ h.2]
   | .typ a, .ty, _, h => by simp only [fillIn, fill_fill (t := a) (κ := .ty) hS θ h]
   | .rcd a, .ty, _, h => by simp only [fillIn, fill_fill (t := a) (κ := .row []) hS θ h]
@@ -174,7 +176,7 @@ def Ty.unks : Ty → List Nat
   | .typ a => a.unks
   | .rcd r => r.unks
   | .cons _ a r => a.unks ++ r.unks
-  | .app _ a | .lam a => a.unks
+  | .app _ a | .lam _ a => a.unks
   | _ => []
 
 namespace Ty
@@ -197,8 +199,8 @@ theorem unks_fill {S : Nat → Ty} {i : Nat} : ∀ {t : Ty}, i ∈ (t.fillIn S).
     rcases unks_insert.mp h with h | h
     · obtain ⟨j, h₁, h₂⟩ := unks_fill h; exact ⟨j, List.mem_append_left _ h₁, h₂⟩
     · obtain ⟨j, h₁, h₂⟩ := unks_fill h; exact ⟨j, List.mem_append_right _ h₁, h₂⟩
-  | .app _ a, h | .lam a, h => unks_fill (t := a) h
-  | .int, h | .bool, h | .nil, h | .con _, h | .bv, h => by simp [fillIn, unks] at h
+  | .app _ a, h | .lam _ a, h => unks_fill (t := a) h
+  | .int, h | .bool, h | .nil, h | .con _, h | .bv _ _, h => by simp [fillIn, unks] at h
 
 theorem fill_congr {S S' : Nat → Ty} : ∀ {t : Ty}, (∀ i ∈ t.unks, S i = S' i) → t.fillIn S = t.fillIn S'
   | .unk i, h => h i (List.mem_singleton.mpr rfl)
@@ -206,8 +208,8 @@ theorem fill_congr {S S' : Nat → Ty} : ∀ {t : Ty}, (∀ i ∈ t.unks, S i = 
   | .typ a, h => by simp only [fillIn]; rw [fill_congr (t := a) h]
   | .rcd a, h => by simp only [fillIn]; rw [fill_congr (t := a) h]
   | .cons _ _ _, h => by simp only [fillIn]; rw [fill_congr fun i hi => h i (List.mem_append_left _ hi), fill_congr fun i hi => h i (List.mem_append_right _ hi)]
-  | .app _ a, h | .lam a, h => by simp only [fillIn]; rw [fill_congr (t := a) h]
-  | .int, _ | .bool, _ | .nil, _ | .con _, _ | .bv, _ => rfl
+  | .app _ a, h | .lam _ a, h => by simp only [fillIn]; rw [fill_congr (t := a) h]
+  | .int, _ | .bool, _ | .nil, _ | .con _, _ | .bv _ _, _ => rfl
 
 theorem size_insert (l : String) (a : Ty) : ∀ r : Ty, (r.insert l a).size = a.size + r.size + 1 := by
   intro r
@@ -228,7 +230,7 @@ theorem size_fill {θ : Nat → Ty} {i : Nat} : ∀ {t : Ty}, i ∈ t.unks → (
       · have := (size_fill (θ := θ) h).1; omega
     exact ⟨Nat.le_of_lt this, fun _ => this⟩
   | .typ a, h => by have := (size_fill (t := a) (θ := θ) h).1; simp only [fillIn, size]; exact ⟨by omega, fun _ => by omega⟩
-  | .rcd a, h | .app _ a, h | .lam a, h => by have := (size_fill (t := a) (θ := θ) h).1; simp only [fillIn, size]; exact ⟨by omega, fun _ => by omega⟩
+  | .rcd a, h | .app _ a, h | .lam _ a, h => by have := (size_fill (t := a) (θ := θ) h).1; simp only [fillIn, size]; exact ⟨by omega, fun _ => by omega⟩
   | .cons l a r, h => by
     have : (θ i).size < ((Ty.cons l a r).fillIn θ).size := by
       simp only [fillIn, size_insert]
@@ -245,7 +247,7 @@ def belowB (n : Nat) : Ty → Bool
   | rcd r => r.belowB n
   | cons _ a r => a.belowB n && r.belowB n
   | app c a => decide (c < n) && a.belowB n
-  | lam a => a.belowB n
+  | lam _ a => a.belowB n
   | _ => true
 
 theorem below_of_fill {θ : Nat → Ty} {n : Nat} : ∀ {t : Ty}, (t.fillIn θ).Below n → t.belowB n = true ∧ ∀ i ∈ t.unks, (θ i).Below n
@@ -261,8 +263,8 @@ theorem below_of_fill {θ : Nat → Ty} {n : Nat} : ∀ {t : Ty}, (t.fillIn θ).
     have h₁ := below_of_fill h.1; have h₂ := below_of_fill h.2
     exact ⟨by simp [belowB, h₁.1, h₂.1], fun i hi => (List.mem_append.mp hi).elim (h₁.2 i) (h₂.2 i)⟩
   | .app _ _, h => by have h₂ := below_of_fill h.2; exact ⟨by simp [belowB, h.1, h₂.1], h₂.2⟩
-  | .lam a, h => below_of_fill (t := a) h
-  | .int, _ | .bool, _ | .nil, _ | .bv, _ => ⟨rfl, by simp [unks]⟩
+  | .lam _ a, h => below_of_fill (t := a) h
+  | .int, _ | .bool, _ | .nil, _ | .bv _ _, _ => ⟨rfl, by simp [unks]⟩
 
 /-- The end of a row -/
 def tail : Ty → Ty
@@ -279,7 +281,7 @@ theorem look_fill {θ : Nat → Ty} {l : String} : ∀ {r : Ty}, r.look l = none
     by_cases e : l = m
     · subst e; simp [look] at h
     · rw [fillIn, look_insert_ne e, tail]; exact look_fill (by simpa [look, e] using h)
-  | .int, _ | .bool, _ | .nil, _ | .con _, _ | .unk _, _ | .arr _ _, _ | .typ _, _ | .rcd _, _ | .app _ _, _ | .lam _, _ | .bv, _ => rfl
+  | .int, _ | .bool, _ | .nil, _ | .con _, _ | .unk _, _ | .arr _ _, _ | .typ _, _ | .rcd _, _ | .app _ _, _ | .lam _ _, _ | .bv _ _, _ => rfl
 
 theorem size_split {l : String} {a : Ty} : ∀ {r : Ty}, r.look l = some a → (r.without [l]).look l = none → a.size + (r.without [l]).size < r.size
   | .cons m c r, h, _ => by
@@ -292,7 +294,7 @@ theorem size_split {l : String} {a : Ty} : ∀ {r : Ty}, r.look l = some a → (
 
 end Ty
 
-theorem PWF_without {U : Unks} {K : List Kind} {l : String} {a : Ty} {o : Bool} : ∀ {r : Ty} {ls : List String}, PWF U K r (.row ls) o → r.look l = some a →
+theorem PWF_without {U : Unks} {K : List Kind} {l : String} {a : Ty} {o : Option Nat} : ∀ {r : Ty} {ls : List String}, PWF U K r (.row ls) o → r.look l = some a →
     l ∉ ls ∧ PWF U K a .ty o ∧ PWF U K (r.without [l]) (.row (l :: ls)) o
   | .cons m c r, ls, ⟨h₁, h₂, h₃⟩, h => by
     by_cases e : l = m
@@ -308,7 +310,7 @@ theorem PWF_without {U : Unks} {K : List Kind} {l : String} {a : Ty} {o : Bool} 
         · exact h₁ h'
       · simp only [List.mem_cons] at hx ⊢; rcases hx with h | h | h <;> simp [h]
 
-theorem fill_split {U : Unks} {K : List Kind} {θ : Nat → Ty} {l : String} {a : Ty} {o : Bool} : ∀ {r : Ty} {ls : List String}, PWF U K r (.row ls) o → r.look l = some a →
+theorem fill_split {U : Unks} {K : List Kind} {θ : Nat → Ty} {l : String} {a : Ty} {o : Option Nat} : ∀ {r : Ty} {ls : List String}, PWF U K r (.row ls) o → r.look l = some a →
     r.fillIn θ = ((r.without [l]).fillIn θ).insert l (a.fillIn θ)
   | .cons m c r, ls, h, h' => by
     by_cases e : l = m
@@ -359,8 +361,8 @@ theorem labs_fill {S : Nat → Ty} {l : String} : ∀ {t : Ty}, l ∈ (t.fillIn 
     · rcases labs_fill h with h | ⟨j, h₁, h₂⟩
       · exact .inl (List.mem_cons_of_mem _ (List.mem_append_right _ h))
       · exact .inr ⟨j, List.mem_append_right _ h₁, h₂⟩
-  | .app _ a, h | .lam a, h => labs_fill (t := a) h
-  | .int, h | .bool, h | .nil, h | .con _, h | .bv, h => by simp [fillIn, Ty.labs] at h
+  | .app _ a, h | .lam _ a, h => labs_fill (t := a) h
+  | .int, h | .bool, h | .nil, h | .con _, h | .bv _ _, h => by simp [fillIn, Ty.labs] at h
 
 theorem labs_without {ls : List String} {m : String} : ∀ {r : Ty}, m ∈ (r.without ls).labs → m ∈ r.labs
   | .cons l a r, h => by
@@ -368,14 +370,14 @@ theorem labs_without {ls : List String} {m : String} : ∀ {r : Ty}, m ∈ (r.wi
     · simp only [without, e, ite_true] at h; exact List.mem_cons_of_mem _ (List.mem_append_right _ (labs_without h))
     · simp only [without, e, ite_false, Ty.labs, List.mem_cons, List.mem_append] at h ⊢
       exact h.imp id (Or.imp id labs_without)
-  | .int, h | .bool, h | .nil, h | .con _, h | .unk _, h | .arr _ _, h | .typ _, h | .rcd _, h | .app _ _, h | .lam _, h | .bv, h => h
+  | .int, h | .bool, h | .nil, h | .con _, h | .unk _, h | .arr _ _, h | .typ _, h | .rcd _, h | .app _ _, h | .lam _ _, h | .bv _ _, h => h
 
 theorem unks_without {ls : List String} {i : Nat} : ∀ {r : Ty}, i ∈ (r.without ls).unks → i ∈ r.unks
   | .cons l a r, h => by
     by_cases e : l ∈ ls
     · simp only [without, e, ite_true] at h; exact List.mem_append_right _ (unks_without h)
     · simp only [without, e, ite_false, Ty.unks, List.mem_append] at h ⊢; exact h.imp id unks_without
-  | .int, h | .bool, h | .nil, h | .con _, h | .unk _, h | .arr _ _, h | .typ _, h | .rcd _, h | .app _ _, h | .lam _, h | .bv, h => h
+  | .int, h | .bool, h | .nil, h | .con _, h | .unk _, h | .arr _ _, h | .typ _, h | .rcd _, h | .app _ _, h | .lam _ _, h | .bv _ _, h => h
 
 theorem look_parts {l m : String} {a : Ty} {i : Nat} : ∀ {r : Ty}, r.look l = some a → (i ∈ a.unks → i ∈ r.unks) ∧ (m ∈ a.labs → m ∈ r.labs)
   | .cons l' c r, h => by
@@ -401,7 +403,8 @@ inductive Result (U : Unks) (E : List Eqn) where
   | none (h : ∀ θ, Sol U θ → (∀ e ∈ E, e.Holds θ) → False)
 
 theorem Le_refl : ∀ κ : Kind, κ.Le κ
-  | .ty | .con => trivial
+  | .ty => trivial
+  | .con _ => rfl
   | .row _ => fun _ h => h
 
 def Result.nil (U : Unks) : Result U [] :=
@@ -482,17 +485,19 @@ def Kind.join : Kind → Kind → Kind
 
 theorem join_left : ∀ (κ κ' : Kind), κ.Le (κ.join κ')
   | .row _, .row _ => fun _ h => List.mem_append_left _ h
-  | .ty, .ty | .ty, .row _ | .ty, .con | .con, .ty | .con, .row _ | .con, .con => trivial
-  | .row _, .ty | .row _, .con => fun _ h => h
+  | .ty, .ty | .ty, .row _ | .ty, .con _ => trivial
+  | .con _, .ty | .con _, .row _ | .con _, .con _ => rfl
+  | .row _, .ty | .row _, .con _ => fun _ h => h
 theorem join_right {κ₀ : Kind} : ∀ {κ κ' : Kind}, κ₀.Le κ → κ₀.Le κ' → κ'.Le (κ.join κ')
   | .row _, .row _, _, _ => fun _ h => List.mem_append_right _ h
-  | .ty, .ty, _, _ | .con, .con, _, _ => trivial
-  | .ty, .row _, h, h' | .ty, .con, h, h' | .con, .ty, h, h' | .con, .row _, h, h' | .row _, .con, h, h' => by cases κ₀ <;> first | exact h.elim | exact h'.elim
+  | .ty, .ty, _, _ => trivial
+  | .con _, .con _, h, h' => by cases κ₀ <;> first | exact h.elim | exact h'.symm.trans h
+  | .ty, .row _, h, h' | .ty, .con _, h, h' | .con _, .ty, h, h' | .con _, .row _, h, h' | .row _, .con _, h, h' => by cases κ₀ <;> first | exact h.elim | exact h'.elim
   | .row _, .ty, h, h' => by cases κ₀ <;> first | exact h.elim | exact h'.elim
 theorem WF_join {K : List Kind} {t : Ty} : ∀ {κ κ' : Kind}, t.WF K κ → t.WF K κ' → t.WF K (κ.join κ')
   | .row ls, .row ls', h, h' => WF_row_all _ h fun l hl => (List.mem_append.mp hl).elim (fun hl => h.mono_row (by simpa using hl)) fun hl => h'.mono_row (by simpa using hl)
-  | .ty, _, h, _ | .con, _, h, _ => h
-  | .row _, .ty, h, _ | .row _, .con, h, _ => h
+  | .ty, _, h, _ | .con _, _, h, _ => h
+  | .row _, .ty, h, _ | .row _, .con _, h, _ => h
 
 def bindS (i : Nat) (t : Ty) (k : Nat) : Ty := if k = i then t else .unk k
 def bindU (U : Unks) (i : Nat) (t : Ty) (k : Nat) : List Kind × Kind :=
@@ -507,24 +512,24 @@ structure CanBind (U : Unks) (K : List Kind) (κ : Kind) (i : Nat) (t : Ty) : Pr
   /-- A type, or a row without fields whose end lacks enough -/
   shape : κ = .ty ∨ t = .nil ∨ (∃ k, t = .unk k) ∨ ∃ c, t = .con c ∧ (Ty.con c).WF (U i).1 (U i).2
 
-theorem unk_info {U : Unks} {K : List Kind} {k : Nat} : ∀ {t : Ty} {κ : Kind} {o : Bool}, PWF U K t κ o → k ∈ t.unks → (U k).1 <+: K ∧ (t = .unk k → κ.Le (U k).2)
+theorem unk_info {U : Unks} {K : List Kind} {k : Nat} : ∀ {t : Ty} {κ : Kind} {o : Option Nat}, PWF U K t κ o → k ∈ t.unks → (U k).1 <+: K ∧ (t = .unk k → κ.Le (U k).2)
   | .unk j, κ, _, h, h' => by obtain rfl := List.mem_singleton.mp h'; exact ⟨h.1, fun _ => h.2⟩
   | .arr _ _, .ty, _, h, h' => ⟨(List.mem_append.mp h').elim (fun h' => (unk_info h.1 h').1) fun h' => (unk_info h.2 h').1, fun e => by cases e⟩
   | .typ a, .ty, _, h, h' => ⟨(unk_info (t := a) (κ := .ty) h h').1, fun e => by cases e⟩
   | .rcd a, .ty, _, h, h' => ⟨(unk_info (t := a) (κ := .row []) h h').1, fun e => by cases e⟩
   | .app _ _, .ty, _, h, h' => ⟨(unk_info h.2 h').1, fun e => by cases e⟩
-  | .lam a, .con, _, h, h' => ⟨(unk_info (t := a) (κ := .ty) h h').1, fun e => by cases e⟩
+  | .lam _ a, .con _, _, h, h' => ⟨(unk_info (t := a) (κ := .ty) h.2 h').1, fun e => by cases e⟩
   | .cons _ _ _, .row _, _, h, h' => ⟨(List.mem_append.mp h').elim (fun h' => (unk_info h.2.1 h').1) fun h' => (unk_info h.2.2 h').1, fun e => by cases e⟩
 
 /-- Shrinking scopes to those of `K'` -/
-theorem PWF.shrink {U U' : Unks} {K K' : List Kind} (hK : K' <+: K) : ∀ {t : Ty} {κ : Kind} {o : Bool}, PWF U K t κ o → t.belowB K'.length = true →
+theorem PWF.shrink {U U' : Unks} {K K' : List Kind} (hK : K' <+: K) : ∀ {t : Ty} {κ : Kind} {o : Option Nat}, PWF U K t κ o → t.belowB K'.length = true →
     (∀ k ∈ t.unks, (U' k).1 <+: K' ∧ (U k).2.Le (U' k).2) → PWF U' K' t κ o
   | .int, .ty, _, _, _, _ | .bool, .ty, _, _, _, _ | .nil, .row _, _, _, _, _ => trivial
-  | .con i, .ty, _, h, hb, _ | .con i, .con, _, h, hb, _ => old (by simpa [belowB] using hb) h
+  | .con i, .ty, _, h, hb, _ | .con i, .con _, _, h, hb, _ => old (by simpa [belowB] using hb) h
   | .con i, .row ls, _, ⟨ls', h, h'⟩, hb, _ => ⟨ls', old (by simpa [belowB] using hb) h, h'⟩
   | .unk i, κ, _, h, _, hu => ⟨(hu i (List.mem_singleton.mpr rfl)).1, by
       have h₁ := h.2; have h₂ := (hu i (List.mem_singleton.mpr rfl)).2
-      revert h₁ h₂; cases κ <;> cases (U i).2 <;> cases (U' i).2 <;> simp only [Kind.Le] <;> first | exact fun h _ => h.elim | exact fun _ h => h.elim | exact fun h h' l hl => h' l (h l hl) | exact fun _ _ => trivial⟩
+      revert h₁ h₂; cases κ <;> cases (U i).2 <;> cases (U' i).2 <;> simp only [Kind.Le] <;> first | exact fun h _ => h.elim | exact fun _ h => h.elim | exact fun h h' l hl => h' l (h l hl) | exact fun _ _ => trivial | exact fun h h' => h.trans h'⟩
   | .arr _ _, .ty, _, h, hb, hu => by
     simp only [belowB, Bool.and_eq_true] at hb
     exact ⟨h.1.shrink hK hb.1 fun k hk => hu k (List.mem_append_left _ hk), h.2.shrink hK hb.2 fun k hk => hu k (List.mem_append_right _ hk)⟩
@@ -535,9 +540,9 @@ theorem PWF.shrink {U U' : Unks} {K K' : List Kind} (hK : K' <+: K) : ∀ {t : T
     exact ⟨h.1, h.2.1.shrink hK hb.1 fun k hk => hu k (List.mem_append_left _ hk), h.2.2.shrink hK hb.2 fun k hk => hu k (List.mem_append_right _ hk)⟩
   | .app _ _, .ty, _, h, hb, hu => by
     simp only [belowB, Bool.and_eq_true, decide_eq_true_eq] at hb
-    exact ⟨old hb.1 h.1, h.2.shrink hK hb.2 hu⟩
-  | .lam a, .con, _, h, hb, hu => PWF.shrink (t := a) (κ := .ty) hK h hb hu
-  | .bv, .ty, _, h, _, _ => h
+    exact ⟨h.1.imp (fun _ => old hb.1) fun _ h => h, h.2.shrink hK hb.2 hu⟩
+  | .lam _ a, .con _, _, h, hb, hu => ⟨h.1, PWF.shrink (t := a) (κ := .ty) hK h.2 hb hu⟩
+  | .bv _ _, .ty, _, h, _, _ => h
 where
   old {i : Nat} {κ : Kind} (hi : i < K'.length) (h : K[i]? = some κ) : K'[i]? = some κ := by
     obtain ⟨ms, rfl⟩ := hK; rwa [List.getElem?_append_left hi] at h
@@ -558,19 +563,19 @@ theorem bind_wf {U : Unks} {K : List Kind} {κ : Kind} {i : Nat} {t : Ty} (h : C
     rcases h.shape with rfl | rfl | ⟨j, rfl⟩ | ⟨c, rfl, hc⟩
     · have hk : (U k).2 = .ty := by have := h.unk.2; cases hk : (U k).2 with
         | ty => rfl
-        | row _ | con => rw [hk] at this; exact this.elim
+        | row _ | con _ => rw [hk] at this; exact this.elim
       rw [hk]; exact h.wf.shrink h.unk.1 h.scope hin
     · have := h.wf
       cases κ with
-      | ty | con => exact this.elim
+      | ty | con _ => exact this.elim
       | row _ => have := h.unk.2; cases hk : (U k).2 with
-        | ty | con => rw [hk] at this; exact this.elim
+        | ty | con _ => rw [hk] at this; exact this.elim
         | row _ => trivial
     · have hj := List.mem_singleton.mpr (rfl : j = j)
       refine ⟨(hin j hj).1, ?_⟩
       simp only [bindU, Ty.unks, hj, ite_true]; exact join_right h.wf.2 h.unk.2
     · cases hk : (U k).2 with
-      | ty | con => rw [hk] at hc; exact hc
+      | ty | con _ => rw [hk] at hc; exact hc
       | row _ => rw [hk] at hc; exact hc
   · next e =>
     by_cases hk : k ∈ t.unks
@@ -730,7 +735,7 @@ def Spec (U : Unks) (a b : Ty) (P : (Nat → Ty) → Prop) : Act → Prop
   | .field j l c => (∃ K, CanField U K j l c) ∧ (∀ θ, Sol U θ → P θ → (θ j).look l = some (c.fillIn θ)) ∧ (∀ k, k = j ∨ k ∈ c.unks → k ∈ a.unks ∨ k ∈ b.unks) ∧
       ∀ m, m = l ∨ m ∈ c.labs → m ∈ a.labs ∨ m ∈ b.labs
 
-theorem tryBind_spec {U : Unks} {K : List Kind} {κ : Kind} {i : Nat} {t a b : Ty} {P : (Nat → Ty) → Prop} (hκ : κ ≠ .con) (hi : (U i).1 <+: K ∧ κ.Le (U i).2) (ht : PWF U K t κ)
+theorem tryBind_spec {U : Unks} {K : List Kind} {κ : Kind} {i : Nat} {t a b : Ty} {P : (Nat → Ty) → Prop} (hκ : κ.NC) (hi : (U i).1 <+: K ∧ κ.Le (U i).2) (ht : PWF U K t κ)
     (hP : ∀ θ, P θ ↔ θ i = t.fillIn θ) (hshape : κ = .ty ∨ t = .nil ∨ (∃ k, t = .unk k) ∨ ∃ c, t = .con c)
     (hu : ∀ k, k = i ∨ k ∈ t.unks → k ∈ a.unks ∨ k ∈ b.unks) (hl : ∀ l ∈ t.labs, l ∈ a.labs ∨ l ∈ b.labs) : Spec U a b P (tryBind U i t) := by
   unfold tryBind
@@ -751,7 +756,7 @@ theorem tryBind_spec {U : Unks} {K : List Kind} {κ : Kind} {i : Nat} {t a b : T
         cases t with
         | con c =>
           cases hk : (U i).2 with
-          | ty | con => rw [hk] at h; simp [endOK] at h
+          | ty | con _ => rw [hk] at h; simp [endOK] at h
           | row ls =>
             rw [hk] at h hw
             obtain ⟨ls', h₁, h₂⟩ := hw
@@ -765,7 +770,7 @@ theorem tryBind_spec {U : Unks} {K : List Kind} {κ : Kind} {i : Nat} {t a b : T
       · exact .inr (.inl h')
       · exact .inr (.inr (.inl h'))
       · cases hk : (U i).2 with
-        | con => have := hi.2; rw [hk] at this; cases κ <;> first | exact absurd rfl hκ | exact this.elim
+        | con => have := hi.2; rw [hk] at this; cases κ <;> first | exact hκ.elim | exact this.elim
         | ty => have := hi.2; rw [hk] at this; cases κ <;> first | exact .inl rfl | exact this.elim
         | row ls =>
           refine .inr (.inr (.inr ⟨c, rfl, ?_⟩))
@@ -774,7 +779,7 @@ theorem tryBind_spec {U : Unks} {K : List Kind} {κ : Kind} {i : Nat} {t a b : T
           | none => rw [hc] at h₂; cases h₂
           | some κ' =>
             cases κ' with
-            | ty | con => rw [hc] at h₂; cases h₂
+            | ty | con _ => rw [hc] at h₂; cases h₂
             | row ls' => rw [hc] at h₂; exact ⟨ls', hc, of_decide_eq_true h₂⟩
 
 theorem tryField_spec {U : Unks} {K : List Kind} {ls : List String} {t c a b : Ty} {l : String} {P : (Nat → Ty) → Prop} (ht : PWF U K t (.row ls)) (hc : PWF U K c .ty)
@@ -791,7 +796,7 @@ theorem tryField_spec {U : Unks} {K : List Kind} {ls : List String} {t c a b : T
       simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at h
       rcases h with (h | h) | h
       · cases hk : (U j).2 with
-        | ty | con => have := ht.2; rw [hk] at this; exact this
+        | ty | con _ => have := ht.2; rw [hk] at this; exact this
         | row ls' =>
           rw [hk] at h hj; simp only [lacksB, decide_eq_true_eq] at h
           have := look_of_WF hj h; rw [show (θ j).look l = _ from he] at this; cases this
@@ -802,7 +807,7 @@ theorem tryField_spec {U : Unks} {K : List Kind} {ls : List String} {t c a b : T
       simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true', not_or, Bool.not_eq_false] at h
       refine ⟨⟨K, h.1.2, h.2, ht.1, ?_, hc⟩, hP, fun k hk => hu k (hk.imp (fun e => by rw [e]; exact List.mem_singleton.mpr rfl) id), hl⟩
       cases hk : (U j).2 with
-      | ty | con => have := h.1.1; rw [hk] at this; exact absurd rfl this
+      | ty | con _ => have := h.1.1; rw [hk] at this; exact absurd rfl this
       | row ls' => refine ⟨ls', rfl, fun h' => ?_⟩; have := h.1.1; rw [hk] at this; exact this (by simp [lacksB, h'])
   | cons l c r => exact absurd rfl (hnc l c r)
   | con i => intro θ hθ hp; have := hP θ hθ hp; cases this
@@ -835,7 +840,7 @@ theorem act_spec {U : Unks} {e : Eqn} (he : e.OK U) : Spec U e.lhs e.rhs (fun θ
   · next i t hn =>
     refine tryBind_spec hκ ha hb (fun θ => Iff.rfl) ?_ (fun k hk => hk.imp (fun e => by rw [e]; exact List.mem_singleton.mpr rfl) id) fun l hl => .inr hl
     cases κ with
-    | con => exact absurd rfl hκ
+    | con => exact hκ.elim
     | ty => exact .inl rfl
     | row ls =>
       cases b with
@@ -847,7 +852,7 @@ theorem act_spec {U : Unks} {e : Eqn} (he : e.OK U) : Spec U e.lhs e.rhs (fun θ
   · next t i hn hn' =>
     refine tryBind_spec hκ hb ha (fun θ => ⟨Eq.symm, Eq.symm⟩) ?_ (fun k hk => hk.symm.imp id fun e => by rw [e]; exact List.mem_singleton.mpr rfl) fun l hl => .inl hl
     cases κ with
-    | con => exact absurd rfl hκ
+    | con => exact hκ.elim
     | ty => exact .inl rfl
     | row ls =>
       cases a with
@@ -865,7 +870,7 @@ theorem act_spec {U : Unks} {e : Eqn} (he : e.OK U) : Spec U e.lhs e.rhs (fun θ
     · next h => intro θ _ hp; exact h (Ty.con.inj hp)
   · next a b a' b' =>
     cases κ with
-    | row _ | con => exact ha.elim
+    | row _ | con _ => exact ha.elim
     | ty =>
       refine ⟨fun θ _ => ?_, fun e he => ?_, by simp [sizeE, size]; omega⟩
       · simp [Eqn.Holds, fillIn]
@@ -875,14 +880,14 @@ theorem act_spec {U : Unks} {e : Eqn} (he : e.OK U) : Spec U e.lhs e.rhs (fun θ
           exact ⟨⟨ha.2, hb.2, by simp⟩, fun i hi => hi.imp (List.mem_append_right _) (List.mem_append_right _), fun i hi => hi.imp (List.mem_append_right _) (List.mem_append_right _)⟩
   · next a a' =>
     cases κ with
-    | row _ | con => exact ha.elim
+    | row _ | con _ => exact ha.elim
     | ty =>
       refine ⟨fun θ _ => by simp [Eqn.Holds, fillIn], fun e he => ?_, by simp [sizeE, size]; omega⟩
       obtain rfl := List.mem_singleton.mp he
       exact ⟨⟨ha, hb, by simp⟩, fun i hi => hi, fun i hi => hi⟩
   · next r r' =>
     cases κ with
-    | row _ | con => exact ha.elim
+    | row _ | con _ => exact ha.elim
     | ty =>
       refine ⟨fun θ _ => by simp [Eqn.Holds, fillIn], fun e he => ?_, by simp [sizeE, size]; omega⟩
       obtain rfl := List.mem_singleton.mp he
@@ -892,7 +897,7 @@ theorem act_spec {U : Unks} {e : Eqn} (he : e.OK U) : Spec U e.lhs e.rhs (fun θ
     · next h =>
       subst h
       cases κ with
-      | row _ | con => exact ha.elim
+      | row _ | con _ => exact ha.elim
       | ty =>
         refine ⟨fun θ _ => by simp [Eqn.Holds, fillIn], fun e he => ?_, by simp [sizeE, size]; omega⟩
         obtain rfl := List.mem_singleton.mp he
@@ -934,8 +939,8 @@ theorem act_spec {U : Unks} {e : Eqn} (he : e.OK U) : Spec U e.lhs e.rhs (fun θ
     have hq : a.fillIn θ = b.fillIn θ := hp
     clear hp
     cases κ with
-    | con => exact absurd rfl hκ
-    | ty => cases a <;> cases b <;> first | exact ha.elim | exact hb.elim | (simp [fillIn] at hq; done) | (simp_all; done) | exact Bool.noConfusion ha | exact Bool.noConfusion hb | (rename_i h₁ h₂ h₃ h₄; first | exact h₁ _ _ _ _ rfl rfl | exact h₂ _ _ rfl rfl | exact h₃ _ _ rfl rfl | exact h₄ _ _ _ _ rfl rfl)
+    | con => exact hκ.elim
+    | ty => cases a <;> cases b <;> first | exact ha.elim | exact hb.elim | (simp [fillIn] at hq; done) | (simp_all; done) | (cases ha.1; done) | (cases hb.1; done) | (rename_i h₁ h₂ h₃ h₄; first | exact h₁ _ _ _ _ rfl rfl | exact h₂ _ _ rfl rfl | exact h₃ _ _ rfl rfl | exact h₄ _ _ _ _ rfl rfl)
     | row ls =>
       have hne : ∀ l c r, b = .cons l c r → ∀ x : Ty, (∀ l, x.look l = none) → x ≠ b.fillIn θ := fun l c r e x hx h => by
         subst e

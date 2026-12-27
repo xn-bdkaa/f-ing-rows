@@ -26,14 +26,14 @@ theorem tail_insert (l : String) (a : Ty) : ∀ r : Ty, (r.insert l a).tailCon =
     simp only [Ty.insert]; split
     · rfl
     · simp only [Ty.tailCon]; exact tail_insert l a r
-  | .int | .bool | .con _ | .unk _ | .arr _ _ | .typ _ | .rcd _ | .nil | .app _ _ | .lam _ | .bv => rfl
+  | .int | .bool | .con _ | .unk _ | .arr _ _ | .typ _ | .rcd _ | .nil | .app _ _ | .lam _ _ | .bv _ _ => rfl
 
 theorem tail_without (ls : List String) : ∀ r : Ty, (r.without ls).tailCon = r.tailCon
   | .cons m c r => by
     simp only [Ty.without]; split
     · exact tail_without ls r
     · simp only [Ty.tailCon]; exact tail_without ls r
-  | .int | .bool | .con _ | .unk _ | .arr _ _ | .typ _ | .rcd _ | .nil | .app _ _ | .lam _ | .bv => rfl
+  | .int | .bool | .con _ | .unk _ | .arr _ _ | .typ _ | .rcd _ | .nil | .app _ _ | .lam _ _ | .bv _ _ => rfl
 
 theorem tail_subst {K : List Kind} {s : Nat → Ty} : ∀ {r : Ty} {ls : List String}, r.WF K (.row ls) → (r.subst s).tailCon = r.tailCon.bind fun i => (s i).tailCon
   | .con _, _, _ | .nil, _, _ => rfl
@@ -63,7 +63,7 @@ theorem row_iff {K : List Kind} : ∀ {r : Ty} {ls : List String}, r.WF K (.row 
         obtain ⟨ls₁, h₇, h₈⟩ := h₄.2.2 i e
         rw [h₅] at h₇; cases h₇
         exact ⟨ls₀, h₅, fun l' h' => (List.mem_cons.mp h').elim (fun e => h₈ _ (by simp [e])) (h₆ l')⟩
-  | .int, _ | .bool, _ | .unk _, _ | .arr _ _, _ | .typ _, _ | .rcd _, _ | .app _ _, _ | .lam _, _ | .bv, _ => ⟨fun h => h.elim, fun h => h.1.elim⟩
+  | .int, _ | .bool, _ | .unk _, _ | .arr _ _, _ | .typ _, _ | .rcd _, _ | .app _ _, _ | .lam _ _, _ | .bv _ _, _ => ⟨fun h => h.elim, fun h => h.1.elim⟩
 
 theorem row_and {K : List Kind} {r : Ty} {ls ls' : List String} (h : r.WF K (.row ls)) (h' : r.WF K (.row ls')) : r.WF K (.row (ls ++ ls')) := by
   obtain ⟨h₁, h₂, h₃⟩ := row_iff.mp h
@@ -81,7 +81,7 @@ def KLe (K K₂ : List Kind) : Prop := K.length = K₂.length ∧ Repl K K₂ .c
 
 theorem KLe.refl (K : List Kind) : KLe K K := ⟨rfl, fun _ _ h => con_WF h⟩
 
-theorem KLe.wf {K K₂ : List Kind} (h : KLe K K₂) {t : Ty} {k : Kind} {o : Bool} (ht : t.WF K k o) : t.WF K₂ k o := by
+theorem KLe.wf {K K₂ : List Kind} (h : KLe K K₂) {t : Ty} {k : Kind} {o : Option Nat} (ht : t.WF K k o) : t.WF K₂ k o := by
   have := Ty.subst_WF h.2 ht
   rwa [Ty.subst_id (fun _ _ => rfl) ht] at this
 
@@ -93,7 +93,7 @@ theorem KLe.append {K K₂ ks ks' : List Kind} (h : KLe K K₂) (h' : KLe ks ks'
     have := h'.2 _ k hi
     have e : (K₂ ++ ks')[i]? = ks'[i - K.length]? := by rw [List.getElem?_append_right (by rw [← h.1]; exact Nat.le_of_not_lt hlt), h.1]
     cases k with
-    | ty | con => show (K₂ ++ ks')[i]? = _; rw [e]; exact this
+    | ty | con _ => show (K₂ ++ ks')[i]? = _; rw [e]; exact this
     | row ls => obtain ⟨ls₀, h₁, h₂⟩ := this; exact ⟨ls₀, by rw [e]; exact h₁, h₂⟩
 
 theorem kinds_le (s : SigF) {L₁ L₂ : List String} (h : ∀ l ∈ L₁, l ∈ L₂) : KLe (s.wide L₁).kinds (s.wide L₂).kinds := by
@@ -126,7 +126,7 @@ theorem kinds_le (s : SigF) {L₁ L₂ : List String} (h : ∀ l ∈ L₁, l ∈
 theorem wide_nil : ∀ s : SigF, s.wide [] = s
   | .base _ => rfl
   | .large _ _ _ => by simp [SigF.wide]
-  | .func _ _ _ s | .con _ s | .val _ _ _ s => by simp only [SigF.wide, wide_nil s]
+  | .func _ _ _ s | .con _ _ s | .val _ _ _ s => by simp only [SigF.wide, wide_nil s]
 
 theorem wide_names (L : List String) (s : SigF) (l : String) : (s.wide L).names l = s.names l := by
   obtain ⟨h₁, h₂, _⟩ := SigF.wide_labels L s
@@ -134,7 +134,7 @@ theorem wide_names (L : List String) (s : SigF) (l : String) : (s.wide L).names 
 
 theorem wide_others (L : List String) (s : SigF) : ∀ b : Den, (s.wide L).others b = s.others b
   | .field l d b => by simp only [SigF.others, wide_names, wide_others L s b]
-  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .bind _ _ => rfl
+  | .sm _ | .tc _ _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .bind _ _ => rfl
 
 /-! ## Filling tails -/
 
@@ -148,7 +148,7 @@ def FillNew (N : Nat → List String) (r : Ty) (b b' : Den) : Prop := ∀ l ∈ 
 
 inductive Fill (N : Nat → List String) (B : List Kind) : Den → Den → Prop where
   | sm (t : Ty) : Fill N B (.sm t) (.sm t)
-  | tc (b : Ty) : Fill N B (.tc b) (.tc b)
+  | tc (m : Nat) (b : Ty) : Fill N B (.tc m b) (.tc m b)
   | mod (r : Ty) {b b' : Den} (h : Fill N B b b') (hn : FillNew N r b b') : Fill N B (.mod r b) (.mod r b')
   | fct (s : SigF) (e : ExpF) {Γ Γ' : Den} (h : Fill N B Γ Γ') : Fill N B (.fct s e Γ) (.fct s e Γ')
   | poly (e : ExpF) {Γ Γ' a a' : Den} (h : Fill N B Γ Γ') (h' : Fill N B a a') : Fill N B (.poly e Γ a) (.poly e Γ' a')
@@ -163,7 +163,7 @@ variable {N : Nat → List String} {B : List Kind}
 
 theorem Fill.refl : ∀ d : Den, Fill N B d d
   | .sm t => .sm t
-  | .tc b => .tc b
+  | .tc m b => .tc m b
   | .mod r b => .mod r (Fill.refl b) fun _ h h' => absurd h h'
   | .fct s e Γ => .fct s e (Fill.refl Γ)
   | .poly e Γ a => .poly e (Fill.refl Γ) (Fill.refl a)
@@ -175,7 +175,7 @@ theorem Fill.refl : ∀ d : Den, Fill N B d d
 theorem Fill.mono {N' : Nat → List String} (hN : ∀ i, ∀ l ∈ N i, l ∈ N' i) {d d' : Den} (h : Fill N B d d') : Fill N' B d d' := by
   induction h with
   | sm t => exact .sm t
-  | tc b => exact .tc b
+  | tc m b => exact .tc m b
   | mod r _ hn ih => exact .mod r ih fun l h h' => by obtain ⟨i, h₁, h₂⟩ := hn l h h'; exact ⟨i, h₁, hN i l h₂⟩
   | fct s e _ ih => exact .fct s e ih
   | poly e _ _ ih ih' => exact .poly e ih ih'
@@ -276,7 +276,7 @@ theorem without_mem {l l' : String} (h : l' ≠ l) : ∀ {b : Den}, l' ∈ b.lab
       rcases List.mem_cons.mp h' with e' | h'
       · exact e' ▸ List.mem_cons_self
       · exact List.mem_cons_of_mem _ (without_mem h h')
-  | .sm _, h | .tc _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .tail _, h | .bind _ _, h => by cases h
+  | .sm _, h | .tc _ _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .tail _, h | .bind _ _, h => by cases h
 
 theorem others_mem {s : SigF} {l : String} (h : s.names l = false) : ∀ {b : Den}, l ∈ b.labels → l ∈ (s.others b).labels
   | .field m d b, h' => by
@@ -289,7 +289,7 @@ theorem others_mem {s : SigF} {l : String} (h : s.names l = false) : ∀ {b : De
       rcases List.mem_cons.mp h' with rfl | h'
       · exact List.mem_cons_self
       · exact List.mem_cons_of_mem _ (others_mem h h')
-  | .sm _, h | .tc _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .tail _, h | .bind _ _, h => by cases h
+  | .sm _, h | .tc _ _, h | .mod _ _, h | .fct _ _ _, h | .poly _ _ _, h | .nil, h | .tail _, h | .bind _ _, h => by cases h
 
 theorem others_rest {s : SigF} : ∀ {b : Den}, b.IsRest → (∀ l ∈ b.labels, s.names l = false) → s.others b = b
   | .field l d b, h, h' => by
@@ -302,7 +302,7 @@ theorem others_isRest (s : SigF) : ∀ b : Den, (s.others b).IsRest
     by_cases e : s.names l
     · simp only [SigF.others, e, ite_true]; exact others_isRest s b
     · simp only [SigF.others, e]; exact others_isRest s b
-  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .bind _ _ => trivial
+  | .sm _ | .tc _ _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .bind _ _ => trivial
 
 theorem Fill.others {K₂ : List Kind} (s : SigF) {b b' : Den} (h : Fill N B b b') : b'.WF K₂ → (∀ l ∈ b'.labels, l ∉ b.labels → s.names l = false) → Fill N B (s.others b) (s.others b') := by
   induction h with
@@ -324,7 +324,7 @@ theorem Fill.subst {K : List Kind} {s : Nat → Ty} {N' : Nat → List String} (
     d.WF K → Fill N' B (d.subst s) (d'.subst s) := by
   induction h with
   | sm t => exact fun _ => .sm _
-  | tc b => exact fun _ => .tc _
+  | tc m b => exact fun _ => .tc _ _
   | mod r _ hn ih =>
     intro hw
     refine .mod _ (ih hw.2) fun l h h' => ?_
@@ -358,11 +358,11 @@ theorem Fill.env {Γ Γ' : Den} (h : Fill N B Γ Γ') : ∀ {x : Nat} {S : List 
 
 variable {K K₂ : List Kind} {Γ Γ' : Den}
 
-theorem Is_fill (hΓ : Fill N B Γ Γ') {M M₂ : List Kind} (hM : KLe M M₂) {own : Nat → Ty} : ∀ (w : WTy) {t : Ty}, w.Is K (envOf Γ) own t M → w.Is K₂ (envOf Γ') own t M₂
-  | .int, _, h | .bool, _, h | .nil, _, h | .bv, _, h | .own _, _, h => h
+theorem Is_fill (hΓ : Fill N B Γ Γ') {M M₂ : List Kind} (hM : KLe M M₂) {own : Nat → Ty} {p : Option Nat} : ∀ (w : WTy) {t : Ty}, w.Is K (envOf Γ) own t M p → w.Is K₂ (envOf Γ') own t M₂ p
+  | .int, _, h | .bool, _, h | .nil, _, h | .bv _ _, _, h | .own _, _, h => h
   | .path x ls, _, ⟨S, C, u, h₁, h₂, h₃⟩ => by obtain ⟨S', C', h₄, h₅, _⟩ := hΓ.env h₁; exact ⟨S', C', u, h₄, h₅ _ _ u h₂, h₃⟩
-  | .ownA i a, _, ⟨u, e, hu, h⟩ => ⟨u, e, hM.wf hu, Is_fill hΓ hM a h⟩
-  | .pathA x ls a, _, ⟨S, C, b, u, h₁, h₂, e, hu, h⟩ => by obtain ⟨S', C', h₄, _, h₅⟩ := hΓ.env h₁; exact ⟨S', C', b, u, h₄, h₅ ls b h₂, e, hM.wf hu, Is_fill hΓ hM a h⟩
+  | .ownA i a, _, ⟨u, e, ⟨m, hm, hs⟩, hu, h⟩ => ⟨u, e, ⟨m, hM.wf hm, hs⟩, hM.wf hu, Is_fill hΓ hM a h⟩
+  | .pathA x ls a, _, ⟨S, C, m, b, u, h₁, h₂, e, hs, hu, h⟩ => by obtain ⟨S', C', h₄, _, h₅⟩ := hΓ.env h₁; exact ⟨S', C', m, b, u, h₄, h₅ ls _ h₂, e, hs, hM.wf hu, Is_fill hΓ hM a h⟩
   | .arr a b, _, ⟨t₁, t₂, e, h₁, h₂⟩ => ⟨t₁, t₂, e, Is_fill hΓ hM a h₁, Is_fill hΓ hM b h₂⟩
   | .typ a, _, ⟨t₁, e, h₁⟩ => ⟨t₁, e, Is_fill hΓ hM a h₁⟩
   | .rcd a, _, ⟨t₁, e, h₁⟩ => ⟨t₁, e, Is_fill hΓ hM a h₁⟩
@@ -370,7 +370,7 @@ theorem Is_fill (hΓ : Fill N B Γ Γ') {M M₂ : List Kind} (hM : KLe M M₂) {
 
 theorem Row_fill (hΓ : Fill N B Γ Γ') {M M₂ : List Kind} (hM : KLe M M₂) {own : Nat → Ty} {tail : Ty} : ∀ (w : WTy) {t : Ty}, w.Row K (envOf Γ) own tail t M → w.Row K₂ (envOf Γ') own tail t M₂
   | .cons l a r, _, ⟨t₁, t₂, e, h₁, h₂⟩ => ⟨t₁, t₂, e, Is_fill hΓ hM a h₁, Row_fill hΓ hM r h₂⟩
-  | .int, _, h | .bool, _, h | .own _, _, h | .path _ _, _, h | .arr _ _, _, h | .typ _, _, h | .rcd _, _, h | .nil, _, h | .ownA _ _, _, h | .pathA _ _ _, _, h | .bv, _, h => h
+  | .int, _, h | .bool, _, h | .own _, _, h | .path _ _, _, h | .arr _ _, _, h | .typ _, _, h | .rcd _, _, h | .nil, _, h | .ownA _ _, _, h | .pathA _ _ _, _, h | .bv _ _, _, h => h
 
 theorem Fits_fill (hΓ : Fill N B Γ Γ') (hM : KLe K K₂) {own : Nat → Ty} : ∀ (w : WTy) {t : Ty}, w.Fits K (envOf Γ) own t → w.Fits K₂ (envOf Γ') own t
   | .arr a b, _, ⟨t₁, t₂, e, h₁, h₂⟩ => ⟨t₁, t₂, e, Is_fill hΓ hM a h₁, Fits_fill hΓ hM b h₂⟩
@@ -384,7 +384,7 @@ theorem Fits_fill (hΓ : Fill N B Γ Γ') (hM : KLe K K₂) {own : Nat → Ty} :
   | .typ a, _, h => Is_fill hΓ hM (.typ a) h
   | .ownA i a, _, h => Is_fill hΓ hM (.ownA i a) h
   | .pathA x ls a, _, h => Is_fill hΓ hM (.pathA x ls a) h
-  | .bv, _, h => Is_fill hΓ hM .bv h
+  | .bv m i, _, h => Is_fill hΓ hM (.bv m i) h
 
 theorem row_tail {own : Nat → Ty} {tail : Ty} {E : Env} {M : List Kind} {l : String} : ∀ (w : WTy) {t : Ty}, w.Row K E own tail t M → t.tailCon = tail.tailCon ∧ (l ∉ w.labels → t.look l = tail.look l)
   | .cons m a r, _, ⟨t₁, t₂, e, _, h₂⟩ => by
@@ -393,7 +393,7 @@ theorem row_tail {own : Nat → Ty} {tail : Ty} {E : Env} {M : List Kind} {l : S
     refine ⟨by rw [tail_insert, ih.1], fun h => ?_⟩
     simp only [WTy.labels, List.mem_cons, not_or] at h
     rw [look_insert_ne h.1]; exact ih.2 h.2
-  | .int, _, h | .bool, _, h | .own _, _, h | .path _ _, _, h | .arr _ _, _, h | .typ _, _, h | .rcd _, _, h | .nil, _, h | .ownA _ _, _, h | .pathA _ _ _, _, h | .bv, _, h => by
+  | .int, _, h | .bool, _, h | .own _, _, h | .path _ _, _, h | .arr _ _, _, h | .typ _, _, h | .rcd _, _, h | .nil, _, h | .ownA _ _, _, h | .pathA _ _ _, _, h | .bv _ _, _, h => by
     rw [show _ = _ from h]; exact ⟨rfl, fun _ => rfl⟩
 
 theorem types_tail {own : Nat → Ty} {l : String} {r : Ty} : ∀ (ts : List String) (n : Nat), (Sig.typeFields own ts n r).tailCon = r.tailCon ∧ (l ∉ ts → (Sig.typeFields own ts n r).look l = r.look l)
@@ -428,20 +428,20 @@ variable {N : Nat → List String} {B K K₂ : List Kind} {Γ Γ' : Den}
 theorem funs_wide (L : List String) {own : Nat → Ty} {G β : Den} : ∀ (s : SigF) (n : Nat), (s.wide L).funs own G β n = s.funs own G β n
   | .base _, _ | .large _ _ _, _ => rfl
   | .func _ _ _ s, n | .val _ _ _ s, n => by simp only [SigF.wide, SigF.funs, funs_wide L s n]
-  | .con _ s, n => by simp only [SigF.wide, SigF.funs, funs_wide L s (n + 1)]
+  | .con _ _ s, n => by simp only [SigF.wide, SigF.funs, funs_wide L s (n + 1)]
 
 theorem funs_fill {own : Nat → Ty} {Γ₁ Γ₂ β β' : Den} (hΓ : Fill N B Γ₁ Γ₂) (hβ : Fill N B β β') : ∀ {s : SigF} {n : Nat}, Fill N B (s.funs own Γ₁ β n) (s.funs own Γ₂ β' n)
   | .base _, _ => .nil
   | .large _ _ _, _ => hβ
   | .func l a b s, _ => .field l (.fct a (.any b) hΓ) (funs_fill hΓ hβ (s := s))
-  | .con l s, _ => .field l (.tc _) (funs_fill hΓ hβ (s := s))
+  | .con l _ s, _ => .field l (.tc _ _) (funs_fill hΓ hβ (s := s))
   | .val l n w s, _ => .field l (.poly (.anyV n w) hΓ .nil) (funs_fill hΓ hβ (s := s))
 
 theorem funs_labels_mem {own : Nat → Ty} {Γ₁ β : Den} {l : String} : ∀ {s : SigF} {n : Nat}, l ∈ (s.funs own Γ₁ β n).labels ↔ l ∈ s.funLabels ∨ (s.isLarge ∧ l ∈ β.labels)
   | .base _, _ => by simp [SigF.funs, Den.labels, SigF.funLabels, SigF.isLarge]
   | .large _ _ _, _ => by simp [SigF.funs, SigF.funLabels, SigF.isLarge]
   | .func _ _ _ s, n | .val _ _ _ s, n => by simp only [SigF.funs, Den.labels, SigF.funLabels, SigF.isLarge, List.mem_cons, funs_labels_mem (s := s) (n := n), or_assoc]
-  | .con _ s, n => by simp only [SigF.funs, Den.labels, SigF.funLabels, SigF.isLarge, List.mem_cons, funs_labels_mem (s := s) (n := n + 1), or_assoc]
+  | .con _ _ s, n => by simp only [SigF.funs, Den.labels, SigF.funLabels, SigF.isLarge, List.mem_cons, funs_labels_mem (s := s) (n := n + 1), or_assoc]
 
 theorem funs_fill_WF {M M₂ : List Kind} (hM : KLe M M₂) {own : Nat → Ty} {Γ₁ Γ₂ β β' : Den} (hΓ : Γ₂.WF M₂) (hβ : β'.WF M₂) : ∀ {s : SigF} {n : Nat}, (s.isLarge → ∀ l ∈ β'.labels, l ∉ s.funLabels) →
     (s.funs own Γ₁ β n).WF M → (s.funs own Γ₂ β' n).WF M₂ := fun {s} => by
@@ -451,13 +451,13 @@ theorem funs_fill_WF {M M₂ : List Kind} (hM : KLe M M₂) {own : Nat → Ty} {
   | base _ => exact fun _ _ => trivial
   | large _ _ _ => exact fun _ _ => hβ
   | func l a b s _ _ ih => exact fun h hw => ⟨lab h hw.1, ⟨hw.2.1.1, hΓ⟩, ih (fun hl l' h' h'' => h hl l' h' (List.mem_cons_of_mem _ h'')) hw.2.2⟩
-  | con l s ih => exact fun h hw => ⟨lab h hw.1, hM.wf hw.2.1, ih (fun hl l' h' h'' => h hl l' h' (List.mem_cons_of_mem _ h'')) hw.2.2⟩
+  | con l _ s ih => exact fun h hw => ⟨lab h hw.1, hM.wf hw.2.1, ih (fun hl l' h' h'' => h hl l' h' (List.mem_cons_of_mem _ h'')) hw.2.2⟩
   | val l n w s ih => exact fun h hw => ⟨lab h hw.1, ⟨hΓ, trivial⟩, ih (fun hl l' h' h'' => h hl l' h' (List.mem_cons_of_mem _ h'')) hw.2.2⟩
 
 theorem consOf_wide (L : List String) {own : Nat → Ty} : ∀ (s : SigF) (n : Nat), (s.wide L).consOf own n = s.consOf own n
   | .base _, _ | .large _ _ _, _ => rfl
   | .func _ _ _ s, n | .val _ _ _ s, n => consOf_wide L s n
-  | .con _ s, n => by simp only [SigF.wide, SigF.consOf, consOf_wide L s (n + 1)]
+  | .con _ _ s, n => by simp only [SigF.wide, SigF.consOf, consOf_wide L s (n + 1)]
 
 theorem sig_kinds_length {s : Sig} : s.kinds.length = s.types.length + if s.rest.isSome then 1 else 0 := by unfold Sig.kinds; cases s.rest <;> simp
 
@@ -470,7 +470,7 @@ theorem typesOf_wide (L : List String) (s : SigF) (own : Nat → Ty) : typesOf (
 
 theorem large_rest : ∀ {s : SigF}, s.isLarge → ∃ ls, s.sig.rest = some ls
   | .large _ _ ls, _ => ⟨ls, rfl⟩
-  | .func _ _ _ s, h | .con _ s, h | .val _ _ _ s, h => large_rest (s := s) h
+  | .func _ _ _ s, h | .con _ _ s, h | .val _ _ _ s, h => large_rest (s := s) h
 
 /-- The kind of the rest, among the constants of a signature -/
 theorem rest_kind {s : SigF} {ls : List String} (h : s.sig.rest = some ls) : s.kinds[s.sig.types.length]? = some (.row (s.sig.labels ++ ls)) := by
@@ -568,7 +568,7 @@ theorem low_row {R : Rel} {p : Option String → Bool} {r : Ty} : ∀ {b : Den} 
       rw [look_insert_ne hne]; exact ih.2 l' h₃ fun h => h₄ (List.mem_cons_of_mem _ h)
     · have ih := low_row (b := b) h
       exact ⟨ih.1, fun l' h₃ h₄ => ih.2 l' h₃ fun h => h₄ (List.mem_cons_of_mem _ h)⟩
-  | .sm _, _, h | .tc _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .bind _ _, _, h => h.elim
+  | .sm _, _, h | .tc _ _, _, h | .mod _ _, _, h | .fct _ _ _, _, h | .poly _ _ _, _, h | .bind _ _, _, h => h.elim
 
 theorem lows_names {s : SigF} {l : String} (h : s.names l = false) (hp : s.lows none = false) : s.lows (some l) = false := by
   simp only [SigF.names, Bool.or_eq_false_iff] at h
@@ -596,7 +596,7 @@ theorem dot_mem {m : Den} {r : Ty} {big : Den} {l : String} {t : Ty} {M : List K
 theorem funs_mem {Γ m : Den} {r : Ty} {big : Den} {own : Nat → Ty} {l : String} (hm : m.IsMod r big) : ∀ {s : SigF} {n : Nat}, MatFuns Typing K Γ m big own s n → l ∈ s.funLabels → (r.look l).isSome ∨ l ∈ big.labels
   | .base _, _, _, h | .large _ _ _, _, _, h => by simp [SigF.funLabels] at h
   | .func _ _ _ s, _, ⟨⟨F, _, _, _, _, h₁, _⟩, h₂⟩, h => (List.mem_cons.mp h).elim (fun e => .inr (by subst e; exact Den.mem_labels.mp (by rw [h₁]; rfl))) (funs_mem hm (s := s) h₂)
-  | .con _ s, _, ⟨⟨_, h₁, _⟩, h₂⟩, h => (List.mem_cons.mp h).elim (fun e => .inr (by subst e; exact Den.mem_labels.mp (by rw [h₁]; rfl))) (funs_mem hm (s := s) h₂)
+  | .con _ _ s, _, ⟨⟨_, h₁, _⟩, h₂⟩, h => (List.mem_cons.mp h).elim (fun e => .inr (by subst e; exact Den.mem_labels.mp (by rw [h₁]; rfl))) (funs_mem hm (s := s) h₂)
   | .val _ _ _ s, _, ⟨⟨_, h₁, _⟩, h₂⟩, h => (List.mem_cons.mp h).elim (fun e => by subst e; exact dot_mem hm h₁) (funs_mem hm (s := s) h₂)
 
 /-- A module that matches has the fields that the signature names. -/
@@ -630,7 +630,7 @@ theorem mat_rest {s : SigF} {Γ a : Den} {r : Ty} {big : Den} {own : Nat → Ty}
 
 theorem matFuns_wide {R : Rel} {Γ m big : Den} {own : Nat → Ty} (L : List String) : ∀ {s : SigF} {n : Nat}, MatFuns R K Γ m big own (s.wide L) n ↔ MatFuns R K Γ m big own s n
   | .base _, _ | .large _ _ _, _ => Iff.rfl
-  | .func _ _ _ s, _ | .con _ s, _ | .val _ _ _ s, _ => and_congr Iff.rfl (matFuns_wide L (s := s))
+  | .func _ _ _ s, _ | .con _ _ s, _ | .val _ _ _ s, _ => and_congr Iff.rfl (matFuns_wide L (s := s))
 
 /-- Matching does not depend on what is said about the large fields in the rest. -/
 theorem mat_wide {s : SigF} {L₁ L₂ : List String} {Γ a : Den} {own : Nat → Ty} (ha : a.WF K) (h : Typing.mat (s.wide L₁) K Γ a own) (hL : ∀ l ∈ L₂, l ∈ (s.others a.bigOf).labels) :
@@ -686,10 +686,10 @@ variable {N : Nat → List String} {B K K₂ : List Kind} {Γ Γ' : Den}
 
 /-- What does not mention new types does not when more is known. -/
 theorem fill_scope {ms : List Kind} (hB : B <+: K₂) (hK : KLe K K₂) {d d' : Den} (hf : Fill N B d d') : d.WF K → d'.WF (K₂ ++ ms) → d'.WF K₂ := by
-  have old : ∀ {t : Ty} {k k' : Kind} {o : Bool}, t.WF K k' o → t.WF (K₂ ++ ms) k o → t.WF K₂ k o := fun h h' => h'.strengthen (by rw [← hK.1]; exact below_of_WF h)
+  have old : ∀ {t : Ty} {k k' : Kind} {o : Option Nat}, t.WF K k' o → t.WF (K₂ ++ ms) k o → t.WF K₂ k o := fun h h' => h'.strengthen (by rw [← hK.1]; exact below_of_WF h)
   induction hf with
   | sm t => exact fun h _ => hK.wf h
-  | tc b => exact fun h _ => hK.wf h
+  | tc m b => exact fun h _ => hK.wf h
   | mod r _ _ ih => exact fun h h' => ⟨old h.1 h'.1, ih h.2 h'.2⟩
   | fct s e _ ih => exact fun h h' => ⟨h.1, ih h.2 h'.2⟩
   | poly e _ _ ih ih' => exact fun h h' => ⟨ih h.1 h'.1, ih' h.2 h'.2⟩
@@ -857,7 +857,7 @@ theorem call_fill (hB : B <+: K₂) (hK : KLe K K₂) (hN : FillInv K N) {F F' a
 theorem funs_step (hB : B <+: K₂) (hK : KLe K K₂) (hN : FillInv K N) {m m' big big' : Den} (hΓ : Fill N B Γ Γ') (hm : Fill N B m m') (hb : Fill N B big big') (hw : Γ.WF K) (hw' : Γ'.WF K₂) (hwm : m.WF K) (hwm' : m'.WF K₂) (hwb : big.WF K) (hwb' : big'.WF K₂)
     {own : Nat → Ty} : ∀ {s : SigF} {n : Nat}, MatFuns FillR K Γ m big own s n → MatFuns Typing K₂ Γ' m' big' own s n
   | .base _, _, _ | .large _ _ _, _, _ => trivial
-  | .con l s, _, ⟨⟨b, h₁, h₂⟩, h₃⟩ => by
+  | .con l _ s, _, ⟨⟨b, h₁, h₂⟩, h₃⟩ => by
     obtain ⟨_, h₄, h₅⟩ := hb.look h₁
     cases h₅; exact ⟨⟨b, h₄, h₂⟩, funs_step hB hK hN hΓ hm hb hw hw' hwm hwm' hwb hwb' h₃⟩
   | .val l j w s, _, ⟨⟨t, h₁, h₂⟩, h₃⟩ => by
@@ -917,9 +917,9 @@ theorem fill_step : (Step FillR).Le FillR := by
     | typ w =>
       obtain ⟨rfl, a, rfl, h₁, ha⟩ := h
       exact ⟨_, ⟨rfl, a, rfl, Is_fill hf hK w h₁, hK.wf ha⟩, .sm _⟩
-    | tcon w =>
+    | tcon m w =>
       obtain ⟨rfl, a, rfl, h₁, ha⟩ := h
-      exact ⟨_, ⟨rfl, a, rfl, Is_fill hf hK w h₁, hK.wf ha⟩, .tc _⟩
+      exact ⟨_, ⟨rfl, a, rfl, Is_fill hf hK w h₁, hK.wf ha⟩, .tc _ _⟩
     | anyV n w =>
       obtain ⟨rfl, us, t, h₁, h₂, rfl, h₃, ht⟩ := h
       exact ⟨_, ⟨rfl, us, t, fun i hi => hK.wf (h₁ i hi), h₂, rfl, Is_fill hf hK w h₃, hK.wf ht⟩, .sm _⟩

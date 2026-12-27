@@ -15,17 +15,17 @@ open Ty
 def Kind.some : Kind → Ty
   | .ty => .int
   | .row _ => .nil
-  | .con => .lam .int
+  | .con m => .lam m .int
 
 theorem some_WF (K : List Kind) : ∀ κ : Kind, κ.some.WF K κ
   | .ty => trivial
   | .row _ => trivial
-  | .con => trivial
+  | .con _ => ⟨rfl, trivial⟩
 
 /-- All unknowns are below `n`. -/
 def Den.Low (n : Nat) : Den → Prop
   | .sm t => ∀ i ∈ t.unks, i < n
-  | .tc t => ∀ i ∈ t.unks, i < n
+  | .tc _ t => ∀ i ∈ t.unks, i < n
   | .mod r b => (∀ i ∈ r.unks, i < n) ∧ b.Low n
   | .fct _ _ Γ => Γ.Low n
   | .poly _ Γ a => Γ.Low n ∧ a.Low n
@@ -36,7 +36,7 @@ def Den.Low (n : Nat) : Den → Prop
 /-- Well-kinded, with unknowns -/
 def Den.PW (U : Unks) (K : List Kind) : Den → Prop
   | .sm t => PWF U K t .ty
-  | .tc t => PWF U K t .ty true
+  | .tc m t => PWF U K t .ty (some m)
   | .mod r b => PWF U K r (.row b.labels) ∧ b.PW U K
   | .fct s _ Γ => s.WF ∧ Γ.PW U K
   | .poly _ Γ a => Γ.PW U K ∧ a.PW U K
@@ -77,7 +77,7 @@ theorem fill_low {n : Nat} {θ θ' : Nat → Ty} {t : Ty} (ht : ∀ i ∈ t.unks
 
 theorem Den.fill_low {n : Nat} {θ θ' : Nat → Ty} (h : ∀ i, i < n → θ i = θ' i) : ∀ {d : Den}, d.Low n → d.fillIn θ = d.fillIn θ'
   | .sm t, hd => by simp only [fillIn, Principal.fill_low (t := t) hd h]
-  | .tc t, hd => by simp only [fillIn, Principal.fill_low (t := t) hd h]
+  | .tc _ t, hd => by simp only [fillIn, Principal.fill_low (t := t) hd h]
   | .mod _ _, hd => by simp only [fillIn, Principal.fill_low hd.1 h, fill_low h hd.2]
   | .fct _ _ Γ, hd => by simp only [fillIn, fill_low (d := Γ) h hd]
   | .poly _ _ _, hd => by simp only [fillIn, fill_low h hd.1, fill_low h hd.2]
@@ -128,7 +128,7 @@ def solveAll (E : List Eqn) (hE : ∀ e ∈ E, e.OK U ∧ ∀ i, i ∈ e.lhs.unk
   | .none g => no fun θ _ hθ h => g θ hθ h.2
 
 theorem fill_after {n' : Nat} {U' : Unks} {S : Nat → Ty} (hS : ∀ i, i < n → PWF U' (U i).1 (S i) (U i).2) (θ' : Nat → Ty) {K : List Kind} :
-    ∀ {t : Ty} {κ : Kind} {o : Bool}, PWF U K t κ o → (∀ i ∈ t.unks, i < n) → (t.fillIn S).fillIn θ' = t.fillIn (after n U S θ') := by
+    ∀ {t : Ty} {κ : Kind} {o : Option Nat}, PWF U K t κ o → (∀ i ∈ t.unks, i < n) → (t.fillIn S).fillIn θ' = t.fillIn (after n U S θ') := by
   intro t κ o h hl
   -- `S` is well-kinded below `n`; above, take the unknown's own kind
   let S' : Nat → Ty := fun i => if i < n then S i else (U i).2.some
@@ -197,7 +197,7 @@ variable {n n' : Nat} {U U' : Unks} {S : Nat → Ty}
 /-- `S` as in an answer -/
 def IsSub (n : Nat) (U : Unks) (n' : Nat) (U' : Unks) (S : Nat → Ty) : Prop := ∀ i, i < n → PWF U' (U i).1 (S i) (U i).2 ∧ ∀ k ∈ (S i).unks, k < n'
 
-theorem sub_PWF (hS : IsSub n U n' U' S) {K : List Kind} {t : Ty} {κ : Kind} {o : Bool} (h : PWF U K t κ o) (hl : ∀ i ∈ t.unks, i < n) : PWF U' K (t.fillIn S) κ o := by
+theorem sub_PWF (hS : IsSub n U n' U' S) {K : List Kind} {t : Ty} {κ : Kind} {o : Option Nat} (h : PWF U K t κ o) (hl : ∀ i ∈ t.unks, i < n) : PWF U' K (t.fillIn S) κ o := by
   rw [Principal.fill_low (θ' := fun j => if j < n then S j else (U j).2.some) hl fun j hj => by simp [hj]]
   refine h.fill fun j => ?_
   by_cases hj : j < n
@@ -209,7 +209,7 @@ theorem sub_low (hS : IsSub n U n' U' S) {t : Ty} (hl : ∀ i ∈ t.unks, i < n)
 
 theorem Den.sub_PW (hS : IsSub n U n' U' S) {K : List Kind} : ∀ {d : Den}, d.PW U K → d.Low n → (d.fillIn S).PW U' K
   | .sm _, h, hl => sub_PWF hS h hl
-  | .tc _, h, hl => sub_PWF hS h hl
+  | .tc _ _, h, hl => sub_PWF hS h hl
   | .mod _ _, h, hl => ⟨by rw [fillIn_labels]; exact sub_PWF hS h.1 hl.1, sub_PW hS h.2 hl.2⟩
   | .fct _ _ Γ, h, hl => ⟨h.1, sub_PW (d := Γ) hS h.2 hl⟩
   | .poly _ _ _, h, hl => ⟨sub_PW hS h.1 hl.1, sub_PW hS h.2 hl.2⟩
@@ -219,7 +219,7 @@ theorem Den.sub_PW (hS : IsSub n U n' U' S) {K : List Kind} : ∀ {d : Den}, d.P
 
 theorem Den.sub_low (hS : IsSub n U n' U' S) : ∀ {d : Den}, d.Low n → (d.fillIn S).Low n'
   | .sm _, hl => Principal.sub_low hS hl
-  | .tc _, hl => Principal.sub_low hS hl
+  | .tc _ _, hl => Principal.sub_low hS hl
   | .mod _ _, hl => ⟨Principal.sub_low hS hl.1, sub_low hS hl.2⟩
   | .fct _ _ Γ, hl => sub_low (d := Γ) hS hl
   | .poly _ _ _, hl => ⟨sub_low hS hl.1, sub_low hS hl.2⟩
@@ -229,7 +229,7 @@ theorem Den.sub_low (hS : IsSub n U n' U' S) : ∀ {d : Den}, d.Low n → (d.fil
 
 theorem Den.fill_after (hS : IsSub n U n' U' S) (θ' : Nat → Ty) {K : List Kind} : ∀ {d : Den}, d.PW U K → d.Low n → (d.fillIn S).fillIn θ' = d.fillIn (after n U S θ')
   | .sm t, h, hl => by simp only [fillIn, Ans.fill_after (n' := n') (fun i hi => (hS i hi).1) θ' (t := t) (κ := .ty) h hl]
-  | .tc t, h, hl => by simp only [fillIn, Ans.fill_after (n' := n') (fun i hi => (hS i hi).1) θ' (t := t) (κ := .ty) h hl]
+  | .tc _ t, h, hl => by simp only [fillIn, Ans.fill_after (n' := n') (fun i hi => (hS i hi).1) θ' (t := t) (κ := .ty) h hl]
   | .mod _ _, h, hl => by simp only [fillIn, Ans.fill_after (n' := n') (fun i hi => (hS i hi).1) θ' h.1 hl.1, fill_after hS θ' h.2 hl.2]
   | .fct _ _ Γ, h, hl => by simp only [fillIn, fill_after (d := Γ) hS θ' h.2 hl]
   | .poly _ _ _, h, hl => by simp only [fillIn, fill_after hS θ' h.1 hl.1, fill_after hS θ' h.2 hl.2]
@@ -239,7 +239,7 @@ theorem Den.fill_after (hS : IsSub n U n' U' S) (θ' : Nat → Ty) {K : List Kin
 
 theorem Den.fill_WF {θ : Nat → Ty} (hθ : Sol U θ) {K : List Kind} : ∀ {d : Den}, d.PW U K → (d.fillIn θ).WF K
   | .sm t, h => fillIn_WF (t := t) (κ := .ty) hθ h
-  | .tc t, h => fillIn_WF (t := t) (κ := .ty) hθ h
+  | .tc _ t, h => fillIn_WF (t := t) (κ := .ty) hθ h
   | .mod _ _, h => ⟨by rw [fillIn_labels]; exact fillIn_WF hθ h.1, fill_WF hθ h.2⟩
   | .fct _ _ Γ, h => ⟨h.1, fill_WF (d := Γ) hθ h.2⟩
   | .poly _ _ _, h => ⟨fill_WF hθ h.1, fill_WF hθ h.2⟩
@@ -249,7 +249,7 @@ theorem Den.fill_WF {θ : Nat → Ty} (hθ : Sol U θ) {K : List Kind} : ∀ {d 
 
 theorem Den.PW.of_prefix {K K' : List Kind} (hK : K <+: K') : ∀ {d : Den}, d.PW U K → d.PW U K'
   | .sm t, h => PWF.of_prefix (t := t) (κ := .ty) hK h
-  | .tc t, h => PWF.of_prefix (t := t) (κ := .ty) hK h
+  | .tc _ t, h => PWF.of_prefix (t := t) (κ := .ty) hK h
   | .mod _ _, h => ⟨PWF.of_prefix hK h.1, h.2.of_prefix hK⟩
   | .fct _ _ Γ, h => ⟨h.1, PW.of_prefix (d := Γ) hK h.2⟩
   | .poly _ _ _, h => ⟨h.1.of_prefix hK, h.2.of_prefix hK⟩
@@ -261,9 +261,9 @@ end
 
 /-! ## Expecting a shape -/
 
-theorem PWF.congr {n : Nat} {U U' : Unks} (h : ∀ i, i < n → U' i = U i) {K : List Kind} : ∀ {t : Ty} {κ : Kind} {o : Bool}, PWF U K t κ o → (∀ i ∈ t.unks, i < n) → PWF U' K t κ o
+theorem PWF.congr {n : Nat} {U U' : Unks} (h : ∀ i, i < n → U' i = U i) {K : List Kind} : ∀ {t : Ty} {κ : Kind} {o : Option Nat}, PWF U K t κ o → (∀ i ∈ t.unks, i < n) → PWF U' K t κ o
   | .int, .ty, _, _, _ | .bool, .ty, _, _, _ | .nil, .row _, _, _, _ => trivial
-  | .con _, .ty, _, h, _ | .con _, .con, _, h, _ | .bv, .ty, _, h, _ => h
+  | .con _, .ty, _, h, _ | .con _, .con _, _, h, _ | .bv _ _, .ty, _, h, _ => h
   | .con _, .row _, _, h, _ => h
   | .unk i, κ, _, h', hl => by show (U' i).1 <+: K ∧ κ.Le (U' i).2; rw [h i (hl i (List.mem_singleton.mpr rfl))]; exact h'
   | .arr _ _, .ty, _, h', hl => ⟨h'.1.congr h fun i hi => hl i (List.mem_append_left _ hi), h'.2.congr h fun i hi => hl i (List.mem_append_right _ hi)⟩
@@ -271,11 +271,11 @@ theorem PWF.congr {n : Nat} {U U' : Unks} (h : ∀ i, i < n → U' i = U i) {K :
   | .rcd a, .ty, _, h', hl => PWF.congr (t := a) (κ := .row []) h h' hl
   | .cons _ _ _, .row _, _, h', hl => ⟨h'.1, h'.2.1.congr h fun i hi => hl i (List.mem_append_left _ hi), h'.2.2.congr h fun i hi => hl i (List.mem_append_right _ hi)⟩
   | .app _ _, .ty, _, h', hl => ⟨h'.1, h'.2.congr h hl⟩
-  | .lam a, .con, _, h', hl => PWF.congr (t := a) (κ := .ty) h h' hl
+  | .lam _ a, .con _, _, h', hl => ⟨h'.1, PWF.congr (t := a) (κ := .ty) h h'.2 hl⟩
 
 /-- Equations are between types or rows. -/
 class Kind.NotCon (κ : Kind) : Prop where
-  ne : κ ≠ .con
+  ne : κ.NC
 
 instance : Kind.NotCon .ty := ⟨by simp⟩
 instance (ls : List String) : Kind.NotCon (.row ls) := ⟨by simp⟩

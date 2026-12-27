@@ -17,7 +17,7 @@ open Ty
 
 /-! ## Unknowns are determined by what they give -/
 
-theorem Ty.fill_inj {f f' : Nat → Ty} {M : List Kind} : ∀ {t : Ty} {κ : Kind} {o : Bool}, (t.fillIn f).WF M κ o → t.fillIn f = t.fillIn f' → ∀ j ∈ t.unks, f j = f' j
+theorem Ty.fill_inj {f f' : Nat → Ty} {M : List Kind} : ∀ {t : Ty} {κ : Kind} {o : Option Nat}, (t.fillIn f).WF M κ o → t.fillIn f = t.fillIn f' → ∀ j ∈ t.unks, f j = f' j
   | .unk i, _, _, _, h, j, hj => by rw [List.mem_singleton.mp hj]; exact h
   | .arr a b, .ty, _, hw, h, j, hj => by
     simp only [fillIn, Ty.arr.injEq] at h
@@ -25,10 +25,10 @@ theorem Ty.fill_inj {f f' : Nat → Ty} {M : List Kind} : ∀ {t : Ty} {κ : Kin
   | .typ a, .ty, _, hw, h, j, hj => fill_inj (t := a) (κ := .ty) hw (Ty.typ.inj h) j hj
   | .rcd a, .ty, _, hw, h, j, hj => fill_inj (t := a) (κ := .row []) hw (Ty.rcd.inj h) j hj
   | .app _ a, .ty, _, hw, h, j, hj => fill_inj (t := a) (κ := .ty) hw.2 (Ty.app.inj h).2 j hj
-  | .lam a, .con, _, hw, h, j, hj => fill_inj (t := a) (κ := .ty) hw (Ty.lam.inj h) j hj
+  | .lam _ a, .con _, _, hw, h, j, hj => fill_inj (t := a) (κ := .ty) hw.2 (Ty.lam.inj h).2 j hj
   | .cons l a r, κ, o, hw, h, j, hj => by
     cases κ with
-    | ty | con =>
+    | ty | con _ =>
       exfalso
       have := look_insert_isSome l (a.fillIn f) (r.fillIn f)
       simp only [fillIn] at hw
@@ -42,11 +42,11 @@ theorem Ty.fill_inj {f f' : Nat → Ty} {M : List Kind} : ∀ {t : Ty} {κ : Kin
       have h₂ := WF_of_insert hw'
       have := insert_inj (look_of_WF h₁.2.2 List.mem_cons_self) (look_of_WF h₂.2.2 List.mem_cons_self) h
       exact (List.mem_append.mp hj).elim (fill_inj h₁.2.1 this.1 j) (fill_inj h₁.2.2 this.2 j)
-  | .int, _, _, _, _, _, h | .bool, _, _, _, _, _, h | .nil, _, _, _, _, _, h | .con _, _, _, _, _, _, h | .bv, _, _, _, _, _, h => by cases h
+  | .int, _, _, _, _, _, h | .bool, _, _, _, _, _, h | .nil, _, _, _, _, _, h | .con _, _, _, _, _, _, h | .bv _ _, _, _, _, _, _, h => by cases h
 
 theorem Den.fill_inj {f f' : Nat → Ty} {M : List Kind} : ∀ {d : Den}, (d.fillIn f).WF M → d.fillIn f = d.fillIn f' → ∀ j ∈ d.unks, f j = f' j
   | .sm t, hw, h, j, hj => Ty.fill_inj (t := t) (κ := .ty) hw (Den.sm.inj h) j hj
-  | .tc t, hw, h, j, hj => Ty.fill_inj (t := t) (κ := .ty) hw (Den.tc.inj h) j hj
+  | .tc _ t, hw, h, j, hj => Ty.fill_inj (t := t) (κ := .ty) hw (Den.tc.inj h).2 j hj
   | .mod r b, hw, h, j, hj => by
     simp only [fillIn, Den.mod.injEq] at h
     exact (List.mem_append.mp hj).elim (Ty.fill_inj hw.1 h.1 j) (fill_inj hw.2 h.2 j)
@@ -63,19 +63,19 @@ theorem Den.fill_inj {f f' : Nat → Ty} {M : List Kind} : ∀ {d : Den}, (d.fil
     exact (List.mem_append.mp hj).elim (fill_inj hw.2.1 h.1 j) (fill_inj hw.2.2 h.2 j)
 
 /-- What a type mentions before a replacement, seen from what it mentions after it. Type constructors are only renamed. -/
-theorem Ty.cs_of_subst {C : Nat → Prop} {s : Nat → Ty} {M : List Kind} (hs : ∀ i, M[i]? = some .con → ∃ i', s i = .con i') : ∀ {t : Ty} {κ : Kind} {o : Bool}, t.WF M κ o →
+theorem Ty.cs_of_subst {C : Nat → Prop} {s : Nat → Ty} {M : List Kind} (hs : ∀ i m, M[i]? = some (.con m) → ∃ i', s i = .con i') : ∀ {t : Ty} {κ : Kind} {o : Option Nat}, t.WF M κ o →
     (t.subst s).Cs C → t.Cs fun i => (s i).Cs C
   | .con _, _, _, _, h => h
   | .arr _ _, .ty, _, hw, h => ⟨cs_of_subst hs hw.1 h.1, cs_of_subst hs hw.2 h.2⟩
   | .typ a, .ty, _, hw, h => cs_of_subst (t := a) hs hw h
   | .rcd a, .ty, _, hw, h => cs_of_subst (t := a) hs hw h
-  | .lam a, .con, _, hw, h => cs_of_subst (t := a) hs hw h
+  | .lam _ a, .con _, _, hw, h => cs_of_subst (t := a) hs hw.2 h
   | .app c a, .ty, _, hw, h => by
-    obtain ⟨c', e⟩ := hs c hw.1
+    obtain ⟨c', e⟩ := hs c _ hw.1.choose_spec.1
     simp only [Ty.subst, e, appTy] at h
     exact ⟨by show (s c).Cs C; rw [e]; exact h.1, cs_of_subst hs hw.2 h.2⟩
   | .cons _ _ _, .row _, _, hw, h => by have := cs_insert.mp h; exact ⟨cs_of_subst hs hw.2.1 this.1, cs_of_subst hs hw.2.2.1 this.2⟩
-  | .int, _, _, _, _ | .bool, _, _, _, _ | .nil, _, _, _, _ | .bv, _, _, _, _ => trivial
+  | .int, _, _, _, _ | .bool, _, _, _, _ | .nil, _, _, _, _ | .bv _ _, _, _, _, _ => trivial
 
 theorem Ty.cs_subst {C C' : Nat → Prop} {s : Nat → Ty} (h : ∀ i, C i → (s i).Cs C') : ∀ {t : Ty}, t.Cs C → (t.subst s).Cs C'
   | .con i, h' => h i h'
@@ -84,8 +84,16 @@ theorem Ty.cs_subst {C C' : Nat → Prop} {s : Nat → Ty} (h : ∀ i, C i → (
   | .rcd a, h' => cs_subst (t := a) h h'
   | .cons _ _ _, h' => cs_insert.mpr ⟨cs_subst h h'.1, cs_subst h h'.2⟩
   | .app c _, h' => cs_appTy (h c h'.1) (cs_subst h h'.2)
-  | .lam a, h' => cs_subst (t := a) h h'
-  | .int, _ | .bool, _ | .nil, _ | .unk _, _ | .bv, _ => trivial
+  | .lam _ a, h' => cs_subst (t := a) h h'
+  | .int, _ | .bool, _ | .nil, _ | .unk _, _ | .bv _ _, _ => trivial
+
+def ints : Nat → Ty
+  | 0 => .int
+  | m + 1 => .arr .int (ints m)
+
+theorem ints_ok (M : List Kind) (n : Nat) : ∀ m, (ints m).Shape m ∧ (ints m).WF M .ty ∧ (ints m).Below n
+  | 0 => ⟨trivial, trivial, trivial⟩
+  | m + 1 => ⟨(ints_ok M n m).1, ⟨trivial, (ints_ok M n m).2.1⟩, trivial, (ints_ok M n m).2.2⟩
 
 /-- For every kind, a type that mentions the constant `c` -/
 theorem mention {M : List Kind} {c : Nat} (hc : c < M.length) (κ : Kind) : ∃ t : Ty, t.WF M κ ∧ t.Below (c + 1) ∧ ∀ C : Nat → Prop, t.Cs C → C c := by
@@ -93,10 +101,10 @@ theorem mention {M : List Kind} {c : Nat} (hc : c < M.length) (κ : Kind) : ∃ 
     cases hk : M[c] with
     | ty => exact ⟨.con c, by show M[c]? = _; rw [List.getElem?_eq_getElem hc, hk], Nat.lt_succ_self c, fun _ h => h⟩
     | row ls => exact ⟨.rcd (.con c), ⟨ls, by rw [List.getElem?_eq_getElem hc, hk], by simp⟩, Nat.lt_succ_self c, fun _ h => h⟩
-    | con => exact ⟨.app c .int, ⟨by rw [List.getElem?_eq_getElem hc, hk], trivial⟩, ⟨Nat.lt_succ_self c, trivial⟩, fun _ h => h.1⟩
+    | con m => exact ⟨.app c (ints m), ⟨⟨m, by rw [List.getElem?_eq_getElem hc, hk], (ints_ok M (c + 1) m).1⟩, (ints_ok M (c + 1) m).2.1⟩, ⟨Nat.lt_succ_self c, (ints_ok M (c + 1) m).2.2⟩, fun _ h => h.1⟩
   cases κ with
   | ty => exact ty
-  | con => obtain ⟨t, h₁, h₃, h₂⟩ := ty; exact ⟨.lam t, h₁.relax, h₃, h₂⟩
+  | con m => obtain ⟨t, h₁, h₃, h₂⟩ := ty; exact ⟨.lam m t, ⟨rfl, h₁.relax⟩, h₃, h₂⟩
   | row ls =>
     obtain ⟨t, h₁, h₃, h₂⟩ := ty
     obtain ⟨l, hl⟩ := fresh_label ls
@@ -119,7 +127,7 @@ theorem kinds_get {us : List Known} {j : Nat} {u : Known} (h : us[j]? = some u) 
 
 open Classical in
 /-- **Instances of schemes are stable.** If in the scope `K` every instance of the first scheme is an instance of the second, then so in every scope `K₂`, where `r` replaces the constants of `K`. -/
-theorem scheme_le {K ps news : List Kind} {us₁ us₂ : List Known} {D₁ D₂ : Den} (hk₁ : ∀ u ∈ us₁, u.kind ≠ .con) (hk₂ : ∀ u ∈ us₂, u.kind ≠ .con)
+theorem scheme_le {K ps news : List Kind} {us₁ us₂ : List Known} {D₁ D₂ : Den} (hk₁ : ∀ u ∈ us₁, u.kind.NC) (hk₂ : ∀ u ∈ us₂, u.kind.NC)
     (hu₁ : ∀ κ t, Known.is κ t ∈ us₁ → t.WF K κ) (hc₁ : D₁.Cs (· < (ps ++ news).length)) (hw₁ : (D₁.fillIn (gen (ps ++ news).length us₁.length)).WF (genK ps news us₁))
     (hu₂ : ∀ κ t, Known.is κ t ∈ us₂ → t.WF K κ) (hc₂ : D₂.Cs (· < (ps ++ news).length)) (hw₂ : (D₂.fillIn (gen (ps ++ news).length us₂.length)).WF (genK ps news us₂))
     (h : ∀ g, FillsS us₁ K ps news g → ∃ f, FillsS us₂ K ps news f ∧ at_ K.length D₁ g = at_ K.length D₂ f)
@@ -236,12 +244,12 @@ theorem scheme_le {K ps news : List Kind} {us₁ us₂ : List Known} {D₁ D₂ 
     have h₃ := Den.fill_inj (M := M) (by rw [← h₁]; exact Den.subst_WF hap hX) (h₁.symm.trans h₂) j hjE
     have h₄ := cs_of_below (hf.2.1 j n κ hj).2
     rw [h₃] at h₄
-    have hrn : ∀ i, (M ++ cs)[i]? = some .con → ∃ i', ap t i = .con i' := fun i hi => by
+    have hrn : ∀ i m, (M ++ cs)[i]? = some (.con m) → ∃ i', ap t i = .con i' := fun i m hi => by
       by_cases hlt : i < M.length
       · exact ⟨i, by simp only [ap, hlt, ite_true]⟩
       · exfalso
         rw [List.getElem?_append_right (Nat.le_of_not_lt hlt), List.getElem?_map, Option.map_eq_some_iff] at hi
-        obtain ⟨u, hu, e⟩ := hi; exact hk₁ u (List.mem_of_getElem? hu) e
+        obtain ⟨u, hu, e⟩ := hi; have := hk₁ u (List.mem_of_getElem? hu); rw [e] at this; exact this
     refine (Ty.cs_of_subst hrn (f₁_wf hj) h₄).imp fun i hi m κ' hle hu => ?_
     by_cases hmn : m ≤ n
     · exact hmn
@@ -358,7 +366,7 @@ theorem map_id_known (us : List Known) {K : List Kind} (hu : ∀ κ t, Known.is 
 
 /-- **A signature that is right where the functor is defined is right everywhere**: in every later scope, and whatever replaces the constants in scope. None of these is a
 type constructor (see `stable_signature`). -/
-theorem right_once {K : List Kind} {s : SigF} {e : ExpF} {Γ : Den} {us : List Known} {news : List Kind} {D : Den} (hK : NoCon K) (hk : ∀ u ∈ us, u.kind ≠ .con) (hs : s.WF) (hΓ : Γ.WF K)
+theorem right_once {K : List Kind} {s : SigF} {e : ExpF} {Γ : Den} {us : List Known} {news : List Kind} {D : Den} (hK : NoCon K) (hk : ∀ u ∈ us, u.kind.NC) (hs : s.WF) (hΓ : Γ.WF K)
     (hu : ∀ κ t, Known.is κ t ∈ us → t.WF K κ) (hc : D.Cs (· < (s.kinds ++ news).length)) (hw : (D.fillIn (gen (s.kinds ++ news).length us.length)).WF (genK s.kinds news us))
     (h : ∀ ns b, Body s e Γ K ns b ↔ ns = news ∧ ∃ f, FillsS us K s.kinds news f ∧ b = at_ K.length D f) : Right K s e Γ us news D := by
   obtain ⟨f₀, hf₀⟩ := fills_some (ps := s.kinds) (news := news) hu

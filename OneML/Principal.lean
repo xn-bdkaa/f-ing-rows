@@ -19,8 +19,8 @@ namespace OneML.Principal
 inductive Kind where
   | ty
   | row (lacks : List String)
-  /-- type constructors with one parameter -/
-  | con
+  /-- type constructors with `m + 1` parameters -/
+  | con (m : Nat)
 deriving DecidableEq, Repr
 
 /-- Types and rows. A row is `nil`, a constant, or a field in front of a row; the labels are in order. -/
@@ -35,11 +35,11 @@ inductive Ty where
   | rcd (r : Ty)
   | nil
   | cons (l : String) (a r : Ty)
-  /-- the constant `c`, a type constructor, applied -/
+  /-- the constant `c`, a type constructor, applied. Several arguments `a₀, …, aₘ` are written as one type, `a₀ → … → aₘ`. -/
   | app (c : Nat) (a : Ty)
-  /-- `λa. b`, a type constructor that is known; the parameter is `bv` in `b`. It is not itself a type. -/
-  | lam (b : Ty)
-  | bv
+  /-- `λa₀ … aₘ. b`, a type constructor that is known; the parameter `aᵢ` is `bv m i` in `b`. It is not itself a type. -/
+  | lam (m : Nat) (b : Ty)
+  | bv (m i : Nat)
 deriving DecidableEq, Repr
 
 namespace Ty
@@ -64,21 +64,45 @@ def follow : List String → Ty → Option Ty
   | l :: ls, rcd r => (r.look l).bind (follow ls)
   | _ :: _, _ => none
 
-/-- Put `a` for the parameter. -/
+/-- `a₀ → … → aₘ`: arguments for a type constructor with `m + 1` parameters -/
+def Shape : Nat → Ty → Prop
+  | 0, _ => True
+  | m + 1, arr _ b => b.Shape m
+  | _ + 1, _ => False
+
+/-- The argument `aᵢ` of `a₀ → … → aₘ` -/
+def nth : Nat → Nat → Ty → Ty
+  | m + 1, i, arr a b => match i with | 0 => a | i + 1 => b.nth m i
+  | _, _, a => a
+
+/-- The parameters `aᵢ → … → aₘ`, where `n = m - i` -/
+def idsFrom (m i : Nat) : Nat → Ty
+  | 0 => bv m i
+  | n + 1 => arr (bv m i) (idsFrom m (i + 1) n)
+
+/-- All parameters, as arguments -/
+def ids (m : Nat) : Ty := idsFrom m 0 m
+
+/-- Put the arguments `a` for the parameters. -/
 def inst : Ty → Ty → Ty
   | arr b c, a => arr (b.inst a) (c.inst a)
   | typ b, a => typ (b.inst a)
   | rcd r, a => rcd (r.inst a)
   | cons l b r, a => cons l (b.inst a) (r.inst a)
   | app c b, a => app c (b.inst a)
-  | bv, a => a
+  | bv m i, a => a.nth m i
   | t, _ => t
 
 /-- Apply a type constructor. If it is not one, the result is ill-kinded. -/
 def appTy : Ty → Ty → Ty
-  | lam b, a => b.inst a
+  | lam _ b, a => b.inst a
   | con c, a => app c a
-  | _, _ => lam nil
+  | _, _ => lam 0 nil
+
+/-- The body of a type constructor with `m + 1` parameters -/
+def body (m : Nat) : Ty → Ty
+  | lam _ b => b
+  | h => h.appTy (ids m)
 
 /-- Replace the constants. -/
 def subst (s : Nat → Ty) : Ty → Ty
@@ -92,8 +116,8 @@ def subst (s : Nat → Ty) : Ty → Ty
   | nil => nil
   | cons l a r => (r.subst s).insert l (a.subst s)
   | app c a => appTy (s c) (a.subst s)
-  | lam b => lam (b.subst s)
-  | bv => bv
+  | lam m b => lam m (b.subst s)
+  | bv m i => bv m i
 
 /-- Fill in the unknowns. -/
 def fillIn (s : Nat → Ty) : Ty → Ty
@@ -107,8 +131,8 @@ def fillIn (s : Nat → Ty) : Ty → Ty
   | nil => nil
   | cons l a r => insert (r.fillIn s) l (a.fillIn s)
   | app c a => app c (a.fillIn s)
-  | lam b => lam (b.fillIn s)
-  | bv => bv
+  | lam m b => lam m (b.fillIn s)
+  | bv m i => bv m i
 
 /-- Mentions only the first `n` constants. -/
 def Below (n : Nat) : Ty → Prop
@@ -118,7 +142,7 @@ def Below (n : Nat) : Ty → Prop
   | rcd r => r.Below n
   | cons _ a r => a.Below n ∧ r.Below n
   | app c a => c < n ∧ a.Below n
-  | lam b => b.Below n
+  | lam _ b => b.Below n
   | _ => True
 
 /-- The labels are in order: `l` comes before the first one. -/
@@ -126,22 +150,25 @@ def Above (l : String) : Ty → Prop
   | cons l' _ _ => l < l'
   | _ => True
 
-/-- Well-formed at a kind. With `o`, the type may mention the parameter `bv` of a type constructor. -/
-def WF (K : List Kind) (t : Ty) (k : Kind) (o : Bool := false) : Prop :=
+/-- The constant `c` is a type constructor, and `a` has as many arguments as it takes. -/
+def Takes (K : List Kind) (c : Nat) (a : Ty) : Prop := ∃ m, K[c]? = some (.con m) ∧ a.Shape m
+
+/-- Well-formed at a kind. With `o = some m`, the type may mention the parameters `bv m i` of a type constructor. -/
+def WF (K : List Kind) (t : Ty) (k : Kind) (o : Option Nat := none) : Prop :=
   match t, k with
   | int, .ty => True
   | bool, .ty => True
   | con i, .ty => K[i]? = some .ty
   | con i, .row ls => ∃ ls', K[i]? = some (.row ls') ∧ ∀ l ∈ ls, l ∈ ls'
-  | con i, .con => K[i]? = some .con
+  | con i, .con m => K[i]? = some (.con m)
   | arr a b, .ty => a.WF K .ty o ∧ b.WF K .ty o
   | typ a, .ty => a.WF K .ty o
   | rcd r, .ty => r.WF K (.row []) o
   | nil, .row _ => True
   | cons l a r, .row ls => l ∉ ls ∧ a.WF K .ty o ∧ r.WF K (.row (l :: ls)) o ∧ r.Above l
-  | app c a, .ty => K[c]? = some .con ∧ a.WF K .ty o
-  | lam b, .con => b.WF K .ty true
-  | bv, .ty => o = true
+  | app c a, .ty => Takes K c a ∧ a.WF K .ty o
+  | lam m b, .con m' => m = m' ∧ b.WF K .ty (some m)
+  | bv m i, .ty => o = some m ∧ i ≤ m
   | _, _ => False
 
 end Ty
@@ -161,14 +188,20 @@ inductive WTy where
   | ownA (i : Nat) (a : WTy)
   /-- the type constructor `x.l₁.….lₙ`, applied -/
   | pathA (x : Nat) (ls : List String) (a : WTy)
-  /-- the parameter of the type constructor that is being written -/
-  | bv
+  /-- the parameter `i` of the type constructor with `m + 1` parameters that is being written -/
+  | bv (m i : Nat)
 deriving Repr
 
 namespace WTy
 def labels : WTy → List String
   | cons l _ r => l :: r.labels
   | _ => []
+
+/-- `a₀ → … → aₘ`, as it is written: arguments for a type constructor with `m + 1` parameters. A name for a function type is one argument. -/
+def Shape : Nat → WTy → Prop
+  | 0, _ => True
+  | m + 1, arr _ b => b.Shape m
+  | _ + 1, _ => False
 end WTy
 
 /-- `{type t₁; …; type tₙ; l₁ : T₁; …; lₘ : Tₘ; ... \ lacks}`, with or without the rest. -/
@@ -208,7 +241,7 @@ def Exp.isValue : Exp → Bool
   | drop e _ | dot e _ => e.isValue
   | _ => false
 
-/-- What a name stands for, given the abstract types in scope where it is used. `cons ls b`: the path `ls` leads to the type constructor with body `b`. -/
+/-- What a name stands for, given the abstract types in scope where it is used. `cons ls h`: the path `ls` leads to the type constructor `h`. -/
 inductive Entry where
   | val (types : List Kind → Ty → Prop) (cons : List String → Ty → Prop)
   /-- `arg K t s`: the argument type `t` fits, with abstract types `s`. `body K ns t`: the result, before `s` is filled in. -/
@@ -219,21 +252,26 @@ abbrev Env := List Entry
 /-- A parameter: one type. -/
 def Entry.mono (t : Ty) : Entry := .val (fun _ t' => t' = t) fun _ _ => False
 
-/-- What a written type means. `N`: the constants that it may mention; more than `K` in signatures, which have their own. -/
-def WTy.Is (K : List Kind) (Γ : Env) (own : Nat → Ty) (w : WTy) (t : Ty) (N : List Kind := K) : Prop :=
+/-- What a written type means. `N`: the constants that it may mention; more than `K` in signatures, which have their own. `p`: the parameters that it may mention, as in `Ty.WF`. -/
+def WTy.Is (K : List Kind) (Γ : Env) (own : Nat → Ty) (w : WTy) (t : Ty) (N : List Kind := K) (p : Option Nat := none) : Prop :=
   match w with
   | int => t = .int
   | bool => t = .bool
   | .own i => t = own i
   | path x ls => ∃ S C u, Γ[x]? = some (.val S C) ∧ S K u ∧ u.follow ls = some (.typ t)
-  | arr a b => ∃ t₁ t₂, t = .arr t₁ t₂ ∧ a.Is K Γ own t₁ N ∧ b.Is K Γ own t₂ N
-  | typ a => ∃ t₁, t = .typ t₁ ∧ a.Is K Γ own t₁ N
-  | rcd r => ∃ t₁, t = .rcd t₁ ∧ r.Is K Γ own t₁ N
+  | arr a b => ∃ t₁ t₂, t = .arr t₁ t₂ ∧ a.Is K Γ own t₁ N p ∧ b.Is K Γ own t₂ N p
+  | typ a => ∃ t₁, t = .typ t₁ ∧ a.Is K Γ own t₁ N p
+  | rcd r => ∃ t₁, t = .rcd t₁ ∧ r.Is K Γ own t₁ N p
   | nil => t = .nil
-  | cons l a r => ∃ t₁ t₂, t = t₂.insert l t₁ ∧ a.Is K Γ own t₁ N ∧ r.Is K Γ own t₂ N
-  | ownA i a => ∃ t₁, t = (own i).appTy t₁ ∧ t₁.WF N .ty true ∧ a.Is K Γ own t₁ N
-  | pathA x ls a => ∃ S C b t₁, Γ[x]? = some (.val S C) ∧ C ls b ∧ t = b.inst t₁ ∧ t₁.WF N .ty true ∧ a.Is K Γ own t₁ N
-  | bv => t = .bv
+  | cons l a r => ∃ t₁ t₂, t = t₂.insert l t₁ ∧ a.Is K Γ own t₁ N p ∧ r.Is K Γ own t₂ N p
+  | ownA i a => ∃ t₁, t = (own i).appTy t₁ ∧ (∃ m, (own i).WF N (.con m) ∧ a.Shape m) ∧ t₁.WF N .ty p ∧ a.Is K Γ own t₁ N p
+  | pathA x ls a => ∃ S C m b t₁, Γ[x]? = some (.val S C) ∧ C ls (.lam m b) ∧ t = b.inst t₁ ∧ a.Shape m ∧ t₁.WF N .ty p ∧ a.Is K Γ own t₁ N p
+  | bv m i => t = .bv m i
+
+/-- As many arguments are meant as are written. -/
+theorem WTy.Is_shape {K N : List Kind} {Γ : Env} {own : Nat → Ty} {p : Option Nat} : ∀ {m : Nat} {w : WTy} {t : Ty}, w.Shape m → w.Is K Γ own t N p → t.Shape m
+  | 0, _, _, _, _ => trivial
+  | m + 1, .arr _ b, _, h, ⟨_, _, e, _, h'⟩ => by subst e; exact Is_shape (m := m) (w := b) h h'
 
 /-- The fields of a written type in front of a row. -/
 def WTy.Row (K : List Kind) (Γ : Env) (own : Nat → Ty) (tail : Ty) (w : WTy) (t : Ty) (N : List Kind := K) : Prop :=
@@ -328,16 +366,16 @@ def PrincipalTypes : Prop :=
 
 /-! ## The rules at work -/
 
-theorem below_of_WF {K : List Kind} : ∀ {t : Ty} {k : Kind} {o : Bool}, t.WF K k o → t.Below K.length
-  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .bv, _, _, _ => trivial
-  | .con i, .ty, _, h | .con i, .con, _, h => (List.getElem?_eq_some_iff.mp h).1
+theorem below_of_WF {K : List Kind} : ∀ {t : Ty} {k : Kind} {o : Option Nat}, t.WF K k o → t.Below K.length
+  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .bv _ _, _, _, _ => trivial
+  | .con i, .ty, _, h | .con i, .con _, _, h => (List.getElem?_eq_some_iff.mp h).1
   | .con i, .row _, _, ⟨_, h, _⟩ => (List.getElem?_eq_some_iff.mp h).1
   | .arr _ _, .ty, _, h => ⟨below_of_WF h.1, below_of_WF h.2⟩
   | .typ a, .ty, _, h => below_of_WF (t := a) h
   | .rcd r, .ty, _, h => below_of_WF (t := r) h
   | .cons _ _ _, .row _, _, h => ⟨below_of_WF h.2.1, below_of_WF h.2.2.1⟩
-  | .app i _, .ty, _, h => ⟨(List.getElem?_eq_some_iff.mp h.1).1, below_of_WF h.2⟩
-  | .lam b, .con, _, h => below_of_WF (t := b) h
+  | .app i _, .ty, _, h => ⟨h.1.elim fun _ h => (List.getElem?_eq_some_iff.mp h.1).1, below_of_WF h.2⟩
+  | .lam _ b, .con _, _, h => below_of_WF (t := b) h.2
 
 theorem below_nil {t : Ty} {k : Kind} (h : t.WF [] k) : t.Below 0 := below_of_WF h
 

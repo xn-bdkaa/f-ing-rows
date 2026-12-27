@@ -54,7 +54,7 @@ both = fun x => {y = h x; z = x}
 
 What does this cost? Rossberg's own files run unchanged under the rules, in a modified copy of his prototype. Of our programs with rows, some have to say `without` where they replace a field (§7).
 
-**What we do not claim.** The theorem is for a smaller language than 1ML. It has modules as records, abstract types and type constructors, polymorphic fields, rests, functors as values, polymorphic `let` and references. It has no recursive types and no sums, and its constructors have one parameter (§8). The prototype has most of these, and we
+**What we do not claim.** The theorem is for a smaller language than 1ML. It has modules as records, abstract types and type constructors, polymorphic fields, rests, functors as values, polymorphic `let` and references. It has no recursive types and no sums (§8). The prototype has most of these, and we
 have tested its inference, but not proved anything about it. And parameters of functors still have written signatures: what is inferred is the types of ordinary functions, also when they are applied to modules. A rest that inference finds holds small types only. So `withTotal` as above takes the bank account, but not a module with a functor or a type constructor.
 For these the parameter needs an annotation, `(X : {... large \ total})`, and then everything comes out again (§4.4).
 
@@ -174,16 +174,16 @@ passed where one on `{b : int}` is expected, it has to be wrapped.
 
 ```
 e ::= x | n | fun x => e | e e | {} | {include e; l = e} | {include e; val l = v} | include e without l | e.l
-    | type T | type a => T | inst e | let x = e in e | fun (X : S) => e | e :> S
-T ::= int | bool | a | T -> T | {l : T; …} | type T | x.l…l | x.l…l T
-S ::= {type t; …; type t a; …; l : T; …; l : 'a … => T; …; l : (X : S) -> S; …; ... \ ls}
+    | type T | type a … => T | inst e | let x = e in e | fun (X : S) => e | e :> S
+T ::= int | bool | a | T -> T | {l : T; …} | type T | x.l…l | x.l…l T …
+S ::= {type t; …; type t a …; …; l : T; …; l : 'a … => T; …; l : (X : S) -> S; …; ... \ ls}
 ```
 
 The rest `...` is optional, and `\ ls` says which other labels it lacks. It may be marked, `... large \ ls` (§4.4). `val l = v` makes a polymorphic field, and `inst e` takes an instance of every polymorphic field of `e`. We leave both out in examples: a field with a value is polymorphic (rule F), and `inst` goes with every place that needs a small type.
 An unannotated parameter has a small type:
 
 ```
-τ ::= int | bool | a | c τ | τ → τ | [= τ] | {ρ}        ρ ::= · | r | l : τ, ρ
+τ ::= int | bool | a | c τ … | τ → τ | [= τ] | {ρ}        ρ ::= · | r | l : τ, ρ
 ```
 
 `a`, `c` and `r` are constants for abstract types, abstract type constructors and abstract rests in scope. `[= τ]` is the type of a type field. Records are modules: `{type t = int; v = 3}` has the type `{t : [= int]; v : int}`, and can be an argument of
@@ -214,7 +214,7 @@ a value is bound, the name has one type.
 **Polymorphic fields** work in the same way. The field stands for the value, and each use finds a type of the value again. A module matches a signature with `l : 'a => T` if its field has the type `T` for a new constant `'a`. If the signature has an ordinary field `l : int → int`, an instance is taken.
 
 **Type constructors** are fields too. They can be defined, `type t a = {x : a}`, hidden by a signature, `type t a`, and applied. A constructor is known as soon as its module is, so it is never something to be guessed: no unknown stands for a constructor, and unification stays first-order. For the same reason, an unannotated function cannot take a module with a
-constructor, as in 1ML. Together, the two give abstract types as ML programs use them: `{type t a; mk : 'a => a → t a; un : 'a => t a → a}`.
+constructor, as in 1ML. Together, the two give abstract types as ML programs use them: `{type t a b; mk : 'a 'b => a → b → t a b; fst : 'a 'b => t a b → a}`.
 
 **Matching** `K; Γ ⊢ d ≤ S ⇝ θ` is where rules A, D and E are. It compares a module with a signature, and finds the types `θ` for the abstract ones:
 
@@ -268,13 +268,13 @@ Does a mistake in such a functor then show only when somebody calls it? It does 
 
 ### 4.5 Pure functors
 
-A pure functor `F : (X : S) ⇒ S′` gives the same abstract types when it is called twice with the same types. Since signatures can hide type constructors, we can write its type without anything new. For `F : (X : {type t; v : t}) ⇒ {type u; w : u}` we write
+A pure functor `F : (X : S) ⇒ S′` gives the same abstract types when it is called twice with the same types. Since signatures can hide type constructors, we can write its type without anything new. For `Map : (X : {type key; type value; …}) ⇒ {type map; …}` we write
 
 ```
-type F.u a;    F : (X : {type t; v : t}) → {u : [= F.u X.t]; w : F.u X.t}
+type Map.map a b;    Map : (X : {type key; type value; …}) → {map : [= Map.map X.key X.value]; …}
 ```
 
-A call makes no new types, and the `u` of its result is `F.u τ`, where `τ` is the `t` of its argument (`pure_call`, `pure_same`). This is a known design: Shao [1999, §2.4] obtains such functors by sealing with a transparent signature. With him matching finds what `F.u` is, as in 1ML; here the programmer writes it.
+A call makes no new types, and the `map` of its result is `Map.map τ τ′`, where `τ` and `τ′` are the `key` and the `value` of its argument (`pure_call`, `pure_same`). This is a known design: Shao [1999, §2.4] obtains such functors by sealing with a transparent signature. With him matching finds what `F.u` is, as in 1ML; here the programmer writes it.
 
 The types that are shared may be too many. Sets ordered by `<` and by `>` get the same type, and so do the fresh names of two different counters. Programs do not go wrong, but a client can break what the functor relies on. Rossberg et al. [2014, §8] avoid this by tracking effects and the identity of values, which we do not. Whoever wants different types seals inside the
 body, and gets new types at every call.
@@ -324,7 +324,7 @@ The proof of Lemma 3 is by induction over the typing rules, for whole families o
 * **Functors.** Let the members be calls of a functor, `dᵢ = d′ᵢ[θᵢ]`, where `d′ᵢ` are types of the body. We need one type `d′` of the body such that `φ⟨dᵢ⟩ = d′[φ⟨θᵢ⟩]`. By induction we may overlay the `d′ᵢ` with any answer, but that
   answer is about types that mention the parameters and the new types `β`, while `φ` is about types where they have been filled in. The answer for the body is: *whatever `φ` gives for the filled-in types*, `u = φ⟨tᵢ[θᵢ]⟩`, read as a type
   in the scope of the body. It is `λβ. u` again. That this answer is valid, and that filling in the parameters gives back `φ⟨dᵢ⟩`, is the main lemma (`merge_subst`).
-* **Constructors.** For a constant `c`, `c a = c b` only if `a = b`, so applications of `c` are overlaid by overlaying the arguments. If a call replaces `c` by constructors that are known, all of them must have their parameter in the same places. This is so, since all members take the constructor from the same place in the program, and differ only in types that do not mention the parameter.
+* **Constructors.** For a constant `c`, `c a = c b` only if `a = b`, so applications of `c` are overlaid by overlaying the arguments, one by one. If a call replaces `c` by constructors that are known, all of them must have their parameters in the same places. This is so, since all members take the constructor from the same place in the program, and differ only in types that do not mention the parameters.
 * **Polymorphic fields.** The field stands for the same value in all members, only the environments differ. So the induction hypothesis for the value is all that is needed.
 
 The induction needs no case for unknowns, substitutions or their composition, since there are none in the rules. We think that this way of proving it may be of use elsewhere. It applies when types are first-order terms with a well-behaved theory of equality, and when the typing rules use *equality* between guessed types, not an
@@ -446,13 +446,13 @@ is small.
 instance of its scheme. (Functors were not yet values in these rules.) For rule F there is a second search, in a small model with polymorphic fields, constructors and rests that hold every field: with the rule, none of about 40,000 typable programs was without a best type; without it, 219 of about 2,000 were, program 6 among them. To see what such a test is worth, we put in five mistakes, one at a time. Four were noticed at once by random programs or after a small change to how programs are generated, and one, the early choice
 of open types in program 5, only by programs generated for that purpose. Two real mistakes in our inference were found in this way, and one in the formal rules by typing an example in Lean.
 
-**Mechanization.** The definitions and proofs for §4 to §6 are about 19,400 lines of Lean 4, of which 7,200 are for the algorithms, without a library of mathematics. They use Lean's standard axioms.
+**Mechanization.** The definitions and proofs for §4 to §6 are about 20,000 lines of Lean 4, of which 7,300 are for the algorithms, without a library of mathematics. They use Lean's standard axioms.
 
 ## 8. Limits
 
 * **The prototype is not the algorithm of §5.5.** Its inference has been tested, not verified, and its language is larger than the formal one. The verified algorithms are slow (§5.5).
 * **Signatures instead of definitions** are proved for calls and used by the second algorithm, but not made into a type system for whole programs. They need the conditions of Theorems 4 and 5: no marked rests, and no hidden constructors in scope.
-* **A smaller language than 1ML.** There are no recursive types and no sums. Type constructors have one parameter, which is a small type, and a signature can hide a constructor but not say what it is. The hidden types of a pure functor are written by the programmer, and depend on one type of the argument, so a map with types for keys and for values is out of reach. A signature cannot refer to the rest of an earlier parameter.
+* **A smaller language than 1ML.** There are no recursive types and no sums. The parameters of type constructors are small types, not constructors, and a signature can hide a constructor but not say what it is. The hidden types of a pure functor are written by the programmer, and depend on small types of the argument. A signature cannot refer to the rest of an earlier parameter.
   A cell cannot hold a functor. A functor's parameter is a module. Abstract types are declared at the top of a signature, not in its submodules.
 * **Large fields need an annotation.** An unannotated function does not take a module with a functor or a type constructor, and gets one instance of each polymorphic field. For constructors this may be avoidable, since a constructor has just one type and leaves nothing to choose; we have tested this, but not proved it.
 * **Rule C** is assumed, since names in the formal language are resolved.

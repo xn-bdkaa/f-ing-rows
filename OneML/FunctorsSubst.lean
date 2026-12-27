@@ -18,7 +18,7 @@ def Repl (K K₂ : List Kind) (s : Nat → Ty) : Prop := ∀ i k, K[i]? = some k
 
 theorem con_WF {K : List Kind} {j : Nat} {k : Kind} (h : K[j]? = some k) : (Ty.con j).WF K k := by
   cases k with
-  | ty | con => exact h
+  | ty | con _ => exact h
   | row ls => exact ⟨ls, h, fun _ h => h⟩
 
 theorem Repl.up {K K₂ : List Kind} {s : Nat → Ty} (h : Repl K K₂ s) (ns : List Kind) : Repl (K ++ ns) (K₂ ++ ns) (up K.length K₂.length s) := by
@@ -32,25 +32,25 @@ theorem Repl.up {K K₂ : List Kind} {s : Nat → Ty} (h : Repl K K₂ s) (ns : 
 
 namespace Ty
 
-theorem subst_congr {K : List Kind} {s s' : Nat → Ty} (h : ∀ i, i < K.length → s i = s' i) : ∀ {t : Ty} {k : Kind} {o : Bool}, t.WF K k o → t.subst s = t.subst s'
-  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .bv, _, _, _ => rfl
-  | .con i, .ty, _, h' | .con i, .con, _, h' => h i (List.getElem?_eq_some_iff.mp h').1
+theorem subst_congr {K : List Kind} {s s' : Nat → Ty} (h : ∀ i, i < K.length → s i = s' i) : ∀ {t : Ty} {k : Kind} {o : Option Nat}, t.WF K k o → t.subst s = t.subst s'
+  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .bv _ _, _, _, _ => rfl
+  | .con i, .ty, _, h' | .con i, .con _, _, h' => h i (List.getElem?_eq_some_iff.mp h').1
   | .con i, .row _, _, ⟨_, h', _⟩ => h i (List.getElem?_eq_some_iff.mp h').1
   | .arr _ _, .ty, _, h' => by simp only [subst, subst_congr h h'.1, subst_congr h h'.2]
   | .typ a, .ty, _, h' => by simp only [subst, subst_congr (t := a) h h']
   | .rcd r, .ty, _, h' => by simp only [subst, subst_congr (t := r) h h']
   | .cons l a r, .row ls, _, h' => by simp only [subst, subst_congr h h'.2.1, subst_congr h h'.2.2.1]
-  | .app i a, .ty, _, h' => by simp only [subst, subst_congr h h'.2, h i (List.getElem?_eq_some_iff.mp h'.1).1]
-  | .lam b, .con, _, h' => by simp only [subst, subst_congr (t := b) h h']
+  | .app i a, .ty, _, h' => by simp only [subst, subst_congr h h'.2, h i h'.1.lt]
+  | .lam _ b, .con _, _, h' => by simp only [subst, subst_congr (t := b) h h'.2]
 
-theorem subst_subst {K K₂ K₃ : List Kind} {s s' : Nat → Ty} (hs : Repl K K₂ s) (hs' : Repl K₂ K₃ s') : ∀ {t : Ty} {k : Kind} {o : Bool}, t.WF K k o →
+theorem subst_subst {K K₂ K₃ : List Kind} {s s' : Nat → Ty} (hs : Repl K K₂ s) (hs' : Repl K₂ K₃ s') : ∀ {t : Ty} {k : Kind} {o : Option Nat}, t.WF K k o →
     (t.subst s).subst s' = t.subst fun i => (s i).subst s'
-  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .con _, _, _, _ | .bv, _, _, _ => rfl
+  | .int, _, _, _ | .bool, _, _, _ | .nil, _, _, _ | .con _, _, _, _ | .bv _ _, _, _, _ => rfl
   | .arr _ _, .ty, _, h => by simp only [subst, subst_subst hs hs' h.1, subst_subst hs hs' h.2]
   | .typ a, .ty, _, h => by simp only [subst, subst_subst (t := a) hs hs' h]
   | .rcd r, .ty, _, h => by simp only [subst, subst_subst (t := r) hs hs' h]
-  | .app i a, .ty, _, h => by simp only [subst]; rw [subst_appTy hs' (hs i _ h.1), subst_subst hs hs' h.2]
-  | .lam b, .con, _, h => by simp only [subst, subst_subst (t := b) hs hs' h]
+  | .app i a, .ty, _, h => by obtain ⟨⟨m, h₁, h₂⟩, h⟩ := h; simp only [subst]; rw [subst_appTy hs' (hs i _ h₁) (shape_subst s h₂), subst_subst hs hs' h]
+  | .lam _ b, .con _, _, h => by simp only [subst, subst_subst (t := b) hs hs' h.2]
   | .cons l a r, .row ls, _, h => by
     rw [subst, insert_subst _ (look_of_WF (subst_WF hs h.2.2.1) List.mem_cons_self), subst_subst hs hs' h.2.1, subst_subst hs hs' h.2.2.1, subst]
 
@@ -90,7 +90,7 @@ namespace Den
 
 theorem subst_congr {K : List Kind} {s s' : Nat → Ty} (h : ∀ i, i < K.length → s i = s' i) : ∀ {d : Den}, d.WF K → d.subst s = d.subst s'
   | .sm t, hw => by simp only [subst, Ty.subst_congr (t := t) h hw]
-  | .tc t, hw => by simp only [subst, Ty.subst_congr (t := t) (k := .ty) h hw]
+  | .tc _ t, hw => by simp only [subst, Ty.subst_congr (t := t) (k := .ty) h hw]
   | .mod r b, hw => by simp only [subst, Ty.subst_congr h hw.1, subst_congr h hw.2]
   | .fct _ _ Γ, hw => by simp only [subst, subst_congr (d := Γ) h hw.2]
   | .poly _ _ _, hw => by simp only [subst, subst_congr h hw.1, subst_congr h hw.2]
@@ -100,7 +100,7 @@ theorem subst_congr {K : List Kind} {s s' : Nat → Ty} (h : ∀ i, i < K.length
 
 theorem subst_subst {K K₂ K₃ : List Kind} {s s' : Nat → Ty} (hs : Repl K K₂ s) (hs' : Repl K₂ K₃ s') : ∀ {d : Den}, d.WF K → (d.subst s).subst s' = d.subst fun i => (s i).subst s'
   | .sm t, hw => by simp only [subst, Ty.subst_subst (t := t) hs hs' hw]
-  | .tc t, hw => by simp only [subst, Ty.subst_subst (t := t) (k := .ty) hs hs' hw]
+  | .tc _ t, hw => by simp only [subst, Ty.subst_subst (t := t) (k := .ty) hs hs' hw]
   | .mod r b, hw => by simp only [subst, Ty.subst_subst hs hs' hw.1, subst_subst hs hs' hw.2]
   | .fct _ _ Γ, hw => by simp only [subst, subst_subst (d := Γ) hs hs' hw.2]
   | .poly _ _ _, hw => by simp only [subst, subst_subst hs hs' hw.1, subst_subst hs hs' hw.2]
@@ -110,7 +110,7 @@ theorem subst_subst {K K₂ K₃ : List Kind} {s s' : Nat → Ty} (hs : Repl K K
 
 theorem subst_id {K : List Kind} {s : Nat → Ty} (h : ∀ i, i < K.length → s i = .con i) : ∀ {d : Den}, d.WF K → d.subst s = d
   | .sm t, hw => by simp only [subst, Ty.subst_id (t := t) h hw]
-  | .tc t, hw => by simp only [subst, Ty.subst_id (t := t) (k := .ty) h hw]
+  | .tc _ t, hw => by simp only [subst, Ty.subst_id (t := t) (k := .ty) h hw]
   | .mod r b, hw => by simp only [subst, Ty.subst_id h hw.1, subst_id h hw.2]
   | .fct _ _ Γ, hw => by simp only [subst, subst_id (d := Γ) h hw.2]
   | .poly _ _ _, hw => by simp only [subst, subst_id h hw.1, subst_id h hw.2]
@@ -120,11 +120,11 @@ theorem subst_id {K : List Kind} {s : Nat → Ty} (h : ∀ i, i < K.length → s
 
 theorem look_subst (s : Nat → Ty) {l : String} : ∀ (b : Den), (b.subst s).look l = (b.look l).map (subst s)
   | .field l' d b => by by_cases e : l = l' <;> simp [subst, look, e, look_subst s b]
-  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .bind _ _ => rfl
+  | .sm _ | .tc _ _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .bind _ _ => rfl
 
 theorem without_subst (s : Nat → Ty) {l : String} : ∀ (b : Den), (b.subst s).without l = (b.without l).subst s
   | .field l' d b => by by_cases e : l = l' <;> simp [subst, without, e, without_subst s b]
-  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .bind _ _ => rfl
+  | .sm _ | .tc _ _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .bind _ _ => rfl
 
 theorem isMod_subst {d : Den} {r : Ty} {b : Den} (s : Nat → Ty) (h : d.IsMod r b) : (d.subst s).IsMod (r.subst s) (b.subst s) := by
   rcases h with ⟨rfl, rfl⟩ | ⟨rfl, h⟩
@@ -147,12 +147,23 @@ theorem envOf_subst (s : Nat → Ty) {Γ : Den} {x : Nat} {S : List Kind → Ty 
     | succ x => simp only [envOf, List.getElem?_cons_succ] at h; exact ih h
   | _ => simp [envOf] at h
 
-/-- If applying `c` gives a type, `c` is a type constructor. -/
-theorem con_of_appTy {N : List Kind} {c a : Ty} {k k' : Kind} {o : Bool} (h : (appTy c a).WF N k o) (hc : c.WF N k') : c.WF N .con := by
-  cases c with
-  | con c => cases k <;> first | exact h.1 | exact h.elim
-  | lam b => cases k' <;> first | exact hc | exact hc.elim
-  | _ => cases k <;> exact h.elim
+theorem idsFrom_subst (s : Nat → Ty) (m : Nat) : ∀ n i : Nat, (idsFrom m i n).subst s = idsFrom m i n
+  | 0, _ => rfl
+  | n + 1, i => by simp only [idsFrom, Ty.subst, idsFrom_subst s m n (i + 1)]
+
+theorem body_subst {K K' : List Kind} {s : Nat → Ty} (hs : ∀ i k, K[i]? = some k → (s i).WF K' k) {m : Nat} {h : Ty} (hh : h.WF K (.con m)) : (h.body m).subst s = (h.subst s).body m := by
+  cases h with
+  | con i =>
+    show appTy (s i) ((ids m).subst s) = (s i).body m
+    rw [show (ids m).subst s = ids m from idsFrom_subst s m m 0]
+    have := hs i _ hh
+    generalize s i = h at this
+    cases h with
+    | con _ => rfl
+    | lam m' b => obtain ⟨rfl, hb⟩ := this; exact inst_ids hb
+    | _ => exact this.elim
+  | lam _ _ => rfl
+  | _ => exact hh.elim
 
 section
 variable {K K₂ : List Kind} {s : Nat → Ty} {Γ : Den}
@@ -160,16 +171,10 @@ variable {K K₂ : List Kind} {s : Nat → Ty} {Γ : Den}
 /-- What the abstract types of a signature stand for: a constant, or something well-kinded -/
 def OwnFine (N : List Kind) (own : Nat → Ty) : Prop := ∀ j, (∃ c, own j = .con c) ∨ ∃ k, (own j).WF N k
 
-theorem subst_own {N N₂ : List Kind} {s' : Nat → Ty} (hs' : Repl N N₂ s') {c a : Ty} (hc : (∃ i, c = .con i) ∨ ∃ k, c.WF N k) {k : Kind} {o : Bool} (h : (appTy c a).WF N k o) :
-    (appTy c a).subst s' = appTy (c.subst s') (a.subst s') := by
-  rcases hc with ⟨i, rfl⟩ | ⟨k', hc⟩
-  · rfl
-  · exact subst_appTy hs' (con_of_appTy h hc) a
-
 /-- `s` on the environment, and `s'` on types that may use more constants -/
-theorem Is_subst (hs : Repl K K₂ s) (hΓ : Γ.WF K) {N N₂ : List Kind} {s' : Nat → Ty} (hs' : Repl N N₂ s') (he : ∀ i, i < K.length → s' i = s i) {own : Nat → Ty} (ho : OwnFine N own) :
-    ∀ (w : WTy) {t : Ty} {k : Kind} {o : Bool}, t.WF N k o → w.Is K (envOf Γ) own t N → w.Is K₂ (envOf (Γ.subst s)) (fun j => (own j).subst s') (t.subst s') N₂
-  | .int, t, _, _, _, h | .bool, t, _, _, _, h | .nil, t, _, _, _, h | .bv, t, _, _, _, h => by rw [show t = _ from h]; rfl
+theorem Is_subst (hs : Repl K K₂ s) (hΓ : Γ.WF K) {N N₂ : List Kind} {s' : Nat → Ty} (hs' : Repl N N₂ s') (he : ∀ i, i < K.length → s' i = s i) {own : Nat → Ty} (ho : OwnFine N own) {p : Option Nat} :
+    ∀ (w : WTy) {t : Ty} {k : Kind} {o : Option Nat}, t.WF N k o → w.Is K (envOf Γ) own t N p → w.Is K₂ (envOf (Γ.subst s)) (fun j => (own j).subst s') (t.subst s') N₂ p
+  | .int, t, _, _, _, h | .bool, t, _, _, _, h | .nil, t, _, _, _, h | .bv _ _, t, _, _, _, h => by rw [show t = _ from h]; rfl
   | .own j, t, _, _, _, h => by rw [show t = _ from h]; rfl
   | .path x ls, t, _, _, _, ⟨S, C, u, h₁, h₂, h₃⟩ => by
     obtain ⟨S', C', h₄, h₅, _⟩ := envOf_subst s h₁
@@ -179,16 +184,16 @@ theorem Is_subst (hs : Repl K K₂ s) (hΓ : Γ.WF K) {N N₂ : List Kind} {s' :
     rw [h₆]
     have ht : t.WF K .ty := follow_WF ls (t := .typ t) hu h₃
     simp only [subst]; rw [Ty.subst_congr (fun i hi => (he i hi).symm) ht]
-  | .ownA i a, t, _, _, hw, ⟨u, e, hu, h⟩ => by subst e; exact ⟨_, subst_own hs' (ho i) hw, Ty.subst_WF hs' hu, Is_subst hs hΓ hs' he ho a hu h⟩
-  | .pathA x ls a, t, _, _, hw, ⟨S, C, b, u, h₁, h₂, e, hu, h⟩ => by
+  | .ownA i a, t, _, _, hw, ⟨u, e, ⟨m, hm, hsh⟩, hu, h⟩ => by subst e; exact ⟨_, subst_appTy hs' hm (WTy.Is_shape hsh h), ⟨m, Ty.subst_WF hs' hm, hsh⟩, Ty.subst_WF hs' hu, Is_subst hs hΓ hs' he ho a hu h⟩
+  | .pathA x ls a, t, _, _, hw, ⟨S, C, m, b, u, h₁, h₂, e, hsh, hu, h⟩ => by
     subst e
     obtain ⟨S', C', h₄, _, h₅⟩ := envOf_subst s h₁
-    have hb : b.WF K .ty true := by
+    have hb : b.WF K .ty (some m) := by
       obtain ⟨E, h₆, h₇⟩ := Option.bind_eq_some_iff.mp (envOf_con h₁ h₂)
-      exact Den.conV_WF (Den.get_WF hΓ h₆) h₇
+      obtain ⟨_, rfl, h₈⟩ := Den.conV_WF (Den.get_WF hΓ h₆) h₇; exact h₈
     have eb : b.subst s' = b.subst s := Ty.subst_congr he hb
-    refine ⟨S', C', _, _, h₄, h₅ ls b h₂, ?_, Ty.subst_WF hs' hu, Is_subst hs hΓ hs' he ho a hu h⟩
-    rw [← eb]; exact subst_inst (K' := K₂) (fun i k hi => by rw [he i (List.getElem?_eq_some_iff.mp hi).1]; exact hs i k hi) u hb
+    refine ⟨S', C', m, _, _, h₄, h₅ ls _ h₂, ?_, hsh, Ty.subst_WF hs' hu, Is_subst hs hΓ hs' he ho a hu h⟩
+    rw [← eb]; exact subst_inst (K' := K₂) (fun i k hi => by rw [he i (List.getElem?_eq_some_iff.mp hi).1]; exact hs i k hi) (WTy.Is_shape hsh h) hb
   | .arr a b, t, .ty, _, hw, ⟨t₁, t₂, e, h₁, h₂⟩ => by subst e; exact ⟨_, _, rfl, Is_subst hs hΓ hs' he ho a hw.1 h₁, Is_subst hs hΓ hs' he ho b hw.2 h₂⟩
   | .typ a, t, .ty, _, hw, ⟨t₁, e, h₁⟩ => by subst e; exact ⟨_, rfl, Is_subst hs hΓ hs' he ho a (t := t₁) (k := .ty) hw h₁⟩
   | .rcd a, t, .ty, _, hw, ⟨t₁, e, h₁⟩ => by subst e; exact ⟨_, rfl, Is_subst hs hΓ hs' he ho a (t := t₁) (k := .row []) hw h₁⟩
@@ -196,7 +201,7 @@ theorem Is_subst (hs : Repl K K₂ s) (hΓ : Γ.WF K) {N N₂ : List Kind} {s' :
     subst e
     have hi := WF_of_insert hw
     exact ⟨_, _, insert_subst s' (look_of_WF hi.2.2 List.mem_cons_self), Is_subst hs hΓ hs' he ho a hi.2.1 h₁, Is_subst hs hΓ hs' he ho r hi.2.2 h₂⟩
-  | .cons l a r, t, .ty, _, hw, ⟨t₁, t₂, e, h₁, h₂⟩ | .cons l a r, t, .con, _, hw, ⟨t₁, t₂, e, h₁, h₂⟩ => by
+  | .cons l a r, t, .ty, _, hw, ⟨t₁, t₂, e, h₁, h₂⟩ | .cons l a r, t, .con _, _, hw, ⟨t₁, t₂, e, h₁, h₂⟩ => by
     subst e; exfalso; cases t₂ with
     | cons m c r => by_cases h : l < m <;> simp [Ty.insert, h, WF] at hw
     | _ => simp [Ty.insert, WF] at hw
@@ -209,7 +214,7 @@ theorem Row_subst (hs : Repl K K₂ s) (hΓ : Γ.WF K) {N N₂ : List Kind} {s' 
     have hi := WF_of_insert hw
     exact ⟨_, _, insert_subst s' (look_of_WF hi.2.2 List.mem_cons_self), Is_subst hs hΓ hs' he ho a hi.2.1 h₁, Row_subst hs hΓ hs' he ho r hi.2.2 h₂⟩
   | .int, t, _, _, h | .bool, t, _, _, h | .own _, t, _, _, h | .path _ _, t, _, _, h | .arr _ _, t, _, _, h | .typ _, t, _, _, h | .rcd _, t, _, _, h
-  | .nil, t, _, _, h | .ownA _ _, t, _, _, h | .pathA _ _ _, t, _, _, h | .bv, t, _, _, h => by rw [show t = _ from h]; rfl
+  | .nil, t, _, _, h | .ownA _ _, t, _, _, h | .pathA _ _ _, t, _, _, h | .bv _ _, t, _, _, h => by rw [show t = _ from h]; rfl
 
 theorem Fits_subst (hs : Repl K K₂ s) (hΓ : Γ.WF K) {own : Nat → Ty} (ho : OwnFine K own) : ∀ (w : WTy) {t : Ty} {k : Kind}, t.WF K k → w.Fits K (envOf Γ) own t →
     w.Fits K₂ (envOf (Γ.subst s)) (fun j => (own j).subst s) (t.subst s)
@@ -226,7 +231,7 @@ theorem Fits_subst (hs : Repl K K₂ s) (hΓ : Γ.WF K) {own : Nat → Ty} (ho :
   | .typ a, _, _, hw, h => is (.typ a) hw h
   | .ownA i a, _, _, hw, h => is (.ownA i a) hw h
   | .pathA x ls a, _, _, hw, h => is (.pathA x ls a) hw h
-  | .bv, _, _, hw, h => is .bv hw h
+  | .bv m i, _, _, hw, h => is (.bv m i) hw h
 where
   is (w : WTy) {t : Ty} {k : Kind} (hw : t.WF K k) (h : w.Is K (envOf Γ) own t) : w.Is K₂ (envOf (Γ.subst s)) (fun j => (own j).subst s) (t.subst s) :=
     Is_subst hs hΓ hs (fun _ _ => rfl) ho w hw h
@@ -251,28 +256,28 @@ theorem typeFields_subst {ps ps₂ : List Kind} {s' : Nat → Ty} (hs' : Repl ps
     obtain ⟨h₁, h₂⟩ := typeFields_subst hs' ts (n + 1) hi.2.2
     exact ⟨by rw [Sig.typeFields, insert_subst s' (look_of_WF hi.2.2 List.mem_cons_self), h₁]; rfl, h₂⟩
 
-theorem consOf_subst {ps ps₂ : List Kind} {s' : Nat → Ty} (hs' : Repl ps ps₂ s') {own : Nat → Ty} : ∀ (g : SigF) (n : Nat), (∀ m, m < g.conKinds.length → (own (n + m)).WF ps .con) →
+theorem consOf_subst {ps ps₂ : List Kind} {s' : Nat → Ty} (hs' : Repl ps ps₂ s') {own : Nat → Ty} : ∀ (g : SigF) (n : Nat), (∀ j m, g.conKinds[j]? = some (.con m) → (own (n + j)).WF ps (.con m)) →
     (g.consOf own n).subst s' = g.consOf (fun j => (own j).subst s') n
   | .base _, _, _ | .large _ _ _, _, _ => rfl
   | .func _ _ _ g, n, h | .val _ _ _ g, n, h => consOf_subst hs' g n h
-  | .con l g, n, h => by
+  | .con l m g, n, h => by
+    obtain ⟨h₀, h⟩ := con_next (P := fun m j => (own j).WF ps (.con m)) h
     simp only [SigF.consOf, Den.subst]
-    rw [subst_appTy hs' (h := own n) (h 0 (by simp [SigF.conKinds])), consOf_subst hs' g (n + 1) fun m hm => by
-      have := h (m + 1) (by simpa [SigF.conKinds] using hm); rwa [show n + (m + 1) = n + 1 + m by omega] at this]; rfl
+    rw [body_subst hs' h₀, consOf_subst hs' g (n + 1) h]
 
-theorem funs_subst {ps ps₂ : List Kind} {s' : Nat → Ty} (hs' : Repl ps ps₂ s') {own : Nat → Ty} {Γ₁ β : Den} : ∀ (g : SigF) (n : Nat), (∀ m, m < g.conKinds.length → (own (n + m)).WF ps .con) →
+theorem funs_subst {ps ps₂ : List Kind} {s' : Nat → Ty} (hs' : Repl ps ps₂ s') {own : Nat → Ty} {Γ₁ β : Den} : ∀ (g : SigF) (n : Nat), (∀ j m, g.conKinds[j]? = some (.con m) → (own (n + j)).WF ps (.con m)) →
     (g.funs own Γ₁ β n).subst s' = g.funs (fun j => (own j).subst s') (Γ₁.subst s') (β.subst s') n
   | .base _, _, _ | .large _ _ _, _, _ => rfl
   | .func _ _ _ g, n, h | .val _ _ _ g, n, h => by simp only [SigF.funs, Den.subst, funs_subst hs' g n h]
-  | .con l g, n, h => by
+  | .con l m g, n, h => by
+    obtain ⟨h₀, h⟩ := con_next (P := fun m j => (own j).WF ps (.con m)) h
     simp only [SigF.funs, Den.subst]
-    rw [subst_appTy hs' (h := own n) (h 0 (by simp [SigF.conKinds])), funs_subst hs' g (n + 1) fun m hm => by
-      have := h (m + 1) (by simpa [SigF.conKinds] using hm); rwa [show n + (m + 1) = n + 1 + m by omega] at this]; rfl
+    rw [body_subst hs' h₀, funs_subst hs' g (n + 1) h]
 
 theorem typesOf_subst {g : SigF} (hg : g.WF) {ps ps₂ : List Kind} {s' : Nat → Ty} (hs' : Repl ps ps₂ s') {own : Nat → Ty} (ho : ∀ j k, g.kinds[j]? = some k → (own j).WF ps k) :
     (typesOf g own).subst s' = typesOf g fun j => (own j).subst s' := by
   have := Den.isMod_subst s' (isMod_iff.mpr (rfl : typesOf g own = mkMod _ _))
-  rw [isMod_iff.mp this, consOf_subst hs' g _ fun m hm => ho _ _ (kinds_con hm)]
+  rw [isMod_iff.mp this, consOf_subst hs' g _ fun _ _ hm => ho _ _ (kinds_con hm)]
   rw [(typeFields_subst hs' g.sig.types 0 (ls := []) (typeFields_WF g.sig.types 0 [] (types_nodup hg.1) (by simp) fun j hj => by
     rw [Nat.zero_add]; exact ho j _ (kinds_small (kinds_types hj)))).1]; rfl
 
@@ -298,13 +303,13 @@ theorem SelfF_subst (hs : Repl K K₂ s) (hΓ : Γ.WF K) {g : SigF} (hg : g.WF) 
     | none => rw [hr] at h₄; exact h₄
     | some _ => rw [hr] at h₄; simp only [Option.isSome_some, ite_true, Ty.subst] at h₄ ⊢; rw [up_new] at h₄; exact h₄
   · have := Den.isMod_subst (up K.length K₂.length s) h₂
-    rwa [funs_subst hs' g _ fun m hm => own_wf g K (g.sig.kinds.length + m) _ (kinds_con hm), Den.subst, typesOf_subst hg hs' (own_wf g K), eo, eΓ, Den.subst_congr up_old hβ] at this
+    rwa [funs_subst hs' g _ fun j m hm => own_wf g K (g.sig.kinds.length + j) _ (kinds_con hm), Den.subst, typesOf_subst hg hs' (own_wf g K), eo, eΓ, Den.subst_congr up_old hβ] at this
 
 theorem bigOf_subst (s : Nat → Ty) (d : Den) : (d.subst s).bigOf = d.bigOf.subst s := by cases d <;> rfl
 
 theorem others_subst (s : Nat → Ty) (g : SigF) : ∀ b : Den, g.others (b.subst s) = (g.others b).subst s
   | .field l d b => by by_cases e : g.names l <;> simp [Den.subst, SigF.others, e, others_subst s g b]
-  | .sm _ | .tc _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .bind _ _ => rfl
+  | .sm _ | .tc _ _ | .mod _ _ | .fct _ _ _ | .poly _ _ _ | .nil | .tail _ | .bind _ _ => rfl
 
 /-- A replacement does not change which labels there are. -/
 theorem sigAt_subst (s : Nat → Ty) (g : SigF) (a : Den) : g.at (a.subst s).bigOf = g.at a.bigOf := by
@@ -403,12 +408,12 @@ theorem low_subst (hs : Repl K K₂ s) {p : Option String → Bool} {r : Ty} : �
       rw [Den.subst_congr up_old (d := .sm t) ht] at h₄
       exact ⟨_, _, h₄, low_subst hs hw.2.2 hls' hr' h₂, insert_subst s (look_of_WF h₃ List.mem_cons_self)⟩
     · next hp => rw [ite_eq_right hp]; exact low_subst hs hw.2.2 (fun l' h' => hls l' (List.mem_cons_of_mem _ h')) (hr.mono_row fun l' h => List.mem_cons_of_mem _ h) h
-  | .sm _, _, _, _, _, _, h | .tc _, _, _, _, _, _, h | .mod _ _, _, _, _, _, _, h | .fct _ _ _, _, _, _, _, _, h | .poly _ _ _, _, _, _, _, _, h | .bind _ _, _, _, _, _, _, h => h.elim
+  | .sm _, _, _, _, _, _, h | .tc _ _, _, _, _, _, _, h | .mod _ _, _, _, _, _, _, h | .fct _ _ _, _, _, _, _, _, h | .poly _ _ _, _, _, _, _, _, h | .bind _ _, _, _, _, _, _, h => h.elim
 
 theorem funs_subst_mat {m₀ big : Den} (hs : Repl K K₂ s) (hΓ : Γ.WF K) (hm₀ : m₀.WF K) (hb : big.WF K) : ∀ {own : Nat → Ty} {g : SigF} {n : Nat}, MatFuns Subst K Γ m₀ big own g n →
     MatFuns Typing K₂ (Γ.subst s) (m₀.subst s) (big.subst s) (fun j => (own j).subst s) g n
   | _, .base _, _, _ | _, .large _ _ _, _, _ => trivial
-  | _, .con l g, _, ⟨⟨b, h₁, h₂⟩, h₃⟩ => ⟨⟨_, by rw [Den.look_subst, h₁]; rfl, by simp only [h₂]; rfl⟩, funs_subst_mat hs hΓ hm₀ hb h₃⟩
+  | _, .con l _ g, _, ⟨⟨b, h₁, h₂⟩, h₃⟩ => ⟨⟨_, by rw [Den.look_subst, h₁]; rfl, by simp only [h₂]; rfl⟩, funs_subst_mat hs hΓ hm₀ hb h₃⟩
   | _, .val l j w g, _, ⟨⟨t, h₁, h₂⟩, h₃⟩ => by
     refine ⟨?_, funs_subst_mat hs hΓ hm₀ hb h₃⟩
     have hs' := hs.up (List.replicate j .ty)
@@ -440,7 +445,7 @@ theorem subst_step : (Step Subst).Le Subst := by
     refine ⟨hT, fun K₂ s hs hΓ => typing_intro.1 _ _ _ _ _ ?_⟩
     -- types that do not mention new abstract types
     have old : ∀ {ns : List Kind} {d : Den}, d.WF K → d.subst (up K.length K₂.length s) = d.subst s := fun hd => Den.subst_congr up_old hd
-    have oldt : ∀ {t : Ty} {k : Kind} {o : Bool}, t.WF K k o → t.subst (up K.length K₂.length s) = t.subst s := fun ht => Ty.subst_congr up_old ht
+    have oldt : ∀ {t : Ty} {k : Kind} {o : Option Nat}, t.WF K k o → t.subst (up K.length K₂.length s) = t.subst s := fun ht => Ty.subst_congr up_old ht
     have hw := typing_WF hT hΓ
     cases e with
     | var x =>
@@ -529,7 +534,7 @@ theorem subst_step : (Step Subst).Le Subst := by
       obtain ⟨rfl, a, rfl, h₁, ha⟩ := h
       exact ⟨rfl, a.subst s, by simp only [Den.subst, Ty.subst, oldt ha],
         Is_subst (own := fun _ => .nil) hs hΓ hs (fun _ _ => rfl) (fun _ => .inr ⟨.row [], trivial⟩) w (k := .ty) ha h₁, Ty.subst_WF hs ha⟩
-    | tcon w =>
+    | tcon m w =>
       obtain ⟨rfl, a, rfl, h₁, ha⟩ := h
       exact ⟨rfl, a.subst s, by simp only [Den.subst, oldt ha],
         Is_subst (own := fun _ => .nil) hs hΓ hs (fun _ _ => rfl) (fun _ => .inr ⟨.row [], trivial⟩) w (k := .ty) ha h₁, Ty.subst_WF hs ha⟩
@@ -592,12 +597,12 @@ end
 
 theorem at_small : ∀ {s : SigF}, s.isLarge = false → ∀ ls, s.wide ls = s
   | .base _, _, _ => rfl
-  | .func _ _ _ s, h, ls | .con _ s, h, ls | .val _ _ _ s, h, ls => by simp only [SigF.wide, at_small (s := s) h ls]
+  | .func _ _ _ s, h, ls | .con _ _ s, h, ls | .val _ _ _ s, h, ls => by simp only [SigF.wide, at_small (s := s) h ls]
 
 theorem funs_small {own : Nat → Ty} {Γ β β' : Den} : ∀ {s : SigF} {n : Nat}, s.isLarge = false → s.funs own Γ β n = s.funs own Γ β' n
   | .base _, _, _ => rfl
   | .func _ _ _ s, n, h | .val _ _ _ s, n, h => by simp only [SigF.funs, funs_small (β := β) (β' := β') (s := s) (n := n) h]
-  | .con _ s, n, h => by simp only [SigF.funs, funs_small (β := β) (β' := β') (s := s) (n := n + 1) h]
+  | .con _ _ s, n, h => by simp only [SigF.funs, funs_small (β := β) (β' := β') (s := s) (n := n + 1) h]
 
 theorem self_small {s : SigF} {K : List Kind} {Γ p β β' : Den} (hs : s.isLarge = false) (h : SelfF s K Γ p β) : SelfF s K Γ p β' := by
   obtain ⟨r, h₁, h₂, h₃⟩ := h; exact ⟨r, h₁, by rw [funs_small (β := β') (β' := β) hs]; exact h₂, h₃⟩
