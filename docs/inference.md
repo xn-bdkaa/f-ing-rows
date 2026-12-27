@@ -231,7 +231,7 @@ the other fields. A module that matches a signature is in the meaning of the sig
   not in nested signatures. Type constructors are covered with one parameter (`type t a`, as hidden fields of signatures; see [`inference-parity.md`](inference-parity.md)).
   Polymorphic values in signatures (`id : 'a => a -> a`) are covered. A rest holds small types, unless it is marked: then it
   may also hold polymorphic values, type constructors and functors (`call_ok`, `OneML/FunctorsLarge.lean`).
-  No pure functions, recursive types or sums.
+  Pure functors are written with hidden type constructors (`OneML/Pure.lean`), for one type of the argument at a time. No recursive types or sums.
 * *Rule C* is assumed: names are resolved before typing.
 
 ## Literature check (2026-12-26)
@@ -282,7 +282,7 @@ Not obtained: Russo, *First-class structures for Standard ML* (2000). Not search
 2. Signatures with functor fields.
 3. Running time of `inferFast`: environments are copied with every name; share them.
 
-4. The features of 1ML that are missing: [`inference-parity.md`](inference-parity.md). Polymorphic fields need a sixth rule; type constructors do not. Both are proved in Lean, also with rests that hold such fields. Pure functors are open.
+4. The features of 1ML that are missing: [`inference-parity.md`](inference-parity.md). Polymorphic fields need a sixth rule; type constructors do not. Both are proved in Lean, also with rests that hold such fields. Pure functors need nothing new: they are functors next to a hidden type constructor (`OneML/Pure.lean`).
 
 ## Related
 * Rémy: presence variables, which express "`b`, or nothing", at the price of larger types. An alternative to A.

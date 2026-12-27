@@ -90,7 +90,7 @@ Our copy of the 1ML prototype has its own inference for a larger language. It is
 :::
 
 :::claim "open" "The rest of 1ML"
-Pure functors, recursive types and sums are not covered. Type constructors are, with one parameter, and so are
+Recursive types and sums are not covered. Pure functors are written with hidden type constructors (`pure_call`). Type constructors are, with one parameter, and so are
 polymorphic values in signatures, such as `id : 'a => a -> a`. A rest
 that is marked may hold all of these; checking the definition of a functor is then still enough for all its calls: `call_ok`. Inference
 always stops, also with these. An inferred type cannot

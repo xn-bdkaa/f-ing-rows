@@ -9,7 +9,7 @@ What is proved is in the last section; the rest is not. Tools: programs for the 
 |---|---|---|
 | Polymorphic values in signatures | **Not without a new rule**, G below | a counterexample; with rule G proved in Lean, also for rests that hold them (last section) |
 | Type constructors, abstract or not | **yes**, no new rule | proved in Lean, with one parameter (last section) |
-| Pure functors | seems so | a dozen programs only, not in the model |
+| Pure functors | **yes**, no new rule | written with hidden type constructors, `OneML/Pure.lean` (last section) |
 | Purity of functions | seems so, if a rest keeps purity as it is | programs; the prototype does it differently (below) |
 | Sums, recursive types | expected | not looked at |
 | Abstract types in nested signatures | expected | not looked at |
@@ -26,7 +26,7 @@ Both are types of the argument. Neither is better. This is program 4 again: the 
 
 The prototype takes the polymorphic one, and rejects `r.f {id = fun x => x + 1}` (`bad_p4mono`), although the program has a type: with the annotation `{id : int -> int}` on the argument it is accepted (`A_mono_ann`).
 
-The present Lean model does not have the problem. It has no polymorphic fields, so the field has one type that is not known yet, as for `id id`.
+In Lean this program cannot be written, since a signature cannot refer to the rest of an earlier parameter. The Lean language has polymorphic fields with rule G (last section).
 
 **Rule G (proposal).** *A field that holds a value has its most general type.* An instance is chosen when the field is selected, or when the module is given to a function whose parameter has no signature. This is like `let`, where a name for a value is polymorphic,
 and like rule D: what a field is does not depend on what it is used for. The prototype behaves in this way already.
@@ -64,6 +64,8 @@ A function literal is pure, and a small function type is impure. If a rest is al
 a question of which programs are accepted, but the prototype does not follow the rule here.
 
 ## What a proof would need
+
+*Written before the proofs. For what was done, see the last section.*
 
 1. *Polymorphic fields.* A field that holds a value stands for the value, as names bound by `let` do now (`Den.poly`). Every place that asks for a small type may take an instance. Signatures get polymorphic fields; matching one means having the type for a new constant. Rests have to hold such fields, and so do functors' rests in general, which they do not now.
    This last part is the larger one.
@@ -119,3 +121,25 @@ What is not proved, or left out:
 * *Program 6* is still not a program of the Lean language: a signature cannot refer to the rest of an earlier parameter, `(Y : {...X})`.
 * A module with a large rest is not small, so a function without a signature does not take it. If the rest is known, `low e` makes it small.
 * Sealing with a large rest hides the large fields: they can be passed on, but not used.
+
+**Pure functors (done, as a derived form).** The abstract types of the result of a pure functor are functions of the types of the argument. Signatures can hide such functions: they are type constructors. So
+
+    f : (X : {type t; v : t}) => {type u; w : u; get : u -> X.t}
+
+is written as
+
+    type f.u a;   f : (X : {type t; v : t}) -> {u : [= f.u X.t]; w : f.u X.t; get : f.u X.t -> X.t}
+
+(`pureSig`, `pureSeal` in `OneML/Pure.lean`). Nothing was added to the language, so all theorems hold: best types, safety, inference that stops.
+
+* `pure_call`, `pure_same`: a call makes no new types, and in its result `u` is `f.u τ`, where `τ` is the type in the argument. Two calls with the same `τ` have the same `u`.
+* The programs of `parity.txt` for pure functors give the expected answers, as far as they can be written: shared types, different types for different arguments, the hidden type found by inference, pure functors as parameters, and open types next to them.
+
+*Purity is not tracked, and need not be.* In 1ML a functor can only get a pure type if its body has no effects, since a body with effects could give another type each time. Here the types are fixed when the program is checked: whoever seals the functor says what `f.u` is, as a function of `X.t`, and the types of the
+body must agree. A functor that makes cells can have a pure signature too. Each call makes its own cells, but their types are the same abstract type (`mkCell`). This is safe (`run_safe`). Whether one wants it is another question: if the type should tell apart the cells of two calls, the functor must seal inside its body.
+
+What is left out:
+
+* The type `f.u` must be written by the programmer; 1ML finds it from the body.
+* Constructors have one parameter, so a hidden type can depend on one type of the argument. With several (`{type key; type value}`) constructors with several parameters are needed.
+* A hidden constructor in the result of a pure functor (`type t a` that also depends on `X`) needs the same.
