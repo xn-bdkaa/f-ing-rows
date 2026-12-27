@@ -294,7 +294,7 @@ This is a fact about schemes, not about typing (`scheme_le`): *if every instance
 To prove it, look at an instance of `A` that has new constants for the open types. The overlay of its closed instances shows that it is an instance of `B`, for some choice of the open types of `B`, and this choice can be moved to other scopes. One thing has to be checked: an open type of `B` may mention only so many of the types that
 a call makes, and in the choice it must not get an open type of `A` that may mention more. If it did, an instance of `A` where that open type does mention more would not be an instance of `B`.
 
-So the body of a functor need not be typed again at calls. Two things are missing: an algorithm that makes use of this (§5.4), and a type system whose rules use descriptions only. The second would, we expect, accept slightly more programs than ours. A functor stands for its definition here, so we reject a module that contains a functor
+So the body of a functor need not be typed again at calls; §5.4 has an algorithm that makes use of this. What is missing is a type system whose rules use descriptions only. It would, we expect, accept slightly more programs than ours. A functor stands for its definition here, so we reject a module that contains a functor
 whose *definition* uses a type that is no longer in scope, even if its signature does not mention that type.
 
 ### 5.4 Computing it
@@ -315,8 +315,19 @@ The algorithm is the usual kind: it walks through the program, makes unknowns, a
 In the formalization, every step of the algorithm returns its result together with a proof that it describes *all* solutions. The steps are composed by one lemma, so that correctness is not a separate proof about a finished program. The first version gives up after a number of rounds, and is right whenever it answers; that it answers after
 some number of rounds is proved afterwards.
 
-This is an algorithm for a proof, not for a compiler. Bodies are inferred again at every use and every call, so its cost is exponential in the depth of functors that call functors, like expanding their definitions. In a chain of functors where each calls the one before once, the number of unknowns about doubles with every functor;
-with two calls it grows fourfold. The running time grows faster, since the formalization represents substitutions by functions. By Theorem 7 the repetition is not needed: a signature found at the definition can be used at all calls. The algorithm does not do this yet.
+**Typing a body once.** Bodies are inferred again at every use and every call, so the cost is exponential in the depth of functors that call functors, like expanding their definitions. Theorem 7 says that this is not needed. A second algorithm makes signatures at `let x = e in e'`: one for `e`, if it is a value, and one for each functor that `e` gives.
+To make one, it infers the body in a scope where the unknowns that are still open are taken as constants, so that later solutions are replacements in the sense of Theorem 7. At a use or a call it looks for a signature that fits the environment, and copies its unknowns. A signature comes with a proof that it is right, and whether it fits is checked. So the answers are right
+and complete again (`fast_some`, `fast_none`), and what is not proved is only that a signature is always found: if not, the body is inferred as before.
+
+The table shows the number of unknowns made for a chain of functors, where each calls the one before twice.
+
+| depth | 1 | 2 | 3 | 4 | 6 |
+|---|---|---|---|---|---|
+| bodies inferred at every call | 14 | 66 | 278 | 1130 | not run |
+| with signatures | 6 | 10 | 14 | 18 | 26 |
+
+The same happens for functors that make types, functors in modules, and functors that use a variable whose type is not known yet. Still, this is not an algorithm for a compiler. In the formalization every name carries a copy of its environment, so environments, and with them the running time, grow about threefold with every `let`, also with signatures. And in `let x = e in e'`, `e` is
+inferred about twice, so the cost doubles with the depth of `let` within `e`. Both are matters of representation, but we have not removed them.
 
 ## 6. Typable programs do not go wrong
 
@@ -364,12 +375,12 @@ is small.
 instance of its scheme. (Functors were not yet values in these rules.) To see what such a test is worth, we put in five mistakes, one at a time. Four were noticed at once by random programs or after a small change to how programs are generated, and one, the early choice
 of open types in program 5, only by programs generated for that purpose. Two real mistakes in our inference were found in this way, and one in the formal rules by typing an example in Lean.
 
-**Mechanization.** The definitions and proofs for §4 to §6 are about 13,200 lines of Lean 4, of which 4,800 are for the algorithm, without a library of mathematics. They use Lean's standard axioms.
+**Mechanization.** The definitions and proofs for §4 to §6 are about 14,000 lines of Lean 4, of which 5,600 are for the algorithms, without a library of mathematics. They use Lean's standard axioms.
 
 ## 8. Limits
 
-* **The prototype is not the algorithm of §5.4.** Its inference has been tested, not verified, and its language is larger than the formal one. The verified algorithm is slow, by design (§5.4).
-* **Signatures instead of definitions** are proved for calls (Theorems 4 to 7), but not used by the algorithm, and not made into a type system for whole programs, and not for programs that write signatures with functor fields, unless all of these can be called (§5.3).
+* **The prototype is not the algorithm of §5.4.** Its inference has been tested, not verified, and its language is larger than the formal one. The verified algorithms are slow (§5.4).
+* **Signatures instead of definitions** are proved for calls (Theorems 4 to 7) and used by the second algorithm, but not made into a type system for whole programs, and not for programs that write signatures with functor fields, unless all of these can be called (§5.3).
 * **A smaller language than 1ML.** There are no pure functors, whose hidden types are functions of the argument's types; no type constructors; no recursive types or sums. A cell cannot hold a functor. A functor's parameter is a module. Abstract types are declared at the top of a signature, not in its submodules.
   A rest cannot stand for functors. An earlier formalization of ours has rests that can, and all of these features, but no references and no inference.
 * **Rule C** is assumed, since names in the formal language are resolved.
@@ -433,7 +444,7 @@ no signatures, abstract types pass through, and every program has a best type.
 * **Before others read it, check:** (a) that the paper's declarative rules do give `withTotal` a type with fixed fields (read off, not derived);
   (b) references: checked by a search on 2026-12-27, except the 2010 paper by Garrigue, Gaster and Jones, Rossberg 2015 and Russo (from memory or from earlier notes), the exact title of Gelain et al., and last pages of Plotkin and Reynolds; Wand and Rémy are named without a reference; (c) read in full: Garrigue 2015, MLsub, MLstruct, FreezeML, O'Brien et al. (so far abstracts and introductions, or a search in the text); (d) Gelain et al. and Tofte (from a search summary only); (e) Hindley's proof beyond §3;
   (f) the sentence on what a method like §5 needs in general is an expectation.
-* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 13,200 lines include the version with named functors that the final one builds on; the algorithm is `OneML/Unify.lean`, `Answers.lean`, `Infer*.lean`.
-* **Cost in §5.4** (measured 2026-12-27): unknowns for depth 1 to 4 with one call per body: 8, 22, 52, 114; with two: 14, 66, 278, 1130, where depth 4 takes minutes in Lean's interpreter. Theorem 7 says that calls need not type the body again; an algorithm that does so is not written.
-* **What a reviewer will ask first:** the cost of inference (§5.4), then a type system with signatures only (§5.3), then what is missing from 1ML (§8).
+* **Counts** (2026-12-27): 104,000 programs is from the last long run of `inference/search.py`; 14,000 lines include the version with named functors that the final one builds on; the algorithm is `OneML/Unify.lean`, `Answers.lean`, `Infer*.lean`.
+* **Cost in §5.4** (measured 2026-12-27): checked in `OneML/ExamplesPrincipal.lean`, except 1130 and the entry 18 (measured by runs). Running time with signatures, two calls: 5, 13, 36 ms at depths 4, 5, 6; the reason given for the growth is from the definition of environments, not from a profile.
+* **What a reviewer will ask first:** what is missing from 1ML (§8), then a type system with signatures only (§5.3), then running time (§5.4).
 * **References as records of two functions** are an old idea; find whom to cite.

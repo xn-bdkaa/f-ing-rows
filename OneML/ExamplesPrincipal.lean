@@ -1,4 +1,4 @@
-import OneML.InferStops
+import OneML.InferFast
 import OneML.References
 
 /-!
@@ -35,12 +35,18 @@ def showDen (l : List Nat) : Den → String
   | _ => "?"
 
 /-- New abstract types, and the type (`fillIn .unk` puts the fields in order) -/
-def run (e : ExpF) (h : e.Deep := by decide) : String :=
-  match principal e h with
+def showS : Option SchemeF → String
   | none => "no type"
   | some σ => (if σ.news.isEmpty then "" else s!"new {σ.news.length}. ") ++
       let d := σ.den.fillIn .unk
       showDen d.unks d
+
+/-- The answer of both algorithms -/
+def run (e : ExpF) (h : e.Deep := by decide) : String :=
+  let a := showS (principal e h)
+  match inferFast 1000 e with
+  | none => "fast: gave up"
+  | some b => if showS b = a then a else s!"{a}, but fast: {showS b}"
 
 -- `fun x => x`
 #guard run (.lam (.var 0)) = "('0 -> '0)"
@@ -91,6 +97,35 @@ def rename (ls : List String) : ExpF :=
 #guard run higher = "int"
 -- A functor that returns a functor
 #guard run (.app (.app (.fn sigE (.fn sigTF (.dot (.var 0) "v"))) .emp) (.ext (.ext .emp "t" (.typ .bool)) "v" .bool)) = "bool"
+
+/-- `F₀ = fun X => {}`, `F₁ = fun X => {let _ = F₀ {} in F₀ {}}`, …: each functor calls the one before twice. -/
+def chain : Nat → ExpF
+  | 0 => .app (.var 0) .emp
+  | n + 1 => .let_ (.fn sigE (.let_ (.app (.var 1) .emp) (.app (.var 2) .emp))) (chain n)
+def unknowns (r : Option (Option SchemeF)) : Option Nat := r.bind fun σ => σ.map (·.us.length)
+-- Unknowns made: fourfold for each functor, or four more
+#guard [1, 2, 3].map (fun n => unknowns (infer 40 (.let_ (.fn sigE .emp) (chain n)))) = [some 14, some 66, some 278]
+#guard [1, 2, 3, 6].map (fun n => unknowns (inferFast 40 (.let_ (.fn sigE .emp) (chain n)))) = [some 6, some 10, some 14, some 26]
+
+/-- `{type t = int; v = 1}` -/
+def plain : ExpF := .ext (.ext .emp "t" (.typ .int)) "v" .int
+/-- `F₀ = fun X => X :> {type t; v : t}`, `F₁ = fun X => let A = F₀ X in F₀ A`, …: each call makes types. -/
+def makes : Nat → ExpF
+  | 0 => .app (.var 0) plain
+  | n + 1 => .let_ (.fn sigTF (.let_ (.app (.var 1) (.var 0)) (.app (.var 2) (.var 0)))) (makes n)
+def makes₀ (n : Nat) : ExpF := .let_ (.fn sigTF (.seal (.var 0) sigTF)) (makes n)
+/-- The same with functors that are fields of modules -/
+def fields : Nat → ExpF
+  | 0 => .app (.dot (.var 0) "f") plain
+  | n + 1 => .let_ (.ext .emp "f" (.fn sigTF (.let_ (.app (.dot (.var 1) "f") (.var 0)) (.app (.dot (.var 2) "f") (.var 0))))) (fields n)
+def fields₀ (n : Nat) : ExpF := .let_ (.ext .emp "f" (.fn sigTF (.seal (.var 0) sigTF))) (fields n)
+/-- `fun x => …`: the functors use `x.a`, and the type of `x` is not known when they are defined. -/
+def within (n : Nat) : ExpF := .lam (.let_ (.fn sigE (.dot (.var 1) "a")) (chain n))
+#guard run (makes₀ 1) = "new 2. {t : [= t1]; v : t1}"
+#guard run (fields₀ 1) = "new 2. {t : [= t1]; v : t1}"
+#guard run (within 1) = "({a : '0; ...'1} -> '0)"
+#guard [1, 2].map (fun n => [makes₀ n, fields₀ n, within n].map fun e => unknowns (infer 60 e)) = [[some 268, some 320, some 67], [some 1738, some 2104, some 279]]
+#guard [1, 2].map (fun n => [makes₀ n, fields₀ n, within n].map fun e => unknowns (inferFast 60 e)) = [[some 46, some 60, some 20], [some 76, some 102, some 30]]
 
 /-! ## References -/
 

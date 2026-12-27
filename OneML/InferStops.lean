@@ -812,7 +812,7 @@ theorem stops : ∀ (e : ExpF), e.Deep → ∀ γ, Fine γ → ∃ δ, Term e γ
 /-- **Inference always answers.** -/
 theorem infer_stops {e : ExpF} (he : e.Deep) : ∃ f₀, ∀ f, f₀ ≤ f → (infer f e).isSome := by
   obtain ⟨_, ⟨⟨f₀, h⟩, _⟩, _⟩ := stops e he .nil .nil
-  exact ⟨f₀, fun f hf => by unfold infer; rw [Option.isSome_map]; exact h f hf _ _ _ _ _ _ rfl⟩
+  exact ⟨f₀, fun f hf => by unfold infer Algo.infer; rw [Option.isSome_map]; exact h f hf _ _ _ _ _ _ rfl⟩
 
 /-- Search for the number of rounds: `infer f e`, `infer (f + 1) e`, … -/
 def inferFrom (e : ExpF) (h : ∃ f₀, ∀ f, f₀ ≤ f → (infer f e).isSome) (f : Nat) : Option SchemeF :=

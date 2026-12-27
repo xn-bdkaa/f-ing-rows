@@ -50,3 +50,5 @@ import OneML.ExamplesPrincipal
 import OneML.FunctorsStable
 import OneML.FunctorsFree
 import OneML.FunctorsOnce
+import OneML.InferCache
+import OneML.InferFast

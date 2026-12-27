@@ -665,14 +665,14 @@ def algo : Nat → Algo
 
 /-! ## Whole programs -/
 
-/-- `none`: gave up after `f` rounds. `some none`: no type. `some (some σ)`: the types are the instances of `σ`. -/
-def infer (f : Nat) (e : ExpF) : Option (Option SchemeF) :=
-  ((algo f).has e [] (n := 0) (U := fun _ => ([], .ty)) .nil trivial trivial).map fun r =>
+/-- The answer of an algorithm for a program. `none`: gave up. `some none`: no type. `some (some σ)`: the types are the instances of `σ`. -/
+def Algo.infer (A : Algo) (e : ExpF) : Option (Option SchemeF) :=
+  (A.has e [] (n := 0) (U := fun _ => ([], .ty)) .nil trivial trivial).map fun r =>
     match r.ans with
     | .ok n U _ d _ => some ⟨r.ns, (List.range n).map fun i => if i ∈ d.unks then ((U i).1.length, (U i).2) else (0, .ty), d⟩
-    | .no _ => none
+    | .no _ => Option.none
 
-theorem infer_none {f : Nat} {e : ExpF} (h : infer f e = some none) (ns : List Kind) (d : Den) : ¬ HasDen e [] .nil ns d := by
+theorem Algo.infer_none {A : Algo} {e : ExpF} (h : A.infer e = some Option.none) (ns : List Kind) (d : Den) : ¬ HasDen e [] .nil ns d := by
   intro hd
   obtain ⟨⟨ns₀, a, u⟩, _, h⟩ := Option.map_eq_some_iff.mp h
   cases a with
@@ -683,7 +683,7 @@ theorem infer_none {f : Nat} {e : ExpF} (h : infer f e = some none) (ns : List K
     exact a _ d h₀ hd
 
 /-- **Inference is right and complete whenever it answers.** -/
-theorem infer_some {f : Nat} {e : ExpF} {σ : SchemeF} (h : infer f e = some (some σ)) (ns : List Kind) (d : Den) : HasDen e [] .nil ns d ↔ σ.Inst ns d := by
+theorem Algo.infer_some {A : Algo} {e : ExpF} {σ : SchemeF} (h : A.infer e = some (some σ)) (ns : List Kind) (d : Den) : HasDen e [] .nil ns d ↔ σ.Inst ns d := by
   obtain ⟨⟨ns₀, a, u⟩, _, h⟩ := Option.map_eq_some_iff.mp h
   have h₀ : Sol (fun _ => ([], .ty)) fun _ => .int := fun _ => trivial
   cases a with
@@ -718,6 +718,12 @@ theorem infer_some {f : Nat} {e : ExpF} {σ : SchemeF} (h : infer f e = some (so
         · simp only [θ, h, ite_false]; exact some_WF _ _
       have := a.sound _ θ h₀ hθ fun i hi => absurd hi (Nat.not_lt_zero i)
       rwa [show d₀.fillIn s = d₀.fillIn θ from Den.fill_congr fun i hi => by simp [θ, hi]]
+
+def infer (f : Nat) (e : ExpF) : Option (Option SchemeF) := (algo f).infer e
+
+theorem infer_none {f : Nat} {e : ExpF} (h : infer f e = some none) (ns : List Kind) (d : Den) : ¬ HasDen e [] .nil ns d := Algo.infer_none h ns d
+
+theorem infer_some {f : Nat} {e : ExpF} {σ : SchemeF} (h : infer f e = some (some σ)) (ns : List Kind) (d : Den) : HasDen e [] .nil ns d ↔ σ.Inst ns d := Algo.infer_some h ns d
 
 /-- Two answers, after any numbers of rounds, say the same. -/
 theorem infer_agree {f f' : Nat} {e : ExpF} {σ σ' : SchemeF} (h : infer f e = some (some σ)) (h' : infer f' e = some (some σ')) (ns : List Kind) (d : Den) : σ.Inst ns d ↔ σ'.Inst ns d := by

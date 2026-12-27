@@ -190,7 +190,15 @@ What is still missing:
   Matching two abstract modules stops since both signatures get smaller (`self_match`).
 * *Condition:* signatures mention only abstract types that they declare (`ExpF.Deep`). Programs with names always do.
 * *Cost:* exponential in the depth of functors that call functors, since bodies are inferred again at every use and call. In a chain with one call per body the number of unknowns is 8, 22, 52, 114 for depths 1 to 4; with two calls 14, 66, 278, 1130.
-  The running time grows faster (substitutions are functions). It is meant for the proof; signatures should avoid the repetition.
+  The running time grows faster (substitutions are functions). It is meant for the proof; see below for one that avoids the repetition.
+
+### Typing a body once
+`inferFast` (`OneML/InferCache.lean`, `InferFast.lean`, about 770 lines) is `infer` with a list of signatures. At `let x = e in e'` it makes one for `e`, if `e` is a value, and one for each functor in the result; before it looks at an expression, it looks for a signature that fits.
+* A signature (`Cached`) carries its proof (`right_once`). A value is treated as a functor with a parameter that is not used (`value_body`).
+* Unknowns that are open at the definition become constants of the signature's scope; what they are at a call is found by matching the environments (`guess`), and checked. A wrong guess costs time only.
+* `fast_some`, `fast_none`: right and complete, like `infer`. `principalFast` always answers: if `inferFast` gives up, it asks `principal`. Not proved: that it does not give up, and that signatures are always found.
+* Unknowns for a chain of functors with two calls each, depths 1, 2, 3, 6: 6, 10, 14, 26 instead of 14, 66, 278, and too many to run. A first version kept all unknowns of the body in the signature and gained time but no unknowns.
+* Time still grows about threefold with each `let`: a name carries its environment (`Den.poly`, `Den.fct`), and copies are not shared. At depth 6: 36 ms.
 
 ### Safety
 `safe`: a program with a type does not go wrong when it runs, that is, it never calls something that is not a function and never takes a field that is not there.
@@ -252,10 +260,10 @@ The answer is in signatures with abstract types and rests, and functors that mak
 Not obtained: Russo, *First-class structures for Standard ML* (2000). Not searched: theses after 2020, other than Blaudeau's.
 
 ## Next
-1. An algorithm that types a functor's body once and uses its signature at calls. `right_once` says that this is right; the work is in unknowns of the surrounding scope that are still open when the functor is defined (they are replaced later, which the theorem covers).
-2. A type system with signatures only, for whole programs. It would not accept exactly the same programs: a functor stands for its definition now, so a type that only its *definition* uses must be in scope wherever the functor is. Example: a functor from an inner `let`, called by another functor that is taken out of a module. A system with
+1. A type system with signatures only, for whole programs. It would not accept exactly the same programs: a functor stands for its definition now, so a type that only its *definition* uses must be in scope wherever the functor is. Example: a functor from an inner `let`, called by another functor that is taken out of a module. A system with
    signatures would accept this (by inspection, not proved).
-3. Signatures with functor fields.
+2. Signatures with functor fields.
+3. Running time of `inferFast`: environments are copied with every name; share them.
 4. Read Tofte 1994 (*principal signatures*, another notion) and Gelain et al. 2015 in full.
 
 ## Related
