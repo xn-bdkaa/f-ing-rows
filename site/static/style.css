@@ -72,3 +72,13 @@ details[open] > :not(summary) { margin-left: 1.1rem; }
 .status.yes { color: var(--yes); }
 .status.part { color: var(--part); }
 .status.no { color: var(--no); }
+
+.paper .toc { margin: 1.2rem 0; }
+.paper .thm { border-left: 3px solid var(--accent); padding-left: 0.9rem; margin: 1.1rem 0; }
+.paper .thm p { margin: 0; }
+.paper blockquote { border-left: 3px solid var(--rule); margin: 1.1rem 0; padding-left: 0.9rem; }
+.paper blockquote:has(> .thm) { border: 0; padding: 0; }
+.paper .caption { color: var(--muted); font-size: 0.92rem; margin-bottom: 1.4rem; }
+.paper .table { overflow-x: auto; margin: 1.1rem 0; }
+.paper table { border-collapse: collapse; font-size: 0.92rem; }
+.paper th, .paper td { text-align: left; vertical-align: top; padding: 0.35rem 0.8rem 0.35rem 0; border-bottom: 1px solid var(--rule); }

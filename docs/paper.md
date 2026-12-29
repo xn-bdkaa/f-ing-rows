@@ -627,7 +627,7 @@ checker decides the relation (§6).
 
 ### 5.3 What the restriction costs
 
-It also rejects comparisons that would do no harm: the encoding of a machine that halts after one step, or the middleware for
+The restriction also rejects comparisons that would do no harm: the encoding of a machine that halts after one step, or the middleware for
 handlers that carry middleware (§2.5). Such a comparison can be avoided by eta-expansion, `functor (H : CARRY) ⇒ Timed H`, because the rows of a functor that is *applied* are exact remainders, which need not be plain. But the functors *inside* the argument are compared as in sealing. So a functor with a parameter
 `F : (H : CARRY) → CARRY` cannot be applied to `Timed`, only to its eta-expansion.
 
@@ -833,7 +833,7 @@ In that case the exact remainder is what the checker takes. This covers sealing 
 
 So no client can tell the difference: Theorem 7.3 rests on a statement about any two related closed terms of the target language, not only those that come from the elaborator.
 
-Neither theorem has a condition on what the checker finds. That its rows bind nothing inside is proved as well.
+Theorems 7.4 and 7.5 have no condition on what the checker finds. That its rows bind nothing inside is proved as well.
 
 The conditions leave out polymorphic functors inside the signatures, signature components, and a functor whose result hides rows and either names
 them or uses them inside functors, such as a functor that returns a `SERVER`. In a test with 476 comparisons, inside and outside of the theorems, the functions for all possible rows gave the same results, in 8,128 runs.

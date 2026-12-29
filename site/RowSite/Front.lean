@@ -122,5 +122,6 @@ for a separate and smaller language than 1ML. See [Type inference](inference/).
 - [Calculus](semantics/): the grammar and the rules, on one page.
 - [Results](results/): what is proved, what is only tested, and what is open.
 - [Type inference](inference/): modules as records, without written signatures.
+- [Papers](papers/): two drafts, with the rules, the proofs in outline, and related work.
 - [Related work](related/): the closest systems.
 - [Source](https://github.com/xn-bdkaa/f-ing-rows): the Lean development and the design notes.

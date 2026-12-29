@@ -101,7 +101,7 @@ contain a functor. Rests that are not marked stand for ordinary fields only.
 
 # More
 
-The [paper draft](https://github.com/xn-bdkaa/f-ing-rows/blob/main/docs/inference-paper.md) has the rules, the
+The [paper draft](papers/inference/) has the rules, the
 proofs in outline, and related work. The
 [notes](https://github.com/xn-bdkaa/f-ing-rows/blob/main/docs/inference.md) have the details. The Lean files are in
 [OneML](https://github.com/xn-bdkaa/f-ing-rows/tree/main/OneML), and
