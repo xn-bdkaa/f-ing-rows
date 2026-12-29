@@ -776,6 +776,10 @@ Ur [Chlipala 2010] has rows of types as <em>components</em> of ML signatures, an
 disjoint, but no variables for the rest of a signature. OCaml's private row types [Garrigue 2006] abstract the row of an object or
 variant type in a signature, which again is a row inside a component.</p>
 <p><strong>Hidden methods.</strong> Fisher and Mitchell [1998] describe classes by objects and data abstraction. An abstract type can come with a list of methods that are guaranteed not to be present, which is what <code>row internal # L</code> says about components. Their setting is an object calculus, without modules or functors.</p>
+<p><strong>Hidden rows of records.</strong> Quantifying existentially over a row is not new for records. ML-ART [Rémy 1994] extends ML with extensible records and declared existential types, and the
+sort of a row variable says which labels the row must not define, like our lacks constraints. Its declarations do not exclude an existential row, as far as we can see, but the examples hide the whole
+state of an object, not the rest of a record next to named fields. League et al. [1999] type objects with existentially quantified row variables, in an intermediate language for Java. Neither is about
+modules, and both do without implicit subtyping, so no matching has to find the hidden row. That is what <a href="#s6">§6</a> is about.</p>
 <p><strong>Theories of rows.</strong> Row variables are due to Wand [1987] and Rémy [1989]. Lacks constraints are from Harper and Pierce [1991] and Gaster and Jones [1996]. Rose [Morris and McKinna 2019] is a general theory
 of rows, with a translation into System F with products and sums that passes functions for projection and concatenation. We need less, since our functors never
 compute with a row: a tail is one value. Hubers and Morris [2023] extend System Fω with rows. In calculi with disjoint
@@ -944,11 +948,13 @@ stays in the quantifier, as in F-ing, while a row variable is dropped.</p>
 <li>M. Lillibridge. <em>Translucent sums: a foundation for higher-order module systems.</em> PhD thesis, Carnegie Mellon University, 1997 (CMU-CS-97-122).</li>
 <li>J. Mackay, A. Potanin, J. Aldrich, L. Groves. <em>Syntactically restricting bounded polymorphism for decidable subtyping.</em> APLAS 2020, LNCS 12470, 125–144. [2020a]</li>
 <li>J. Mackay, A. Potanin, J. Aldrich, L. Groves. <em>Decidable subtyping for path dependent types.</em> Proc. ACM Program. Lang. 4 (POPL), 2020, article 66. [2020b]</li>
+<li>C. League, Z. Shao, V. Trifonov. <em>Representing Java classes in a typed intermediate language.</em> ICFP 1999, 183–196.</li>
 <li>H. Makholm, J. B. Wells. <em>Type inference, principal typings, and let-polymorphism for first-class mixin modules.</em> ICFP 2005, 156–167.</li>
 <li>J. G. Morris, J. McKinna. <em>Abstracting extensible data types: or, rows by any other name.</em> Proc. ACM Program. Lang. 3 (POPL), 2019, article 12.</li>
 <li>B. C. Pierce. <em>Bounded quantification is undecidable.</em> POPL 1992, 305–315.</li>
 <li>N. Ramsey, K. Fisher, P. Govereau. <em>An expressive language of signatures.</em> ICFP 2005, 27–40.</li>
 <li>D. Rémy. <em>Type checking records and variants in a natural extension of ML.</em> POPL 1989, 77–88.</li>
+<li>D. Rémy. <em>Programming objects with ML-ART: an extension to ML with abstract and record types.</em> TACS 1994, LNCS 789, 321–346.</li>
 <li>J. C. Reynolds. <em>Types, abstraction and parametric polymorphism.</em> Information Processing 83, 513–523.</li>
 <li>[RFC] <em>include functor.</em> Proposal for Jane Street's OCaml, <code>github.com/ccasin/RFCs</code>.</li>
 <li>A. Rossberg. <em>1ML – core and modules united.</em> Journal of Functional Programming 28, 2018, e22.</li>

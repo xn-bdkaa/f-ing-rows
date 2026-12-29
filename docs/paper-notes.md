@@ -193,6 +193,11 @@ The paper was reviewed against the Lean files by a reader who did not know the h
 New in Lean: a module has at most one signature by the full rules (`DeclM.unique`); before, the paper had a condition.
 
 *Bibliography.* Titles, venues and pages were looked up at Crossref, except: Wand 1987, Reynolds 1983, Lillibridge 1997, Russo 1998 and Gaster and Jones 1996 (from our other lists), and the two at ECOOP (titles checked at Dagstuhl). Fisher and Mitchell is cited for what the abstract of the 1996 report *Classes = Objects + Data Abstraction* says, as found by a search; the report itself was not obtained. It should be read before the
-paper is final, as should Rémy's *Programming objects with ML-ART* (TACS 1994), which has existential types and records in one language and is not cited yet. Rossberg's OCaml version of the loop (§4.1) has no reference.
+paper is final. Glew (*An efficient class and object encoding*, OOPSLA 2000, §5) confirms only that their calculi track the absence of methods.
+
+*Hidden rows of records* (2026-12-29). Rémy's ML-ART (TACS 1994) was read: §2, §3.1 to §3.3 and appendix B; the rest was searched. The sort `Row(L)` lists the labels that a template must not define. `Exist` binds variables whose sorts are inferred (appendix B),
+so `Exist ('r) {serve : …; 'r}` seems to be allowed; this is our reading, and the paper has no such example: `object` hides the state `'R`, a whole type. No implicit coercions (abstract, conclusion).
+League, Shao and Trifonov (ICFP 1999) was **not** read: cited from Glew, §5.1 ("existentially quantified row variables and recursive types") and the FLINT project page as quoted by a search (row polymorphism, no subtyping). To be read, §9 depends on it: do they hide the rest of a record next to named fields? If so, `∃ρ` for records is theirs, and only its use in signatures, with matching, is ours.
+ Rossberg's OCaml version of the loop (§4.1) has no reference.
 
 *Shortened* the same day, from 13,800 to 12,600 words, references included; no theorem was removed. Old §5.2 (the loop) is part of §5.1, so termination is §5.2 and the cost of the restriction §5.3. The long version is commit 27367a62.

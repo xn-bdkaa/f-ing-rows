@@ -898,6 +898,11 @@ variant type in a signature, which again is a row inside a component.
 
 **Hidden methods.** Fisher and Mitchell [1998] describe classes by objects and data abstraction. An abstract type can come with a list of methods that are guaranteed not to be present, which is what `row internal # L` says about components. Their setting is an object calculus, without modules or functors.
 
+**Hidden rows of records.** Quantifying existentially over a row is not new for records. ML-ART [Rémy 1994] extends ML with extensible records and declared existential types, and the
+sort of a row variable says which labels the row must not define, like our lacks constraints. Its declarations do not exclude an existential row, as far as we can see, but the examples hide the whole
+state of an object, not the rest of a record next to named fields. League et al. [1999] type objects with existentially quantified row variables, in an intermediate language for Java. Neither is about
+modules, and both do without implicit subtyping, so no matching has to find the hidden row. That is what §6 is about.
+
 **Theories of rows.** Row variables are due to Wand [1987] and Rémy [1989]. Lacks constraints are from Harper and Pierce [1991] and Gaster and Jones [1996]. Rose [Morris and McKinna 2019] is a general theory
 of rows, with a translation into System F with products and sums that passes functions for projection and concatenation. We need less, since our functors never
 compute with a row: a tail is one value. Hubers and Morris [2023] extend System Fω with rows. In calculi with disjoint
@@ -1084,11 +1089,13 @@ stays in the quantifier, as in F-ing, while a row variable is dropped.
 * M. Lillibridge. *Translucent sums: a foundation for higher-order module systems.* PhD thesis, Carnegie Mellon University, 1997 (CMU-CS-97-122).
 * J. Mackay, A. Potanin, J. Aldrich, L. Groves. *Syntactically restricting bounded polymorphism for decidable subtyping.* APLAS 2020, LNCS 12470, 125–144. [2020a]
 * J. Mackay, A. Potanin, J. Aldrich, L. Groves. *Decidable subtyping for path dependent types.* Proc. ACM Program. Lang. 4 (POPL), 2020, article 66. [2020b]
+* C. League, Z. Shao, V. Trifonov. *Representing Java classes in a typed intermediate language.* ICFP 1999, 183–196.
 * H. Makholm, J. B. Wells. *Type inference, principal typings, and let-polymorphism for first-class mixin modules.* ICFP 2005, 156–167.
 * J. G. Morris, J. McKinna. *Abstracting extensible data types: or, rows by any other name.* Proc. ACM Program. Lang. 3 (POPL), 2019, article 12.
 * B. C. Pierce. *Bounded quantification is undecidable.* POPL 1992, 305–315.
 * N. Ramsey, K. Fisher, P. Govereau. *An expressive language of signatures.* ICFP 2005, 27–40.
 * D. Rémy. *Type checking records and variants in a natural extension of ML.* POPL 1989, 77–88.
+* D. Rémy. *Programming objects with ML-ART: an extension to ML with abstract and record types.* TACS 1994, LNCS 789, 321–346.
 * J. C. Reynolds. *Types, abstraction and parametric polymorphism.* Information Processing 83, 513–523.
 * [RFC] *include functor.* Proposal for Jane Street's OCaml, `github.com/ccasin/RFCs`.
 * A. Rossberg. *1ML – core and modules united.* Journal of Functional Programming 28, 2018, e22.
