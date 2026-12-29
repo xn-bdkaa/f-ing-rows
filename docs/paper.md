@@ -70,7 +70,7 @@ signature MIDDLEWARE =
 where `..ρ` stands for whatever else the handler has, and `ρ # {serve}` says that this does not include another `serve`.
 `Compose` is written as before. When it is applied to `My`, `ρ` becomes `metrics : int`, and the result has it.
 
-A functor is *universal* in the rest of its argument. An abstract signature can be *existential* in it:
+A functor is *universal* in the rest of its argument. An abstract signature can be *existential* in it, as types of objects can [Fisher and Mitchell 1998; League et al. 2002]:
 
 ```
 signature SERVER = sig
@@ -896,12 +896,11 @@ Ur [Chlipala 2010] has rows of types as *components* of ML signatures, and const
 disjoint, but no variables for the rest of a signature. OCaml's private row types [Garrigue 2006] abstract the row of an object or
 variant type in a signature, which again is a row inside a component.
 
-**Hidden methods.** Fisher and Mitchell [1998] describe classes by objects and data abstraction. An abstract type can come with a list of methods that are guaranteed not to be present, which is what `row internal # L` says about components. Their setting is an object calculus, without modules or functors.
-
-**Hidden rows of records.** Quantifying existentially over a row is not new for records. ML-ART [Rémy 1994] extends ML with extensible records and declared existential types, and the
-sort of a row variable says which labels the row must not define, like our lacks constraints. Its declarations do not exclude an existential row, as far as we can see, but the examples hide the whole
-state of an object, not the rest of a record next to named fields. League et al. [1999] type objects with existentially quantified row variables, in an intermediate language for Java. Neither is about
-modules, and both do without implicit subtyping, so no matching has to find the hidden row. That is what §6 is about.
+**Hidden rows of objects and records.** Outside of modules, hiding a row is known. Fisher and Mitchell [1998] encode a class as an abstract row, `Abstype p <: P :: M with …`: the bound `P` lists the public methods, the rest is hidden,
+and the kind `M` lists methods that `p` is guaranteed to lack, so that subclasses can add them. This is close to `row internal # L`. Their setting is an object calculus with subtyping, and they leave modules to future work.
+League et al. [1999, 2002] compile Java to a variant of System Fω with rows and without subtyping. They give an object a type of the form `∃ρ. {l : τ; ρ}`, somewhat simplified: the members of its static class are named, and `ρ` hides those that its dynamic class adds.
+Earlier, ML-ART [Rémy 1994] had extensible records and declared existential types in one language, but its examples hide the whole state of an object. In the first two, the program gives the hidden row where it is hidden.
+We bring such rows to ML signatures, where they stand next to abstract types and may mention them, and where matching has to find them, by name or by search (§6).
 
 **Theories of rows.** Row variables are due to Wand [1987] and Rémy [1989]. Lacks constraints are from Harper and Pierce [1991] and Gaster and Jones [1996]. Rose [Morris and McKinna 2019] is a general theory
 of rows, with a translation into System F with products and sums that passes functions for projection and concatenation. We need less, since our functors never
@@ -1090,6 +1089,7 @@ stays in the quantifier, as in F-ing, while a row variable is dropped.
 * J. Mackay, A. Potanin, J. Aldrich, L. Groves. *Syntactically restricting bounded polymorphism for decidable subtyping.* APLAS 2020, LNCS 12470, 125–144. [2020a]
 * J. Mackay, A. Potanin, J. Aldrich, L. Groves. *Decidable subtyping for path dependent types.* Proc. ACM Program. Lang. 4 (POPL), 2020, article 66. [2020b]
 * C. League, Z. Shao, V. Trifonov. *Representing Java classes in a typed intermediate language.* ICFP 1999, 183–196.
+* C. League, Z. Shao, V. Trifonov. *Type-preserving compilation of Featherweight Java.* ACM Transactions on Programming Languages and Systems 24(2), 2002, 112–152.
 * H. Makholm, J. B. Wells. *Type inference, principal typings, and let-polymorphism for first-class mixin modules.* ICFP 2005, 156–167.
 * J. G. Morris, J. McKinna. *Abstracting extensible data types: or, rows by any other name.* Proc. ACM Program. Lang. 3 (POPL), 2019, article 12.
 * B. C. Pierce. *Bounded quantification is undecidable.* POPL 1992, 305–315.

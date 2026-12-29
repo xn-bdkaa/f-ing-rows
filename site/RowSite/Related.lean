@@ -79,6 +79,10 @@ closest systems have rows without abstract types, ML modules without rows, or ro
 - *Gaster, Jones: Extensible Records and Variants* (1996). The source of "lacks" constraints.
 - *Harper, Pierce: Symmetric Concatenation* (POPL 1991). Merging records with disjoint fields.
 - *Leijen: Scoped Labels* (TFP 2005). Rows with duplicate labels.
+- *Fisher, Mitchell: On the Relationship Between Classes, Objects, and Data Abstraction* (TAPOS 1998). A class as an
+  abstract row: its public methods are a bound, and its kind lists methods it is sure to lack.
+- *League, Shao, Trifonov: Type-Preserving Compilation of Featherweight Java* (TOPLAS 2002). Existential rows of records:
+  an object's type names the members of its static class, and hides the others. We hide rows in signatures, where matching has to find them.
 - *Chlipala: Ur* (PLDI 2010) and *Garrigue: Private Row Types* (APLAS 2006). Rows _inside_ ML signatures.
 :::
 

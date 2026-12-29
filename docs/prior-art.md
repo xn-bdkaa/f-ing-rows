@@ -33,7 +33,7 @@ one neighbour, Blaudeau's thesis, is closer than anything listed before, and in 
 | Our claim | Closest work | What is left as ours |
 |---|---|---|
 | Functors keep what they do not name | Blaudeau's thesis names the problem (§6.1.1, p. 158) and has no typed solution; OCaml's `include functor` avoids it at the call site | the solution: `..ρ` next to named fields, lacks constraints, override |
-| Hidden rows | abstract signatures, formalized in the thesis, §4.5 | named fields next to the variable, rows as components, mechanized proofs |
+| Hidden rows | for classes: Fisher and Mitchell 1998, §6.1, an abstract row with a bound and a list of absent methods; for records: League, Shao, Trifonov, TOPLAS 2002, §4, `∃ρ. {l : τ; ρ}` with lacks constraints; for signatures: abstract signatures, formalized in the thesis, §4.5 | in signatures: named fields next to the variable, rows as components, found by matching; mechanized proofs |
 | Undecidable without levels | Harper and Lillibridge; Lillibridge's conditions already cover our case | a mechanized proof for rows; not a surprise |
 | Level 0 | Pierce 1992, §12 (a remark); thesis (§2.4.3: "simple" signatures); Mackay et al. APLAS 2020 (System F<:^R) | that it works for rows, with proofs |
 | Levels above 0 | Pierce 1992, §12: "types are stratified into universes"; thesis, p. 112: "level 1 of predicative instantiation", level 2 "not justified" | proofs only |
